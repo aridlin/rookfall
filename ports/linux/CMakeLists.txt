@@ -11,7 +11,7 @@ add_custom_command(OUTPUT "${notices}"
     COMMAND Python3::Interpreter "${repo}/tools/embed-notices.py" "${notices}"
     DEPENDS "${repo}/tools/embed-notices.py" "${repo}/public/CREDITS.txt"
             "${repo}/FONT-LICENSE.txt" "${repo}/include/glm/LICENSE"
-            "${repo}/third_party/SDL2-LICENSE.txt"
+            "${repo}/third_party/SDL2-LICENSE.txt" "${repo}/ports/android/AndroidManifest.xml"
     VERBATIM)
 add_executable(Rookfall-Linux-x64 "${repo}/src/app.cpp" "${notices}")
 target_compile_features(Rookfall-Linux-x64 PRIVATE cxx_std_17)

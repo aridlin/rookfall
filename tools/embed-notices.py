@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import sys
+import xml.etree.ElementTree as ET
 
 repo = Path(__file__).resolve().parents[1]
 output = Path(sys.argv[1])
@@ -13,5 +14,12 @@ sources = [
 ]
 notice = "\n\n".join(f"{title}\n{(repo / path).read_text(encoding='utf-8').strip()}"
                    for title, path in sources) + "\n"
-output.write_text(f"#pragma once\nstatic const char thirdPartyNotices[] = {json.dumps(notice, ensure_ascii=False)};\n",
+manifest = ET.parse(repo / "ports/android/AndroidManifest.xml").getroot()
+version = manifest.attrib["{http://schemas.android.com/apk/res/android}versionName"]
+parts = ",".join(str(int(part)) for part in version.split(".")) + ",0"
+if len(sys.argv) == 3:
+    Path(sys.argv[2]).write_text(f'#define ROOKFALL_VERSION "{version}"\n'
+                                f'#define ROOKFALL_VERSION_PARTS {parts}\n', encoding="utf-8")
+output.write_text(f'#pragma once\n#define ROOKFALL_VERSION "{version}"\n'
+                  f"static const char thirdPartyNotices[] = {json.dumps(notice, ensure_ascii=False)};\n",
                   encoding="utf-8")

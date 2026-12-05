@@ -21,12 +21,15 @@
 using glm::vec2;
 using glm::vec3;
 using glm::mat4;
+static constexpr int tileSize=112,views=16,tiers=4;
+struct SpriteBounds { unsigned char left=tileSize-1,top=tileSize-1,right=0,bottom=0; };
+static std::array<SpriteBounds,4*views*tiers> spriteBounds{};
 struct Vertex {
  vec3 p;
  float tone=0,spriteScale=0;
  unsigned char kind=0,u=0,v=0;
  Vertex(vec3 point,vec2 ink):p(point),tone(ink.x),kind(static_cast<unsigned char>(ink.y)){}
- void setSpriteCorner(vec2 uv){u=static_cast<unsigned char>(uv.x);v=static_cast<unsigned char>(uv.y);}
+ void setSpriteCorner(vec2 uv){u=static_cast<unsigned char>(uv.x*tileSize+.5f);v=static_cast<unsigned char>(uv.y*tileSize+.5f);}
 };
 static_assert(sizeof(Vertex)==24,"Vertex uploads should remain packed");
 using Mesh=std::vector<Vertex>;
@@ -184,7 +187,7 @@ void main(){
   int ink=int(spriteInfo.x);
   unit=spriteScale;kind=ink;cellId=value;pos=world;
   const vec2 corners[6]=vec2[](vec2(0,1),vec2(1,1),vec2(1,0),vec2(0,1),vec2(1,0),vec2(0,0));
-  uv=(ink==14||ink>=16)?spriteInfo.yz:corners[gl_VertexID%6];
+  uv=(ink==14||ink>=16)?spriteInfo.yz/112.:corners[gl_VertexID%6];
   float tone;
   if (ink==8) tone=value;
   else if (ink==9) tone=value>.67?.5:0.;
@@ -273,11 +276,19 @@ void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,float scale,float tilt,
   int view=(int(std::round((azimuth-heading)*16/(2*Pi)))+32)%16;
   int tier=std::clamp(int(std::round((glm::degrees(asinf(ray.y))-10)/20)),0,3);
   vec3 oldRight=right;right=right*cosf(tilt)-up*sinf(tilt);up=up*cosf(tilt)+oldRight*sinf(tilt);
-  vec3 left=p-right*56.f*scale-up*29.f*scale;
-  vec3 across=112.f*scale*right,rise=112.f*scale*up;
-  quad(m,left,left+across,left+across+rise,left+rise,(type*4+tier)*16+view,state);
-  const vec2 uv[6]={{0,1},{1,1},{1,0},{0,1},{1,0},{0,0}};
+  // Draw only the inked portion of the atlas cell, with one texel of padding.
+  int tile=(type*tiers+tier)*views+view;
+  auto bounds=spriteBounds[tile];
+  const float u0=bounds.left/float(tileSize),u1=bounds.right/float(tileSize);
+  const float v0=bounds.top/float(tileSize),v1=bounds.bottom/float(tileSize);
+  vec3 left=p-right*(tileSize*.5f)*scale-up*29.f*scale;
+  vec3 across=tileSize*scale*right,rise=tileSize*scale*up;
+  left+=across*u0+rise*(1.f-v1);
+  across*=u1-u0;rise*=v1-v0;
+  quad(m,left,left+across,left+across+rise,left+rise,tile,state);
+  const vec2 uv[6]={{u0,v1},{u1,v1},{u1,v0},{u0,v1},{u1,v0},{u0,v0}};
   for(int j=0;j<6;j++){m[m.size()-6+j].setSpriteCorner(uv[j]);m[m.size()-6+j].spriteScale=scale;}
+
 }
 void contact(Mesh&m,vec3 p,float radius){
  const auto& circle=unitCircle(20);

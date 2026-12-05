@@ -3,7 +3,7 @@
 static GLuint hitProgram,hitTexture,edgeTexture,edgeFramebuffer,captureFramebuffer,captureDepth;
 static bool captureSupported=false,writingCapture=false;
 static bool edgeReady=false,edgeSupported=false;
-static GLint hitFocus,hitPhase;
+static GLint hitFocus,hitPhase,hitAccent;
 static bool latched=false;
 static int snapW=0,snapH=0;
 static void resetHit(){latched=false;}
@@ -14,8 +14,16 @@ static void initImpact(){
  void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);})";
  const char* fs=R"(#version 300 es
  precision highp float;precision highp int;
- uniform sampler2D capture;uniform sampler2D edges;uniform vec2 focus;uniform int phase;out vec4 color;
- float lum(ivec2 p){return dot(texelFetch(capture,clamp(p,ivec2(0),textureSize(capture,0)-1),0).rgb,vec3(.21,.72,.07));}
+ uniform sampler2D capture;uniform sampler2D edges;uniform vec2 focus;uniform vec3 ink;uniform int phase;out vec4 color;
+ vec3 palette(float value){
+  if(value==0.)return vec3(0.);
+  if(value==1.)return vec3(1.);
+  return ink;
+ }
+ float lum(ivec2 p){
+  float red=texelFetch(capture,clamp(p,ivec2(0),textureSize(capture,0)-1),0).r;
+  return dot(palette(red),vec3(.21,.72,.07));
+ }
  float edgeAt(ivec2 p,float scale){
   ivec2 x=ivec2(max(1,int(2.*scale)),0),y=x.yx;
   float ne=lum(p+x+y),se=lum(p+x-y),nw=lum(p-x+y),sw=lum(p-x-y);
@@ -28,7 +36,7 @@ static void initImpact(){
   float scale=float(textureSize(capture,0).y)/720.;
   if(phase<0){color=vec4(edgeAt(p,scale),0.,0.,1.);return;}
   if((phase&1)==1&&((p.x+2*p.y)&3)==0){
-    color=vec4(texelFetch(capture,p,0).rgb,1.);
+    color=vec4(palette(texelFetch(capture,p,0).r),1.);
     return;
   }
   vec2 d=gl_FragCoord.xy-focus;
@@ -40,6 +48,7 @@ static void initImpact(){
  hitProgram=glCreateProgram();glAttachShader(hitProgram,compile(GL_VERTEX_SHADER,vs));glAttachShader(hitProgram,compile(GL_FRAGMENT_SHADER,fs));
  glLinkProgram(hitProgram);glUseProgram(hitProgram);glUniform1i(glGetUniformLocation(hitProgram,"capture"),1);
  glUniform1i(glGetUniformLocation(hitProgram,"edges"),2);
+ hitAccent=glGetUniformLocation(hitProgram,"ink");
  hitFocus=glGetUniformLocation(hitProgram,"focus");hitPhase=glGetUniformLocation(hitProgram,"phase");
  glGenTextures(1,&hitTexture);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,hitTexture);
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
@@ -54,13 +63,16 @@ static bool reuseImpact(){
  return hammerImpact&&flashAge<.082f&&latched&&snapW==fw&&snapH==fh;
 }
 static void resizeImpactBuffers(){
- glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,fw,fh,0,GL_RGB,GL_UNSIGNED_BYTE,nullptr);
+ // White, black and the one accent already have distinct red values.
+ // A single channel can store the impact capture without changing its ink.
+ glTexImage2D(GL_TEXTURE_2D,0,GL_R8,fw,fh,0,GL_RED,GL_UNSIGNED_BYTE,nullptr);
  glBindFramebuffer(GL_FRAMEBUFFER,captureFramebuffer);
  glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,hitTexture,0);
  glBindRenderbuffer(GL_RENDERBUFFER,captureDepth);
  glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT24,fw,fh);
  glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,captureDepth);
  captureSupported=glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE;
+ if(!captureSupported)glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,fw,fh,0,GL_RGB,GL_UNSIGNED_BYTE,nullptr);
  glActiveTexture(GL_TEXTURE2);
  glTexImage2D(GL_TEXTURE_2D,0,GL_R8,fw,fh,0,GL_RED,GL_UNSIGNED_BYTE,nullptr);
  glBindFramebuffer(GL_FRAMEBUFFER,edgeFramebuffer);
@@ -101,6 +113,8 @@ static void impact(const mat4& vp){
  if(flashAge<.017f){glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);return;}
  glm::vec4 at=vp*glm::vec4(g.x+g.dirX*1.6f,.68f,g.z+g.dirZ*1.6f,1);
  glUseProgram(hitProgram);glDisable(GL_DEPTH_TEST);
+ unsigned color=accents[accent].rgb;
+ glUniform3f(hitAccent,((color>>16)&255)/255.f,((color>>8)&255)/255.f,(color&255)/255.f);
  if(edgeSupported&&!edgeReady)renderImpactEdges();
  glUniform2f(hitFocus,fw*(.5f+.5f*at.x/at.w),fh*(.5f+.5f*at.y/at.w));glUniform1i(hitPhase,(edgeReady?2:0)+(flashAge>.053f));
  perf.calls++;perf.triangles++;glDrawArrays(GL_TRIANGLES,0,3);glUseProgram(prog);

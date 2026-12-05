@@ -217,9 +217,9 @@ static void invoke(int id){
   break;
  case Screen::Replace:if(id==0)beginRun();else if(id==1)show(Screen::Title,1);else starting=(starting+1)%starters();break;
  case Screen::Settings:
-  if(id==0)accent=(accent+1)%accentCount;
+  if(id==0){accent=(accent+1)%accentCount;resetHit();}
   if(id==1)sound=!sound;
-  if(id==2)ditherIndex=(ditherIndex+1)%6;
+  if(id==2){ditherIndex=(ditherIndex+1)%6;resetHit();}
   if(id==3)toggleGraph();
   if(id==4)music=!music;
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
@@ -282,6 +282,7 @@ static void inputKey(int k,bool down,bool repeat){
  if(screen==Screen::Workshop)count=StockCount+1;
  if(screen==Screen::Settings&&focused==0&&(k==0||k==1)){
   accent=(accent+(k==0?accentCount-1:1))%accentCount;
+  resetHit();
   savePrefs();
   return;
  }
@@ -602,9 +603,6 @@ static void worldActors(const mat4& vp){
   ring(m,p+vec3(0,.035,0),r,.08f*(1-flashAge/.32f),a,1.74f,1,6);}
 }
 static constexpr int paper=5,black=7,red=6;
-static void rect(float x,float y,float w,float h,int ink){
- quad(ui,{x,y,0},{x+w,y,0},{x+w,y+h,0},{x,y+h,0},1,ink);
-}
 static void clearUi(){
  ui.clear();
  uiIndices.clear();
@@ -612,6 +610,17 @@ static void clearUi(){
 }
 static void indexPlainUi(){
  while(uiIndexedThrough<ui.size())uiIndices.push_back(static_cast<uint32_t>(uiIndexedThrough++));
+}
+static void rect(float x,float y,float w,float h,int ink){
+ indexPlainUi();
+ uint32_t first=static_cast<uint32_t>(ui.size());
+ vec2 pigment(1,ink);
+ ui.emplace_back(vec3(x,y,0),pigment);
+ ui.emplace_back(vec3(x+w,y,0),pigment);
+ ui.emplace_back(vec3(x+w,y+h,0),pigment);
+ ui.emplace_back(vec3(x,y+h,0),pigment);
+ for(unsigned index:{0,1,2,0,2,3})uiIndices.push_back(first+index);
+ uiIndexedThrough=ui.size();
 }
 struct IndexedGlyph {std::vector<uint16_t> points,indices;};
 static const auto& indexedGlyphs(){

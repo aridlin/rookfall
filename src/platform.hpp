@@ -144,6 +144,8 @@ int main(){
 #include "photo_desktop.hpp"
 #include <ctime>
 static SDL_AudioDeviceID device;
+static Uint64 audioUntil=0;
+static bool audioRunning=false;
 struct Voice{int id=-1;size_t pos=0;float gain=1;};
 static Voice voices[8];static int nextVoice=0;
 static void mixAudio(void*,Uint8* bytes,int size){
@@ -152,11 +154,33 @@ static void mixAudio(void*,Uint8* bytes,int size){
  for(size_t j=0;j<n;j++)dst[j]+=clip[v.pos+j]*v.gain;
  v.pos+=n;if(v.pos>=clip.size())v.id=-1;}
 }
-void audioWake(){
- if(device)return;SDL_AudioSpec want{};want.freq=8000;want.format=AUDIO_F32SYS;want.channels=1;want.samples=256;want.callback=mixAudio;
- device=SDL_OpenAudioDevice(nullptr,0,&want,nullptr,0);if(device)SDL_PauseAudioDevice(device,0);
+static void openAudio(){
+ if(device)return;
+ SDL_AudioSpec want{};want.freq=8000;want.format=AUDIO_F32SYS;want.channels=1;want.samples=256;want.callback=mixAudio;
+ device=SDL_OpenAudioDevice(nullptr,0,&want,nullptr,0);
 }
-void playClip(int id,float gain){if(device){SDL_LockAudioDevice(device);voices[nextVoice]={id,0,gain};nextVoice=(nextVoice+1)%8;SDL_UnlockAudioDevice(device);}}
+void audioWake(){
+ // Desktop does not need a browser activation gesture. Only pre-open for a
+ // run so a quiet menu doesn't keep a device playing silence.
+ if(sound&&screen==Screen::Play)openAudio();
+}
+void playClip(int id,float gain){
+ openAudio();
+ if(!device)return;
+ SDL_LockAudioDevice(device);voices[nextVoice]={id,0,gain};nextVoice=(nextVoice+1)%8;SDL_UnlockAudioDevice(device);
+ audioUntil=std::max(audioUntil,SDL_GetTicks64()+Uint64((clips[id].size()+7)/8)+600);
+ if(!audioRunning){SDL_PauseAudioDevice(device,0);audioRunning=true;}
+}
+static int waitForAudioTail(){
+ if(!device)return -1;
+ if(sound&&(screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Selfie))return -1;
+ Uint64 now=SDL_GetTicks64();
+ if(now<audioUntil)return int(audioUntil-now);
+ SDL_CloseAudioDevice(device);
+ device=0;audioRunning=false;
+ for(auto& voice:voices)voice={};
+ return -1;
+}
 static std::string prefs(){
  char* dir=SDL_GetPrefPath("aridlin","rookfall");if(!dir)return {};
  std::string path=std::string(dir)+"settings";SDL_free(dir);return path;
@@ -168,7 +192,10 @@ unsigned runSeed(){return unsigned(std::time(nullptr))^unsigned(SDL_GetPerforman
 #include "icon.hpp"
 #ifdef ROOK_EMBED_NOTICES
 #include "third_party_notices.hpp"
-static void printNotices(){
+#else
+#define ROOKFALL_VERSION "development"
+#endif
+static void printLaunchInfo(const char* body){
 #ifdef _WIN32
  auto output=GetStdHandle(STD_OUTPUT_HANDLE);
  if(!output||output==INVALID_HANDLE_VALUE){
@@ -177,21 +204,21 @@ static void printNotices(){
  }
  DWORD written=0;
  if(!output||output==INVALID_HANDLE_VALUE||
-    !WriteFile(output,thirdPartyNotices,sizeof thirdPartyNotices-1,&written,nullptr))
-  MessageBoxA(nullptr,thirdPartyNotices,"Rookfall licenses",MB_OK);
+    !WriteFile(output,body,DWORD(std::strlen(body)),&written,nullptr))
+  MessageBoxA(nullptr,body,"Rookfall",MB_OK);
 #else
- fputs(thirdPartyNotices,stdout);
+ fputs(body,stdout);
 #endif
 }
-#endif
 int main(int argc,char** argv){
+ if(argc==2&&std::strcmp(argv[1],"--version")==0){printLaunchInfo("Rookfall " ROOKFALL_VERSION "\n");return 0;}
 #ifdef ROOK_EMBED_NOTICES
- if(argc==2&&std::strcmp(argv[1],"--licenses")==0){printNotices();return 0;}
+ if(argc==2&&std::strcmp(argv[1],"--licenses")==0){printLaunchInfo(thirdPartyNotices);return 0;}
 #endif
  if(argc==3&&std::strcmp(argv[1],"--frame-log")==0){
   frameLog=fopen(argv[2],"w");
   if(!frameLog){fprintf(stderr,"Could not open frame log: %s\n",argv[2]);return 1;}
-  fputs("gap_ms,input_ms,sim_ms,draw_ms,present_ms,save_ms,draws,triangles\n",frameLog);
+  fputs("version,gap_ms,input_ms,sim_ms,draw_ms,present_ms,save_ms,draws,triangles\n",frameLog);
  }
  SDL_SetMainReady();
  if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO)<0){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
@@ -284,12 +311,14 @@ int main(int argc,char** argv){
    double gap=preceding==Screen::Play&&screen==Screen::Play?1000*elapsed:0;
    double input=1000*(now-inputStart)/frequency;
    if(std::max({gap,input,double(frameCost.update),double(frameCost.submit),double(frameCost.present),double(saveDelay)})>=50){
-    fprintf(frameLog,"%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%d\n",gap,input,frameCost.update,
+    fprintf(frameLog,"%s,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%d\n",ROOKFALL_VERSION,gap,input,frameCost.update,
      frameCost.submit,frameCost.present,saveDelay,frameCost.calls,frameCost.triangles);
     fflush(frameLog);
    }
   }
   wait=eventWait(presented);
+  int audioWait=waitForAudioTail();
+  if(audioWait>=0&&(wait<0||audioWait<wait))wait=audioWait;
  }
  checkpoint(true);
 #ifdef _WIN32

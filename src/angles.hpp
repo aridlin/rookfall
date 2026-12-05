@@ -49,7 +49,6 @@ static AtlasMesh pieceMesh(int type){
     }
     return atlas;
 }
-static constexpr int tileSize=112,views=16,tiers=4;
 static std::vector<unsigned char> generateChessAtlas(){
     int width=tileSize*views,height=tileSize*tiers*4;
     // Red stores the tone, with reserved values for transparency and accent. Green stores signed sprite
@@ -103,13 +102,19 @@ static std::vector<unsigned char> generateChessAtlas(){
             tone[id]=accent?254:ink;
           }
         }
+        SpriteBounds bounds;
         for(int y=1;y<tileSize-1;y++)for(int x=1;x<tileSize-1;x++){
           int id=y*tileSize+x;if(depth[id]<-900)continue;
+          bounds.left=std::min(bounds.left,static_cast<unsigned char>(x-1));
+          bounds.top=std::min(bounds.top,static_cast<unsigned char>(y-1));
+          bounds.right=std::max(bounds.right,static_cast<unsigned char>(x+2));
+          bounds.bottom=std::max(bounds.bottom,static_cast<unsigned char>(y+2));
           bool line=false;for(int off:{-1,1,-tileSize,tileSize})if(depth[id]-depth[id+off]>4)line=true;
           int dest=2*((tileSize*(type*tiers+tier)+y)*width+tileSize*view+x);
           result[dest]=line?1:tone[id];
           result[dest+1]=static_cast<unsigned char>(glm::clamp((depth[id]+32.f)*255.f/128.f,0.f,255.f));
         }
+        spriteBounds[(type*tiers+tier)*views+view]=bounds;
       }
     }
     return result;
