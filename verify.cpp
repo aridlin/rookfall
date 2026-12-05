@@ -58,7 +58,7 @@ int main(){
   assert(bankShotUnlocked()==empowered);
   auto walls=[](){
    int c=Dungeon::side/2;
-   dungeon.floor[Dungeon::index(c+2,c)]=0;dungeon.floor[Dungeon::index(c-1,c)]=0;
+   dungeon.floor[Dungeon::index(c+2,c)]=0;dungeon.floor[Dungeon::index(c-1,c)]=0;dungeon.rebuildClearance();
   };
   walls();units[0].x=.8f;units[0].hp=20;attack(Cards,1,0);
   Shot* center=nullptr;
@@ -94,7 +94,7 @@ int main(){
  for(int i=20;i<40;i++)stepSpool(i/60.f,(i+1)/60.f);
  assert(units[1].hp==8&&glm::distance(vec2(spool.x,spool.z),vec2(g.x,g.z))<.001f);
  // A wall between the launch and the piece clips the throw before contact.
- g.z=0;dungeon.floor[Dungeon::index(Dungeon::side/2+1,Dungeon::side/2)]=0;
+ g.z=0;dungeon.floor[Dungeon::index(Dungeon::side/2+1,Dungeon::side/2)]=0;dungeon.rebuildClearance();
  units[1].x=Dungeon::tile*2;units[1].z=0;units[1].hp=10;attack(SpoolSlot,1,0);
  assert(spool.endX<Dungeon::tile*.5f);
  for(int i=0;i<40;i++)stepSpool(i/60.f,(i+1)/60.f);
@@ -131,7 +131,7 @@ int main(){
  assert(g.x>1.3f&&std::abs(g.z)<.01f&&!launchCastle({1,0}));
  float recharge=castleCooldown;Bytes onCooldown=captureRun();resetCastle();
  assert(unpack(onCooldown,true)&&castleCooldown==recharge&&!launchCastle({-1,0}));
- start(Hammer,707);dungeon.floor[Dungeon::index(Dungeon::side/2+1,Dungeon::side/2)]=0;
+ start(Hammer,707);dungeon.floor[Dungeon::index(Dungeon::side/2+1,Dungeon::side/2)]=0;dungeon.rebuildClearance();
  assert(launchCastle({1,0}));for(int i=0;i<12;i++)stepCastle(1.f/60,0,0);
  assert(dungeon.fits(g.x,g.z,.35f)&&g.x<Dungeon::tile*.5f);
  puts("Castle direction, invulnerability, wall collision and saved recharge verified.");

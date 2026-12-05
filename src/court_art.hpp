@@ -120,8 +120,9 @@ static void royalPiece(Mesh& m,const Unit& king){
  t=glm::scale(t,vec3(1+.085f*charge,1-.16f*charge+.10f*snap,1+.085f*charge));t=glm::rotate(t,fall*1.35f,vec3(0,0,1));
  for(auto v:model){v.p=worldAt(t,v.p);if(king.dust>.105f&&v.ink.y==8)v.ink.y=6;m.push_back(v);}
 }
-static void drawLoot(Mesh& m){
+static void drawLoot(Mesh& m,const ViewVolume& view){
  for(const auto& d:drops){
+  if(!view.containsSphere({d.x,.25f,d.z},.82f))continue;
   float h=.15f+.045f*sinf(g.clock*3+d.x);
   float x=d.x,z=d.z;
   if(d.type==Loot::Shard){

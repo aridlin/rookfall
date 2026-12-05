@@ -23,6 +23,23 @@ using glm::mat4;
 struct Vertex { vec3 p; vec2 ink; vec2 spriteUV{}; float spriteScale{}; };
 using Mesh=std::vector<Vertex>;
 
+// A conservative view test saves CPU assembly for distant effects and pieces.
+struct ViewVolume {
+ std::array<glm::vec4,6> planes;
+ explicit ViewVolume(const mat4& projection){
+  mat4 rows=glm::transpose(projection);
+  for(int axis=0;axis<3;axis++)for(int side=0;side<2;side++){
+   glm::vec4 plane=rows[3]+(side?rows[axis]:-rows[axis]);
+   planes[axis*2+side]=plane/glm::length(vec3(plane));
+  }
+ }
+ bool containsSphere(vec3 center,float radius)const{
+  for(const auto& plane:planes)
+   if(glm::dot(vec3(plane),center)+plane.w < -radius)return false;
+  return true;
+ }
+};
+
 constexpr float Pi=3.14159265f;
 float clamp(float x){return glm::clamp(x,0.f,1.f);}
 float smooth(float a,float b,float t){float u=clamp((t-a)/(b-a));return u*u*(3-2*u);}
@@ -35,18 +52,44 @@ void box(Mesh&m,vec3 p,vec3 s,float t,float k=0,mat4 transform=mat4(1)){
   quad(m,v[0],v[4],v[6],v[2],t*.59f,k);quad(m,v[1],v[3],v[7],v[5],t*.80f,k);
   quad(m,v[2],v[6],v[7],v[3],t,k);quad(m,v[0],v[1],v[5],v[4],t*.47f,k);
 }
+struct CirclePoint {float x,y,shade;};
+static const std::array<CirclePoint,49>& unitCircle(int segments){
+ // Meshes use at most 48 sides. Each sector is shared by the caps, wall and shading.
+ static const auto circles=[]{
+  std::array<std::array<CirclePoint,49>,49> data{};
+  for(int sides=3;sides<=48;sides++)for(int i=0;i<=sides;i++){
+   float angle=i*2*Pi/sides;
+   data[sides][i]={cosf(angle),sinf(angle),.68f+.32f*(.5f+.5f*cosf(angle+.7f))};
+  }
+  return data;
+ }();
+ return circles[segments];
+}
 void tube(Mesh&m,vec3 a,vec3 b,float ra,float rb,int n,float t,float k=0){
   if(glm::length(b-a)<.0001f)return;
   vec3 axis=glm::normalize(b-a),u=glm::normalize(glm::cross(axis,std::abs(axis.y)>.9f?vec3(1,0,0):vec3(0,1,0))),v=glm::cross(axis,u);
-  for(int i=0;i<n;i++){float q=2*Pi*i/n,r=2*Pi*(i+1)/n;vec3 e=u*cosf(q)+v*sinf(q),f=u*cosf(r)+v*sinf(r);
-    float shade=.68f+.32f*(.5f+.5f*cosf(q+.7f));quad(m,a+ra*e,a+ra*f,b+rb*f,b+rb*e,t*shade,k);
+  const auto& circle=unitCircle(n);
+  vec3 e=u*circle[0].x+v*circle[0].y;
+  for(int i=0;i<n;i++){
+    auto next=circle[i+1];vec3 f=u*next.x+v*next.y;
+    quad(m,a+ra*e,a+ra*f,b+rb*f,b+rb*e,t*circle[i].shade,k);
     tri(m,a,a+ra*f,a+ra*e,t*.62f,k);tri(m,b,b+rb*e,b+rb*f,t,k);
+    e=f;
   }
 }
 void ring(Mesh&m,vec3 p,float rad,float width,float start,float span,float t,float k){
-  for(int i=0;i<38;i++){float a=start+span*i/38,b=start+span*(i+1)/38;
-    vec3 u(cosf(a),0,sinf(a)),v(cosf(b),0,sinf(b));
-    quad(m,p+u*rad,p+v*rad,p+v*(rad+width),p+u*(rad+width),t,k);
+  const auto& circle=unitCircle(38);
+  const bool full=start==0&&span==2*Pi;
+  auto point=[&](int i){
+   if(full)return vec3(circle[i].x,0,circle[i].y);
+   float angle=start+span*i/38;
+   return vec3(cosf(angle),0,sinf(angle));
+  };
+  vec3 a=point(0);
+  for(int i=1;i<=38;i++){
+    vec3 b=point(i);
+    quad(m,p+a*rad,p+b*rad,p+b*(rad+width),p+a*(rad+width),t,k);
+    a=b;
   }
 }
 vec3 worldAt(mat4 t,vec3 p){return vec3(t*glm::vec4(p,1));}
@@ -135,6 +178,7 @@ const int grid[16]=int[](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
 void main(){
   ivec2 cell=(ivec2(gl_FragCoord.xy)/max(1,ditherCell))&3;
   float threshold=(float(grid[cell.y*4+cell.x])+.5)/16.;
+#ifndef OPAQUE_MAP
   gl_FragDepth=gl_FragCoord.z;
   if(kind==19){
     float route=1.5+3.4*sin(uv.y*.19)+1.8*sin(uv.y*.46);
@@ -145,28 +189,30 @@ void main(){
   if(kind==14||kind>=16){
     vec2 tile=vec2(mod(cellId,16.),floor(cellId/16.));
     vec4 texel=texture(sprites,(tile+clamp(uv,.001,.999))/vec2(16,16));
-    if(texel.a<.5)discard;
-    vec3 surface=pos+normalize(eye-pos)*(texel.b*128.-32.)*unit;
+    float tone=texel.r;
+    if(tone<.5/255.)discard;
+    bool dyed=tone>253.5/255.&&tone<254.5/255.;
+    vec3 surface=pos+normalize(eye-pos)*(texel.g*128.-32.)*unit;
     vec4 projected=vp*vec4(surface,1.);
     gl_FragDepth=.5+.5*projected.z/projected.w-.00006;
-    if(kind==21){outColor=vec4(texel.r<.14?vec3(0):accent,1);return;}
+    if(kind==21){outColor=vec4(tone<.14?vec3(0):accent,1);return;}
     if(kind==20){
-      if(texel.r>.12&&texel.g<.5&&threshold>.14)discard;
+      if(tone>.12&&!dyed&&threshold>.14)discard;
       outColor=vec4(accent,1);return;
     }
     float zig=.46+.034*sin(uv.y*34.)+.023*sin(uv.y*73.);
     if((kind==17 && uv.x>zig)||(kind==18 && uv.x<=zig))discard;
     bool fracture=kind>=16 && (abs(uv.x-zig)<.019 ||
         (uv.y>.41 && uv.y<.59 && abs(uv.x-zig-(.59-uv.y)*.76)<.015));
-    vec3 pigment=texel.g>.5?accent:vec3(step(threshold,texel.r));
+    vec3 pigment=dyed?accent:vec3(step(threshold,tone));
     if(fracture)pigment=abs(uv.x-zig)<.009?vec3(0):accent;
     if(impactFrame==1)pigment=kind>=16?accent:vec3(1);
     outColor=vec4(pigment,1);return;
   }
+#endif
   if(impactFrame==1){outColor=vec4(kind==1||kind==4?accent:kind>=11?vec3(0):vec3(1),1);return;}
   float shade=level;
   if(kind==11){
-    float u=uv.x*length(vec2(dFdx(pos.x)+dFdy(pos.x),dFdx(pos.z)+dFdy(pos.z)));
     float along=abs(dFdx(pos.x))+abs(dFdy(pos.x))>abs(dFdx(pos.z))+abs(dFdy(pos.z))?pos.x:pos.z;
     float seam=abs(fract(along*.25+.5)-.5)*4.;
     float edge=min(pos.y,4.2-pos.y);
@@ -204,7 +250,11 @@ void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,float scale,float tilt,
   for(int j=0;j<6;j++){m[m.size()-6+j].spriteUV=uv[j];m[m.size()-6+j].spriteScale=scale;}
 }
 void contact(Mesh&m,vec3 p,float radius){
-  for(int i=0;i<20;i++){float a=i*Pi/10,b=(i+1)*Pi/10;
-    tri(m,p,p+vec3(cosf(a)*radius,0,sinf(a)*radius*.76f),p+vec3(cosf(b)*radius,0,sinf(b)*radius*.76f),1.18,15);}
+ const auto& circle=unitCircle(20);
+ auto point=[&](int i){return p+vec3(circle[i].x*radius,0,circle[i].y*radius*.76f);};
+ vec3 a=point(0);
+ for(int i=1;i<=20;i++){
+  vec3 b=point(i);tri(m,p,a,b,1.18,15);a=b;
+ }
 }
 #include "angles.hpp"

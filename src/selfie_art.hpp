@@ -153,13 +153,13 @@ static void drawSelfieScene(float age,int pose){
  glUniform1i(uDither,ditherCells[ditherIndex]);glUniform1i(uImpact,0);
  glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3fv(uEye,1,glm::value_ptr(worldEye));
  if(drawnGeneration!=dungeon.generation)createMap();
- drawMesh(0,mapMesh);
+ drawDungeonMap(vp);
  auto& m=actorsMesh;m.clear();
  spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
  // Other pieces and physical drops stay in the shot where the player left them.
- drawLoot(m);
+ ViewVolume view(vp);drawLoot(m,view);
  for(const Unit& u:units){
-  if(u.hp<=0||std::hypot(u.x-g.x,u.z-g.z)>12.f)continue;
+  if(u.hp<=0||std::hypot(u.x-g.x,u.z-g.z)>12.f||!view.containsSphere({u.x,1.f,u.z},3.5f+u.y))continue;
   if(u.kind==4){royalPiece(m,u);continue;}
   vec3 at(u.x,.01f,u.z);
   contact(m,at,.36f);at.y+=u.y;

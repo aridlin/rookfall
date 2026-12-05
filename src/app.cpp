@@ -47,8 +47,9 @@ static vec2 stick{},anchor{};
 static CeilingRig rig;
 static Mesh mapMesh,actorsMesh,ui,rookOutline;
 static unsigned drawnGeneration=0;
-static GLuint prog,buffers[3];
+static GLuint prog,mapProgram,buffers[3],vertexArrays[3];
 static GLint uEye,uVP,uImpact,uAccent,uDither;
+static GLint mapVP,mapAccent,mapDither;
 struct Button{float x,y,w,h;int id;};
 static std::vector<Button> buttons;
 static int hovered=-1, pointerPress=-1, keyPress=-1;
@@ -306,18 +307,41 @@ static void tickFrame(float elapsed){
 static void createMap(){
  mapMesh.clear();
  constexpr float half=Dungeon::tile*.5f;
+ auto edge=[](int cell){return Dungeon::center(cell)-half;};
+ std::array<unsigned char,Dungeon::area> remaining=dungeon.floor;
+ // Merge coplanar runs. Floor and wall ink are projected in world space.
  for(int z=1;z<Dungeon::side-1;z++)for(int x=1;x<Dungeon::side-1;x++){
-  if(!dungeon.open(x,z))continue;
-  float cx=Dungeon::center(x),cz=Dungeon::center(z);
-  float l=cx-half,r=cx+half,t=cz-half,b=cz+half;
-  quad(mapMesh,{l,0,t},{r,0,t},{r,0,b},{l,0,b},1,12);
-  auto wall=[&](float x1,float z1,float x2,float z2){
-   quad(mapMesh,{x1,0,z1},{x2,0,z2},{x2,4.2,z2},{x1,4.2,z1},1,11);
-  };
-  if(!dungeon.open(x-1,z))wall(l,t,l,b);
-  if(!dungeon.open(x+1,z))wall(r,b,r,t);
-  if(!dungeon.open(x,z-1))wall(r,t,l,t);
-  if(!dungeon.open(x,z+1))wall(l,b,r,b);
+  if(!remaining[Dungeon::index(x,z)])continue;
+  int endX=x+1,endZ=z+1;
+  while(remaining[Dungeon::index(endX,z)])++endX;
+  while(endZ<Dungeon::side-1){
+   auto row=remaining.begin()+Dungeon::index(x,endZ);
+   if(std::find(row,row+(endX-x),0)!=row+(endX-x))break;
+   ++endZ;
+  }
+  for(int row=z;row<endZ;row++)std::fill_n(remaining.begin()+Dungeon::index(x,row),endX-x,0);
+  quad(mapMesh,{edge(x),0,edge(z)},{edge(endX),0,edge(z)},
+       {edge(endX),0,edge(endZ)},{edge(x),0,edge(endZ)},1,12);
+ }
+ auto wall=[&](float x1,float z1,float x2,float z2){
+  quad(mapMesh,{x1,0,z1},{x2,0,z2},{x2,4.2f,z2},{x1,4.2f,z1},1,11);
+ };
+ for(int row=1;row<Dungeon::side-1;row++)for(int facing:{-1,1}){
+  for(bool horizontal:{true,false}){
+   auto exposed=[&](int along){
+    return horizontal?(dungeon.open(along,row)&&!dungeon.open(along,row+facing))
+                    :(dungeon.open(row,along)&&!dungeon.open(row+facing,along));
+   };
+   for(int a=1;a<Dungeon::side-1;){
+    if(!exposed(a)){++a;continue;}
+    int b=a+1;
+    while(b<Dungeon::side-1&&exposed(b))++b;
+    float fixed=edge(row+(facing>0)),lo=edge(a),hi=edge(b);
+    if(horizontal)wall(facing<0?hi:lo,fixed,facing<0?lo:hi,fixed);
+    else wall(fixed,facing<0?lo:hi,fixed,facing<0?hi:lo);
+    a=b;
+   }
+  }
  }
  // Inlaid corner marks give each chamber a recognizable floor boundary.
  for(int i=0;i<9;i++){
@@ -342,24 +366,49 @@ static void initGame(){
  if(!linked){char msg[2048];glGetProgramInfoLog(prog,sizeof msg,nullptr,msg);fprintf(stderr,"%s\n",msg);exit(1);}
  glUseProgram(prog);uEye=glGetUniformLocation(prog,"eye");uVP=glGetUniformLocation(prog,"vp");
  uDither=glGetUniformLocation(prog,"ditherCell");uAccent=glGetUniformLocation(prog,"accent");uImpact=glGetUniformLocation(prog,"impactFrame");
- GLuint vao,tex;glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(3,buffers);
+ std::string mapFragment(frag);
+ mapFragment.insert(mapFragment.find('\n')+1,"#define OPAQUE_MAP\n");
+ mapProgram=glCreateProgram();
+ glAttachShader(mapProgram,compile(GL_VERTEX_SHADER,vert));
+ glAttachShader(mapProgram,compile(GL_FRAGMENT_SHADER,mapFragment.c_str()));
+ glLinkProgram(mapProgram);glGetProgramiv(mapProgram,GL_LINK_STATUS,&linked);
+ if(!linked){char msg[2048];glGetProgramInfoLog(mapProgram,sizeof msg,nullptr,msg);fprintf(stderr,"%s\n",msg);exit(1);}
+ mapVP=glGetUniformLocation(mapProgram,"vp");
+ mapAccent=glGetUniformLocation(mapProgram,"accent");
+ mapDither=glGetUniformLocation(mapProgram,"ditherCell");
+ GLuint tex;
+ glGenVertexArrays(3,vertexArrays);glGenBuffers(3,buffers);
+ for(int v=0;v<3;v++){
+  glBindVertexArray(vertexArrays[v]);glBindBuffer(GL_ARRAY_BUFFER,buffers[v]);
+  glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(Vertex),nullptr);
+  glVertexAttribPointer(1,2,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,ink));
+  glVertexAttribPointer(2,2,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,spriteUV));
+  glVertexAttribPointer(3,1,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,spriteScale));
+  for(int i=0;i<4;i++)glEnableVertexAttribArray(i);
+ }
  glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);auto atlas=generateChessAtlas();
- glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,tileSize*views,tileSize*tiers*4,0,GL_RGBA,GL_UNSIGNED_BYTE,atlas.data());
+ glTexImage2D(GL_TEXTURE_2D,0,GL_RG8,tileSize*views,tileSize*tiers*4,0,GL_RG,GL_UNSIGNED_BYTE,atlas.data());
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-
- for(int i=0;i<4;i++)glEnableVertexAttribArray(i);
  initImpact();glDisable(GL_DITHER);actorsMesh.reserve(20000);ui.reserve(21000);
 }
 static void drawMesh(int buffer,const Mesh& m){
  if(m.empty())return;
  perf.calls++;perf.triangles+=int(m.size()/3);
- glBindBuffer(GL_ARRAY_BUFFER,buffers[buffer]);
- if(buffer)glBufferData(GL_ARRAY_BUFFER,m.size()*sizeof(Vertex),m.data(),GL_STREAM_DRAW);
- glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(Vertex),nullptr);
- glVertexAttribPointer(1,2,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,ink));
- glVertexAttribPointer(2,2,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,spriteUV));
- glVertexAttribPointer(3,1,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,spriteScale));
+ glBindVertexArray(vertexArrays[buffer]);
+ if(buffer){
+  glBindBuffer(GL_ARRAY_BUFFER,buffers[buffer]);
+  glBufferData(GL_ARRAY_BUFFER,m.size()*sizeof(Vertex),m.data(),GL_STREAM_DRAW);
+ }
  glDrawArrays(GL_TRIANGLES,0,m.size());
+}
+static void drawDungeonMap(const mat4& vp){
+ glUseProgram(mapProgram);
+ glUniformMatrix4fv(mapVP,1,GL_FALSE,glm::value_ptr(vp));
+ unsigned color=accents[accent].rgb;
+ glUniform3f(mapAccent,((color>>16)&255)/255.f,((color>>8)&255)/255.f,(color&255)/255.f);
+ glUniform1i(mapDither,ditherCells[ditherIndex]);
+ drawMesh(0,mapMesh);
+ glUseProgram(prog);
 }
 static void chair(Mesh&m,mat4 pose){
  for(float side:{-.28f,.28f}){
@@ -372,10 +421,12 @@ static void chair(Mesh&m,mat4 pose){
 #include "court_art.hpp"
 #include "arsenal_art.hpp"
 #include "mint_art.hpp"
-static void worldActors(){
+static void worldActors(const mat4& vp){
  auto &m=actorsMesh;m.clear();vec3 eye=rig.lens(),p(g.x,0,g.z);
  float phase=g.phase,load=g.serial>0&&phase<.23f?sinf(Pi*phase/.23f):0;
- royalBoard(m);drawLoot(m);drawMint(m);
+ const ViewVolume view(vp);
+ royalBoard(m);drawLoot(m,view);
+ if(view.containsSphere({mintCenter.x,.4f,mintCenter.y},2.4f))drawMint(m);
  contact(m,p+vec3(0,.01,0),.55f);
  if(castleTime>0){
   vec3 dir(castleDirection.x,0,castleDirection.y),side(dir.z,0,-dir.x);
@@ -391,7 +442,10 @@ static void worldActors(){
  if(echoAt>=0)ring(m,{echoX,.026f,echoZ},1.6f-3.1f*echoAt,.045f,0,2*Pi,1,6);
  for(int i=0;i<N;i++){
   auto &e=units[i];if(e.hp<=0&&e.dead<=0)continue;
-  vec3 base(e.x,.008f,e.z);contact(m,base,.36f);
+  vec3 base(e.x,.008f,e.z);
+  float limit=e.wind>0||e.burst>0?8.f:3.5f+e.y;
+  if(!view.containsSphere(base+vec3(0,1,0),limit))continue;
+  contact(m,base,.36f);
   if(e.kind==4){royalPiece(m,e);continue;}
   enemyTell(m,e,base);
   if(e.dust>0){
@@ -414,7 +468,7 @@ static void worldActors(){
   mat4 facing=glm::rotate(glm::translate(mat4(1),p),g.heading-2.61f,{0,1,0});
   for(size_t i=first;i<m.size();i++)m[i].p=worldAt(facing,m[i].p);
  }
- for(auto &s:shots)if(s.life>0){
+ for(auto &s:shots)if(s.life>0&&view.containsSphere({s.x,.69f,s.z},.32f)){
   mat4 pose=glm::translate(mat4(1),{s.x,.69f,s.z});pose=glm::rotate(pose,s.life*19.f,{0,1,0});
   b(m,pose,{0,0,0},{.31f,.032f,.45f},.05f,8);
   b(m,pose,{0,.018f,0},{.26f,.01f,.39f},1,5);
@@ -659,8 +713,13 @@ static void hud(){
  // Nearby intersections on the feed. Keep their orientation tied to movement controls.
  auto c=Dungeon::cell(g.x,g.z);float mapX=uw-38,mapY=bottom-38;
  rect(mapX-1,mapY-1,32,32,black);rect(mapX,mapY,30,30,paper);
- for(int z=-7;z<=7;z++)for(int x=-7;x<=7;x++)if(!dungeon.open(c.x+x,c.z+z))
-  rect(mapX+2*(x+7),mapY+2*(z+7),2,2,black);
+ for(int z=-7;z<=7;z++)for(int x=-7;x<=7;){
+  if(dungeon.open(c.x+x,c.z+z)){++x;continue;}
+  int end=x+1;
+  while(end<=7&&!dungeon.open(c.x+end,c.z+z))++end;
+  rect(mapX+2*(x+7),mapY+2*(z+7),2*(end-x),2,black);
+  x=end;
+ }
  if(!mint.cleared){
   auto cell=Dungeon::cell(mintCenter.x,mintCenter.y);
   int dx=cell.x-c.x,dz=cell.z-c.z,range=std::max({7,std::abs(dx),std::abs(dz)});
@@ -685,22 +744,29 @@ static void render(){
  glViewport(0,0,fw,fh);unsigned c=accents[accent].rgb;
  glUniform1i(uDither,ditherCells[ditherIndex]);
  glUniform3f(uAccent,((c>>16)&255)/255.f,((c>>8)&255)/255.f,(c&255)/255.f);
- glClearColor(1,1,1,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+ bool cachedHit=screen==Screen::Play&&reuseImpact();
+ if(!cachedHit){
+  glClearColor(1,1,1,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+ }
  bool inDungeon=screen!=Screen::Title&&screen!=Screen::Workshop&&screen!=Screen::Replace&&(screen!=Screen::Settings||settingsParent==Screen::Paused);
  buttons.clear();ui.clear();
  if(screen==Screen::Selfie){
   drawSelfieScene(screenAge,selfiePose);
   selfieControls();
  }else if(inDungeon){
-  glEnable(GL_DEPTH_TEST);mat4 vp=rig.matrix(float(fw)/fh);vec3 eye=rig.lens();
-  glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3fv(uEye,1,glm::value_ptr(eye));
-  glUniform1i(uImpact,0);
-  if(drawnGeneration!=dungeon.generation)createMap();
-  spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
-  worldActors();drawMesh(0,mapMesh);drawMesh(1,actorsMesh);
-  // Only ink the part hidden behind a nearer piece or weapon.
-  glDepthFunc(GL_GREATER);glDepthMask(GL_FALSE);drawMesh(1,rookOutline);
-  glDepthMask(GL_TRUE);glDepthFunc(GL_LESS);impact(vp);
+  mat4 vp=rig.matrix(float(fw)/fh);
+  if(!cachedHit){
+   glEnable(GL_DEPTH_TEST);vec3 eye=rig.lens();
+   glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3f(uEye,eye.x,eye.y,eye.z);
+   glUniform1i(uImpact,0);
+   if(drawnGeneration!=dungeon.generation)createMap();
+   spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
+   worldActors(vp);drawDungeonMap(vp);drawMesh(1,actorsMesh);
+   // Only ink the part hidden behind a nearer piece or weapon.
+   glDepthFunc(GL_GREATER);glDepthMask(GL_FALSE);drawMesh(1,rookOutline);
+   glDepthMask(GL_TRUE);glDepthFunc(GL_LESS);
+  }
+  impact(vp);
   hud();
  }else if(screen==Screen::Title)title();else if(screen!=Screen::Workshop)mast();
  if(screen==Screen::Play)drawGraph();

@@ -1,6 +1,5 @@
 #pragma once
-static void drawGraph(){
- if(!perf.enabled||!perf.count)return;
+static void composeGraph(){
  float w=std::min(161.f,uw-18),x=uw-w-7,y=32,h=34;
  rect(x-1,y-1,w+2,83,black);rect(x,y,w,81,paper);
  char s[120];snprintf(s,sizeof s,"%.0f FPS   P95 %.1f   P99 %.1f MS",1000.f/perf.average,perf.p95,perf.p99);
@@ -28,4 +27,21 @@ static void drawGraph(){
  snprintf(s,sizeof s,"%d FRAMES   PEAK %.1f MS",perf.count,perf.worst);label(left+42,top+h+2,s,.66f,black);
  snprintf(s,sizeof s,"SIM %.2f   DRAW CPU %.2f MS",last.update,last.submit);label(left,y+61,s,.79f,black);
  snprintf(s,sizeof s,"%d X %d   %d DRAWS   %d TRI",fw,fh,last.calls,last.triangles);label(left,y+71,s,.75f,black);
+}
+
+// The sample ring still receives every frame. Rebuild the printed graph at
+// most once per 66 ms to avoid tessellating unchanged digits and rules.
+static void drawGraph(){
+ if(!perf.enabled||!perf.count)return;
+ static Mesh graph;
+ static float nextRefresh=-1;
+ static int width=0,height=0;
+ if(menuTime>=nextRefresh||width!=fw||height!=fh){
+  float period=1.f/15.f;
+  nextRefresh=menuTime+period;width=fw;height=fh;
+  ui.swap(graph);
+  ui.clear();composeGraph();
+  ui.swap(graph);
+ }
+ ui.insert(ui.end(),graph.begin(),graph.end());
 }

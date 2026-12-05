@@ -10,6 +10,9 @@ struct Dungeon {
  struct Cell {int x,z;};
  struct Room {Cell center;int rx,rz;};
  std::array<unsigned char,area> floor{};
+ // Prefix counts of blocked tiles give unobstructed rooms a constant-time sweep.
+ static constexpr int clearanceStride=side+1;
+ std::array<uint16_t,clearanceStride*clearanceStride> blocked{};
  std::array<short,area> distance{};
  std::array<Room,9> rooms{};
  std::array<int,area> queue{};
@@ -24,8 +27,26 @@ struct Dungeon {
   int left=coordinate(x-r),right=coordinate(x+r),top=coordinate(z-r),bottom=coordinate(z+r);
   return open(left,top)&&open(left,bottom)&&open(right,top)&&open(right,bottom);
  }
+ void rebuildClearance(){
+  blocked.fill(0);
+  for(int z=0;z<side;z++){
+   unsigned current=0;
+   for(int x=0;x<side;x++){
+    current+=!floor[index(x,z)];
+    blocked[(z+1)*clearanceStride+x+1]=blocked[z*clearanceStride+x+1]+current;
+   }
+  }
+ }
  // Exact grid crossings for a swept square footprint. Used for shots, AI and lens clearance.
  bool clear(float ax,float az,float bx,float bz,float radius)const{
+  const int left=coordinate(std::min(ax,bx)-radius);
+  const int right=coordinate(std::max(ax,bx)+radius);
+  const int top=coordinate(std::min(az,bz)-radius);
+  const int bottom=coordinate(std::max(az,bz)+radius);
+  if(left>=0&&top>=0&&right<side&&bottom<side){
+   const auto at=[&](int x,int z){return int(blocked[z*clearanceStride+x]);};
+   if(at(right+1,bottom+1)-at(left,bottom+1)-at(right+1,top)+at(left,top)==0)return true;
+  }
   auto ray=[&](float x,float z,float X,float Z){
    Cell c=cell(x,z),end=cell(X,Z);if(!open(c.x,c.z)||!open(end.x,end.z))return false;
    int sx=X>x?1:-1,sz=Z>z?1:-1;
@@ -92,6 +113,7 @@ struct Dungeon {
    link(e);for(int &v:group)if(v==b)v=a;
   }
   int loops=2+random(2);for(int i=0;i<loops;i++)link(extra[i]);
+  rebuildClearance();
   updateFlow(0,0);
  }
  static constexpr int offsets[4]={1,-1,side,-side};

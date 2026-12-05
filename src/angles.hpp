@@ -36,14 +36,17 @@ static Mesh pieceMesh(int type){
 static constexpr int tileSize=112,views=16,tiers=4;
 static std::vector<unsigned char> generateChessAtlas(){
     int width=tileSize*views,height=tileSize*tiers*4;
-    std::vector<unsigned char> result(width*height*4);
+    // Red stores the tone, with reserved values for transparency and accent. Green stores signed sprite
+    // depth mapped to a byte. A zero byte denotes empty coverage.
+    std::vector<unsigned char> result(width*height*2);
+    std::array<float,tileSize*tileSize> depth;
+    std::array<unsigned char,tileSize*tileSize> tone;
     for(int type=0;type<4;type++){
       Mesh mesh=pieceMesh(type);
       for(int tier=0;tier<tiers;tier++)for(int view=0;view<views;view++){
         float az=view*2*Pi/views,el=glm::radians(tier==3?74.f:10.f+20*tier);
         vec3 right(cosf(az),0,-sinf(az)),front(sinf(az)*cosf(el),sinf(el),cosf(az)*cosf(el)),up=glm::cross(front,right);
-        std::vector<float> depth(tileSize*tileSize,-1000),value(depth.size(),1);
-        std::vector<bool> accent(depth.size(),false);
+        depth.fill(-1000);
         for(size_t i=0;i<mesh.size();i+=3){
           vec3 a=mesh[i].p,b=mesh[i+1].p,c=mesh[i+2].p;
           auto project=[&](vec3 p){return vec2(56+glm::dot(p,right),83-glm::dot(p,up));};
@@ -56,20 +59,21 @@ static std::vector<unsigned char> generateChessAtlas(){
             if(v<0||w<0||v+w>1)continue;
             vec3 p=a+v*(b-a)+w*(c-a);int id=y*tileSize+x;float z=dot(p,front);
             if(z<depth[id])continue;
-            depth[id]=z;float lateral=dot(p,right);
-            value[id]=lateral<-9?.70f:1.f;
-            if((p.y>7&&p.y<9)||(p.y>48&&p.y<50))value[id]=.25f;
-            if(type==1 && p.y>62 && p.z>1 && std::abs(p.x-(p.y-66)*.46f)<1.5f)value[id]=0;
-            if(type==3 && p.y>61 && p.y<65 && p.z>7 && p.z<12)value[id]=0;
-            accent[id]=type==2 && p.y>55&&p.y<61;
+            depth[id]=z;
+            unsigned char ink=dot(p,right)<-9?178:255;
+            if((p.y>7&&p.y<9)||(p.y>48&&p.y<50))ink=63;
+            if(type==1 && p.y>62 && p.z>1 && std::abs(p.x-(p.y-66)*.46f)<1.5f)ink=1;
+            if(type==3 && p.y>61 && p.y<65 && p.z>7 && p.z<12)ink=1;
+            bool accent=type==2 && p.y>55&&p.y<61;
+            tone[id]=accent?254:ink;
           }
         }
         for(int y=1;y<tileSize-1;y++)for(int x=1;x<tileSize-1;x++){
           int id=y*tileSize+x;if(depth[id]<-900)continue;
           bool line=false;for(int off:{-1,1,-tileSize,tileSize})if(depth[id]-depth[id+off]>4)line=true;
-          int dest=4*((tileSize*(type*tiers+tier)+y)*width+tileSize*view+x);
-          result[dest]=line?0:static_cast<unsigned char>(255*value[id]);
-          result[dest+1]=!line&&accent[id]?255:0;result[dest+2]=static_cast<unsigned char>(glm::clamp((depth[id]+32.f)*255.f/128.f,0.f,255.f));result[dest+3]=255;
+          int dest=2*((tileSize*(type*tiers+tier)+y)*width+tileSize*view+x);
+          result[dest]=line?1:tone[id];
+          result[dest+1]=static_cast<unsigned char>(glm::clamp((depth[id]+32.f)*255.f/128.f,0.f,255.f));
         }
       }
     }

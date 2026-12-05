@@ -17,9 +17,11 @@ static void initImpact(){
   float lane=(atan(d.y,d.x)+3.14159)*10.;float seed=fract(sin(floor(lane)*74.32)*2134.8);
   float ray=abs(fract(lane)-.5)<.055&&length(d)>(75.+seed*170.)*scale?1.:0.;
   ivec2 x=ivec2(max(1,int(2.*scale)),0),y=x.yx;
-  vec2 g=vec2(lum(p+x+y)+2.*lum(p+x)+lum(p+x-y)-lum(p-x+y)-2.*lum(p-x)-lum(p-x-y),
-              lum(p+x+y)+2.*lum(p+y)+lum(p-x+y)-lum(p+x-y)-2.*lum(p-y)-lum(p-x-y));
-  vec3 ink=vec3(max(ray,step(.7,length(g))));if(phase==1&&((p.x+2*p.y)&3)==0)ink=texelFetch(capture,p,0).rgb;
+  float ne=lum(p+x+y),se=lum(p+x-y),nw=lum(p-x+y),sw=lum(p-x-y);
+  vec2 g=vec2(ne+2.*lum(p+x)+se-nw-2.*lum(p-x)-sw,
+              ne+2.*lum(p+y)+nw-se-2.*lum(p-y)-sw);
+  vec3 ink=vec3(max(ray,step(.49,dot(g,g))));
+  if(phase==1&&((p.x+2*p.y)&3)==0)ink=texelFetch(capture,p,0).rgb;
   color=vec4(ink,1.);
  })";
  hitProgram=glCreateProgram();glAttachShader(hitProgram,compile(GL_VERTEX_SHADER,vs));glAttachShader(hitProgram,compile(GL_FRAGMENT_SHADER,fs));
@@ -29,9 +31,12 @@ static void initImpact(){
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
  glActiveTexture(GL_TEXTURE0);glUseProgram(prog);
 }
+static bool reuseImpact(){
+ return flashAge<.082f&&latched&&snapW==fw&&snapH==fh;
+}
 static void impact(const mat4& vp){
  if(flashAge>=.082f){latched=false;return;}
- if(!latched||snapW!=fw||snapH!=fh){
+ if(!reuseImpact()){
   glActiveTexture(GL_TEXTURE1);
   if(snapW!=fw||snapH!=fh){glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,fw,fh,0,GL_RGB,GL_UNSIGNED_BYTE,nullptr);snapW=fw;snapH=fh;}
   glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,fw,fh);glActiveTexture(GL_TEXTURE0);latched=true;
