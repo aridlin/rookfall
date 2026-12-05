@@ -29,19 +29,32 @@ EM_JS(int,readPref,(int n),{try{return Number(localStorage.getItem('rookfall.cpp
 EM_JS(void,writePref,(int n,int value),{try{localStorage.setItem('rookfall.cpp.'+n,value);}catch(e){}});
 void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,music);}
 EM_JS(int,slotLength,(),{
- try{Module.slotHex=localStorage.getItem('rookfall.run.1')||"";return Module.slotHex.length/2;}
- catch(e){return 0;}
+ try{
+  let hex=localStorage.getItem('rookfall.run.1')||"";
+  Module.slotHex=hex;
+  return (hex.length&1)||/[^0-9a-f]/i.test(hex)?0:hex.length/2;
+ }catch(e){return 0;}
 });
 EM_JS(void,slotRead,(unsigned char* dest,int n),{
- let s=Module.slotHex;
- for(let i=0;i<n;i++)HEAPU8[dest+i]=parseInt(s.substring(i*2,i*2+2),16);
+ let hex=Module.slotHex,bytes=HEAPU8.subarray(dest,dest+n);
+ if(typeof bytes.setFromHex==='function'){bytes.setFromHex(hex);return;}
+ const nibble=code=>code<=57?code-48:(code|32)-87;
+ for(let i=0;i<n;i++)bytes[i]=(nibble(hex.charCodeAt(2*i))<<4)|nibble(hex.charCodeAt(2*i+1));
 });
 EM_JS(int,slotWrite,(const unsigned char* src,int n),{
  try{
   let key='rookfall.run.1',before=localStorage.getItem(key)||"";
   if(before!==(Module.slotHex||""))return 0;
-  let data=[];for(let i=0;i<n;i++)data.push(HEAPU8[src+i].toString(16).padStart(2,'0'));
-  let hex=data.join("");localStorage.setItem(key,hex);Module.slotHex=hex;return 1;
+  let bytes=HEAPU8.subarray(src,src+n),hex;
+  if(typeof bytes.toHex==='function')hex=bytes.toHex();
+  else{
+   let table=Module.saveHexTable;
+   if(!table)table=Module.saveHexTable=Array.from({length:256},(_,i)=>i.toString(16).padStart(2,"0"));
+   let encoded=new Array(n);
+   for(let i=0;i<n;i++)encoded[i]=table[bytes[i]];
+   hex=encoded.join("");
+  }
+  localStorage.setItem(key,hex);Module.slotHex=hex;return 1;
  }catch(e){return 0;}
 });
 static Bytes readSlot(){int n=slotLength();if(n<=0||n>int(saveLimit))return {};Bytes b(n);slotRead(b.data(),n);return b;}

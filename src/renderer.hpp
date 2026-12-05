@@ -9,6 +9,7 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <array>
 #include <chrono>
+#include <cstdint>
 #include <algorithm>
 
 #include <cmath>
@@ -166,7 +167,6 @@ precision highp float;precision highp int;
 layout(location=0) in vec3 p;
 layout(location=1) in float value;layout(location=2) in vec3 spriteInfo;layout(location=3) in float spriteScale;flat out float unit;
 uniform mat4 vp;
-uniform int impactFrame;
 out vec2 uv;out vec3 pos;flat out int kind;flat out float cellId;flat out float level;
 void main(){
   gl_Position=vp*vec4(p,1.);
@@ -181,7 +181,6 @@ void main(){
   else if (ink==7 || ink==1) tone=0.;
   else if (ink==2) tone=value>.41?1.:.5;
   else tone=value<.34?0.:value<.54?.5:.95;
-  if(impactFrame==1 && ink<3) tone=floor(tone*4.)*.25;
   level=2.*tone;
 }
 )";
@@ -189,21 +188,22 @@ const char* frag=R"(#version 300 es
 precision highp float;precision highp int;
 uniform float inverseDitherCell;uniform sampler2D sprites;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
 out vec4 outColor;
-uniform vec3 accent;uniform vec3 eye;uniform mat4 vp;uniform int impactFrame;flat in float unit;
-const int grid[16]=int[](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
-void main(){
-  // Pixel centers are half-integers. Multiplying by the reciprocal preserves
-  // the cell boundaries without doing a per-fragment integer division.
+uniform vec3 accent;uniform vec3 eye;uniform mat4 vp;flat in float unit;
+float ditherThreshold(){
+  // Pixel centers are half-integers. A reciprocal preserves cell boundaries.
   ivec2 cell=ivec2(gl_FragCoord.xy*inverseDitherCell)&3;
-  float threshold=(float(grid[cell.y*4+cell.x])+.5)/16.;
+  int both=cell.x^cell.y;
+  int rank=((both&1)<<3)+((cell.y&1)<<2)+(both&2)+(cell.y>>1);
+  return (float(rank)+.5)/16.;
+}
+vec3 grayInk(float shade){
+  if(shade<.5/16.)return vec3(0);
+  if(shade>=15.5/16.)return vec3(1);
+  return vec3(step(ditherThreshold(),shade));
+}
+void main(){
 #ifndef OPAQUE_MAP
   gl_FragDepth=gl_FragCoord.z;
-  if(kind==19){
-    float route=1.5+3.4*sin(uv.y*.19)+1.8*sin(uv.y*.46);
-    float d=abs(uv.x-route);
-    bool branch=uv.y>30. && uv.y<48. && abs(uv.x-route-(48.-uv.y)*.55)<1.9;
-    outColor=vec4((d<2.1||branch)?accent:vec3(step(threshold,cellId)),1);return;
-  }
   if(kind==14||kind>=16){
     vec2 tile=vec2(mod(cellId,16.),floor(cellId/16.));
     vec4 texel=texture(sprites,(tile+clamp(uv,.001,.999))/vec2(16,16));
@@ -215,23 +215,25 @@ void main(){
     gl_FragDepth=.5+.5*projected.z/projected.w-.00006;
     if(kind==21){outColor=vec4(tone<.14?vec3(0):accent,1);return;}
     if(kind==20){
-      if(tone>.12&&!dyed&&threshold>.14)discard;
+      if(tone>.12&&!dyed&&ditherThreshold()>.14)discard;
       outColor=vec4(accent,1);return;
     }
-    float zig=.46+.034*sin(uv.y*34.)+.023*sin(uv.y*73.);
-    if((kind==17 && uv.x>zig)||(kind==18 && uv.x<=zig))discard;
-    bool fracture=kind>=16 && (abs(uv.x-zig)<.019 ||
-        (uv.y>.41 && uv.y<.59 && abs(uv.x-zig-(.59-uv.y)*.76)<.015));
-    vec3 pigment=dyed?accent:vec3(step(threshold,tone));
-    if(fracture)pigment=abs(uv.x-zig)<.009?vec3(0):accent;
-    if(impactFrame==1)pigment=kind>=16?accent:vec3(1);
+    if(kind==16){
+      float zig=.46+.034*sin(uv.y*34.)+.023*sin(uv.y*73.);
+      bool fracture=abs(uv.x-zig)<.019 ||
+          (uv.y>.41 && uv.y<.59 && abs(uv.x-zig-(.59-uv.y)*.76)<.015);
+      if(fracture){outColor=vec4(abs(uv.x-zig)<.009?vec3(0):accent,1);return;}
+    }
+    vec3 pigment=dyed?accent:grayInk(tone);
     outColor=vec4(pigment,1);return;
   }
 #endif
-  if(impactFrame==1){outColor=vec4(kind==1||kind==4?accent:kind>=11?vec3(0):vec3(1),1);return;}
+  if(kind==1||kind==4||kind==6){outColor=vec4(accent,1);return;}
+  if(kind==5){outColor=vec4(1);return;}
+  if(kind==7){outColor=vec4(0,0,0,1);return;}
   float shade=level;
   if(kind==11){
-    float along=abs(dFdx(pos.x))+abs(dFdy(pos.x))>abs(dFdx(pos.z))+abs(dFdy(pos.z))?pos.x:pos.z;
+    float along=cellId>.5?pos.x:pos.z;
     float seam=abs(fract(along*.25+.5)-.5)*4.;
     float edge=min(pos.y,4.2-pos.y);
     shade=edge<.029 || seam<.013 ? 0.:mix(1.30,2.,smoothstep(.0,.54,edge));
@@ -247,9 +249,8 @@ void main(){
   }
   if(kind==13)shade=1.94;
   if(kind==15)shade=cellId;
-  if(kind==10){if(threshold>cellId)discard;shade=0.;}
-  if(kind==4)shade=0.;
-  outColor=vec4((kind==4||kind==6||kind==1)?accent:vec3(step(threshold,shade*.5)),1.);
+  if(kind==10){if(ditherThreshold()>cellId)discard;shade=0.;}
+  outColor=vec4(grayInk(shade*.5),1.);
 }
 )";
 static vec3 spriteRight(1,0,0);

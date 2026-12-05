@@ -49,7 +49,7 @@ static Mesh mapMesh,actorsMesh,actorSprites,ui,rookOutline;
 static unsigned drawnGeneration=0;
 static GLuint prog,mapProgram,buffers[5],vertexArrays[5];
 static bool graphUploadNeeded=true;
-static GLint uEye,uVP,uImpact,uAccent,uDither;
+static GLint uEye,uVP,uAccent,uDither;
 static GLint mapVP,mapAccent,mapDither;
 struct Button{float x,y,w,h;int id;};
 static std::vector<Button> buttons;
@@ -325,7 +325,7 @@ static void createMap(){
        {edge(endX),0,edge(endZ)},{edge(x),0,edge(endZ)},1,12);
  }
  auto wall=[&](float x1,float z1,float x2,float z2){
-  quad(mapMesh,{x1,0,z1},{x2,0,z2},{x2,4.2f,z2},{x1,4.2f,z1},1,11);
+  quad(mapMesh,{x1,0,z1},{x2,0,z2},{x2,4.2f,z2},{x1,4.2f,z1},x1!=x2?1.f:0.f,11);
  };
  for(int row=1;row<Dungeon::side-1;row++)for(int facing:{-1,1}){
   for(bool horizontal:{true,false}){
@@ -366,7 +366,7 @@ static void initGame(){
  glLinkProgram(prog);GLint linked=0;glGetProgramiv(prog,GL_LINK_STATUS,&linked);
  if(!linked){char msg[2048];glGetProgramInfoLog(prog,sizeof msg,nullptr,msg);fprintf(stderr,"%s\n",msg);exit(1);}
  glUseProgram(prog);uEye=glGetUniformLocation(prog,"eye");uVP=glGetUniformLocation(prog,"vp");
- uDither=glGetUniformLocation(prog,"inverseDitherCell");uAccent=glGetUniformLocation(prog,"accent");uImpact=glGetUniformLocation(prog,"impactFrame");
+ uDither=glGetUniformLocation(prog,"inverseDitherCell");uAccent=glGetUniformLocation(prog,"accent");
  std::string mapFragment(frag);
  mapFragment.insert(mapFragment.find('\n')+1,"#define OPAQUE_MAP\n");
  mapProgram=glCreateProgram();
@@ -769,7 +769,7 @@ static void render(){
   if(!cachedHit){
    glEnable(GL_DEPTH_TEST);vec3 eye=rig.lens();
    glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3f(uEye,eye.x,eye.y,eye.z);
-   glUniform1i(uImpact,0);
+
    if(drawnGeneration!=dungeon.generation)createMap();
    spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
    worldActors(vp);
@@ -783,7 +783,7 @@ static void render(){
   hud();
  }else if(screen==Screen::Title)title();else if(screen!=Screen::Workshop)mast();
  if(screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Selfie)panel();
- glDisable(GL_DEPTH_TEST);glUniform1i(uImpact,0);
+ glDisable(GL_DEPTH_TEST);
  mat4 ortho=glm::ortho(0.f,uw,uh,0.f);
  if(screen==Screen::Title){
   glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(ortho));glUniform3f(uEye,0,0,100);

@@ -1,6 +1,10 @@
 // Orthographic view atlas. Coordinates follow the profile.svg construction drawing.
 struct Section {float r,h;};
-static Mesh pieceMesh(int type){
+struct AtlasMesh {
+ std::vector<vec3> points;
+ std::vector<uint16_t> triangles;
+};
+static AtlasMesh pieceMesh(int type){
     Mesh m;
     std::vector<Section> profile={{0,0},{25,0},{26,3},{25,7},{21,8},{21,11},{17,13}};
     for(int j=1;j<=16;j++){float t=j/16.f,u=1-t;
@@ -10,10 +14,16 @@ static Mesh pieceMesh(int type){
     else if(type==2){for(Section s:{Section{18,56},{18,65},{0,65}})profile.push_back(s);}
     else if(type==1){for(Section s:{Section{6,55},{11,61},{12,66},{10,72},{3,81},{0,84}})profile.push_back(s);}
     else for(int j=0;j<=20;j++){float a=-1.05f+(Pi/2+1.05f)*j/20;profile.push_back({12*cosf(a),65+12*sinf(a)});}
-    for(size_t j=1;j<profile.size();j++)for(int k=0;k<48;k++){
-        auto point=[](Section s,float a){return vec3(s.r*cosf(a),s.h,s.r*sinf(a));};
-        float a=k*2*Pi/48,b=(k+1)*2*Pi/48;
-        quad(m,point(profile[j-1],a),point(profile[j-1],b),point(profile[j],b),point(profile[j],a),1);
+    AtlasMesh atlas;
+    constexpr int segments=48,stride=segments+1;
+    atlas.points.reserve(profile.size()*stride);
+    atlas.triangles.reserve((profile.size()-1)*segments*6);
+    const auto& circle=unitCircle(segments);
+    for(const auto& section:profile)for(int k=0;k<=segments;k++)
+        atlas.points.emplace_back(section.r*circle[k].x,section.h,section.r*circle[k].y);
+    for(unsigned row=1;row<profile.size();row++)for(unsigned side=0;side<segments;side++){
+        uint16_t a=(row-1)*stride+side,b=row*stride+side;
+        atlas.triangles.insert(atlas.triangles.end(),{a,uint16_t(a+1),uint16_t(b+1),a,uint16_t(b+1),b});
     }
     if(type==2)for(int j=0;j<6;j++){
         mat4 rot=glm::rotate(mat4(1),j*Pi/3,{0,1,0});
@@ -31,7 +41,11 @@ static Mesh pieceMesh(int type){
          for(float x:{-6.f,6.f})tri(m,v({-2,51},x),v(a,x),v(b,x),1);
         }
     }
-    return m;
+    for(const auto& vertex:m){
+        atlas.triangles.push_back(static_cast<uint16_t>(atlas.points.size()));
+        atlas.points.push_back(vertex.p);
+    }
+    return atlas;
 }
 static constexpr int tileSize=112,views=16,tiers=4;
 static std::vector<unsigned char> generateChessAtlas(){
@@ -42,21 +56,36 @@ static std::vector<unsigned char> generateChessAtlas(){
     std::vector<float> depth(tileSize*tileSize);
     std::vector<unsigned char> tone(tileSize*tileSize);
     for(int type=0;type<4;type++){
-      Mesh mesh=pieceMesh(type);
+      AtlasMesh mesh=pieceMesh(type);
+      std::vector<vec2> projected(mesh.points.size());
       for(int tier=0;tier<tiers;tier++)for(int view=0;view<views;view++){
         float az=view*2*Pi/views,el=glm::radians(tier==3?74.f:10.f+20*tier);
         vec3 right(cosf(az),0,-sinf(az)),front(sinf(az)*cosf(el),sinf(el),cosf(az)*cosf(el)),up=glm::cross(front,right);
         std::fill(depth.begin(),depth.end(),-1000);
-        for(size_t i=0;i<mesh.size();i+=3){
-          vec3 a=mesh[i].p,b=mesh[i+1].p,c=mesh[i+2].p;
-          auto project=[&](vec3 p){return vec2(56+glm::dot(p,right),83-glm::dot(p,up));};
-          vec2 A=project(a),B=project(b),C=project(c);
+        for(size_t i=0;i<mesh.points.size();i++){
+          vec3 point=mesh.points[i];
+          projected[i]={56+glm::dot(point,right),83-glm::dot(point,up)};
+        }
+        for(size_t i=0;i<mesh.triangles.size();i+=3){
+          unsigned first=mesh.triangles[i],second=mesh.triangles[i+1],third=mesh.triangles[i+2];
+          vec3 a=mesh.points[first],b=mesh.points[second],c=mesh.points[third];
+          vec2 A=projected[first],B=projected[second],C=projected[third];
           auto cross=[](vec2 p,vec2 q){return p.x*q.y-p.y*q.x;};
           float area=cross(B-A,C-A);if(std::abs(area)<.0001f)continue;
-          for(int y=std::max(0,(int)floor(std::min({A.y,B.y,C.y})));y<=std::min(tileSize-1,(int)ceil(std::max({A.y,B.y,C.y})));y++)
-          for(int x=std::max(0,(int)floor(std::min({A.x,B.x,C.x})));x<=std::min(tileSize-1,(int)ceil(std::max({A.x,B.x,C.x})));x++){
-            vec2 q=vec2(x+.5f,y+.5f)-A;float v=cross(q,C-A)/area,w=cross(B-A,q)/area;
-            if(v<0||w<0||v+w>1)continue;
+          float facing=area<0?-1.f:1.f;
+          const float bound=std::abs(area)*(1.f+1e-5f);
+          const int top=std::max(0,int(floor(std::min({A.y,B.y,C.y}))));
+          const int bottom=std::min(tileSize-1,int(ceil(std::max({A.y,B.y,C.y}))));
+          const int left=std::max(0,int(floor(std::min({A.x,B.x,C.x}))));
+          const int rightEdge=std::min(tileSize-1,int(ceil(std::max({A.x,B.x,C.x}))));
+          for(int y=top;y<=bottom;y++)for(int x=left;x<=rightEdge;x++){
+            vec2 q=vec2(x+.5f,y+.5f)-A;
+            float vNumerator=cross(q,C-A)*facing,wNumerator=cross(B-A,q)*facing;
+            // Keep the original division for points near the edge. Most
+            // bounding-box pixels outside the triangle never need it.
+            if(vNumerator<0||wNumerator<0||vNumerator+wNumerator>bound)continue;
+            float v=vNumerator/std::abs(area),w=wNumerator/std::abs(area);
+            if(v+w>1)continue;
             vec3 p=a+v*(b-a)+w*(c-a);int id=y*tileSize+x;float z=dot(p,front);
             if(z<depth[id])continue;
             depth[id]=z;
