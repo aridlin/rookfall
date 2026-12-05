@@ -16,6 +16,12 @@ void playClip(int id,float gain);
 void savePrefs();
 extern "C" unsigned runSeed();
 enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie};
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+static constexpr int settingsBack=6;
+static bool frameSync=true;
+#else
+static constexpr int settingsBack=5;
+#endif
 static Screen screen=Screen::Title,settingsParent=Screen::Title;
 static Screen selfieParent=Screen::Play;
 static int selfiePose=0;
@@ -188,7 +194,10 @@ static void invoke(int id){
   if(id==2)ditherIndex=(ditherIndex+1)%6;
   if(id==3)toggleGraph();
   if(id==4)music=!music;
-  if(id==5)show(settingsParent,settingsParent==Screen::Title?1:0);
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+  if(id==5)frameSync=!frameSync;
+#endif
+  if(id==settingsBack)show(settingsParent,settingsParent==Screen::Title?1:0);
   savePrefs();break;
  case Screen::Paused:
   if(id==3)openSelfie();
@@ -234,9 +243,9 @@ static void inputKey(int k,bool down,bool repeat){
  }
  if(!down||repeat)return;
  hovered=pointerPress=keyPress=-1;
- if(k==5){if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(5);return;}
+ if(k==5){if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
  if(k>=6&&k<9){if(screen==Screen::Upgrade||screen==Screen::Promotion)invoke(k-6);else if(screen==Screen::Title)starting=k-6;return;}
- int count=screen==Screen::Settings?6:screen==Screen::Title?4:screen==Screen::Over?2:3;
+ int count=screen==Screen::Settings?settingsBack+1:screen==Screen::Title?4:screen==Screen::Over?2:3;
  if(screen==Screen::Upgrade||screen==Screen::Paused)count=4;
  if(screen==Screen::Workshop)count=StockCount+1;
  if(screen==Screen::Settings&&focused==0&&(k==0||k==1)){
@@ -706,7 +715,7 @@ static void title(){
 #include "viewfinder.hpp"
 #include "workshop.hpp"
 static void panel(){
- float ph=screen==Screen::Paused?177.f:screen==Screen::Settings?216.f:screen==Screen::Workshop?248.f:screen==Screen::Upgrade?191.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
+ float ph=screen==Screen::Paused?177.f:screen==Screen::Settings?71.f+29.f*settingsBack:screen==Screen::Workshop?248.f:screen==Screen::Upgrade?191.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
  rect(x-3,y-3,w+6,ph+6,red);rect(x-1,y-1,w+2,ph+2,black);rect(x,y,w,ph,paper);
  const char* title=screen==Screen::Workshop?"WORKSHOP":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"PROMOTION":screen==Screen::Upgrade?"UPGRADE":screen==Screen::Paused?"PAUSED":"RUN OVER";
  label(x+10,y+11,title,2.4f,black);rect(x+10,y+34,w-20,1,black);
@@ -722,7 +731,10 @@ static void panel(){
   snprintf(s,sizeof s,"DITHER / %d PX",ditherCells[ditherIndex]);button(2,x+10,y+95,w-20,s);
   button(3,x+10,y+124,w-20,perf.enabled?"FRAME GRAPH / ON":"FRAME GRAPH / OFF");
   button(4,x+10,y+153,w-20,music?"MUSIC / ON":"MUSIC / OFF");
-  button(5,x+10,y+182,w-20,"BACK");
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+  button(5,x+10,y+182,w-20,frameSync?"FRAME RATE / SYNC":"FRAME RATE / UNCAPPED");
+#endif
+  button(settingsBack,x+10,y+37+29*settingsBack,w-20,"BACK");
  }else if(screen==Screen::Promotion||screen==Screen::Upgrade){
   const char* titles[]={"IRON TEMPER","HEARTWOOD","LODESTONE"};
   const char* details[]={"+1 DAMAGE TO EVERY WEAPON","+2 MAX HEALTH","PULL DROPS FROM FARTHER AWAY"};

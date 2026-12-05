@@ -2,7 +2,7 @@
 
 A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile chess pieces. Start with a pneumatic hammer, steel chair, or throwing cards. Break the Iron King’s formation, take his crown, and descend. On the next floor the Glass Regent cuts files across the board and commits to a sweeping slide.
 
-**[Play in your browser](https://aridlin.pl/rookfall/)** · **[Download for Linux, Windows or Android](https://github.com/aridlin/rookfall/releases/latest)** · **[Watch the gameplay demo with sound](media/demo.mp4)**
+**[Play in your browser](https://aridlin.pl/rookfall/)** · **[Linux executable](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Linux-x64)** · **[Windows EXE](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Windows-x64.exe)** · **[Android APK](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Android.apk)** · **[Watch the gameplay demo with sound](media/demo.mp4)**
 
 [![Gameplay from the current demo showing the Iron King encounter](media/iron-king.png)](media/demo.mp4)
 
@@ -31,7 +31,7 @@ Level 3 Throwing Cards and Marked Cards unlock **Bank Shot**. The first wall reb
 
 The sixteen-bar percussion score adds layers during boss fights and mint encounters. Every instrument comes from a recorded metal or wooden object. Music has its own switch in Settings.
 
-On the title screen, tap the weapon or use Left/Right to cycle the loadout. Use Up/Down to focus a button and release Enter or Space to select it. Press F3 for frame timings, or enable the graph under Settings. Accent color, dither size, and sound are configurable.
+On the title screen, tap the weapon or use Left/Right to cycle the loadout. Use Up/Down to focus a button and release Enter or Space to select it. Press F3 for frame timings, or enable the graph under Settings. Accent color, dither size, and sound are configurable. On desktop, set **Frame Rate** to **Uncapped** to request presentation without sync.
 
 ## Build
 
@@ -41,8 +41,10 @@ The game uses C++17 and a three-tone GPU renderer. The dungeon, directional ches
 | --- | --- |
 | Linux | Install SDL2 and OpenGL ES 3 development files, a C++ compiler, and pkg-config. Run `./build.sh native`, then `./rookfall`. |
 | Browser | Activate Emscripten 7.0.0, run `./build.sh web`, then `python3 -m http.server --directory public`. |
-| Windows x64 | On Linux with MinGW-w64, set `SDL2_MINGW` to the x64 SDL2 development tree and run `ports/windows/build.sh`. Keep the generated EXE and SDL2.dll together. |
+| Windows x64 | On Linux with MinGW-w64 and Python 3, set `SDL2_MINGW` to the x64 SDL2 development tree and run `ports/windows/build.sh` to produce the standalone EXE. |
 | Android | On Linux, set `ANDROID_HOME`, `ANDROID_NDK_HOME`, `APK_KEYSTORE`, `APK_KEY_ALIAS`, and `APK_STORE_PASS`. Run `ports/android/build.sh` with a JDK, SDK 35, build-tools 35.0.0, and NDK r27. |
+
+The Linux download embeds SDL and uses the system's OpenGL ES driver. Make it executable after downloading with `chmod +x Rookfall-Linux-x64`, then run `./Rookfall-Linux-x64`. To reproduce the standalone build, set `SDL2_SOURCE` to the extracted SDL2 2.32.10 source and run `ports/linux/build-standalone.sh` with CMake, Python 3, and the Linux display, audio, and GLES development headers. Both desktop downloads include third-party notices, available with `--licenses`.
 
 ## Benchmark on Linux
 

@@ -162,11 +162,32 @@ static std::string prefs(){
  std::string path=std::string(dir)+"settings";SDL_free(dir);return path;
 }
 static std::filesystem::path slotPath(){auto f=prefs();if(f.empty())return {};return std::filesystem::u8path(f).parent_path()/"run.rf";}
-void savePrefs(){if(FILE* f=fopen(prefs().c_str(),"w")){fprintf(f,"%d %d %d %d %d %d\n",accent,sound,best,ditherIndex,perf.enabled,music);fclose(f);}}
+void savePrefs(){if(FILE* f=fopen(prefs().c_str(),"w")){fprintf(f,"%d %d %d %d %d %d %d\n",accent,sound,best,ditherIndex,perf.enabled,music,frameSync);fclose(f);}}
 unsigned runSeed(){return unsigned(std::time(nullptr))^unsigned(SDL_GetPerformanceCounter());}
 #ifndef ROOK_BENCH
 #include "icon.hpp"
-int main(){
+#ifdef ROOK_EMBED_NOTICES
+#include "third_party_notices.hpp"
+static void printNotices(){
+#ifdef _WIN32
+ auto output=GetStdHandle(STD_OUTPUT_HANDLE);
+ if(!output||output==INVALID_HANDLE_VALUE){
+  AttachConsole(ATTACH_PARENT_PROCESS);
+  output=GetStdHandle(STD_OUTPUT_HANDLE);
+ }
+ DWORD written=0;
+ if(!output||output==INVALID_HANDLE_VALUE||
+    !WriteFile(output,thirdPartyNotices,sizeof thirdPartyNotices-1,&written,nullptr))
+  MessageBoxA(nullptr,thirdPartyNotices,"Rookfall licenses",MB_OK);
+#else
+ fputs(thirdPartyNotices,stdout);
+#endif
+}
+#endif
+int main(int argc,char** argv){
+#ifdef ROOK_EMBED_NOTICES
+ if(argc==2&&std::strcmp(argv[1],"--licenses")==0){printNotices();return 0;}
+#endif
  SDL_SetMainReady();
  if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO)<0){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
 #ifdef _WIN32
@@ -187,9 +208,13 @@ int main(){
  if(!loadGL()){SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Rookfall","OpenGL 3.3 is required.",win);return 1;}
 #endif
  setWindowIcon(win);
- bool paceOnCpu=SDL_GL_SetSwapInterval(1)!=0||SDL_GL_GetSwapInterval()==0;
  initGame();loadSlot();touch=SDL_GetNumTouchDevices()>0;
- if(FILE* f=fopen(prefs().c_str(),"r")){int a,s,b,d=1,graph=0,m=1;if(fscanf(f,"%d%d%d%d%d%d",&a,&s,&b,&d,&graph,&m)>=3){music=m!=0;perf.enabled=graph!=0;accent=std::clamp(a,0,accentCount-1);sound=s;best=b;ditherIndex=std::clamp(d,0,5);}fclose(f);}
+ if(FILE* f=fopen(prefs().c_str(),"r")){int a,s,b,d=1,graph=0,m=1,sync=1;if(fscanf(f,"%d%d%d%d%d%d%d",&a,&s,&b,&d,&graph,&m,&sync)>=3){music=m!=0;perf.enabled=graph!=0;accent=std::clamp(a,0,accentCount-1);sound=s;best=b;ditherIndex=std::clamp(d,0,5);frameSync=sync!=0;}fclose(f);}
+ auto setFramePacing=[]{
+  int result=SDL_GL_SetSwapInterval(frameSync?1:0);
+  return frameSync&&(result!=0||SDL_GL_GetSwapInterval()==0);
+ };
+ bool appliedSync=frameSync,paceOnCpu=setFramePacing();
  const double frequency=SDL_GetPerformanceFrequency();
  double last=SDL_GetPerformanceCounter(),nextPresent=last;
  bool running=true;
@@ -220,6 +245,7 @@ int main(){
   }
   if(!running)break;
   double now=SDL_GetPerformanceCounter();
+  if(appliedSync!=frameSync){appliedSync=frameSync;paceOnCpu=setFramePacing();nextPresent=now;}
   double elapsed=wait!=0&&preceding!=screen?0:(now-last)/frequency;
   bool presented=runFrame(elapsed);last=now;
   if(presented){
