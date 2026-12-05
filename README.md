@@ -1,13 +1,13 @@
 # Rookfall
 
-A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile chess pieces. Start with a pneumatic hammer, steel chair, or throwing cards. Collect seals to draw out the Iron King, take his crown, and carry your build down to the next floor.
+A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile chess pieces. Start with a pneumatic hammer, steel chair, or throwing cards. Break the Iron King’s formation, take his crown, and descend. On the next floor the Glass Regent cuts files across the board and commits to a sweeping slide.
 
 **[Play in your browser](https://aridlin.pl/rookfall/)** · **[Download for Linux, Windows or Android](https://github.com/aridlin/rookfall/releases/latest)** · **[Watch the gameplay demo with sound](media/demo.mp4)**
 
 [![Gameplay from the current demo showing the Iron King encounter](media/iron-king.png)](media/demo.mp4)
 
 <p>
-  <img src="media/menu.png" alt="Starting weapon selector and dungeon entry on the main menu" width="49%">
+  <img src="media/workshop.png" alt="Workshop showing brass prices for the steel yo-yo and reinforced base" width="49%">
   <img src="media/promotion.png" alt="Choosing a permanent promotion after collecting the Iron King’s crown" width="49%">
 </p>
 
@@ -16,6 +16,12 @@ The Git hook records the staged game when its source, assets, or capture tools c
 ## Play
 
 Move with WASD, the arrow keys, or a touch drag. Attacks fire automatically. Pick up shards to draft upgrades and repair crosses to recover health. Press Escape or tap the pause icon to pause or save and quit. Continue resumes a run on the same device and browser or app installation.
+
+Press Space to **castle** in your movement direction and slip through a strike. On touch, tap Castle to use your last movement direction or drag from it to aim. The meter refills in 3.4 seconds. Tower sentries lock onto a straight lane one floor down. Move aside during the wind-up, then attack while they recover.
+
+**Brass** carries across runs. Earn one per four captures and six more for each boss. In the Workshop, eight brass unlocks the steel yo-yo and twelve buys two extra starting health. The yo-yo can strike on both legs of a throw. Move while it is out to change the return lane. Its Long String and Ratchet Return upgrades extend the throw and strengthen the catch. At a level-up, two brass redraws the hand.
+
+The percussion score changes rhythm when a boss arrives. Every instrument comes from a recorded metal or wooden object. Music has its own switch in Settings.
 
 On the title screen, tap the weapon or use Left/Right to cycle the loadout. Use Up/Down to focus a button and release Enter or Space to select it. Press F3 for frame timings, or enable the graph under Settings. Accent color, dither size, and sound are configurable.
 

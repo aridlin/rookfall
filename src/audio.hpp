@@ -1,12 +1,14 @@
 #pragma once
 #include "recordings.hpp"
+#include "foley.hpp"
 #include <vector>
 #include <algorithm>
-static std::vector<float> clips[5];
+enum Clip { HammerHit, ChairHit, CardThrow, Landing, Hurt, Wood, Bass, Tine, Reel, Stamp, FirstNote, ClipCount=FirstNote+12 };
+static std::vector<float> clips[ClipCount];
 static void decodeRecordings(){
- const unsigned char* data[]={hammerData,chairData,cardsData,landingData,hurtData};
- const size_t sizes[]={sizeof(hammerData),sizeof(chairData),sizeof(cardsData),sizeof(landingData),sizeof(hurtData)};
- for(int n=0;n<5;n++){
+ const unsigned char* data[]={hammerData,chairData,cardsData,landingData,hurtData,woodData,bassData,tineData,reelData,stampData};
+ const size_t sizes[]={sizeof(hammerData),sizeof(chairData),sizeof(cardsData),sizeof(landingData),sizeof(hurtData),sizeof(woodData),sizeof(bassData),sizeof(tineData),sizeof(reelData),sizeof(stampData)};
+ for(int n=0;n<FirstNote;n++){
   clips[n].clear();int p=0,i=0;
   for(size_t j=0;j<sizes[n]*2;j++){
    int code=(data[n][j/2]>>(4*(j%2)))&15,st=steps[i];
@@ -14,6 +16,17 @@ static void decodeRecordings(){
    p=std::clamp(p+((code&8)?-delta:delta),-32768,32767);
    i=std::clamp(i+adjust[code&7],0,88);
    clips[n].push_back(p/32768.f);
+  }
+ }
+
+ // Tune the struck metal recording by changing playback speed once at startup.
+ constexpr float hz[]={110,130.81f,146.83f,164.81f,174.61f,196,220,261.63f,293.66f,329.63f,349.23f,392};
+ for(int n=0;n<12;n++){
+  const auto& original=clips[Tine];auto& dest=clips[FirstNote+n];
+  float rate=hz[n]/187.f;dest.resize(size_t((original.size()-1)/rate));
+  for(size_t i=0;i<dest.size();i++){
+   float phase=i*rate;size_t j=size_t(phase);
+   dest[i]=original[j]+(original[j+1]-original[j])*(phase-j);
   }
  }
 }

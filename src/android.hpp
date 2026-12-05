@@ -13,7 +13,7 @@ static android_app* activity;
 static std::filesystem::path mobilePath(const char* name){return std::filesystem::path(activity->activity->internalDataPath)/name;}
 static std::filesystem::path slotPath(){return mobilePath("run.rf");}
 unsigned runSeed(){return unsigned(std::chrono::steady_clock::now().time_since_epoch().count());}
-void savePrefs(){std::ofstream f(mobilePath("settings"));f<<accent<<' '<<sound<<' '<<best<<' '<<ditherIndex<<' '<<perf.enabled;}
+void savePrefs(){std::ofstream f(mobilePath("settings"));f<<accent<<' '<<sound<<' '<<best<<' '<<ditherIndex<<' '<<perf.enabled<<' '<<music;}
 static AAudioStream* stream;
 struct Cue{int id;float gain;};
 static Cue cues[16];
@@ -128,7 +128,7 @@ void android_main(android_app* app){
  ANativeActivity_setWindowFlags(app->activity,AWINDOW_FLAG_FULLSCREEN,0);
  show(Screen::Title,1);touch=true;
  std::ifstream prefs(mobilePath("settings"));int a,b,hi,d;
- if(prefs>>a>>b>>hi>>d){accent=std::clamp(a,0,4);sound=b;best=hi;ditherIndex=std::clamp(d,0,5);int graph=0;if(prefs>>graph)perf.enabled=graph!=0;}
+ if(prefs>>a>>b>>hi>>d){accent=std::clamp(a,0,4);sound=b;best=hi;ditherIndex=std::clamp(d,0,5);int graph=0;if(prefs>>graph)perf.enabled=graph!=0;int m=1;if(prefs>>m)music=m!=0;}
  loadSlot();
  using Clock=std::chrono::steady_clock;auto last=Clock::now();
  while(!app->destroyRequested){

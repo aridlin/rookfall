@@ -6,3 +6,8 @@ https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-
 
 Damage cue cut from Black Lodge Games' metal_grit_01 recording.
 UI lettering derived from Roboto Condensed Bold by the Roboto Project Authors (SIL Open Font License 1.1).
+
+The score is an original eight-bar arrangement for recorded objects. Its tuned
+voice is Black Lodge Games' wobble_02, with dull_metal_collision_10 on bass
+and TinyWorlds' wood03 on percussion. The reel and menu latch use metal_grit_02
+and dull_metal_collision_03. The source recordings are CC0.

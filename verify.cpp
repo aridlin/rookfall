@@ -2,6 +2,7 @@
 #include "src/simulation.hpp"
 #include "src/camera.hpp"
 #include "src/save.hpp"
+#include "src/profile.hpp"
 #include <cassert>
 #include <set>
 int main(){
@@ -27,7 +28,7 @@ int main(){
    }
    auto arrived=Dungeon::cell(g.x,g.z);assert(arrived.x==goal.x&&arrived.z==goal.z);
   }
-  g={};g.levels[Cards]=1;g.levels[Chair]=1;g.levels[Hammer]=1;g.hp=2;
+  g={};spoolUnlocked=true;ranks[SteelSpool]=1;g.levels[Cards]=1;g.levels[Chair]=1;g.levels[Hammer]=1;g.hp=2;
   for(int n=0;n<12;n++){draft();assert(offers[0]!=offers[1]&&offers[0]!=offers[2]&&offers[1]!=offers[2]);cards.insert(offers,offers+3);}
  }
  assert(layouts.size()==64&&cards.size()==UpgradeCount);
@@ -50,6 +51,29 @@ int main(){
   for(int j=0;j<90;j++){tick(1.f/60,0,0);warned|=e.wind>0;launched|=e.burst>0;elevation=std::max(elevation,e.y);}
   assert(warned&&launched);if(kind==1)assert(elevation==0);else assert(elevation>.25f);
  }
+ // Outbound and returning sweeps can each tag a piece exactly once per cast.
+ spoolUnlocked=true;start(SpoolSlot,707);assert(g.weapon==SpoolSlot&&rankOf(SteelSpool)==1);
+ take(RatchetReturn);float reach=spoolReach();take(LongString);assert(spoolReach()>reach);
+ for(auto &u:units)u={};
+ units[0].x=1.1f;units[0].hp=10;attack(SpoolSlot,1,0);
+ for(int i=0;i<20;i++)stepSpool(i/60.f,(i+1)/60.f);
+ assert(units[0].hp==9&&spool.outbound==1&&!spool.returning);
+ for(int i=20;i<40;i++)stepSpool(i/60.f,(i+1)/60.f);
+ assert(units[0].hp==7&&spool.returning==1);
+ // Cut across the return path by moving after the drum reaches its endpoint.
+ attack(SpoolSlot,1,0);for(int i=0;i<20;i++)stepSpool(i/60.f,(i+1)/60.f);
+ g.z=1.6f;units[1]={};units[1].hp=10;units[1].x=spool.endX*.50f;units[1].z=.80f;
+ for(int i=20;i<40;i++)stepSpool(i/60.f,(i+1)/60.f);
+ assert(units[1].hp==8&&glm::distance(vec2(spool.x,spool.z),vec2(g.x,g.z))<.001f);
+ // A wall between the launch and the piece clips the throw before contact.
+ g.z=0;dungeon.floor[Dungeon::index(Dungeon::side/2+1,Dungeon::side/2)]=0;
+ units[1].x=Dungeon::tile*2;units[1].z=0;units[1].hp=10;attack(SpoolSlot,1,0);
+ assert(spool.endX<Dungeon::tile*.5f);
+ for(int i=0;i<40;i++)stepSpool(i/60.f,(i+1)/60.f);
+ assert(units[1].hp==10);
+ spoolUnlocked=false;start(Hammer,707);
+ for(int i=0;i<32;i++){draft();for(int id:offers)assert(id!=SteelSpool&&id!=LongString&&id!=RatchetReturn);}
+ puts("Unlock gating, piercing yo-yo throw, ratchet return and string upgrade verified.");
  puts("Card spread and piercing, hammer echo, diagonal charge and knight leap verified.");
  start(Hammer,707);
  for(auto &u:units)u={};
@@ -71,4 +95,28 @@ int main(){
  assert(g.mode==5);snap=captureRun();start(0,21);assert(unpack(snap,true)&&g.mode==5);
  int generation=dungeon.generation;promote(0);assert(dungeon.generation!=unsigned(generation)&&court.floor==2&&court.temper==1&&ranks[Plating]==1&&drops.empty());
  puts("Physical drops, boss patterns, hurt/guard separation, saved attack and promotion, corruption detection and next floor verified.");
+ // Test the tap-direction fallback, recharge, resume, and wall constraint.
+ start(Hammer,707);for(auto& u:units)u={};
+ stepCastle(1.f/60,1,0);assert(launchCastle({0,0}));
+ float initialHP=g.hp;hurtRook(0,0,2);assert(g.hp==initialHP);
+ for(int i=0;i<12;i++)tick(1.f/60,0,0);
+ assert(g.x>1.3f&&std::abs(g.z)<.01f&&!launchCastle({1,0}));
+ float recharge=castleCooldown;Bytes onCooldown=captureRun();resetCastle();
+ assert(unpack(onCooldown,true)&&castleCooldown==recharge&&!launchCastle({-1,0}));
+ start(Hammer,707);dungeon.floor[Dungeon::index(Dungeon::side/2+1,Dungeon::side/2)]=0;
+ assert(launchCastle({1,0}));for(int i=0;i<12;i++)stepCastle(1.f/60,0,0);
+ assert(dungeon.fits(g.x,g.z,.35f)&&g.x<Dungeon::tile*.5f);
+ puts("Castle direction, invulnerability, wall collision and saved recharge verified.");
+ // Banked rewards share the checkpoint transaction, including when a run ends.
+ Profile wallet=bankBrass({},9);
+ wallet.brass-=stockCost[0];wallet.stock=1;
+ wallet=bankBrass(wallet,9);assert(wallet.brass==1&&wallet.claimed==9);
+ Bytes restored;Profile loaded;
+ decodeProfile(encodeProfile(wallet,captureRun()),loaded,restored);
+ assert(loaded.stock==1&&loaded.brass==1&&loaded.claimed==9&&unpack(restored,false));
+ decodeProfile(encodeProfile(wallet,{}),loaded,restored);
+ assert(restored.empty()&&loaded.brass==1&&loaded.stock==1);
+ decodeProfile(captureRun(),loaded,restored);assert(!loaded.brass&&unpack(restored,false));
+ puts("Wallet, partial spending, duplicate reward protection and checkpoint envelope verified.");
+
 }

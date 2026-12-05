@@ -21,7 +21,7 @@ export NODE_PATH="$repo/node_modules${NODE_PATH:+:$NODE_PATH}"
 if [ -z "${CHROME_PATH:-}" ]; then CHROME_PATH=$(git config --get rookfall.chrome || true); export CHROME_PATH; fi
 node "$tmp/tools/capture.cjs"
 mkdir -p media
-for file in menu.png iron-king.png promotion.png demo.mp4; do
+for file in menu.png workshop.png iron-king.png promotion.png demo.mp4; do
   cp "$tmp/media/$file" "media/$file"
   git add -- "media/$file"
 done

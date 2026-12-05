@@ -10,15 +10,21 @@
 
 void audioWake();
 void playClip(int id,float gain);
+#include "score.hpp"
 void savePrefs();
 extern "C" unsigned runSeed();
-enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace};
+enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop};
 static Screen screen=Screen::Title,settingsParent=Screen::Title;
 static int starting=0,accent=0,best=0,focused=1;
-static bool sound=true,touch=false;
+static bool sound=true,music=true,touch=false;
+static Score score;
+static float screenAge=0,brassPulse=0,shopPulse=0;
+static int receipt=-1,brassGained=0;
+static float bossIntro=0,redrawPulse=0;
+static bool redrawSuccess=false;
 static int ditherIndex=1;static constexpr int ditherCells[]={1,2,3,4,6,8};
 static constexpr unsigned colors[]={0xbc3545,0x337382,0x957026,0x67509c,0x477546};
-static constexpr const char* names[]={"PNEUMATIC HAMMER","STEEL CHAIR","THROWING CARDS"};
+static constexpr const char* names[]={"PNEUMATIC HAMMER","STEEL CHAIR","THROWING CARDS","STEEL YO-YO"};
 static const char* hue[]={"CARMINE","PETROL","OCHRE","VIOLET","MOSS"};
 static int fw=960,fh=540;
 static float bottomInsetPx=0;
@@ -35,41 +41,105 @@ struct Button{float x,y,w,h;int id;};
 static std::vector<Button> buttons;
 static int hovered=-1, pointerPress=-1, keyPress=-1;
 static void clearInput(){hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);stick={};dragging=false;}
-static void show(Screen next,int focus=0){screen=next;focused=focus;buttons.clear();clearInput();accumulator=0;}
+static void show(Screen next,int focus=0){screen=next;screenAge=0;shopPulse=redrawPulse=0;focused=focus;buttons.clear();clearInput();accumulator=0;}
 static Bytes savedRun;
 static float saveClock=0;
 static bool saveError=false;
+#include "profile.hpp"
 static Bytes readSlot();
-static bool writeSlot(const Bytes&);
-static void loadSlot(){savedRun=readSlot();if(!unpack(savedRun,false))savedRun.clear();}
+static bool writeSlot(const Bytes&,const Bytes&);
+static Bytes loadedRecord;
+static void loadSlot(){
+ loadedRecord=readSlot();
+ decodeProfile(loadedRecord,profile,savedRun);
+ spoolUnlocked=ownedStock(0);
+}
+static bool storeProfile(Profile next,const Bytes& run){
+ Bytes record=encodeProfile(next,run);
+ saveError=!writeSlot(loadedRecord,record);
+ if(saveError)return false;
+ loadedRecord=std::move(record);profile=next;
+ spoolUnlocked=ownedStock(0);
+ return true;
+}
+static bool buyStock(int id){
+ if(id<0||id>=2||ownedStock(id)||profile.brass<stockCost[id])return false;
+ Profile next=profile;next.brass-=stockCost[id];next.stock|=1<<id;
+ return storeProfile(next,savedRun);
+}
+// A transient storage failure keeps the current run and its earned brass
+// together in memory. The next checkpoint, purchase, or restart can flush it.
+static void recordProgress(Profile next,Bytes run){
+ if(!storeProfile(next,run))profile=next;
+ savedRun=std::move(run);
+}
+static void saveProgress(Bytes run){recordProgress(bankBrass(profile,runBrass()),std::move(run));}
+static bool buyRedraw(){
+ if(screen!=Screen::Upgrade)return false;
+ Profile next=bankBrass(profile,runBrass());
+ if(next.brass<2)return false;
+ std::array<int,3> oldHand,oldPrevious;
+ std::copy_n(offers,3,oldHand.begin());std::copy_n(previousOffers,3,oldPrevious.begin());
+ unsigned oldRng=rng;
+ draft();
+ bool changed=!std::is_permutation(offers,offers+3,oldHand.begin());
+ if(changed){
+  next.brass-=2;
+  Bytes run=captureRun();
+  if(storeProfile(next,run)){savedRun=std::move(run);return true;}
+ }
+ rng=oldRng;std::copy(oldHand.begin(),oldHand.end(),offers);
+ std::copy(oldPrevious.begin(),oldPrevious.end(),previousOffers);
+ return false;
+}
 static void checkpoint(){
  if(g.hp<=0||!(screen==Screen::Play||screen==Screen::Paused||screen==Screen::Promotion||screen==Screen::Upgrade||(screen==Screen::Settings&&settingsParent==Screen::Paused)))return;
- Bytes data=captureRun();saveError=!writeSlot(data);
- if(!saveError)savedRun=std::move(data);
- saveClock=0;
+ saveProgress(captureRun());saveClock=0;
 }
 static void resumeRun(){
  if(!unpack(savedRun,true))return;
  rig.reset();flashAge=10;landWait=saveClock=0;
  show(g.mode==2?Screen::Upgrade:g.mode==5?Screen::Promotion:Screen::Play);
 }
-static void beginRun(){start(starting,runSeed());flashAge=10;landWait=0;rig.reset();show(Screen::Play);checkpoint();}
+static void beginRun(){
+ start(starting,runSeed());
+ if(ownedStock(1)){++court.vitality;g.hp=court.maxHP();}
+ Profile next=profile;next.claimed=0;
+ recordProgress(next,captureRun());
+ flashAge=10;landWait=saveClock=0;rig.reset();show(Screen::Play);
+}
 static void pauseRun(){if(screen==Screen::Play){pauseGame();show(Screen::Paused);checkpoint();}}
+static int starters(){return spoolUnlocked?4:3;}
+static void castle(vec2 direction){
+ if(launchCastle(direction)&&sound)playClip(Reel,.40f);
+}
 static void invoke(int id){
  audioWake();
+ if(saveError&&(screen==Screen::Over||screen==Screen::Title))storeProfile(profile,savedRun);
+ if(sound&&screen!=Screen::Play&&screen!=Screen::Workshop)playClip(Stamp,.24f);
  switch(screen){
+ case Screen::Workshop:
+  if(id==2){show(Screen::Title,3);break;}
+  if(id>=0&&id<2){
+   receipt=id;shopPulse=1.5f;
+   if(buyStock(id)){if(id==0)starting=3;if(sound)playClip(FirstNote+8,.42f);}
+   else if(sound)playClip(Wood,.24f);
+  }
+  break;
  case Screen::Title:
-  if(id==0){if(savedRun.empty())starting=(starting+1)%3;else show(Screen::Replace,1);}
+  if(id==0){if(savedRun.empty())starting=(starting+1)%starters();else show(Screen::Replace,1);}
   if(id==1){if(savedRun.empty())beginRun();else resumeRun();}
   if(id==2){settingsParent=screen;show(Screen::Settings);}
+  if(id==3)show(Screen::Workshop);
   break;
- case Screen::Replace:if(id==0)beginRun();else if(id==1)show(Screen::Title,1);else starting=(starting+1)%3;break;
+ case Screen::Replace:if(id==0)beginRun();else if(id==1)show(Screen::Title,1);else starting=(starting+1)%starters();break;
  case Screen::Settings:
   if(id==0)accent=(accent+1)%5;
   if(id==1)sound=!sound;
   if(id==2)ditherIndex=(ditherIndex+1)%6;
   if(id==3)perf.enabled=!perf.enabled;
-  if(id==4)show(settingsParent,settingsParent==Screen::Title?1:0);
+  if(id==4)music=!music;
+  if(id==5)show(settingsParent,settingsParent==Screen::Title?1:0);
   savePrefs();break;
  case Screen::Paused:
   if(id==0){pauseGame();show(Screen::Play);}
@@ -77,9 +147,11 @@ static void invoke(int id){
   if(id==2){checkpoint();if(!saveError)show(Screen::Title,1);}
   break;
  case Screen::Promotion:promote(id);rig.reset();flashAge=10;show(Screen::Play);checkpoint();break;
- case Screen::Upgrade:pick(id);if(g.mode==1){show(Screen::Play);checkpoint();}break;
+ case Screen::Upgrade:
+  if(id==3){redrawSuccess=buyRedraw();redrawPulse=1.2f;if(redrawSuccess){screenAge=0;focused=0;}break;}
+  pick(id);if(g.mode==1){show(Screen::Play);checkpoint();}break;
  case Screen::Over:if(id==0)beginRun();else show(Screen::Title,1);break;
- case Screen::Play:pauseRun();break;
+ case Screen::Play:if(id==0)pauseRun();else if(id==1)castle(stick);break;
  }
 }
 static void inputKey(int k,bool down,bool repeat){
@@ -87,6 +159,7 @@ static void inputKey(int k,bool down,bool repeat){
  if(down)audioWake();
  if(screen==Screen::Play){
   if(k<4)keys[k]=down;
+  if(k==4&&down&&!repeat)castle({float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y});
   if(k==5&&down&&!repeat)pauseRun();
   return;
  }
@@ -99,13 +172,16 @@ static void inputKey(int k,bool down,bool repeat){
  }
  if(!down||repeat)return;
  hovered=pointerPress=keyPress=-1;
- if(k==5){if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(4);return;}
+ if(k==5){if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(5);return;}
  if(k>=6&&k<9){if(screen==Screen::Upgrade||screen==Screen::Promotion)invoke(k-6);else if(screen==Screen::Title)starting=k-6;return;}
- int count=screen==Screen::Settings?5:screen==Screen::Over?2:3;
- if(screen==Screen::Upgrade)while(count>1&&offers[count-1]<0)--count;
- if(k==2)focused=(focused+count-1)%count;
- if(k==3)focused=(focused+1)%count;
- if(screen==Screen::Title&&(k==0||k==1))starting=(starting+(k==0?2:1))%3;
+ int count=screen==Screen::Settings?6:screen==Screen::Title?4:screen==Screen::Over?2:3;
+ if(screen==Screen::Upgrade)count=4;
+ if(k==2||k==3){
+  int direction=k==2?-1:1;
+  do {focused=(focused+count+direction)%count;}
+  while(screen==Screen::Upgrade&&focused<3&&offers[focused]<0);
+ }
+ if(screen==Screen::Title&&(k==0||k==1))starting=(starting+(k==0?starters()-1:1))%starters();
 
 }
 static void pointer(int phase,float nx,float ny,bool finger){
@@ -116,7 +192,7 @@ static void pointer(int phase,float nx,float ny,bool finger){
  }
  if(phase==0){
   audioWake();keyPress=-1;pointerPress=hovered=target;
-  if(target>=0){focused=target;return;}
+  if(target>=0){focused=target;anchor=p;return;}
   if(screen==Screen::Play){dragging=true;anchor=p;stick={};}
  }else if(phase==1){
   hovered=target;
@@ -124,7 +200,10 @@ static void pointer(int phase,float nx,float ny,bool finger){
  }else{
   int id=pointerPress;pointerPress=-1;hovered=finger||phase!=2?-1:target;
   dragging=false;stick={};
-  if(phase==2&&id>=0&&id==target)invoke(id);
+  if(phase==2&&screen==Screen::Play&&id==1){
+   vec2 aim=p-anchor;
+   if(glm::length(aim)>5.f)castle(aim);else if(target==id)invoke(id);
+  }else if(phase==2&&id>=0&&id==target)invoke(id);
  }
 }
 static void resizeGame(int w,int h){
@@ -133,15 +212,21 @@ static void resizeGame(int w,int h){
  uw=fw/scale;uh=fh/scale;
 }
 static void tickFrame(float elapsed){
- float dt=std::min(std::max(elapsed,0.f),.1f);menuTime+=dt;
+ float dt=std::min(std::max(elapsed,0.f),.1f);menuTime+=dt;screenAge+=dt;redrawPulse=std::max(0.f,redrawPulse-dt);shopPulse=std::max(0.f,shopPulse-dt);brassPulse=std::max(0.f,brassPulse-dt);
  if(screen!=Screen::Play)return;
+ bossIntro=std::max(0.f,bossIntro-dt);
  accumulator+=dt;
  constexpr float step=1.f/60;
  while(accumulator+1.e-7f>=step&&screen==Screen::Play){
   accumulator-=step;float serial=g.serial,swing=g.swing;
   bool airborne[N];for(int i=0;i<N;i++)airborne[i]=units[i].y>0;
-  int hits=court.hits;
+  int hits=court.hits,earned=runBrass(),beat=court.beat;unsigned reelHits=spoolStrikes;bool hadBoss=court.summoned;
   tick(step,float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y);
+  if(sound&&music&&g.mode==1)score.advance(step,court.summoned&&!court.defeated,court.floor);
+  if(!hadBoss&&court.summoned){bossIntro=1.2f;if(sound)playClip(Bass,.66f);}
+  if(runBrass()>earned){brassGained=runBrass()-earned;brassPulse=.85f;}
+  if(sound&&spoolStrikes!=reelHits)playClip(Reel,.68f);
+  if(sound&&beat!=court.beat)playClip(Bass,.55f);
   if(hits!=court.hits&&sound)playClip(4,.92f);
   flashAge+=step;landWait-=step;
   if(serial!=g.serial&&g.weapon==2&&sound)playClip(2,.6f);
@@ -153,7 +238,7 @@ static void tickFrame(float elapsed){
   if(g.mode==5){show(Screen::Promotion);checkpoint();}
   if(g.mode==2){show(Screen::Upgrade);checkpoint();}
   if(screen==Screen::Play&&(saveClock+=step)>=2.f)checkpoint();
-  if(g.mode==3){savedRun.clear();writeSlot(savedRun);best=std::max(best,int(g.score));savePrefs();show(Screen::Over);}
+  if(g.mode==3){saveProgress({});best=std::max(best,int(g.score));savePrefs();show(Screen::Over);}
  }
 }
 static void createMap(){
@@ -223,11 +308,20 @@ static void chair(Mesh&m,mat4 pose){
  b(m,pose,{1.27f,0,.24f},{.32f,.64f,.085f},.79f,8);
 }
 #include "court_art.hpp"
+#include "arsenal_art.hpp"
 static void worldActors(){
  auto &m=actorsMesh;m.clear();vec3 eye=rig.lens(),p(g.x,0,g.z);
  float phase=g.phase,load=g.serial>0&&phase<.23f?sinf(Pi*phase/.23f):0;
  royalBoard(m);drawLoot(m);
  contact(m,p+vec3(0,.01,0),.55f);
+ if(castleTime>0){
+  vec3 dir(castleDirection.x,0,castleDirection.y),side(dir.z,0,-dir.x);
+  float tail=1.f-castleTime/castleDuration;
+  for(int i=-1;i<=1;i++){
+   vec3 tip=p-dir*.26f+side*(i*.20f)+vec3(0,.06f,0);
+   tri(m,tip-side*.045f,tip+side*.045f,tip-dir*(.25f+tail*(i==0?1.1f:.68f)),1,i==0?6:7);
+  }
+ }
  piece(m,p,eye,g.heading,2,.0205f,-.12f*load,court.hurt>.48f?21:14);
  rookOutline.assign(m.end()-6,m.end());for(auto &v:rookOutline)v.ink.y=20;
  if(ranks[Plating]&&guardTimer<=0)ring(m,p+vec3(0,.026f,0),.63f,.032f,0,2*Pi,1,6);
@@ -236,13 +330,7 @@ static void worldActors(){
   auto &e=units[i];if(e.hp<=0&&e.dead<=0)continue;
   vec3 base(e.x,.008f,e.z);contact(m,base,.36f);
   if(e.kind==4){royalPiece(m,e);continue;}
-  if(e.wind>0){
-   vec3 path(e.ax,0,e.az),cross(-e.az,0,e.ax);
-   if(e.kind==1){
-    for(int dash=1;dash<=6;dash++){vec3 a=base+path*(dash*.38f)+vec3(0,.02,0);
-     quad(m,a-cross*.045f,a+cross*.045f,a+cross*.045f+path*.21f,a-cross*.045f+path*.21f,1,6);}
-   }else ring(m,base+path*2.68f+vec3(0,.018,0),.36f,.055f,0,2*Pi,1,6);
-  }
+  enemyTell(m,e,base);
   if(e.dust>0){
    float age=1-glm::clamp(e.dust/.52f,0.f,1.f),r=.18f+.53f*age;
    for(int j=0;j<12;j++){float a=j*Pi/6,b=a+.43f;
@@ -254,7 +342,8 @@ static void worldActors(){
   float side=glm::dot(vec2(e.vx,e.vz),glm::normalize(vec2(eye.z-e.z,e.x-eye.x)+vec2(.0001f)))>=0?1:-1;
   piece(m,base,eye,e.heading,int(e.kind),e.kind?.019f:.0165f,side*(fall*1.35f+.035f*std::min(5.f,e.stun*glm::length(vec2(e.vx,e.vz)))),e.crack?16:14);
  }
- if(g.serial>0&&phase<.61f&&g.weapon!=2){
+ if(g.serial>0&&g.weapon==SpoolSlot&&phase<spoolCatch)drawSpool(m);
+ if(g.serial>0&&phase<.61f&&g.weapon<2){
   // Remap the original authored pose so its contact lands on the simulation hit tick.
   float t=phase<=.23f?4.34f+phase*(.94f/.23f):5.28f+(phase-.23f)*(.89f/.38f);
   size_t first=m.size();
@@ -304,7 +393,7 @@ static void button(int id,float x,float y,float w,const char* name,bool primary=
  if(active)rect(x+3,y+5,2,13,primary?paper:red);
  label(x+9,y+7.5f,name,1,textInk);
  if(selector){
-  for(int i=0;i<3;i++)rect(x+w-30+i*4,y+(i==starting?8:11),2,i==starting?7:4,textInk);
+  for(int i=0;i<starters();i++)rect(x+w-33+i*4,y+(i==starting?8:11),2,i==starting?7:4,textInk);
  }
  if(active||primary||selector){
   float cx=x+w-12+(pressed?1:0);
@@ -338,25 +427,32 @@ static void title(){
  rect(x,y+titleScale*7+5,w,2,red);float row=y+titleScale*7+15;
  label(x,row,savedRun.empty()?"STARTING WEAPON":"SAVED RUN",1,black);
  button(0,x,row+12,w,savedRun.empty()?names[starting]:"NEW RUN");button(1,x,row+44,w,savedRun.empty()?"ENTER DUNGEON":"CONTINUE",true);
- button(2,x,row+75,w,"SETTINGS");
+ float half=(w-4)*.5f;
+ button(2,x,row+75,half,"SETTINGS");
+ button(3,x+half+4,row+75,half,"WORKSHOP");
  label(x,row+111,touch?"DRAG TO MOVE":"WASD / ARROWS TO MOVE",1,black);
- label(x,row+122,"AUTO ATTACK",1,black);
+ label(x,row+122,touch?"DRAG CASTLE TO EVADE":"SPACE TO CASTLE",1,black);
+ if(saveError)label(x,row+134,"SAVE UNAVAILABLE",.86f,red);
 }
+#include "workshop.hpp"
 static void panel(){
- float ph=screen==Screen::Settings?188.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
+ float ph=screen==Screen::Settings?216.f:screen==Screen::Workshop?201.f:screen==Screen::Upgrade?191.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
  rect(x-3,y-3,w+6,ph+6,red);rect(x-1,y-1,w+2,ph+2,black);rect(x,y,w,ph,paper);
- const char* title=screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"PROMOTION":screen==Screen::Upgrade?"UPGRADE":screen==Screen::Paused?"PAUSED":"RUN OVER";
+ const char* title=screen==Screen::Workshop?"WORKSHOP":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"PROMOTION":screen==Screen::Upgrade?"UPGRADE":screen==Screen::Paused?"PAUSED":"RUN OVER";
  label(x+10,y+11,title,2.4f,black);rect(x+10,y+34,w-20,1,black);
  char s[64];
- if(screen==Screen::Replace){
+ if(screen==Screen::Workshop){
+  workshop(x,y,w);
+ }else if(screen==Screen::Replace){
   label(x+9,y+40,"REPLACE SAVED RUN",1,black);
   button(2,x+10,y+54,w-20,names[starting]);button(0,x+10,y+86,w-20,"START NEW RUN");button(1,x+10,y+118,w-20,"KEEP SAVED RUN");
  }else if(screen==Screen::Settings){
   snprintf(s,sizeof s,"ACCENT / %s",hue[accent]);button(0,x+10,y+37,w-20,s);
-  button(1,x+10,y+66,w-20,sound?"SOUND / ON":"SOUND / OFF");
+  button(1,x+10,y+66,w-20,sound?"MASTER AUDIO / ON":"MASTER AUDIO / OFF");
   snprintf(s,sizeof s,"DITHER / %d PX",ditherCells[ditherIndex]);button(2,x+10,y+95,w-20,s);
   button(3,x+10,y+124,w-20,perf.enabled?"FRAME GRAPH / ON":"FRAME GRAPH / OFF");
-  button(4,x+10,y+153,w-20,"BACK");
+  button(4,x+10,y+153,w-20,music?"MUSIC / ON":"MUSIC / OFF");
+  button(5,x+10,y+182,w-20,"BACK");
  }else if(screen==Screen::Promotion||screen==Screen::Upgrade){
   const char* titles[]={"IRON TEMPER","HEARTWOOD","LODESTONE"};
   const char* details[]={"+1 DAMAGE TO EVERY WEAPON","+2 MAX HEALTH","PULL DROPS FROM FARTHER AWAY"};
@@ -367,14 +463,28 @@ static void panel(){
    if(royal)snprintf(s,sizeof s,"%s",titles[i]);else if(rankOf(id))snprintf(s,sizeof s,"%s / %s %d",catalog[id].title,tier,rankOf(id)+1);
    else snprintf(s,sizeof s,"%s / %s",catalog[id].title,tier);
    buttons.push_back({x+8,row,w-16,33,i});
-   rect(x+8,row,w-16,33,i==(hovered>=0?hovered:focused)?red:black);rect(x+10,row+2,w-20,29,paper);
-   label(x+15,row+6,s,.98f,black);label(x+15,row+20,royal?details[i]:detailOf(id),.86f,black);
+   bool active=i==(hovered>=0?hovered:focused);
+   float ease=1-glm::clamp((screenAge-.035f*i)/.15f,0.f,1.f);
+   float faceY=row+3.f*ease*ease+(pointerPress==i||keyPress==i?1:0);
+   rect(x+10,faceY+2,w-18,31,black);
+   rect(x+8,faceY,w-18,31,active?red:black);rect(x+9,faceY+1,w-20,29,paper);
+   rect(x+9,faceY+1,19,29,active?black:paper);rect(x+27,faceY+1,1,29,active?red:black);
+   char digit[]={char('1'+i),0};label(x+14,faceY+10,digit,1.3f,active?paper:black);
+   label(x+32,faceY+5,s,.96f,black);label(x+32,faceY+19,royal?details[i]:detailOf(id),.78f,black);
+  }
+  if(screen==Screen::Upgrade){
+   if(redrawPulse>0&&!redrawSuccess){
+    snprintf(s,sizeof s,"%s",saveError?"SAVE FAILED":profile.brass<2?"NEED 2 BRASS":"NO OTHER CARDS");
+   }else snprintf(s,sizeof s,"REDRAW / 2 BRASS    BANK %d",profile.brass);
+   button(3,x+8,y+151,w-16,s);
   }
  }else if(screen==Screen::Paused){
   button(0,x+10,y+44,w-20,"RESUME",true);button(1,x+10,y+76,w-20,"SETTINGS");button(2,x+10,y+110,w-20,"SAVE AND QUIT");
   if(saveError)label(x+10,y+143,"SAVE FAILED / TRY AGAIN",1,red);
  }else{
   snprintf(s,sizeof s,"%d CAPTURES / BEST %d",int(g.kills),best);label(x+10,y+47,s,1,black);
+  if(saveError)snprintf(s,sizeof s,"SAVE FAILED / TRY AGAIN");
+  else snprintf(s,sizeof s,"%d BRASS EARNED / %d IN BANK",runBrass(),profile.brass);label(x+10,y+62,s,.9f,red);
   button(0,x+10,y+76,w-20,"PLAY AGAIN",true);button(1,x+10,y+110,w-20,"MAIN MENU");
  }
 }
@@ -393,18 +503,34 @@ static void hud(){
  }else if(court.block>0){rect(8,31,37,11,paper);label(10,33,"GUARD",1,black);}
  char objective[64];
  if(court.defeated)snprintf(objective,sizeof objective,"TAKE THE CROWN");
- else if(court.summoned)snprintf(objective,sizeof objective,"IRON KING");
+ else if(court.summoned)snprintf(objective,sizeof objective,"%s",court.bossName());
  else snprintf(objective,sizeof objective,"F%d  SEALS %d/%d",court.floor,court.seals,court.quota());
  float ow=strlen(objective)*6+10;
  rect((uw-ow)/2,bottom-19,ow,14,black);label((uw-ow)/2+5,bottom-16,objective,1,paper);
  if(court.summoned&&!court.defeated){
   rect((uw-ow)/2,bottom-8,ow,3,paper);rect((uw-ow)/2,bottom-8,ow*units[kingSlot].hp/court.kingHealth,3,red);
  }
- if(court.arrival>0){char floor[24];snprintf(floor,sizeof floor,"FLOOR %d",court.floor);label(uw*.5f-25,35,floor,1.4f,black);}
+ if(bossIntro>0&&court.summoned&&!court.defeated){
+  float progress=glm::clamp((1.2f-bossIntro)*6,0.f,1.f);
+  float width=std::min(uw-32,124.f),cx=(uw-width)*.5f,y=34;
+  rect(cx+2,y+2,width,17,red);rect(cx,y,width,17,black);
+  rect(cx,y,3,17*progress,red);label(cx+8,y+4,court.bossName(),1.15f,paper);
+ }else if(court.arrival>0){char floor[24];snprintf(floor,sizeof floor,"FLOOR %d",court.floor);label(uw*.5f-25,35,floor,1.4f,black);}
  char s[32];snprintf(s,sizeof s,"LV %d  XP %d/%d",int(g.level),int(g.xp),int(g.goal));
  float n=strlen(s)*6;rect(uw-n-36,7,n+6,14,paper);label(uw-n-33,11,s,1,black);
+ float meterW=std::min(69.f,n);rect(uw-meterW-34,22,meterW,2,black);
+ rect(uw-meterW-34,22,meterW*glm::clamp(g.xp/g.goal,0.f,1.f),2,red);
+ if(brassPulse>0){char earned[32];snprintf(earned,sizeof earned,"BRASS +%d",brassGained);
+  rect(8,38,53,11,paper);label(10,40,earned,.8f,red);}
  rect(uw-26,5,21,21,black);rect(uw-20,11,3,8,paper);rect(uw-15,11,3,8,paper);
- if(screen==Screen::Play)buttons.push_back({uw-32,0,32,31,0});
+ if(screen==Screen::Play){
+  buttons.push_back({uw-32,0,32,31,0});
+  float cx=touch?uw-56:8,cy=touch?bottom-67:bottom-26;
+  rect(cx,cy,45,17,black);label(cx+4,cy+4,"CASTLE",.86f,paper);
+  float ready=1.f-castleCooldown/castleRecharge;
+  rect(cx,cy+14,45*glm::clamp(ready,0.f,1.f),3,red);
+  if(touch)buttons.push_back({cx-3,cy-5,51,27,1});
+ }
  for(float side:{0.f,1.f}){float x=side?uw-9:8;
   rect(x-(side?8:0),bottom-8,9,1,black);rect(x,bottom-15,1,8,black);}
  // Nearby intersections on the feed. Keep their orientation tied to movement controls.
@@ -430,7 +556,7 @@ static void render(){
  glUniform1i(uDither,ditherCells[ditherIndex]);
  glUniform3f(uAccent,((c>>16)&255)/255.f,((c>>8)&255)/255.f,(c&255)/255.f);
  glClearColor(1,1,1,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
- bool inDungeon=screen!=Screen::Title&&screen!=Screen::Replace&&(screen!=Screen::Settings||settingsParent==Screen::Paused);
+ bool inDungeon=screen!=Screen::Title&&screen!=Screen::Workshop&&screen!=Screen::Replace&&(screen!=Screen::Settings||settingsParent==Screen::Paused);
  buttons.clear();ui.clear();
  if(inDungeon){
   glEnable(GL_DEPTH_TEST);mat4 vp=rig.matrix(float(fw)/fh);vec3 eye=rig.lens();

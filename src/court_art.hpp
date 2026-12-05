@@ -12,6 +12,72 @@ static Mesh makeIronKing(){
  box(mesh,{0,1.88f,0},{.46f,.13f,.14f},.11f,8);
  return mesh;
 }
+static Mesh makeGlassRegent(){
+ Mesh mesh;
+ auto band=[&](float y,float h,float r,float R,float tone,int ink=8){
+  tube(mesh,{0,y,0},{0,y+h,0},r,R,8,tone,ink);
+ };
+ band(.02,.12,.58,.67,.20);band(.14,.08,.67,.56,.92);
+ band(.22,.06,.55,.49,1,6);band(.28,.11,.52,.45,.34);
+ band(.39,.55,.45,.17,.91);band(.94,.11,.17,.21,.23);
+ band(1.05,.10,.26,.38,.84);band(1.15,.06,.38,.25,.16);
+ band(1.21,.26,.22,.35,.76);band(1.47,.07,.35,.37,.09);
+ for(int i=0;i<6;i++){
+  float a=2*Pi*i/6;
+  vec3 radial{std::cos(a),0,std::sin(a)},cross{-radial.z,0,radial.x};
+  vec3 center=vec3(0,1.53f,0)+radial*.28f;
+  vec3 tip=center+radial*.14f+vec3(0,.39f,0);
+  vec3 ridge=center+radial*.12f+vec3(0,.14f,0);
+  tri(mesh,center-cross*.16f,ridge,tip,.24f,8);
+  tri(mesh,tip,ridge,center+cross*.16f,.98f,8);
+ }
+ band(1.52,.17,.12,.16,.9);band(1.69,.13,.06,.14,1,6);band(1.82,.15,.14,0,1,6);
+ return mesh;
+}
+static void enemyTell(Mesh& m,const Unit& enemy,vec3 base){
+ if(enemy.kind==2&&enemy.hp>0){
+  // Two runners and a painted ram distinguish the sentry from the player's rook.
+  mat4 pose=glm::rotate(glm::translate(mat4(1),base+vec3(0,enemy.y,0)),enemy.heading,vec3(0,1,0));
+  for(float side:{-.27f,.27f})b(m,pose,{side,.09f,0},{.11f,.15f,.89f},.12f,8);
+  b(m,pose,{0,.2f,.43f},{.75f,.24f,.11f},.12f,8);
+  b(m,pose,{0,.22f,.49f},{.44f,.09f,.025f},1,6);
+ }
+ if(enemy.kind==1&&enemy.phase<0&&(enemy.wind>0||enemy.burst>0)){
+  vec3 direction{enemy.ax,0,enemy.az},cross{-enemy.az,0,enemy.ax};
+  bool live=enemy.burst>0;
+  float width=live?.16f:.025f;
+  base.y+=.04f;
+  // Stop the sight at the same walls that block the shot.
+  for(int j=0;j<20;j++){
+   vec3 a=base+direction*(j*.35f),b=a+direction*(live?.35f:.23f);
+   if(!dungeon.fits(b.x,b.z,.09f))break;
+   quad(m,a-cross*width,a+cross*width,b+cross*width,b-cross*width,1,6);
+  }
+  return;
+ }
+ if(enemy.wind<=0)return;
+ vec3 path(enemy.ax,0,enemy.az),side(-enemy.az,0,enemy.ax);
+ base.y+=.028f;
+ if(enemy.kind==3){
+  vec3 landing=base+path*2.68f;
+  ring(m,landing,.4f,.055f,0,2*Pi,1,6);
+  ring(m,landing,.4f+.32f*enemy.wind/.54f,.028f,0,2*Pi,1,7);
+ }else{
+  bool ram=enemy.kind==2;int dashes=ram?8:6;
+  float reach=ram?3.15f:2.45f;
+  if(ram){
+   for(float sign:{-1.f,1.f}){
+    vec3 a=base+side*sign*.32f;
+    quad(m,a,a+side*.035f,a+side*.035f+path*reach,a+path*reach,1,7);
+   }
+  }
+  for(int j=1;j<=dashes;j++){
+   vec3 a=base+path*((j-.5f)*reach/dashes);
+   if(ram)tri(m,a-side*.16f,a+side*.16f,a+path*.18f,1,6);
+   else quad(m,a-side*.045f,a+side*.045f,a+side*.045f+path*.21f,a-side*.045f+path*.21f,1,6);
+  }
+ }
+}
 static void royalBoard(Mesh& m){
  if(court.warning<=0&&court.strike<=0)return;
  for(auto cell:court.target){
@@ -19,12 +85,18 @@ static void royalBoard(Mesh& m){
   auto mark=[&](float a,float b,float w,float d,float height,int ink,float tone){
    quad(m,{a,height,b},{a+w,height,b},{a+w,height,b+d},{a,height,b+d},tone,ink);
   };
-  if(court.strike>0)mark(x-h,z-h,2*h,2*h,.025,6,1);
+  if(court.strike>0)mark(x-h,z-h,2*h,2*h,.025,regentSlide()?10:6,regentSlide()?.36f:1.f);
   else{
    mark(x-h,z-h,2*h,2*h,.021,10,.12);
    for(float sign:{-1.f,1.f}){
     mark(x-h,z+sign*(h-.025f)-.025f,2*h,.05f,.029,6,1);
     mark(x+sign*(h-.025f)-.025f,z-h,.05f,2*h,.029,6,1);
+   }
+   if(regentSlide()&&court.target.size()>=2){
+    vec3 path=glm::normalize(vec3(court.target.back().x-court.target.front().x,0,court.target.back().z-court.target.front().z));
+    vec3 side{-path.z,0,path.x},middle{x,.035f,z};
+    tri(m,middle+path*.30f,middle-side*.19f-path*.12f,middle+side*.19f-path*.12f,1,7);
+    continue;
    }
    float arm=.12f+.25f*(1-court.warning);
    mark(x-arm,z-.035f,2*arm,.07f,.035,7,1);mark(x-.035f,z-arm,.07f,2*arm,.035,7,1);
@@ -32,10 +104,20 @@ static void royalBoard(Mesh& m){
  }
 }
 static void royalPiece(Mesh& m,const Unit& king){
- static const Mesh model=makeIronKing();
+ static const Mesh iron=makeIronKing(),glass=makeGlassRegent();
+ const Mesh& model=court.regent()?glass:iron;
  float fall=king.hp<=0?1-king.dead/1.2f:0;
  mat4 t=glm::translate(mat4(1),{king.x,.02f-.3f*fall,king.z});
- t=glm::rotate(t,.32f,vec3(0,1,0));t=glm::rotate(t,fall*1.35f,vec3(0,0,1));
+ float wind=std::clamp(1.f-court.warning,0.f,1.f);
+ float charge=court.warning>0?wind*wind:0;
+ float snap=court.strike>0?sinf(Pi*std::clamp(court.strike/(regentSlide()?.36f:.26f),0.f,1.f)):0;
+ float facing=.32f;
+ if(regentSlide()&&court.target.size()>=2){
+  auto end=court.target.back();facing=atan2f(Dungeon::center(end.x)-king.ax,Dungeon::center(end.z)-king.az);
+ }
+ t=glm::rotate(t,facing+(court.regent()?.38f*charge:0),vec3(0,1,0));
+ t=glm::rotate(t,charge*-.12f+snap*.17f,vec3(1,0,0));
+ t=glm::scale(t,vec3(1+.085f*charge,1-.16f*charge+.10f*snap,1+.085f*charge));t=glm::rotate(t,fall*1.35f,vec3(0,0,1));
  for(auto v:model){v.p=worldAt(t,v.p);if(king.dust>.105f&&v.ink.y==8)v.ink.y=6;m.push_back(v);}
 }
 static void drawLoot(Mesh& m){

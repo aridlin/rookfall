@@ -56,8 +56,18 @@ async function capture(page, tmp) {
   let sawHit = false, sawUpgrade = false, sawKing = false, sawPromotion = false;
   try {
     for (let f = 0; f < fps * 85; f++) {
-      if (f === 22) await page.keyboard.down('Enter');
-      if (f === 26) { await page.keyboard.up('Enter'); await page.waitForTimeout(100); }
+      if (f === 15) {
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+      }
+      if (f === 45) {
+        await page.keyboard.press('Escape');
+        await page.keyboard.press('ArrowUp');
+        await page.keyboard.press('ArrowUp');
+      }
+      if (f === 51) await page.keyboard.down('Enter');
+      if (f === 55) { await page.keyboard.up('Enter'); await page.waitForTimeout(100); }
       const state = await page.evaluate(f => {
         window.captureFrame = f;
         advance();
@@ -68,6 +78,7 @@ async function capture(page, tmp) {
       }, f);
       const next = new Set();
       if (state.screen === 1) {
+        if (state.floor > 1 && afterPromotion === 10) await page.keyboard.press('Space');
         dwell = 0;
         sawHit ||= state.hits > 0;
         if (!state.king || state.defeated || state.hp <= 2) {
@@ -88,6 +99,7 @@ async function capture(page, tmp) {
       for (const k of next) if (!held.has(k)) await page.keyboard.down(k);
       held = next;
       const frame = await page.screenshot({ type: 'png' });
+      if (f === 31 && state.screen === 8) fs.writeFileSync(path.join(media, 'workshop.png'), frame);
       if (f === 12) fs.writeFileSync(path.join(media, 'menu.png'), frame);
       if (state.king && !sawKing && state.screen === 1) {
         fs.writeFileSync(path.join(media, 'iron-king.png'), frame);
@@ -101,7 +113,7 @@ async function capture(page, tmp) {
   } finally { enc.stdin.end(); }
   if ((await finished)[0] !== 0) throw Error('Video encoding failed');
   const { audioEvents, clips } = await page.evaluate(() => ({ audioEvents, clips }));
-  if (!sawHit || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
+  if (!fs.existsSync(path.join(media, 'workshop.png')) || !sawHit || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
     throw Error('Capture did not reach the second floor with combat, upgrades and recorded audio');
   const pcm = new Float32Array(Math.round(frames * 8000 / fps));
   for (const [frame, sample, gain] of audioEvents) {
