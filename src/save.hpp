@@ -81,6 +81,11 @@ static bool unpack(const Bytes& data,bool apply){
  if(!inside(s.run.x,s.run.z)||!std::isfinite(s.run.kills)||s.run.kills<0||s.run.kills>1e9f)return false;
  if(!std::isfinite(s.run.weapon)||s.run.weapon!=std::floor(s.run.weapon)||s.run.weapon<0||s.run.weapon>(s.version==1?2:3))return false;
  for(const auto& u:s.enemies)if(!inside(u.x,u.z)||(u.kind!=0&&u.kind!=1&&u.kind!=2&&u.kind!=3&&u.kind!=4))return false;
+ for(uint32_t i=0;i<s.lootCount;i++){
+  Drop drop;
+  std::memcpy(&drop,data.data()+sizeof s+i*sizeof drop,sizeof drop);
+  if(drop.type<Loot::Shard||drop.type>Loot::Crown||!inside(drop.x,drop.z))return false;
+ }
  if(!apply)return true;
  dungeon.generate(s.courtState.seed);
  g=s.run;static_cast<CourtState&>(court)=s.courtState;mint=savedMint;placeMint();

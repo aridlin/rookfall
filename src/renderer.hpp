@@ -20,7 +20,14 @@
 using glm::vec2;
 using glm::vec3;
 using glm::mat4;
-struct Vertex { vec3 p; vec2 ink; vec2 spriteUV{}; float spriteScale{}; };
+struct Vertex {
+ vec3 p;
+ float tone=0,spriteScale=0;
+ unsigned char kind=0,u=0,v=0;
+ Vertex(vec3 point,vec2 ink):p(point),tone(ink.x),kind(static_cast<unsigned char>(ink.y)){}
+ void setSpriteCorner(vec2 uv){u=static_cast<unsigned char>(uv.x);v=static_cast<unsigned char>(uv.y);}
+};
+static_assert(sizeof(Vertex)==24,"Vertex uploads should remain packed");
 using Mesh=std::vector<Vertex>;
 
 // A conservative view test saves CPU assembly for distant effects and pieces.
@@ -113,14 +120,23 @@ void drawHammer(Mesh&m,vec3 p,float t){
     const mat4 tool=hammerPose(p,t);
     if(t>=5.10f && t<5.279f){
       // Three tapering strokes follow actual recent positions of the striking face.
+      std::array<mat4,8> smearPoses;
+      for(int section=0;section<=7;section++){
+        float fraction=section/7.f;
+        smearPoses[section]=hammerPose(p,t-(1-fraction)*.107f);
+      }
       for(int stroke=0;stroke<3;stroke++){
         float z=-.49f+.24f*stroke;
         auto ribbon=[&](int section,float side){
-          float u=section/7.f;
-          auto pose=hammerPose(p,t-(1-u)*.107f);
-          return worldAt(pose,{1.38f+side*(.014f+.055f*u),.10f,z});
+          float fraction=section/7.f;
+          return worldAt(smearPoses[section],{1.38f+side*(.014f+.055f*fraction),.10f,z});
         };
-        for(int j=0;j<7;j++)quad(m,ribbon(j,-1),ribbon(j+1,-1),ribbon(j+1,1),ribbon(j,1),.05f,stroke==0?1:8);
+        vec3 left=ribbon(0,-1),right=ribbon(0,1);
+        for(int j=1;j<=7;j++){
+          vec3 nextLeft=ribbon(j,-1),nextRight=ribbon(j,1);
+          quad(m,left,nextLeft,nextRight,right,.05f,stroke==0?1:8);
+          left=nextLeft;right=nextRight;
+        }
       }
     }
     auto axial=[&](float x,float a,float b,float ra,float rb,float tone,int ink){
@@ -148,35 +164,37 @@ GLuint compile(GLenum type,const char* src){
 const char* vert=R"(#version 300 es
 precision highp float;precision highp int;
 layout(location=0) in vec3 p;
-layout(location=1) in vec2 data;layout(location=2) in vec2 spriteUV;layout(location=3) in float spriteScale;flat out float unit;
+layout(location=1) in float value;layout(location=2) in vec3 spriteInfo;layout(location=3) in float spriteScale;flat out float unit;
 uniform mat4 vp;
 uniform int impactFrame;
 out vec2 uv;out vec3 pos;flat out int kind;flat out float cellId;flat out float level;
 void main(){
   gl_Position=vp*vec4(p,1.);
-  int ink=int(data.y+.5);
-  unit=spriteScale;kind=ink;cellId=data.x;pos=p;
+  int ink=int(spriteInfo.x);
+  unit=spriteScale;kind=ink;cellId=value;pos=p;
   const vec2 corners[6]=vec2[](vec2(0,1),vec2(1,1),vec2(1,0),vec2(0,1),vec2(1,0),vec2(0,0));
-  uv=(ink==14||ink>=16)?spriteUV:corners[gl_VertexID%6];
+  uv=(ink==14||ink>=16)?spriteInfo.yz:corners[gl_VertexID%6];
   float tone;
-  if (ink==8) tone=data.x;
-  else if (ink==9) tone=data.x>.67?.5:0.;
+  if (ink==8) tone=value;
+  else if (ink==9) tone=value>.67?.5:0.;
   else if (ink==5 || ink==6 || ink==3 || ink==4) tone=1.;
   else if (ink==7 || ink==1) tone=0.;
-  else if (ink==2) tone=data.x>.41?1.:.5;
-  else tone=data.x<.34?0.:data.x<.54?.5:.95;
+  else if (ink==2) tone=value>.41?1.:.5;
+  else tone=value<.34?0.:value<.54?.5:.95;
   if(impactFrame==1 && ink<3) tone=floor(tone*4.)*.25;
   level=2.*tone;
 }
 )";
 const char* frag=R"(#version 300 es
 precision highp float;precision highp int;
-uniform int ditherCell;uniform sampler2D sprites;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
+uniform float inverseDitherCell;uniform sampler2D sprites;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
 out vec4 outColor;
 uniform vec3 accent;uniform vec3 eye;uniform mat4 vp;uniform int impactFrame;flat in float unit;
 const int grid[16]=int[](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);
 void main(){
-  ivec2 cell=(ivec2(gl_FragCoord.xy)/max(1,ditherCell))&3;
+  // Pixel centers are half-integers. Multiplying by the reciprocal preserves
+  // the cell boundaries without doing a per-fragment integer division.
+  ivec2 cell=ivec2(gl_FragCoord.xy*inverseDitherCell)&3;
   float threshold=(float(grid[cell.y*4+cell.x])+.5)/16.;
 #ifndef OPAQUE_MAP
   gl_FragDepth=gl_FragCoord.z;
@@ -247,7 +265,7 @@ void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,float scale,float tilt,
   vec3 across=112.f*scale*right,rise=112.f*scale*up;
   quad(m,left,left+across,left+across+rise,left+rise,(type*4+tier)*16+view,state);
   const vec2 uv[6]={{0,1},{1,1},{1,0},{0,1},{1,0},{0,0}};
-  for(int j=0;j<6;j++){m[m.size()-6+j].spriteUV=uv[j];m[m.size()-6+j].spriteScale=scale;}
+  for(int j=0;j<6;j++){m[m.size()-6+j].setSpriteCorner(uv[j]);m[m.size()-6+j].spriteScale=scale;}
 }
 void contact(Mesh&m,vec3 p,float radius){
  const auto& circle=unitCircle(20);

@@ -44,6 +44,12 @@ The game uses C++17 and a three-tone GPU renderer. The dungeon, directional ches
 | Windows x64 | On Linux with MinGW-w64, set `SDL2_MINGW` to the x64 SDL2 development tree and run `ports/windows/build.sh`. Keep the generated EXE and SDL2.dll together. |
 | Android | On Linux, set `ANDROID_HOME`, `ANDROID_NDK_HOME`, `APK_KEYSTORE`, `APK_KEY_ALIAS`, and `APK_STORE_PASS`. Run `ports/android/build.sh` with a JDK, SDK 35, build-tools 35.0.0, and NDK r27. |
 
+## Benchmark on Linux
+
+With EGL, GLES, SDL2, and the same C++ build prerequisites, compile the benchmark with `c++ -O2 -std=c++17 -Iinclude bench.cpp -lEGL -lGLESv2 -lSDL2 -o bench`. Run `./bench /dev/dri/card0 baseline.csv` for the seeded 720p campaign, or `./bench /dev/dri/card0 crowded.csv graph stress` for the 1080p crowded-room benchmark with the in-game graph. Set the DRM path to the device under test. Mesa software rendering can be exercised with `LIBGL_ALWAYS_SOFTWARE=1 ./bench surfaceless crowded.csv stress`.
+
+The benchmark reports CPU simulation and submission separately from elapsed time through GPU completion. It skips 120 warm-up frames and records per-frame timings and draw counts in the optional CSV.
+
 ## Update the preview
 
 Install FFmpeg, activate Emscripten 7.0.0, and run `npm ci` and `npx playwright install chromium`. Enable automatic captures once per clone with `git config core.hooksPath .githooks`. Normal commits that change the game then record a seeded run through the first promotion, verify combat and audio, and stage the screenshots and video with the source. Documentation-only commits reuse the previous recording.

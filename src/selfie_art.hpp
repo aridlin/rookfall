@@ -150,7 +150,7 @@ static void drawSelfieScene(float age,int pose){
  glClearColor(1,1,1,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  unsigned c=accents[accent].rgb;
  glUniform3f(uAccent,((c>>16)&255)/255.f,((c>>8)&255)/255.f,(c&255)/255.f);
- glUniform1i(uDither,ditherCells[ditherIndex]);glUniform1i(uImpact,0);
+ glUniform1f(uDither,1.f/ditherCells[ditherIndex]);glUniform1i(uImpact,0);
  glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3fv(uEye,1,glm::value_ptr(worldEye));
  if(drawnGeneration!=dungeon.generation)createMap();
  drawDungeonMap(vp);

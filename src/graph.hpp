@@ -29,19 +29,24 @@ static void composeGraph(){
  snprintf(s,sizeof s,"%d X %d   %d DRAWS   %d TRI",fw,fh,last.calls,last.triangles);label(left,y+71,s,.75f,black);
 }
 
-// The sample ring still receives every frame. Rebuild the printed graph at
-// most once per 66 ms to avoid tessellating unchanged digits and rules.
+// The ring receives every frame. Reuse the printed graph in GPU memory
+// between its 15 Hz updates, while the rest of the HUD is free to animate.
 static void drawGraph(){
  if(!perf.enabled||!perf.count)return;
  static Mesh graph;
  static float nextRefresh=-1;
  static int width=0,height=0;
- if(menuTime>=nextRefresh||width!=fw||height!=fh){
+ if(graphUploadNeeded||menuTime>=nextRefresh||width!=fw||height!=fh){
   float period=1.f/15.f;
   nextRefresh=menuTime+period;width=fw;height=fh;
   ui.swap(graph);
   ui.clear();composeGraph();
   ui.swap(graph);
+  glBindBuffer(GL_ARRAY_BUFFER,buffers[3]);
+  glBufferData(GL_ARRAY_BUFFER,graph.size()*sizeof(Vertex),graph.data(),GL_STREAM_DRAW);
+  graphUploadNeeded=false;
  }
- ui.insert(ui.end(),graph.begin(),graph.end());
+ glBindVertexArray(vertexArrays[3]);
+ perf.calls++;perf.triangles+=int(graph.size()/3);
+ glDrawArrays(GL_TRIANGLES,0,graph.size());
 }

@@ -118,28 +118,50 @@ static void royalPiece(Mesh& m,const Unit& king){
  t=glm::rotate(t,facing+(court.regent()?.38f*charge:0),vec3(0,1,0));
  t=glm::rotate(t,charge*-.12f+snap*.17f,vec3(1,0,0));
  t=glm::scale(t,vec3(1+.085f*charge,1-.16f*charge+.10f*snap,1+.085f*charge));t=glm::rotate(t,fall*1.35f,vec3(0,0,1));
- for(auto v:model){v.p=worldAt(t,v.p);if(king.dust>.105f&&v.ink.y==8)v.ink.y=6;m.push_back(v);}
+ for(auto v:model){v.p=worldAt(t,v.p);if(king.dust>.105f&&v.kind==8)v.kind=6;m.push_back(v);}
+}
+static Mesh makeLootModel(Loot type){
+ Mesh model;
+ switch(type){
+ case Loot::Shard:{
+  const vec3 top(0,.15f,0),bottom(0,-.12f,0);
+  const vec3 corners[]={{-.12f,0,0},{0,0,.12f},{.12f,0,0},{0,0,-.12f}};
+  for(int j=0;j<4;j++){
+   tri(model,top,corners[j],corners[(j+1)%4],.15,j==0?6:8);
+   tri(model,bottom,corners[j],corners[(j+1)%4],.28,8);
+  }
+  break;
+ }
+ case Loot::Repair:
+  box(model,{0,0,0},{.40f,.13f,.37f},.15,8);
+  box(model,{0,.075f,0},{.25f,.03f,.085f},1,6);
+  box(model,{0,.078f,0},{.085f,.03f,.25f},1,6);break;
+ case Loot::Seal:
+  tube(model,{0,-.06f,0},{0,.045f,0},.28f,.28f,8,.11f,8);
+  tube(model,{0,.049f,0},{0,.072f,0},.235f,.235f,8,1,6);
+  box(model,{0,.087f,0},{.23f,.025f,.075f},1,5);break;
+ case Loot::Crown:
+  tube(model,{0,0,0},{0,.18f,0},.28f,.4f,8,.15f,8);
+  for(int j=0;j<5;j++){
+   float angle=j*2*Pi/5;
+   vec3 prong(.30f*cosf(angle),.17f,.30f*sinf(angle));
+   tube(model,prong,prong+vec3(0,.27f,0),.10f,.025f,5,1,6);
+  }
+  break;
+ }
+ return model;
 }
 static void drawLoot(Mesh& m,const ViewVolume& view){
+ static const Mesh models[]={makeLootModel(Loot::Shard),makeLootModel(Loot::Repair),
+   makeLootModel(Loot::Seal),makeLootModel(Loot::Crown)};
  for(const auto& d:drops){
   if(!view.containsSphere({d.x,.25f,d.z},.82f))continue;
-  float h=.15f+.045f*sinf(g.clock*3+d.x);
-  float x=d.x,z=d.z;
-  if(d.type==Loot::Shard){
-   vec3 top{x,h+.15f,z},bottom{x,h-.12f,z};
-   vec3 corners[]={{x-.12f,h,z},{x,h,z+.12f},{x+.12f,h,z},{x,h,z-.12f}};
-   for(int j=0;j<4;j++){tri(m,top,corners[j],corners[(j+1)%4],.15,j==0?6:8);tri(m,bottom,corners[j],corners[(j+1)%4],.28,8);}
-  }else if(d.type==Loot::Repair){
-   box(m,{x,h,z},{.40f,.13f,.37f},.15,8);box(m,{x,h+.075f,z},{.25f,.03f,.085f},1,6);box(m,{x,h+.078f,z},{.085f,.03f,.25f},1,6);
-  }else if(d.type==Loot::Seal){
-   tube(m,{x,h-.06f,z},{x,h+.045f,z},.28f,.28f,8,.11f,8);
-   tube(m,{x,h+.049f,z},{x,h+.072f,z},.235f,.235f,8,1,6);
-   box(m,{x,h+.087f,z},{.23f,.025f,.075f},1,5);
-  }else{
-   tube(m,{x,h,z},{x,h+.18f,z},.28f,.4f,8,.15f,8);
-   for(int j=0;j<5;j++){float a=j*2*Pi/5;vec3 p{x+.30f*cosf(a),h+.17f,z+.30f*sinf(a)};
-    tube(m,p,p+vec3(0,.27,0),.10f,.025f,5,1,6);}
-   ring(m,{x,.025f,z},.58f+.045f*sinf(4*g.clock),.045f,0,2*Pi,1,6);
+  vec3 center(d.x,.15f+.045f*sinf(g.clock*3+d.x),d.z);
+  for(auto vertex:models[static_cast<int>(d.type)]){
+   vertex.p+=center;
+   m.push_back(vertex);
   }
+  if(d.type==Loot::Crown)
+   ring(m,{d.x,.025f,d.z},.58f+.045f*sinf(4*g.clock),.045f,0,2*Pi,1,6);
  }
 }

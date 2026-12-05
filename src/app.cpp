@@ -45,9 +45,10 @@ static bool keys[4]{};
 static bool dragging=false;
 static vec2 stick{},anchor{};
 static CeilingRig rig;
-static Mesh mapMesh,actorsMesh,ui,rookOutline;
+static Mesh mapMesh,actorsMesh,actorSprites,ui,rookOutline;
 static unsigned drawnGeneration=0;
-static GLuint prog,mapProgram,buffers[3],vertexArrays[3];
+static GLuint prog,mapProgram,buffers[5],vertexArrays[5];
+static bool graphUploadNeeded=true;
 static GLint uEye,uVP,uImpact,uAccent,uDither;
 static GLint mapVP,mapAccent,mapDither;
 struct Button{float x,y,w,h;int id;};
@@ -365,7 +366,7 @@ static void initGame(){
  glLinkProgram(prog);GLint linked=0;glGetProgramiv(prog,GL_LINK_STATUS,&linked);
  if(!linked){char msg[2048];glGetProgramInfoLog(prog,sizeof msg,nullptr,msg);fprintf(stderr,"%s\n",msg);exit(1);}
  glUseProgram(prog);uEye=glGetUniformLocation(prog,"eye");uVP=glGetUniformLocation(prog,"vp");
- uDither=glGetUniformLocation(prog,"ditherCell");uAccent=glGetUniformLocation(prog,"accent");uImpact=glGetUniformLocation(prog,"impactFrame");
+ uDither=glGetUniformLocation(prog,"inverseDitherCell");uAccent=glGetUniformLocation(prog,"accent");uImpact=glGetUniformLocation(prog,"impactFrame");
  std::string mapFragment(frag);
  mapFragment.insert(mapFragment.find('\n')+1,"#define OPAQUE_MAP\n");
  mapProgram=glCreateProgram();
@@ -375,14 +376,14 @@ static void initGame(){
  if(!linked){char msg[2048];glGetProgramInfoLog(mapProgram,sizeof msg,nullptr,msg);fprintf(stderr,"%s\n",msg);exit(1);}
  mapVP=glGetUniformLocation(mapProgram,"vp");
  mapAccent=glGetUniformLocation(mapProgram,"accent");
- mapDither=glGetUniformLocation(mapProgram,"ditherCell");
+ mapDither=glGetUniformLocation(mapProgram,"inverseDitherCell");
  GLuint tex;
- glGenVertexArrays(3,vertexArrays);glGenBuffers(3,buffers);
- for(int v=0;v<3;v++){
+ glGenVertexArrays(5,vertexArrays);glGenBuffers(5,buffers);graphUploadNeeded=true;
+ for(int v=0;v<5;v++){
   glBindVertexArray(vertexArrays[v]);glBindBuffer(GL_ARRAY_BUFFER,buffers[v]);
   glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(Vertex),nullptr);
-  glVertexAttribPointer(1,2,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,ink));
-  glVertexAttribPointer(2,2,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,spriteUV));
+  glVertexAttribPointer(1,1,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,tone));
+  glVertexAttribPointer(2,3,GL_UNSIGNED_BYTE,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,kind));
   glVertexAttribPointer(3,1,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,spriteScale));
   for(int i=0;i<4;i++)glEnableVertexAttribArray(i);
  }
@@ -401,13 +402,15 @@ static void drawMesh(int buffer,const Mesh& m){
  }
  glDrawArrays(GL_TRIANGLES,0,m.size());
 }
-static void drawDungeonMap(const mat4& vp){
+static void useFlatInk(const mat4& vp){
  glUseProgram(mapProgram);
  glUniformMatrix4fv(mapVP,1,GL_FALSE,glm::value_ptr(vp));
  unsigned color=accents[accent].rgb;
  glUniform3f(mapAccent,((color>>16)&255)/255.f,((color>>8)&255)/255.f,(color&255)/255.f);
- glUniform1i(mapDither,ditherCells[ditherIndex]);
- drawMesh(0,mapMesh);
+ glUniform1f(mapDither,1.f/ditherCells[ditherIndex]);
+}
+static void drawDungeonMap(const mat4& vp){
+ useFlatInk(vp);drawMesh(0,mapMesh);
  glUseProgram(prog);
 }
 static void chair(Mesh&m,mat4 pose){
@@ -421,8 +424,16 @@ static void chair(Mesh&m,mat4 pose){
 #include "court_art.hpp"
 #include "arsenal_art.hpp"
 #include "mint_art.hpp"
+static Mesh makeCardModel(bool bankedCard){
+ Mesh model;
+ box(model,{0,0,0},{.31f,.032f,.45f},.05f,8);
+ box(model,{0,.018f,0},{.26f,.01f,.39f},1,5);
+ box(model,{0,.027f,0},{.09f,.012f,.09f},1,6);
+ if(bankedCard)tri(model,{-.127f,.032f,.19f},{.127f,.032f,.19f},{.127f,.032f,-.04f},1,6);
+ return model;
+}
 static void worldActors(const mat4& vp){
- auto &m=actorsMesh;m.clear();vec3 eye=rig.lens(),p(g.x,0,g.z);
+ auto &m=actorsMesh;m.clear();actorSprites.clear();vec3 eye=rig.lens(),p(g.x,0,g.z);
  float phase=g.phase,load=g.serial>0&&phase<.23f?sinf(Pi*phase/.23f):0;
  const ViewVolume view(vp);
  royalBoard(m);drawLoot(m,view);
@@ -436,8 +447,8 @@ static void worldActors(const mat4& vp){
    tri(m,tip-side*.045f,tip+side*.045f,tip-dir*(.25f+tail*(i==0?1.1f:.68f)),1,i==0?6:7);
   }
  }
- piece(m,p,eye,g.heading,2,.0205f,-.12f*load,court.hurt>.48f?21:14);
- rookOutline.assign(m.end()-6,m.end());for(auto &v:rookOutline)v.ink.y=20;
+ piece(actorSprites,p,eye,g.heading,2,.0205f,-.12f*load,court.hurt>.48f?21:14);
+ rookOutline.assign(actorSprites.end()-6,actorSprites.end());for(auto &v:rookOutline)v.kind=20;
  if(ranks[Plating]&&guardTimer<=0)ring(m,p+vec3(0,.026f,0),.63f,.032f,0,2*Pi,1,6);
  if(echoAt>=0)ring(m,{echoX,.026f,echoZ},1.6f-3.1f*echoAt,.045f,0,2*Pi,1,6);
  for(int i=0;i<N;i++){
@@ -457,7 +468,7 @@ static void worldActors(const mat4& vp){
   if(e.dead>0&&e.dead<.25f&&int(e.dead*28)%2==0)continue;
   base.y+=e.y+.20f*fall;
   float side=glm::dot(vec2(e.vx,e.vz),glm::normalize(vec2(eye.z-e.z,e.x-eye.x)+vec2(.0001f)))>=0?1:-1;
-  piece(m,base,eye,e.heading,int(e.kind),e.kind?.019f:.0165f,side*(fall*1.35f+.035f*std::min(5.f,e.stun*glm::length(vec2(e.vx,e.vz)))),e.crack?16:14);
+  piece(actorSprites,base,eye,e.heading,int(e.kind),e.kind?.019f:.0165f,side*(fall*1.35f+.035f*std::min(5.f,e.stun*glm::length(vec2(e.vx,e.vz)))),e.crack?16:14);
  }
  if(g.serial>0&&g.weapon==SpoolSlot&&phase<spoolCatch)drawSpool(m);
  if(g.serial>0&&phase<.61f&&g.weapon<2){
@@ -468,14 +479,14 @@ static void worldActors(const mat4& vp){
   mat4 facing=glm::rotate(glm::translate(mat4(1),p),g.heading-2.61f,{0,1,0});
   for(size_t i=first;i<m.size();i++)m[i].p=worldAt(facing,m[i].p);
  }
- for(auto &s:shots)if(s.life>0&&view.containsSphere({s.x,.69f,s.z},.32f)){
-  mat4 pose=glm::translate(mat4(1),{s.x,.69f,s.z});pose=glm::rotate(pose,s.life*19.f,{0,1,0});
-  b(m,pose,{0,0,0},{.31f,.032f,.45f},.05f,8);
-  b(m,pose,{0,.018f,0},{.26f,.01f,.39f},1,5);
-  b(m,pose,{0,.027f,0},{.09f,.012f,.09f},1,6);
-  if(s.touched&banked){
-   tri(m,worldAt(pose,{-.127f,.032f,.19f}),worldAt(pose,{.127f,.032f,.19f}),
-       worldAt(pose,{.127f,.032f,-.04f}),1,6);
+ static const Mesh cardModels[]={makeCardModel(false),makeCardModel(true)};
+ for(const auto& shot:shots){
+  if(shot.life<=0||!view.containsSphere({shot.x,.69f,shot.z},.32f))continue;
+  mat4 pose=glm::translate(mat4(1),{shot.x,.69f,shot.z});
+  pose=glm::rotate(pose,shot.life*19.f,{0,1,0});
+  for(auto vertex:cardModels[(shot.touched&banked)!=0]){
+   vertex.p=worldAt(pose,vertex.p);
+   m.push_back(vertex);
   }
  }
  if(flashAge<.32f){float r=.52f+flashAge*6.4f;
@@ -533,7 +544,7 @@ static void coverRook(float cx,float cy,float size){
  int view=2+int(menuTime*.95f)%16;
  quad(ui,{x,y,0},{x+size,y,0},{x+size,y+size,0},{x,y+size,0},(2*tiers+1)*16+view%16,14);
  vec2 uv[6]={{0,0},{1,0},{1,1},{0,0},{1,1},{0,1}};
- for(int j=0;j<6;j++)ui[ui.size()-6+j].spriteUV=uv[j];
+ for(int j=0;j<6;j++)ui[ui.size()-6+j].setSpriteCorner(uv[j]);
 }
 static void coverFeed(float x,float y,float w,float h){
  rect(x,y,w,h,black);rect(x+1,y+1,w-2,h-2,paper);
@@ -742,7 +753,7 @@ static void hud(){
 static void render(){
  perf.calls=perf.triangles=0;
  glViewport(0,0,fw,fh);unsigned c=accents[accent].rgb;
- glUniform1i(uDither,ditherCells[ditherIndex]);
+ glUniform1f(uDither,1.f/ditherCells[ditherIndex]);
  glUniform3f(uAccent,((c>>16)&255)/255.f,((c>>8)&255)/255.f,(c&255)/255.f);
  bool cachedHit=screen==Screen::Play&&reuseImpact();
  if(!cachedHit){
@@ -761,19 +772,25 @@ static void render(){
    glUniform1i(uImpact,0);
    if(drawnGeneration!=dungeon.generation)createMap();
    spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
-   worldActors(vp);drawDungeonMap(vp);drawMesh(1,actorsMesh);
+   worldActors(vp);
+   useFlatInk(vp);drawMesh(0,mapMesh);drawMesh(1,actorsMesh);
+   glUseProgram(prog);drawMesh(4,actorSprites);
    // Only ink the part hidden behind a nearer piece or weapon.
-   glDepthFunc(GL_GREATER);glDepthMask(GL_FALSE);drawMesh(1,rookOutline);
+   glDepthFunc(GL_GREATER);glDepthMask(GL_FALSE);drawMesh(4,rookOutline);
    glDepthMask(GL_TRUE);glDepthFunc(GL_LESS);
   }
   impact(vp);
   hud();
  }else if(screen==Screen::Title)title();else if(screen!=Screen::Workshop)mast();
- if(screen==Screen::Play)drawGraph();
  if(screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Selfie)panel();
  glDisable(GL_DEPTH_TEST);glUniform1i(uImpact,0);
- mat4 ortho=glm::ortho(0.f,uw,uh,0.f);glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(ortho));
- glUniform3f(uEye,0,0,100);drawMesh(2,ui);
+ mat4 ortho=glm::ortho(0.f,uw,uh,0.f);
+ if(screen==Screen::Title){
+  glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(ortho));glUniform3f(uEye,0,0,100);
+ }else useFlatInk(ortho);
+ drawMesh(2,ui);
+ if(screen==Screen::Play)drawGraph();
+ glUseProgram(prog);
 }
 static void runFrame(float elapsed){
  using Clock=std::chrono::steady_clock;

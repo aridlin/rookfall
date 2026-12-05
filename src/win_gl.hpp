@@ -11,6 +11,10 @@ static PFNGLBINDBUFFERPROC glBindBuffer;
 static PFNGLBINDTEXTUREPROC glBindTexture;
 static PFNGLBINDVERTEXARRAYPROC glBindVertexArray;
 static PFNGLBUFFERDATAPROC glBufferData;
+static PFNGLBINDFRAMEBUFFERPROC glBindFramebuffer;
+static PFNGLCHECKFRAMEBUFFERSTATUSPROC glCheckFramebufferStatus;
+static PFNGLFRAMEBUFFERTEXTURE2DPROC glFramebufferTexture2D;
+static PFNGLGENFRAMEBUFFERSPROC glGenFramebuffers;
 static PFNGLCLEARPROC glClear;
 static PFNGLCLEARCOLORPROC glClearColor;
 static PFNGLCOMPILESHADERPROC glCompileShader;
@@ -35,6 +39,7 @@ static PFNGLLINKPROGRAMPROC glLinkProgram;
 static PFNGLSHADERSOURCEPROC glShaderSource;
 static PFNGLTEXIMAGE2DPROC glTexImage2D;
 static PFNGLTEXPARAMETERIPROC glTexParameteri;
+static PFNGLUNIFORM1FPROC glUniform1f;
 static PFNGLUNIFORM1IPROC glUniform1i;
 static PFNGLUNIFORM2FPROC glUniform2f;
 static PFNGLUNIFORM3FPROC glUniform3f;
@@ -55,6 +60,10 @@ static bool loadGL(){
  LOAD(glBindTexture)
  LOAD(glBindVertexArray)
  LOAD(glBufferData)
+ LOAD(glBindFramebuffer)
+ LOAD(glCheckFramebufferStatus)
+ LOAD(glFramebufferTexture2D)
+ LOAD(glGenFramebuffers)
  LOAD(glClear)
  LOAD(glClearColor)
  LOAD(glCompileShader)
@@ -79,6 +88,7 @@ static bool loadGL(){
  LOAD(glShaderSource)
  LOAD(glTexImage2D)
  LOAD(glTexParameteri)
+ LOAD(glUniform1f)
  LOAD(glUniform1i)
  LOAD(glUniform2f)
  LOAD(glUniform3f)
