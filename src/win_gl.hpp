@@ -1,0 +1,88 @@
+#pragma once
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#define SDL_MAIN_HANDLED
+#include <windows.h>
+#include <GL/glcorearb.h>
+#include <SDL2/SDL.h>
+static PFNGLACTIVETEXTUREPROC glActiveTexture;
+static PFNGLATTACHSHADERPROC glAttachShader;
+static PFNGLBINDBUFFERPROC glBindBuffer;
+static PFNGLBINDTEXTUREPROC glBindTexture;
+static PFNGLBINDVERTEXARRAYPROC glBindVertexArray;
+static PFNGLBUFFERDATAPROC glBufferData;
+static PFNGLCLEARPROC glClear;
+static PFNGLCLEARCOLORPROC glClearColor;
+static PFNGLCOMPILESHADERPROC glCompileShader;
+static PFNGLCOPYTEXSUBIMAGE2DPROC glCopyTexSubImage2D;
+static PFNGLCREATEPROGRAMPROC glCreateProgram;
+static PFNGLCREATESHADERPROC glCreateShader;
+static PFNGLDEPTHFUNCPROC glDepthFunc;
+static PFNGLDEPTHMASKPROC glDepthMask;
+static PFNGLDISABLEPROC glDisable;
+static PFNGLDRAWARRAYSPROC glDrawArrays;
+static PFNGLENABLEPROC glEnable;
+static PFNGLENABLEVERTEXATTRIBARRAYPROC glEnableVertexAttribArray;
+static PFNGLGENBUFFERSPROC glGenBuffers;
+static PFNGLGENTEXTURESPROC glGenTextures;
+static PFNGLGENVERTEXARRAYSPROC glGenVertexArrays;
+static PFNGLGETPROGRAMINFOLOGPROC glGetProgramInfoLog;
+static PFNGLGETPROGRAMIVPROC glGetProgramiv;
+static PFNGLGETSHADERINFOLOGPROC glGetShaderInfoLog;
+static PFNGLGETSHADERIVPROC glGetShaderiv;
+static PFNGLGETUNIFORMLOCATIONPROC glGetUniformLocation;
+static PFNGLLINKPROGRAMPROC glLinkProgram;
+static PFNGLSHADERSOURCEPROC glShaderSource;
+static PFNGLTEXIMAGE2DPROC glTexImage2D;
+static PFNGLTEXPARAMETERIPROC glTexParameteri;
+static PFNGLUNIFORM1IPROC glUniform1i;
+static PFNGLUNIFORM2FPROC glUniform2f;
+static PFNGLUNIFORM3FPROC glUniform3f;
+static PFNGLUNIFORM3FVPROC glUniform3fv;
+static PFNGLUNIFORMMATRIX4FVPROC glUniformMatrix4fv;
+static PFNGLUSEPROGRAMPROC glUseProgram;
+static PFNGLVERTEXATTRIBPOINTERPROC glVertexAttribPointer;
+static PFNGLVIEWPORTPROC glViewport;
+static bool loadGL(){
+#define LOAD(name) name=reinterpret_cast<decltype(name)>(SDL_GL_GetProcAddress(#name));if(!name)return false;
+ LOAD(glActiveTexture)
+ LOAD(glAttachShader)
+ LOAD(glBindBuffer)
+ LOAD(glBindTexture)
+ LOAD(glBindVertexArray)
+ LOAD(glBufferData)
+ LOAD(glClear)
+ LOAD(glClearColor)
+ LOAD(glCompileShader)
+ LOAD(glCopyTexSubImage2D)
+ LOAD(glCreateProgram)
+ LOAD(glCreateShader)
+ LOAD(glDepthFunc)
+ LOAD(glDepthMask)
+ LOAD(glDisable)
+ LOAD(glDrawArrays)
+ LOAD(glEnable)
+ LOAD(glEnableVertexAttribArray)
+ LOAD(glGenBuffers)
+ LOAD(glGenTextures)
+ LOAD(glGenVertexArrays)
+ LOAD(glGetProgramInfoLog)
+ LOAD(glGetProgramiv)
+ LOAD(glGetShaderInfoLog)
+ LOAD(glGetShaderiv)
+ LOAD(glGetUniformLocation)
+ LOAD(glLinkProgram)
+ LOAD(glShaderSource)
+ LOAD(glTexImage2D)
+ LOAD(glTexParameteri)
+ LOAD(glUniform1i)
+ LOAD(glUniform2f)
+ LOAD(glUniform3f)
+ LOAD(glUniform3fv)
+ LOAD(glUniformMatrix4fv)
+ LOAD(glUseProgram)
+ LOAD(glVertexAttribPointer)
+ LOAD(glViewport)
+#undef LOAD
+ return true;
+}

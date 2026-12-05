@@ -1,0 +1,65 @@
+#pragma once
+#include <cstring>
+#include <cstdint>
+#include <type_traits>
+
+// The supported targets use little-endian IEEE floats. Bump the format when
+// the simulation layout or seeded dungeon algorithm changes.
+struct RunSave {
+ uint32_t version=1,bytes=0,checksum=0;
+ Run run{};CourtState courtState{};
+ Unit enemies[N]{};Shot cards[P]{};
+ int rank[UpgradeCount]{},hand[3]{},previous[3]{};
+ unsigned random=0,spawned=0;
+ float spawnTime=0,cooldown[3]{},recoilValue=0,guard=0,echo=-1,ex=0,ez=0;
+ uint32_t lootCount=0,tileCount=0;
+};
+using Bytes=std::vector<unsigned char>;
+static constexpr size_t saveLimit=64000;
+static uint32_t digest(const Bytes& data){
+ uint32_t v=2166136261u;
+ for(size_t i=12;i<data.size();i++)v=(v^data[i])*16777619u;
+ return v;
+}
+static Bytes captureRun(){
+ RunSave s{};s.run=g;if(s.run.mode==4)s.run.mode=1;
+ s.courtState=court;
+ std::copy(units,units+N,s.enemies);std::copy(shots,shots+P,s.cards);
+ std::copy(ranks,ranks+UpgradeCount,s.rank);std::copy(offers,offers+3,s.hand);
+ std::copy(previousOffers,previousOffers+3,s.previous);
+ s.random=rng;s.spawned=spawnCount;s.spawnTime=spawn;std::copy(cool,cool+3,s.cooldown);
+ s.recoilValue=recoil;s.guard=guardTimer;s.echo=echoAt;s.ex=echoX;s.ez=echoZ;
+ s.lootCount=drops.size();s.tileCount=court.target.size();
+ s.bytes=sizeof(s)+sizeof(Drop)*s.lootCount+sizeof(Dungeon::Cell)*s.tileCount;
+ Bytes data(s.bytes);std::memcpy(data.data(),&s,sizeof s);
+ auto* end=data.data()+sizeof s;
+ if(s.lootCount)std::memcpy(end,drops.data(),s.lootCount*sizeof(Drop));
+ if(s.tileCount)std::memcpy(end+s.lootCount*sizeof(Drop),court.target.data(),s.tileCount*sizeof(Dungeon::Cell));
+ s.checksum=digest(data);std::memcpy(data.data(),&s,sizeof s);return data;
+}
+static bool unpack(const Bytes& data,bool apply){
+ static_assert(std::is_trivially_copyable<RunSave>::value);
+ if(data.size()<sizeof(RunSave)||data.size()>saveLimit)return false;
+ RunSave s;std::memcpy(&s,data.data(),sizeof s);
+ if(s.version!=1||s.bytes!=data.size()||s.checksum!=digest(data)||s.lootCount>128||s.tileCount>16)return false;
+ if(sizeof(s)+s.lootCount*sizeof(Drop)+s.tileCount*sizeof(Dungeon::Cell)!=s.bytes)return false;
+ if(s.run.mode!=1&&s.run.mode!=2&&s.run.mode!=5)return false;
+ if(!(s.run.hp>0&&s.run.hp<=6+2.f*s.courtState.vitality)||s.courtState.floor<1)return false;
+ for(int id:s.hand)if(id< -1||id>=UpgradeCount)return false;
+ auto inside=[](float x,float z){return std::isfinite(x)&&std::isfinite(z)&&std::abs(x)<32&&std::abs(z)<32;};
+ if(!inside(s.run.x,s.run.z))return false;
+ for(const auto& u:s.enemies)if(!inside(u.x,u.z)||(u.kind!=0&&u.kind!=1&&u.kind!=3&&u.kind!=4))return false;
+ if(!apply)return true;
+ dungeon.generate(s.courtState.seed);
+ g=s.run;static_cast<CourtState&>(court)=s.courtState;
+ std::copy(s.enemies,s.enemies+N,units);std::copy(s.cards,s.cards+P,shots);
+ std::copy(s.rank,s.rank+UpgradeCount,ranks);std::copy(s.hand,s.hand+3,offers);
+ std::copy(s.previous,s.previous+3,previousOffers);rng=s.random;spawnCount=s.spawned;
+ spawn=s.spawnTime;std::copy(s.cooldown,s.cooldown+3,cool);
+ recoil=s.recoilValue;guardTimer=s.guard;echoAt=s.echo;echoX=s.ex;echoZ=s.ez;
+ drops.resize(s.lootCount);court.target.resize(s.tileCount);
+ const auto* at=data.data()+sizeof s;
+ if(s.lootCount)std::memcpy(drops.data(),at,s.lootCount*sizeof(Drop));
+ if(s.tileCount)std::memcpy(court.target.data(),at+sizeof(Drop)*s.lootCount,s.tileCount*sizeof(Dungeon::Cell));
+ dungeon.updateFlow(g.x,g.z);return true;
+}

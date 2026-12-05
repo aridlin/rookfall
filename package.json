@@ -1,0 +1,6 @@
+{
+  "name": "rookfall-preview",
+  "private": true,
+  "scripts": { "capture": "node tools/capture.cjs" },
+  "devDependencies": { "playwright": "1.62.1" }
+}

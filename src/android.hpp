@@ -1,0 +1,145 @@
+#pragma once
+#include <android_native_app_glue.h>
+#include <android/input.h>
+#include <android/log.h>
+#include <android/window.h>
+#include <EGL/egl.h>
+#include <aaudio/AAudio.h>
+#include <atomic>
+#include <ctime>
+#include "file_slot.hpp"
+
+static android_app* activity;
+static std::filesystem::path mobilePath(const char* name){return std::filesystem::path(activity->activity->internalDataPath)/name;}
+static std::filesystem::path slotPath(){return mobilePath("run.rf");}
+unsigned runSeed(){return unsigned(std::chrono::steady_clock::now().time_since_epoch().count());}
+void savePrefs(){std::ofstream f(mobilePath("settings"));f<<accent<<' '<<sound<<' '<<best<<' '<<ditherIndex<<' '<<perf.enabled;}
+static AAudioStream* stream;
+struct Cue{int id;float gain;};
+static Cue cues[16];
+static std::atomic<unsigned> offered{0},consumed{0};
+struct Voice{int id=-1;float gain=0,position=0;};
+static Voice voices[8];static unsigned nextVoice;
+static aaudio_data_callback_result_t androidAudio(AAudioStream* device,void*,void* buffer,int32_t count){
+ float *out=static_cast<float*>(buffer);std::fill(out,out+count,0.f);
+ unsigned r=consumed.load(),w=offered.load(std::memory_order_acquire);
+ while(r!=w){Cue c=cues[r++%16];voices[nextVoice++%8]={c.id,c.gain,0};}
+ consumed.store(r,std::memory_order_release);
+ float step=8000.f/AAudioStream_getSampleRate(device);
+ for(auto &voice:voices)if(voice.id>=0){auto& clip=clips[voice.id];
+  for(int j=0;j<count;j++){if(size_t(voice.position)>=clip.size()){voice.id=-1;break;}
+   out[j]+=clip[size_t(voice.position)]*voice.gain;voice.position+=step;}}
+ return AAUDIO_CALLBACK_RESULT_CONTINUE;
+}
+void audioWake(){
+ if(stream)return;
+ AAudioStreamBuilder* builder=nullptr;if(AAudio_createStreamBuilder(&builder)!=AAUDIO_OK)return;
+ AAudioStreamBuilder_setDirection(builder,AAUDIO_DIRECTION_OUTPUT);
+ AAudioStreamBuilder_setFormat(builder,AAUDIO_FORMAT_PCM_FLOAT);AAudioStreamBuilder_setChannelCount(builder,1);
+ AAudioStreamBuilder_setDataCallback(builder,androidAudio,nullptr);
+ auto status=AAudioStreamBuilder_openStream(builder,&stream);AAudioStreamBuilder_delete(builder);
+ if(status!=AAUDIO_OK){stream=nullptr;return;}
+ if(AAudioStream_requestStart(stream)!=AAUDIO_OK){AAudioStream_close(stream);stream=nullptr;}
+}
+void playClip(int id,float gain){
+ unsigned w=offered.load();if(!stream||w-consumed.load(std::memory_order_acquire)>=16)return;
+ cues[w%16]={id,gain};offered.store(w+1,std::memory_order_release);
+}
+static void suspendAudio(){
+ if(stream){AAudioStream_requestStop(stream);AAudioStream_close(stream);stream=nullptr;}
+ offered=consumed=0;for(auto &v:voices)v={};
+}
+static EGLDisplay display=EGL_NO_DISPLAY;
+static EGLSurface surface=EGL_NO_SURFACE;static EGLContext context=EGL_NO_CONTEXT;
+static bool focusedActivity=false;static int fingerId=-1;
+static void releaseWindow(){
+ if(display!=EGL_NO_DISPLAY){
+  eglMakeCurrent(display,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);
+  if(surface!=EGL_NO_SURFACE)eglDestroySurface(display,surface);
+  if(context!=EGL_NO_CONTEXT)eglDestroyContext(display,context);
+  eglTerminate(display);
+ }
+ display=EGL_NO_DISPLAY;surface=EGL_NO_SURFACE;context=EGL_NO_CONTEXT;
+}
+static bool attachWindow(){
+ display=eglGetDisplay(EGL_DEFAULT_DISPLAY);if(!eglInitialize(display,nullptr,nullptr))return false;
+ EGLConfig cfg;EGLint count,visual;
+ EGLint attrs[]={EGL_RENDERABLE_TYPE,EGL_OPENGL_ES3_BIT,EGL_SURFACE_TYPE,EGL_WINDOW_BIT,EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_DEPTH_SIZE,24,EGL_NONE};
+ if(!eglChooseConfig(display,attrs,&cfg,1,&count)||count<1)return false;
+ eglGetConfigAttrib(display,cfg,EGL_NATIVE_VISUAL_ID,&visual);ANativeWindow_setBuffersGeometry(activity->window,0,0,visual);
+ EGLint ctx[]={EGL_CONTEXT_CLIENT_VERSION,3,EGL_NONE};
+ context=eglCreateContext(display,cfg,EGL_NO_CONTEXT,ctx);
+ surface=eglCreateWindowSurface(display,cfg,activity->window,nullptr);
+ if(context==EGL_NO_CONTEXT||surface==EGL_NO_SURFACE||!eglMakeCurrent(display,surface,surface,context))return false;
+ snapW=snapH=0;latched=false;drawnGeneration=0;initGame();eglSwapInterval(display,1);return true;
+}
+static void mobilePause(){
+ fingerId=-1;clearInput();pauseRun();checkpoint();suspendAudio();
+}
+static float systemBottom(){
+ JavaVM* vm=activity->activity->vm;JNIEnv* env=nullptr;
+ bool attached=vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6)!=JNI_OK;
+ if(attached&&vm->AttachCurrentThread(&env,nullptr)!=JNI_OK)return 0;
+ env->PushLocalFrame(12);
+ auto call=[&](jobject obj,const char* method,const char* signature)->jobject{
+  if(!obj||env->ExceptionCheck())return nullptr;
+  auto id=env->GetMethodID(env->GetObjectClass(obj),method,signature);
+  return id?env->CallObjectMethod(obj,id):nullptr;
+ };
+ jobject window=call(activity->activity->clazz,"getWindow","()Landroid/view/Window;");
+ jobject decor=call(window,"getDecorView","()Landroid/view/View;");
+ jobject insets=call(decor,"getRootWindowInsets","()Landroid/view/WindowInsets;");
+ int result=0;
+ if(insets){auto id=env->GetMethodID(env->GetObjectClass(insets),"getStableInsetBottom","()I");
+  if(id)result=env->CallIntMethod(insets,id);}
+ if(env->ExceptionCheck())env->ExceptionClear();
+ env->PopLocalFrame(nullptr);if(attached)vm->DetachCurrentThread();return result;
+}
+static void command(android_app*,int32_t cmd){
+ switch(cmd){
+ case APP_CMD_INIT_WINDOW:
+  if(activity->window&&!attachWindow()){__android_log_print(ANDROID_LOG_ERROR,"Rookfall","EGL initialization failed: %x",eglGetError());releaseWindow();ANativeActivity_finish(activity->activity);}break;
+ case APP_CMD_GAINED_FOCUS:focusedActivity=true;bottomInsetPx=systemBottom();break;
+ case APP_CMD_CONTENT_RECT_CHANGED:bottomInsetPx=systemBottom();break;
+ case APP_CMD_LOST_FOCUS:case APP_CMD_PAUSE:focusedActivity=false;mobilePause();break;
+ case APP_CMD_TERM_WINDOW:mobilePause();releaseWindow();break;
+ case APP_CMD_SAVE_STATE:checkpoint();break;
+ }
+}
+static int32_t androidInput(android_app*,AInputEvent* e){
+ if(AInputEvent_getType(e)==AINPUT_EVENT_TYPE_KEY&&AKeyEvent_getKeyCode(e)==AKEYCODE_BACK){
+  if(AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_UP){if(screen==Screen::Title)ANativeActivity_finish(activity->activity);else inputKey(5,true,false);}
+  return 1;
+ }
+ if(AInputEvent_getType(e)!=AINPUT_EVENT_TYPE_MOTION)return 0;
+ int action=AMotionEvent_getAction(e),type=action&AMOTION_EVENT_ACTION_MASK;
+ if(type==AMOTION_EVENT_ACTION_CANCEL){fingerId=-1;pointer(3,0,0,true);return 1;}
+ size_t idx=(action&AMOTION_EVENT_ACTION_POINTER_INDEX_MASK)>>AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
+ if(type==AMOTION_EVENT_ACTION_MOVE){for(idx=0;idx<AMotionEvent_getPointerCount(e);idx++)if(AMotionEvent_getPointerId(e,idx)==fingerId)break;}
+ if(idx>=AMotionEvent_getPointerCount(e))return 1;
+ int id=AMotionEvent_getPointerId(e,idx),phase=1;
+ if(type==AMOTION_EVENT_ACTION_DOWN||type==AMOTION_EVENT_ACTION_POINTER_DOWN){if(fingerId>=0)return 1;fingerId=id;phase=0;}
+ else if(type==AMOTION_EVENT_ACTION_UP||type==AMOTION_EVENT_ACTION_POINTER_UP)phase=2;
+ if(id!=fingerId)return 1;
+ pointer(phase,AMotionEvent_getX(e,idx)/fw,AMotionEvent_getY(e,idx)/fh,true);if(phase==2)fingerId=-1;return 1;
+}
+void android_main(android_app* app){
+ activity=app;app->onAppCmd=command;app->onInputEvent=androidInput;
+ ANativeActivity_setWindowFlags(app->activity,AWINDOW_FLAG_FULLSCREEN,0);
+ show(Screen::Title,1);touch=true;
+ std::ifstream prefs(mobilePath("settings"));int a,b,hi,d;
+ if(prefs>>a>>b>>hi>>d){accent=std::clamp(a,0,4);sound=b;best=hi;ditherIndex=std::clamp(d,0,5);int graph=0;if(prefs>>graph)perf.enabled=graph!=0;}
+ loadSlot();
+ using Clock=std::chrono::steady_clock;auto last=Clock::now();
+ while(!app->destroyRequested){
+  android_poll_source* event=nullptr;
+  int timeout=focusedActivity&&surface!=EGL_NO_SURFACE?0:-1;
+  int ident=ALooper_pollOnce(timeout,nullptr,nullptr,(void**)&event);
+  if(ident>=0&&event)event->process(app,event);
+  if(app->destroyRequested||!focusedActivity||surface==EGL_NO_SURFACE){last=Clock::now();continue;}
+  EGLint w,h;eglQuerySurface(display,surface,EGL_WIDTH,&w);eglQuerySurface(display,surface,EGL_HEIGHT,&h);resizeGame(w,h);
+  auto now=Clock::now();runFrame(std::chrono::duration<float>(now-last).count());last=now;
+  if(!eglSwapBuffers(display,surface)){mobilePause();releaseWindow();}
+ }
+ mobilePause();releaseWindow();
+}

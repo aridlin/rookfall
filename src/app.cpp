@@ -1,0 +1,459 @@
+#include "renderer.hpp"
+#include "simulation.hpp"
+#include "camera.hpp"
+#include "save.hpp"
+#include "performance.hpp"
+#include "font.hpp"
+#include "audio.hpp"
+#include <cstdint>
+#include <cstring>
+
+void audioWake();
+void playClip(int id,float gain);
+void savePrefs();
+extern "C" unsigned runSeed();
+enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace};
+static Screen screen=Screen::Title,settingsParent=Screen::Title;
+static int starting=0,accent=0,best=0,focused=1;
+static bool sound=true,touch=false;
+static int ditherIndex=1;static constexpr int ditherCells[]={1,2,3,4,6,8};
+static constexpr unsigned colors[]={0xbc3545,0x337382,0x957026,0x67509c,0x477546};
+static constexpr const char* names[]={"PNEUMATIC HAMMER","STEEL CHAIR","THROWING CARDS"};
+static const char* hue[]={"CARMINE","PETROL","OCHRE","VIOLET","MOSS"};
+static int fw=960,fh=540;
+static float bottomInsetPx=0;
+static float uw=480,uh=270,accumulator=0,flashAge=10,landWait=0,menuTime=0;
+static bool keys[4]{};
+static bool dragging=false;
+static vec2 stick{},anchor{};
+static CeilingRig rig;
+static Mesh mapMesh,actorsMesh,ui,rookOutline;
+static unsigned drawnGeneration=0;
+static GLuint prog,buffers[3];
+static GLint uEye,uVP,uImpact,uAccent,uDither;
+struct Button{float x,y,w,h;int id;};
+static std::vector<Button> buttons;
+static int hovered=-1, pointerPress=-1, keyPress=-1;
+static void clearInput(){hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);stick={};dragging=false;}
+static void show(Screen next,int focus=0){screen=next;focused=focus;buttons.clear();clearInput();accumulator=0;}
+static Bytes savedRun;
+static float saveClock=0;
+static bool saveError=false;
+static Bytes readSlot();
+static bool writeSlot(const Bytes&);
+static void loadSlot(){savedRun=readSlot();if(!unpack(savedRun,false))savedRun.clear();}
+static void checkpoint(){
+ if(g.hp<=0||!(screen==Screen::Play||screen==Screen::Paused||screen==Screen::Promotion||screen==Screen::Upgrade||(screen==Screen::Settings&&settingsParent==Screen::Paused)))return;
+ Bytes data=captureRun();saveError=!writeSlot(data);
+ if(!saveError)savedRun=std::move(data);
+ saveClock=0;
+}
+static void resumeRun(){
+ if(!unpack(savedRun,true))return;
+ rig.reset();flashAge=10;landWait=saveClock=0;
+ show(g.mode==2?Screen::Upgrade:g.mode==5?Screen::Promotion:Screen::Play);
+}
+static void beginRun(){start(starting,runSeed());flashAge=10;landWait=0;rig.reset();show(Screen::Play);checkpoint();}
+static void pauseRun(){if(screen==Screen::Play){pauseGame();show(Screen::Paused);checkpoint();}}
+static void invoke(int id){
+ audioWake();
+ switch(screen){
+ case Screen::Title:
+  if(id==0){if(savedRun.empty())starting=(starting+1)%3;else show(Screen::Replace,1);}
+  if(id==1){if(savedRun.empty())beginRun();else resumeRun();}
+  if(id==2){settingsParent=screen;show(Screen::Settings);}
+  break;
+ case Screen::Replace:if(id==0)beginRun();else if(id==1)show(Screen::Title,1);else starting=(starting+1)%3;break;
+ case Screen::Settings:
+  if(id==0)accent=(accent+1)%5;
+  if(id==1)sound=!sound;
+  if(id==2)ditherIndex=(ditherIndex+1)%6;
+  if(id==3)perf.enabled=!perf.enabled;
+  if(id==4)show(settingsParent,settingsParent==Screen::Title?1:0);
+  savePrefs();break;
+ case Screen::Paused:
+  if(id==0){pauseGame();show(Screen::Play);}
+  if(id==1){settingsParent=screen;show(Screen::Settings);}
+  if(id==2){checkpoint();if(!saveError)show(Screen::Title,1);}
+  break;
+ case Screen::Promotion:promote(id);rig.reset();flashAge=10;show(Screen::Play);checkpoint();break;
+ case Screen::Upgrade:pick(id);if(g.mode==1){show(Screen::Play);checkpoint();}break;
+ case Screen::Over:if(id==0)beginRun();else show(Screen::Title,1);break;
+ case Screen::Play:pauseRun();break;
+ }
+}
+static void inputKey(int k,bool down,bool repeat){
+ if(k==9){if(down&&!repeat){perf.enabled=!perf.enabled;savePrefs();}return;}
+ if(down)audioWake();
+ if(screen==Screen::Play){
+  if(k<4)keys[k]=down;
+  if(k==5&&down&&!repeat)pauseRun();
+  return;
+ }
+ if(k==4){
+  if(repeat)return;
+  hovered=-1;
+  if(down){pointerPress=-1;keyPress=focused;}
+  else {int id=keyPress;keyPress=-1;if(id>=0&&id==focused)invoke(id);}
+  return;
+ }
+ if(!down||repeat)return;
+ hovered=pointerPress=keyPress=-1;
+ if(k==5){if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(4);return;}
+ if(k>=6&&k<9){if(screen==Screen::Upgrade||screen==Screen::Promotion)invoke(k-6);else if(screen==Screen::Title)starting=k-6;return;}
+ int count=screen==Screen::Settings?5:screen==Screen::Over?2:3;
+ if(screen==Screen::Upgrade)while(count>1&&offers[count-1]<0)--count;
+ if(k==2)focused=(focused+count-1)%count;
+ if(k==3)focused=(focused+1)%count;
+ if(screen==Screen::Title&&(k==0||k==1))starting=(starting+(k==0?2:1))%3;
+
+}
+static void pointer(int phase,float nx,float ny,bool finger){
+ touch|=finger;vec2 p(nx*uw,ny*uh);
+ int target=-1;
+ for(const auto& b:buttons){
+  if(p.x>=b.x&&p.x<b.x+b.w&&p.y>=b.y&&p.y<b.y+b.h){target=b.id;break;}
+ }
+ if(phase==0){
+  audioWake();keyPress=-1;pointerPress=hovered=target;
+  if(target>=0){focused=target;return;}
+  if(screen==Screen::Play){dragging=true;anchor=p;stick={};}
+ }else if(phase==1){
+  hovered=target;
+  if(dragging){vec2 d=(p-anchor)/22.f;float len=glm::length(d);stick=len>1?d/len:d;}
+ }else{
+  int id=pointerPress;pointerPress=-1;hovered=finger||phase!=2?-1:target;
+  dragging=false;stick={};
+  if(phase==2&&id>=0&&id==target)invoke(id);
+ }
+}
+static void resizeGame(int w,int h){
+ fw=std::max(1,w);fh=std::max(1,h);
+ float scale=std::min(fw/226.f,fh/267.f);
+ uw=fw/scale;uh=fh/scale;
+}
+static void tickFrame(float elapsed){
+ float dt=std::min(std::max(elapsed,0.f),.1f);menuTime+=dt;
+ if(screen!=Screen::Play)return;
+ accumulator+=dt;
+ constexpr float step=1.f/60;
+ while(accumulator+1.e-7f>=step&&screen==Screen::Play){
+  accumulator-=step;float serial=g.serial,swing=g.swing;
+  bool airborne[N];for(int i=0;i<N;i++)airborne[i]=units[i].y>0;
+  int hits=court.hits;
+  tick(step,float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y);
+  if(hits!=court.hits&&sound)playClip(4,.92f);
+  flashAge+=step;landWait-=step;
+  if(serial!=g.serial&&g.weapon==2&&sound)playClip(2,.6f);
+  if(swing!=g.swing){flashAge=0;if(sound)playClip(int(g.weapon),.85f);}
+  for(int i=0;i<N&&landWait<=0;i++)if(airborne[i]&&units[i].y==0){
+   if(sound)playClip(3,.25f);landWait=.12f;
+  }
+  rig.step(step);
+  if(g.mode==5){show(Screen::Promotion);checkpoint();}
+  if(g.mode==2){show(Screen::Upgrade);checkpoint();}
+  if(screen==Screen::Play&&(saveClock+=step)>=2.f)checkpoint();
+  if(g.mode==3){savedRun.clear();writeSlot(savedRun);best=std::max(best,int(g.score));savePrefs();show(Screen::Over);}
+ }
+}
+static void createMap(){
+ mapMesh.clear();
+ constexpr float half=Dungeon::tile*.5f;
+ for(int z=1;z<Dungeon::side-1;z++)for(int x=1;x<Dungeon::side-1;x++){
+  if(!dungeon.open(x,z))continue;
+  float cx=Dungeon::center(x),cz=Dungeon::center(z);
+  float l=cx-half,r=cx+half,t=cz-half,b=cz+half;
+  quad(mapMesh,{l,0,t},{r,0,t},{r,0,b},{l,0,b},1,12);
+  auto wall=[&](float x1,float z1,float x2,float z2){
+   quad(mapMesh,{x1,0,z1},{x2,0,z2},{x2,4.2,z2},{x1,4.2,z1},1,11);
+  };
+  if(!dungeon.open(x-1,z))wall(l,t,l,b);
+  if(!dungeon.open(x+1,z))wall(r,b,r,t);
+  if(!dungeon.open(x,z-1))wall(r,t,l,t);
+  if(!dungeon.open(x,z+1))wall(l,b,r,b);
+ }
+ // Inlaid corner marks give each chamber a recognizable floor boundary.
+ for(int i=0;i<9;i++){
+  const auto &room=dungeon.rooms[i];
+  for(int sx:{-1,1})for(int sz:{-1,1}){
+   float x=Dungeon::center(room.center.x+sx*(room.rx-1)),z=Dungeon::center(room.center.z+sz*(room.rz-1));
+   if(!dungeon.fits(x,z,.38f))continue;
+   for(int j=0;j<1+i%3;j++){
+    float a=x+.12f*sx*j;
+    quad(mapMesh,{a,.01,z},{a+.05f,.01,z},{a+.05f,.01,z+.36f*sz},{a,.01,z+.36f*sz},1,6);
+   }
+  }
+ }
+ glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glBufferData(GL_ARRAY_BUFFER,mapMesh.size()*sizeof(Vertex),mapMesh.data(),GL_STATIC_DRAW);
+ drawnGeneration=dungeon.generation;
+}
+#include "impact.hpp"
+static void initGame(){
+ decodeRecordings();prog=glCreateProgram();
+ glAttachShader(prog,compile(GL_VERTEX_SHADER,vert));glAttachShader(prog,compile(GL_FRAGMENT_SHADER,frag));
+ glLinkProgram(prog);GLint linked=0;glGetProgramiv(prog,GL_LINK_STATUS,&linked);
+ if(!linked){char msg[2048];glGetProgramInfoLog(prog,sizeof msg,nullptr,msg);fprintf(stderr,"%s\n",msg);exit(1);}
+ glUseProgram(prog);uEye=glGetUniformLocation(prog,"eye");uVP=glGetUniformLocation(prog,"vp");
+ uDither=glGetUniformLocation(prog,"ditherCell");uAccent=glGetUniformLocation(prog,"accent");uImpact=glGetUniformLocation(prog,"impactFrame");
+ GLuint vao,tex;glGenVertexArrays(1,&vao);glBindVertexArray(vao);glGenBuffers(3,buffers);
+ glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);auto atlas=generateChessAtlas();
+ glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,tileSize*views,tileSize*tiers*4,0,GL_RGBA,GL_UNSIGNED_BYTE,atlas.data());
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+
+ for(int i=0;i<4;i++)glEnableVertexAttribArray(i);
+ initImpact();glDisable(GL_DITHER);actorsMesh.reserve(20000);ui.reserve(21000);
+}
+static void drawMesh(int buffer,const Mesh& m){
+ if(m.empty())return;
+ perf.calls++;perf.triangles+=int(m.size()/3);
+ glBindBuffer(GL_ARRAY_BUFFER,buffers[buffer]);
+ if(buffer)glBufferData(GL_ARRAY_BUFFER,m.size()*sizeof(Vertex),m.data(),GL_STREAM_DRAW);
+ glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(Vertex),nullptr);
+ glVertexAttribPointer(1,2,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,ink));
+ glVertexAttribPointer(2,2,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,spriteUV));
+ glVertexAttribPointer(3,1,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,spriteScale));
+ glDrawArrays(GL_TRIANGLES,0,m.size());
+}
+static void chair(Mesh&m,mat4 pose){
+ for(float side:{-.28f,.28f}){
+  limb(m,pose,{.12f,side,-.58f},{1.37f,side,.24f},.036f,.036f,.18,8);
+  limb(m,pose,{.27f,side,.42f},{.93f,side,-.55f},.032f,.032f,.24,8);
+ }
+ b(m,pose,{.79f,0,-.12f},{.086f,.64f,.57f},.49f,8);
+ b(m,pose,{1.27f,0,.24f},{.32f,.64f,.085f},.79f,8);
+}
+#include "court_art.hpp"
+static void worldActors(){
+ auto &m=actorsMesh;m.clear();vec3 eye=rig.lens(),p(g.x,0,g.z);
+ float phase=g.phase,load=g.serial>0&&phase<.23f?sinf(Pi*phase/.23f):0;
+ royalBoard(m);drawLoot(m);
+ contact(m,p+vec3(0,.01,0),.55f);
+ piece(m,p,eye,g.heading,2,.0205f,-.12f*load,court.hurt>.48f?21:14);
+ rookOutline.assign(m.end()-6,m.end());for(auto &v:rookOutline)v.ink.y=20;
+ if(ranks[Plating]&&guardTimer<=0)ring(m,p+vec3(0,.026f,0),.63f,.032f,0,2*Pi,1,6);
+ if(echoAt>=0)ring(m,{echoX,.026f,echoZ},1.6f-3.1f*echoAt,.045f,0,2*Pi,1,6);
+ for(int i=0;i<N;i++){
+  auto &e=units[i];if(e.hp<=0&&e.dead<=0)continue;
+  vec3 base(e.x,.008f,e.z);contact(m,base,.36f);
+  if(e.kind==4){royalPiece(m,e);continue;}
+  if(e.wind>0){
+   vec3 path(e.ax,0,e.az),cross(-e.az,0,e.ax);
+   if(e.kind==1){
+    for(int dash=1;dash<=6;dash++){vec3 a=base+path*(dash*.38f)+vec3(0,.02,0);
+     quad(m,a-cross*.045f,a+cross*.045f,a+cross*.045f+path*.21f,a-cross*.045f+path*.21f,1,6);}
+   }else ring(m,base+path*2.68f+vec3(0,.018,0),.36f,.055f,0,2*Pi,1,6);
+  }
+  if(e.dust>0){
+   float age=1-glm::clamp(e.dust/.52f,0.f,1.f),r=.18f+.53f*age;
+   for(int j=0;j<12;j++){float a=j*Pi/6,b=a+.43f;
+    tri(m,base+vec3(0,.022,0),base+vec3(r*cosf(a),.019,r*sinf(a)),base+vec3(r*cosf(b),.019,r*sinf(b)),.26f*(1-age),10);}
+  }
+  float fall=e.hp<=0?smooth(.13f,.61f,1.2f-e.dead):0;
+  if(e.dead>0&&e.dead<.25f&&int(e.dead*28)%2==0)continue;
+  base.y+=e.y+.20f*fall;
+  float side=glm::dot(vec2(e.vx,e.vz),glm::normalize(vec2(eye.z-e.z,e.x-eye.x)+vec2(.0001f)))>=0?1:-1;
+  piece(m,base,eye,e.heading,int(e.kind),e.kind?.019f:.0165f,side*(fall*1.35f+.035f*std::min(5.f,e.stun*glm::length(vec2(e.vx,e.vz)))),e.crack?16:14);
+ }
+ if(g.serial>0&&phase<.61f&&g.weapon!=2){
+  // Remap the original authored pose so its contact lands on the simulation hit tick.
+  float t=phase<=.23f?4.34f+phase*(.94f/.23f):5.28f+(phase-.23f)*(.89f/.38f);
+  size_t first=m.size();
+  if(g.weapon==0)drawHammer(m,vec3(0),t);else chair(m,hammerPose(vec3(0),t));
+  mat4 facing=glm::rotate(glm::translate(mat4(1),p),g.heading-2.61f,{0,1,0});
+  for(size_t i=first;i<m.size();i++)m[i].p=worldAt(facing,m[i].p);
+ }
+ for(auto &s:shots)if(s.life>0){
+  mat4 pose=glm::translate(mat4(1),{s.x,.69f,s.z});pose=glm::rotate(pose,s.life*19.f,{0,1,0});
+  b(m,pose,{0,0,0},{.31f,.032f,.45f},.05f,8);
+  b(m,pose,{0,.018f,0},{.26f,.01f,.39f},1,5);
+  b(m,pose,{0,.027f,0},{.09f,.012f,.09f},1,6);
+ }
+ if(flashAge<.32f){float r=.52f+flashAge*6.4f;
+  float a=atan2f(g.dirZ,g.dirX)-.87f;
+  ring(m,p+vec3(0,.035,0),r,.08f*(1-flashAge/.32f),a,1.74f,1,6);}
+}
+static constexpr int paper=5,black=7,red=6;
+static void rect(float x,float y,float w,float h,int ink){
+ quad(ui,{x,y,0},{x+w,y,0},{x+w,y+h,0},{x,y+h,0},1,ink);
+}
+static void label(float x,float y,const char* s,float scale,int ink){
+ float factor=7.6f*scale/capUnits;
+ for(;*s;++s){
+  unsigned ch=static_cast<unsigned char>(*s);if(ch<32||ch>90)ch=32;
+  auto glyph=glyphs[ch-32];
+  for(int j=0;j<glyph.count;j++){
+   auto point=glyphPoints[glyphIndex[glyph.first+j]];
+   ui.push_back({{x+point[0]*factor,y+7.6f*scale-point[1]*factor,0},{1,float(ink)}});
+  }
+  x+=glyph.advance*factor+.36f*scale;
+ }
+}
+static void button(int id,float x,float y,float w,const char* name,bool primary=false){
+ const bool active=id==(hovered>=0?hovered:focused);
+ const bool pressed=id==keyPress||(id==pointerPress&&id==hovered);
+ const bool selector=(screen==Screen::Title&&id==0&&savedRun.empty())||(screen==Screen::Replace&&id==2);
+ buttons.push_back({x,y,w,26,id});
+ // The ink underneath stays put as the printed face moves into it.
+ rect(x+2,y+3,w-2,23,black);
+ float lift=pressed?3.f:active?0.f:1.f;
+ x+=lift*.5f;y+=lift;w-=2;
+ rect(x,y,w,23,black);
+ int face=primary?(pressed?black:red):active?black:paper;
+ int textInk=face==paper?black:paper;
+ rect(x+1,y+1,w-2,21,face);
+ if(active)rect(x+3,y+5,2,13,primary?paper:red);
+ label(x+9,y+7.5f,name,1,textInk);
+ if(selector){
+  for(int i=0;i<3;i++)rect(x+w-30+i*4,y+(i==starting?8:11),2,i==starting?7:4,textInk);
+ }
+ if(active||primary||selector){
+  float cx=x+w-12+(pressed?1:0);
+  rect(cx-3,y+11,6,1.5f,textInk);
+  for(int i=0;i<3;i++){rect(cx+i,y+8.5f+i,1.5f,1.5f,textInk);rect(cx+i,y+13.5f-i,1.5f,1.5f,textInk);}
+ }
+}
+static void coverRook(float cx,float cy,float size){
+ // Reuse the game's azimuth/elevation atlas as a printed cover illustration.
+ float x=cx-size/2,y=cy-size/2;
+ int view=2+int(menuTime*.95f)%16;
+ quad(ui,{x,y,0},{x+size,y,0},{x+size,y+size,0},{x,y+size,0},(2*tiers+1)*16+view%16,14);
+ vec2 uv[6]={{0,0},{1,0},{1,1},{0,0},{1,1},{0,1}};
+ for(int j=0;j<6;j++)ui[ui.size()-6+j].spriteUV=uv[j];
+}
+static void mast(){
+ rect(10,9,3,7,red);label(17,9,"ROOKFALL",1,black);
+ label(uw-57,9,"CAM / 01",1,black);rect(10,20,uw-20,1,black);
+}
+static void title(){
+ rect(0,0,uw,uh,paper);mast();
+ bool wide=uw>340;float w=wide?std::min(209.f,uw*.48f):uw-32;
+ float x=wide?uw-w-16:16,y=wide?(uh-169)*.5f+6:std::min(uh*.47f,uh-181.f);
+ if(wide){
+  float left=x-14;rect(left,26,1,uh-38,black);
+  float span=std::min(left-20,uh-61);
+  coverRook(left*.5f,uh*.50f,span*1.25f);
+ }else coverRook(uw*.5f,(y+22)*.5f,std::min(y-20,uw*.75f)*1.20f);
+ float titleScale=std::min(4.0f,(w-5)/48);
+ label(x,y,"ROOKFALL",titleScale,black);
+ rect(x,y+titleScale*7+5,w,2,red);float row=y+titleScale*7+15;
+ label(x,row,savedRun.empty()?"STARTING WEAPON":"SAVED RUN",1,black);
+ button(0,x,row+12,w,savedRun.empty()?names[starting]:"NEW RUN");button(1,x,row+44,w,savedRun.empty()?"ENTER DUNGEON":"CONTINUE",true);
+ button(2,x,row+75,w,"SETTINGS");
+ label(x,row+111,touch?"DRAG TO MOVE":"WASD / ARROWS TO MOVE",1,black);
+ label(x,row+122,"AUTO ATTACK",1,black);
+}
+static void panel(){
+ float ph=screen==Screen::Settings?188.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
+ rect(x-3,y-3,w+6,ph+6,red);rect(x-1,y-1,w+2,ph+2,black);rect(x,y,w,ph,paper);
+ const char* title=screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"PROMOTION":screen==Screen::Upgrade?"UPGRADE":screen==Screen::Paused?"PAUSED":"RUN OVER";
+ label(x+10,y+11,title,2.4f,black);rect(x+10,y+34,w-20,1,black);
+ char s[64];
+ if(screen==Screen::Replace){
+  label(x+9,y+40,"REPLACE SAVED RUN",1,black);
+  button(2,x+10,y+54,w-20,names[starting]);button(0,x+10,y+86,w-20,"START NEW RUN");button(1,x+10,y+118,w-20,"KEEP SAVED RUN");
+ }else if(screen==Screen::Settings){
+  snprintf(s,sizeof s,"ACCENT / %s",hue[accent]);button(0,x+10,y+37,w-20,s);
+  button(1,x+10,y+66,w-20,sound?"SOUND / ON":"SOUND / OFF");
+  snprintf(s,sizeof s,"DITHER / %d PX",ditherCells[ditherIndex]);button(2,x+10,y+95,w-20,s);
+  button(3,x+10,y+124,w-20,perf.enabled?"FRAME GRAPH / ON":"FRAME GRAPH / OFF");
+  button(4,x+10,y+153,w-20,"BACK");
+ }else if(screen==Screen::Promotion||screen==Screen::Upgrade){
+  const char* titles[]={"IRON TEMPER","HEARTWOOD","LODESTONE"};
+  const char* details[]={"+1 DAMAGE TO EVERY WEAPON","+2 MAX HEALTH","PULL DROPS FROM FARTHER AWAY"};
+  for(int i=0;i<3;i++){
+   bool royal=screen==Screen::Promotion;int id=royal?0:offers[i];if(id<0)continue;
+   float row=y+41+i*36;
+   const char* tier=rankOf(id)?"LV":"NEW";
+   if(royal)snprintf(s,sizeof s,"%s",titles[i]);else if(rankOf(id))snprintf(s,sizeof s,"%s / %s %d",catalog[id].title,tier,rankOf(id)+1);
+   else snprintf(s,sizeof s,"%s / %s",catalog[id].title,tier);
+   buttons.push_back({x+8,row,w-16,33,i});
+   rect(x+8,row,w-16,33,i==(hovered>=0?hovered:focused)?red:black);rect(x+10,row+2,w-20,29,paper);
+   label(x+15,row+6,s,.98f,black);label(x+15,row+20,royal?details[i]:detailOf(id),.86f,black);
+  }
+ }else if(screen==Screen::Paused){
+  button(0,x+10,y+44,w-20,"RESUME",true);button(1,x+10,y+76,w-20,"SETTINGS");button(2,x+10,y+110,w-20,"SAVE AND QUIT");
+  if(saveError)label(x+10,y+143,"SAVE FAILED / TRY AGAIN",1,red);
+ }else{
+  snprintf(s,sizeof s,"%d CAPTURES / BEST %d",int(g.kills),best);label(x+10,y+47,s,1,black);
+  button(0,x+10,y+76,w-20,"PLAY AGAIN",true);button(1,x+10,y+110,w-20,"MAIN MENU");
+ }
+}
+static void hud(){
+ float bottom=uh-uh*bottomInsetPx/fh;
+ rect(7,7,75,14,black);rect(11,11,5,5,red);label(20,11,"CAM 01",1,paper);
+ int maxHP=court.maxHP();float cell=std::min(8.f,72.f/maxHP);
+ for(int i=0;i<maxHP;i++)rect(8+i*cell,24,std::max(.4f,cell-1),4,i<int(g.hp)?red:black);
+ if(court.hurt>0){
+  float life=court.hurt/.74f,edge=1+3*life;
+  rect(0,0,uw,edge,red);rect(0,uh-edge,uw,edge,red);rect(0,0,edge,uh,red);rect(uw-edge,0,edge,uh,red);
+  float ox=uw*.5f+court.bearingX*18,oy=uh*.5f+court.bearingZ*16-27;
+  char loss[16];snprintf(loss,sizeof loss,"-%d HP",court.lastLoss);
+  rect(ox-18,oy-3,36,13,black);label(ox-14,oy,loss,1,paper);
+  for(int j=0;j<court.lastLoss;j++)rect(8+(g.hp+j)*cell,22-3*life,cell-1,4,paper);
+ }else if(court.block>0){rect(8,31,37,11,paper);label(10,33,"GUARD",1,black);}
+ char objective[64];
+ if(court.defeated)snprintf(objective,sizeof objective,"TAKE THE CROWN");
+ else if(court.summoned)snprintf(objective,sizeof objective,"IRON KING");
+ else snprintf(objective,sizeof objective,"F%d  SEALS %d/%d",court.floor,court.seals,court.quota());
+ float ow=strlen(objective)*6+10;
+ rect((uw-ow)/2,bottom-19,ow,14,black);label((uw-ow)/2+5,bottom-16,objective,1,paper);
+ if(court.summoned&&!court.defeated){
+  rect((uw-ow)/2,bottom-8,ow,3,paper);rect((uw-ow)/2,bottom-8,ow*units[kingSlot].hp/court.kingHealth,3,red);
+ }
+ if(court.arrival>0){char floor[24];snprintf(floor,sizeof floor,"FLOOR %d",court.floor);label(uw*.5f-25,35,floor,1.4f,black);}
+ char s[32];snprintf(s,sizeof s,"LV %d  XP %d/%d",int(g.level),int(g.xp),int(g.goal));
+ float n=strlen(s)*6;rect(uw-n-36,7,n+6,14,paper);label(uw-n-33,11,s,1,black);
+ rect(uw-26,5,21,21,black);rect(uw-20,11,3,8,paper);rect(uw-15,11,3,8,paper);
+ if(screen==Screen::Play)buttons.push_back({uw-32,0,32,31,0});
+ for(float side:{0.f,1.f}){float x=side?uw-9:8;
+  rect(x-(side?8:0),bottom-8,9,1,black);rect(x,bottom-15,1,8,black);}
+ // Nearby intersections on the feed. Keep their orientation tied to movement controls.
+ auto c=Dungeon::cell(g.x,g.z);float mapX=uw-38,mapY=bottom-38;
+ rect(mapX-1,mapY-1,32,32,black);rect(mapX,mapY,30,30,paper);
+ for(int z=-7;z<=7;z++)for(int x=-7;x<=7;x++)if(!dungeon.open(c.x+x,c.z+z))
+  rect(mapX+2*(x+7),mapY+2*(z+7),2,2,black);
+ for(const auto& d:drops)if(d.type==Loot::Seal||d.type==Loot::Crown){
+  auto at=Dungeon::cell(d.x,d.z);int x=std::clamp(at.x-c.x,-7,7),z=std::clamp(at.z-c.z,-7,7);
+  rect(mapX+2*(x+7)-1,mapY+2*(z+7)-1,4,4,red);rect(mapX+2*(x+7),mapY+2*(z+7),2,2,paper);
+ }
+ rect(mapX+13,mapY+13,4,4,red);
+ if(touch&&screen==Screen::Play){
+  vec2 p=dragging?anchor:vec2(34,bottom-35);
+  for(int j=0;j<20;j++){float a=j*Pi/10;rect(p.x+18*cosf(a),p.y+18*sinf(a),2,2,black);}
+  rect(p.x+stick.x*14-3,p.y+stick.y*14-3,6,6,red);
+ }
+}
+#include "graph.hpp"
+static void render(){
+ perf.calls=perf.triangles=0;
+ glViewport(0,0,fw,fh);unsigned c=colors[accent];
+ glUniform1i(uDither,ditherCells[ditherIndex]);
+ glUniform3f(uAccent,((c>>16)&255)/255.f,((c>>8)&255)/255.f,(c&255)/255.f);
+ glClearColor(1,1,1,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+ bool inDungeon=screen!=Screen::Title&&screen!=Screen::Replace&&(screen!=Screen::Settings||settingsParent==Screen::Paused);
+ buttons.clear();ui.clear();
+ if(inDungeon){
+  glEnable(GL_DEPTH_TEST);mat4 vp=rig.matrix(float(fw)/fh);vec3 eye=rig.lens();
+  glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3fv(uEye,1,glm::value_ptr(eye));
+  glUniform1i(uImpact,0);
+  if(drawnGeneration!=dungeon.generation)createMap();
+  spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
+  worldActors();drawMesh(0,mapMesh);drawMesh(1,actorsMesh);
+  // Only ink the part hidden behind a nearer piece or weapon.
+  glDepthFunc(GL_GREATER);glDepthMask(GL_FALSE);drawMesh(1,rookOutline);
+  glDepthMask(GL_TRUE);glDepthFunc(GL_LESS);impact(vp);
+  hud();
+ }else if(screen==Screen::Title)title();else mast();
+ if(screen==Screen::Play)drawGraph();
+ if(screen!=Screen::Play&&screen!=Screen::Title)panel();
+ glDisable(GL_DEPTH_TEST);glUniform1i(uImpact,0);
+ mat4 ortho=glm::ortho(0.f,uw,uh,0.f);glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(ortho));
+ glUniform3f(uEye,0,0,100);drawMesh(2,ui);
+}
+static void runFrame(float elapsed){
+ using Clock=std::chrono::steady_clock;
+ auto a=Clock::now();tickFrame(elapsed);auto b=Clock::now();render();auto c=Clock::now();
+ if(elapsed>0)perf.add({1000.f*elapsed,std::chrono::duration<float,std::milli>(b-a).count(),
+  std::chrono::duration<float,std::milli>(c-b).count(),perf.calls,perf.triangles});
+}
+#include "platform.hpp"

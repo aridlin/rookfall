@@ -1,0 +1,148 @@
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include <emscripten/html5.h>
+EM_JS(void,webWake,(),{
+ try{if(!Module.audio){Module.audio=new AudioContext();Module.sounds=[];}
+ if(Module.audio.state==="suspended")Module.audio.resume().catch(()=>{});}catch(e){}
+});
+EM_JS(void,webClip,(int id,const float* samples,int length,float gain),{
+ let ctx=Module.audio;if(!ctx||ctx.state!=="running")return;
+ let buffer=Module.sounds[id];
+ if(!buffer){buffer=ctx.createBuffer(1,length,8000);buffer.copyToChannel(HEAPF32.subarray(samples>>2,(samples>>2)+length),0);Module.sounds[id]=buffer;}
+ let node=ctx.createBufferSource(),volume=ctx.createGain();node.buffer=buffer;volume.gain.value=gain;node.connect(volume);volume.connect(ctx.destination);node.start();
+});
+void audioWake(){webWake();}
+void playClip(int id,float gain){webClip(id,clips[id].data(),clips[id].size(),gain);}
+EM_JS(int,readPref,(int n),{try{return Number(localStorage.getItem('rookfall.cpp.'+n)?? (n===1?1:0))|0;}catch(e){return n===1?1:0;}});
+EM_JS(void,writePref,(int n,int value),{try{localStorage.setItem('rookfall.cpp.'+n,value);}catch(e){}});
+void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);}
+EM_JS(int,slotLength,(),{try{let s=localStorage.getItem('rookfall.run.1');return s?s.length/2:0;}catch(e){return 0;}});
+EM_JS(void,slotRead,(unsigned char* dest,int n),{let s=localStorage.getItem('rookfall.run.1')||"";for(let i=0;i<n;i++)HEAPU8[dest+i]=parseInt(s.substring(i*2,i*2+2),16);});
+EM_JS(int,slotWrite,(const unsigned char* src,int n),{try{let key='rookfall.run.1';if(!n)localStorage.removeItem(key);else{let data=[];for(let i=0;i<n;i++)data.push(HEAPU8[src+i].toString(16).padStart(2,'0'));localStorage.setItem(key,data.join(""));}return 1;}catch(e){return 0;}});
+static Bytes readSlot(){int n=slotLength();if(n<=0||n>int(saveLimit))return {};Bytes b(n);slotRead(b.data(),n);return b;}
+static bool writeSlot(const Bytes& b){return slotWrite(b.data(),b.size());}
+EM_JS(unsigned,runSeed,(),{return crypto.getRandomValues(new Uint32Array(1))[0];});
+extern "C" {
+EMSCRIPTEN_KEEPALIVE void gameKey(int k,int down,int repeat){inputKey(k,down,repeat);}
+EMSCRIPTEN_KEEPALIVE void gamePointer(int event,float x,float y,int finger){pointer(event,x,y,finger);}
+EMSCRIPTEN_KEEPALIVE void gameBlur(){clearInput();pauseRun();}
+EMSCRIPTEN_KEEPALIVE int gameScreen(){return int(screen);}
+EMSCRIPTEN_KEEPALIVE float gameValue(int i){
+ if(i==18||i==19){
+  const Drop* goal=nullptr;float bestDistance=1e6f;
+  for(const Drop& d:drops){
+   if(d.type==Loot::Repair&&g.hp>=court.maxHP())continue;
+   if(!dungeon.clear(g.x,g.z,d.x,d.z,.12f))continue;
+   float score=std::hypot(d.x-g.x,d.z-g.z)-(d.type==Loot::Crown?100:d.type==Loot::Seal?20:0);
+   if(score<bestDistance){goal=&d;bestDistance=score;}
+  }
+  return goal?(i==18?goal->x:goal->z):(i==18?g.x:g.z);
+ }
+ if(i>=20&&i<23)return offers[i-20];
+ switch(i){case 0:return g.x;case 1:return g.z;case 2:return g.level;case 3:return g.swing;case 4:return g.kills;case 5:return rig.body.y;case 6:return g.serial;case 7:return g.weapon;case 8:return accent;case 9:return sound;case 10:return court.floor;case 11:return court.seals;case 12:return units[kingSlot].hp;case 13:return court.hits;case 14:return g.hp;case 15:return court.summoned;case 16:return court.defeated;case 17:return g.clock;case 23:return ditherCells[ditherIndex];case 24:return perf.enabled;case 25:return perf.count;default:return 0;}
+}
+}
+EM_JS(void,bindInput,(),{
+ let c=document.getElementById('canvas'),p=null;
+ let codes={KeyA:0,ArrowLeft:0,KeyD:1,ArrowRight:1,KeyW:2,ArrowUp:2,KeyS:3,ArrowDown:3,Enter:4,Space:4,Escape:5,KeyP:5,Digit1:6,Digit2:7,Digit3:8,F3:9};
+ for(let name of ['keydown','keyup'])window.addEventListener(name,e=>{if(e.code in codes){e.preventDefault();_gameKey(codes[e.code],name==='keydown',e.repeat);}});
+ for(let [n,event] of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'].entries()){
+  c.addEventListener(event,e=>{if(n===0){if(p!==null||e.button!==0)return;p=e.pointerId;c.setPointerCapture(p);c.focus();}else if(p!==e.pointerId&&!(n===1&&p===null&&e.pointerType==='mouse'))return;
+   let r=c.getBoundingClientRect();_gamePointer(n,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,e.pointerType!=='mouse');if(n>=2)p=null;});
+ }
+ c.addEventListener('pointerleave',e=>{if(p===null&&e.pointerType==='mouse')_gamePointer(1,-1,-1,0);});
+ window.addEventListener('blur',()=>{p=null;_gameBlur();});document.addEventListener('visibilitychange',()=>{if(document.hidden){p=null;_gameBlur();}});
+});
+static bool frameWeb(double now,void*){
+ static double prev=now;double w,h;emscripten_get_element_css_size("#canvas",&w,&h);
+ if(w>0&&h>0){float scale=emscripten_get_device_pixel_ratio();
+ int newW=std::max(1,int(std::round(w*scale))),newH=std::max(1,int(std::round(h*scale)));
+ if(newW!=fw||newH!=fh){emscripten_set_canvas_element_size("#canvas",newW,newH);resizeGame(newW,newH);}
+ runFrame((now-prev)*.001);}prev=now;return true;
+}
+int main(){
+ EmscriptenWebGLContextAttributes attrs;emscripten_webgl_init_context_attributes(&attrs);attrs.majorVersion=2;attrs.alpha=false;attrs.antialias=false;attrs.depth=true;attrs.stencil=false;
+ auto ctx=emscripten_webgl_create_context("#canvas",&attrs);
+ if(ctx<=0){EM_ASM({document.querySelector('canvas').replaceWith(document.createTextNode('Rookfall needs WebGL 2. Enable hardware acceleration or try another browser.'));});return 1;}
+ emscripten_webgl_make_context_current(ctx);accent=std::clamp(readPref(0),0,4);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;int di=readPref(3);if(di>=1&&di<=6)ditherIndex=di-1;
+ touch=EM_ASM_INT({return navigator.maxTouchPoints>0;});initGame();loadSlot();bindInput();fw=0;
+ emscripten_request_animation_frame_loop(frameWeb,nullptr);return 0;
+}
+#elif defined(__ANDROID__)
+#include "android.hpp"
+#else
+#define SDL_MAIN_HANDLED
+#include <SDL2/SDL.h>
+#include "file_slot.hpp"
+#include <ctime>
+static SDL_AudioDeviceID device;
+struct Voice{int id=-1;size_t pos=0;float gain=1;};
+static Voice voices[8];static int nextVoice=0;
+static void mixAudio(void*,Uint8* bytes,int size){
+ float* dst=(float*)bytes;size_t count=size/sizeof(float);std::fill(dst,dst+count,0.f);
+ for(auto &v:voices)if(v.id>=0){auto& clip=clips[v.id];size_t n=std::min(count,clip.size()-v.pos);
+ for(size_t j=0;j<n;j++)dst[j]+=clip[v.pos+j]*v.gain;
+ v.pos+=n;if(v.pos>=clip.size())v.id=-1;}
+}
+void audioWake(){
+ if(device)return;SDL_AudioSpec want{};want.freq=8000;want.format=AUDIO_F32SYS;want.channels=1;want.samples=256;want.callback=mixAudio;
+ device=SDL_OpenAudioDevice(nullptr,0,&want,nullptr,0);if(device)SDL_PauseAudioDevice(device,0);
+}
+void playClip(int id,float gain){if(device){SDL_LockAudioDevice(device);voices[nextVoice]={id,0,gain};nextVoice=(nextVoice+1)%8;SDL_UnlockAudioDevice(device);}}
+static std::string prefs(){
+ char* dir=SDL_GetPrefPath("aridlin","rookfall");if(!dir)return {};
+ std::string path=std::string(dir)+"settings";SDL_free(dir);return path;
+}
+static std::filesystem::path slotPath(){auto f=prefs();if(f.empty())return {};return std::filesystem::u8path(f).parent_path()/"run.rf";}
+void savePrefs(){if(FILE* f=fopen(prefs().c_str(),"w")){fprintf(f,"%d %d %d %d %d\n",accent,sound,best,ditherIndex,perf.enabled);fclose(f);}}
+unsigned runSeed(){return unsigned(std::time(nullptr))^unsigned(SDL_GetPerformanceCounter());}
+#ifndef ROOK_BENCH
+#include "icon.hpp"
+int main(){
+ SDL_SetMainReady();
+ if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO)<0){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
+#ifdef _WIN32
+ SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_CORE);
+#else
+ SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_ES);
+#endif
+ SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION,3);SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION,
+#ifdef _WIN32
+ 3
+#else
+ 0
+#endif
+ );SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);
+ auto win=SDL_CreateWindow("Rookfall",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,960,540,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI|SDL_WINDOW_FULLSCREEN_DESKTOP);
+ if(!win||!SDL_GL_CreateContext(win)){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
+#ifdef _WIN32
+ if(!loadGL()){SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Rookfall","OpenGL 3.3 is required.",win);return 1;}
+#endif
+ setWindowIcon(win);SDL_GL_SetSwapInterval(1);initGame();loadSlot();touch=SDL_GetNumTouchDevices()>0;
+ if(FILE* f=fopen(prefs().c_str(),"r")){int a,s,b,d=1,graph=0;if(fscanf(f,"%d%d%d%d%d",&a,&s,&b,&d,&graph)>=3){perf.enabled=graph!=0;accent=std::clamp(a,0,4);sound=s;best=b;ditherIndex=std::clamp(d,0,5);}fclose(f);}
+ double last=SDL_GetPerformanceCounter();bool running=true;
+ while(running){
+  int w,h,lw,lh;SDL_GL_GetDrawableSize(win,&w,&h);SDL_GetWindowSize(win,&lw,&lh);resizeGame(w,h);
+  SDL_Event e;while(SDL_PollEvent(&e)){
+   if(e.type==SDL_QUIT)running=false;
+   if(e.type==SDL_WINDOWEVENT&&e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){clearInput();pauseRun();}
+   if(e.type==SDL_KEYDOWN||e.type==SDL_KEYUP){
+    int sym=e.key.keysym.sym,k=-1;
+    if(sym==SDLK_F11&&e.type==SDL_KEYDOWN&&!e.key.repeat){Uint32 flags=SDL_GetWindowFlags(win);
+     SDL_SetWindowFullscreen(win,(flags&SDL_WINDOW_FULLSCREEN_DESKTOP)?0:SDL_WINDOW_FULLSCREEN_DESKTOP);}
+    switch(sym){case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
+    case SDLK_w:case SDLK_UP:k=2;break;case SDLK_s:case SDLK_DOWN:k=3;break;case SDLK_SPACE:case SDLK_RETURN:k=4;break;
+    case SDLK_ESCAPE:case SDLK_p:k=5;break;case SDLK_1:case SDLK_2:case SDLK_3:k=6+sym-SDLK_1;break;}
+    if(k>=0)inputKey(k,e.type==SDL_KEYDOWN,e.key.repeat);
+   }
+   if(e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP){if(e.button.which!=SDL_TOUCH_MOUSEID&&e.button.button==SDL_BUTTON_LEFT)pointer(e.type==SDL_MOUSEBUTTONDOWN?0:2,float(e.button.x)/lw,float(e.button.y)/lh,false);}
+   if(e.type==SDL_MOUSEMOTION&&e.motion.which!=SDL_TOUCH_MOUSEID)pointer(1,float(e.motion.x)/lw,float(e.motion.y)/lh,false);
+   if(e.type==SDL_FINGERDOWN||e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP)pointer(e.type==SDL_FINGERDOWN?0:e.type==SDL_FINGERMOTION?1:2,e.tfinger.x,e.tfinger.y,true);
+  }
+  double now=SDL_GetPerformanceCounter();runFrame((now-last)/SDL_GetPerformanceFrequency());last=now;
+  SDL_GL_SwapWindow(win);
+ }
+ checkpoint();SDL_Quit();return 0;
+}
+#endif
+#endif

@@ -1,0 +1,56 @@
+name: Record gameplay
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: rookfall-gameplay-preview
+  cancel-in-progress: true
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: emscripten-core/emsdk
+          ref: 708dcbcc9ee23bc7d2dad44fc90db377e38b771c
+          path: .emsdk
+          persist-credentials: false
+      - name: Build the browser game
+        shell: bash
+        run: |
+          .emsdk/emsdk install 7.0.0
+          .emsdk/emsdk activate 7.0.0
+          source .emsdk/emsdk_env.sh
+          ./build.sh web
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install capture tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Record a run through the first promotion
+        run: npm run capture
+      - name: Publish screenshots and video together
+        shell: bash
+        run: |
+          # Keep media off main and keep the last good set if a capture fails.
+          printf '%s\n' "$GITHUB_SHA" > media/source-revision.txt
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          export GIT_INDEX_FILE="$RUNNER_TEMP/preview-index"
+          git --work-tree="$PWD/media" add -f -- menu.png iron-king.png promotion.png demo.mp4 source-revision.txt
+          tree=$(git write-tree)
+          commit=$(git commit-tree "$tree" -m "Capture gameplay from $GITHUB_SHA")
+          previous=$(git ls-remote origin refs/heads/previews | cut -f1)
+          head=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [[ "$head" != "$GITHUB_SHA" ]]; then exit 0; fi
+          git push --force-with-lease="refs/heads/previews:$previous" origin "$commit:refs/heads/previews"

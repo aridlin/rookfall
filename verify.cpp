@@ -1,0 +1,74 @@
+#include "src/renderer.hpp"
+#include "src/simulation.hpp"
+#include "src/camera.hpp"
+#include "src/save.hpp"
+#include <cassert>
+#include <set>
+int main(){
+ std::set<uint64_t> layouts;std::set<int> cards;int checks=0;float maxJump=0,maxClip=0;
+ for(unsigned seed=1;seed<=64;seed++){
+  start(0,seed);assert(dungeon.links>=10&&dungeon.links<=11);
+  assert(dungeon.reachable==std::count(dungeon.floor.begin(),dungeon.floor.end(),1));
+  uint64_t hash=1;for(auto v:dungeon.floor)hash=(hash^v)*1099511628211ull;layouts.insert(hash);
+  for(auto room:dungeon.rooms){
+   g.x=g.z=0;CeilingRig camera;camera.reset();
+   auto goal=room.center;dungeon.updateFlow(Dungeon::center(goal.x),Dungeon::center(goal.z));
+   for(int step=0;step<1800;step++){
+    auto here=Dungeon::cell(g.x,g.z);if(here.x==goal.x&&here.z==goal.z)break;
+    vec2 guide=dungeon.next(g.x,g.z);vec2 dir=glm::normalize(guide-vec2(g.x,g.z))*.064f;
+    move(g.x,g.z,dir.x,dir.y,.35f);
+    vec2 prev=camera.body;camera.step(1.f/60);maxJump=std::max(maxJump,glm::length(prev-camera.body));
+    assert(dungeon.clear(g.x,g.z,camera.body.x,camera.body.y,.28f));
+    for(float aspect:{390.f/844,16.f/9}){
+     mat4 vp=camera.matrix(aspect);
+     for(float y:{0.f,1.52f})for(float xx:{-.48f,.48f}){auto q=vp*glm::vec4(g.x+xx,y,g.z,1);
+      assert(q.w>0);maxClip=std::max({maxClip,std::abs(q.x/q.w),std::abs(q.y/q.w)});}
+    }checks++;
+   }
+   auto arrived=Dungeon::cell(g.x,g.z);assert(arrived.x==goal.x&&arrived.z==goal.z);
+  }
+  g={};g.levels[Cards]=1;g.levels[Chair]=1;g.levels[Hammer]=1;g.hp=2;
+  for(int n=0;n<12;n++){draft();assert(offers[0]!=offers[1]&&offers[0]!=offers[2]&&offers[1]!=offers[2]);cards.insert(offers,offers+3);}
+ }
+ assert(layouts.size()==64&&cards.size()==UpgradeCount);
+ printf("%zu distinct connected layouts, %d camera positions, largest projected extent %.3f, largest lens step %.3f, %zu draft options\n",layouts.size(),checks,maxClip,maxJump,cards.size());
+ assert(maxClip<.96f&&maxJump<.45f);
+ // Test the effects through their actual selection and attack paths.
+ start(Hammer,707);
+ auto take=[](Upgrade id){g.mode=2;offers[0]=id;pick(0);assert(g.mode==1);};
+ take(Cards);take(SplitDeck);take(Piercing);attack(Cards,1,0);
+ int count=0;for(auto &shot:shots)if(shot.life>0){assert(shot.pierce==1);++count;}assert(count==5);
+ start(Hammer,707);take(Aftershock);for(auto &u:units)u={};
+ units[0].x=1.1f;units[0].hp=10;attack(Hammer,1,0);g.phase=.225f;tick(1.f/60,0,0);
+ assert(echoAt>0&&units[0].hp==8);
+ units[0].x=echoX;units[0].z=echoZ;units[0].vx=units[0].vz=0;
+ for(int i=0;i<34;i++)tick(1.f/60,0,0);assert(units[0].hp<8);
+ for(int kind:{1,3}){
+  start(0,707);for(auto &u:units)u={};std::fill(g.levels,g.levels+3,0);
+  auto &e=units[0];e.hp=4;e.kind=kind;e.x=-1.9f;e.z=-1.1f;
+  bool warned=false,launched=false;float elevation=0;
+  for(int j=0;j<90;j++){tick(1.f/60,0,0);warned|=e.wind>0;launched|=e.burst>0;elevation=std::max(elevation,e.y);}
+  assert(warned&&launched);if(kind==1)assert(elevation==0);else assert(elevation>.25f);
+ }
+ puts("Card spread and piercing, hammer echo, diagonal charge and knight leap verified.");
+ start(Hammer,707);
+ for(auto &u:units)u={};
+ for(int i=0;i<6;i++){auto &u=units[0];u={};u.hp=1;damage(u,1,1,0,1,0);}
+ assert(g.kills==6&&g.xp==0&&!court.summoned);
+ for(int i=0;i<20;i++)gather(.02f);
+ assert(g.xp==6&&court.seals==2&&units[kingSlot].hp>0);
+ auto &king=units[kingSlot];markBoard(king);assert(court.target.size()>=3);
+ float hp=g.hp;hurtRook(0,1,2);assert(g.hp==hp-2&&court.hits==1&&court.hurt>0);
+ hurtRook(0,1,2);assert(g.hp==hp-2);
+ ranks[Plating]=1;g.inv=0;hurtRook(1,0,1);assert(court.hits==1&&court.blocked==1&&g.hp==hp-2);
+ leaveDrop(Loot::Seal,1,1);
+ Bytes snap=captureRun();unsigned randomState=rng;int shape=dungeon.reachable;
+ start(Chair,11);assert(unpack(snap,true));assert(court.summoned&&court.target.size()>=3&&g.hp==hp-2&&dungeon.reachable==shape&&rng==randomState);
+ Bytes broken=snap;broken.back()^=1;assert(!unpack(broken,true));
+ damage(units[kingSlot],100,0,1,10,1);assert(court.defeated);
+ g.x=units[kingSlot].x;g.z=units[kingSlot].z;
+ for(int i=0;i<40;i++)gather(.02f);
+ assert(g.mode==5);snap=captureRun();start(0,21);assert(unpack(snap,true)&&g.mode==5);
+ int generation=dungeon.generation;promote(0);assert(dungeon.generation!=unsigned(generation)&&court.floor==2&&court.temper==1&&ranks[Plating]==1&&drops.empty());
+ puts("Physical drops, boss patterns, hurt/guard separation, saved attack and promotion, corruption detection and next floor verified.");
+}

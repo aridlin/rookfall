@@ -1,0 +1,8 @@
+Recorded sounds, edited for Rookfall and lossily encoded:
+Black Lodge Games, 27 Metal Audio Samples (CC0)
+https://opengameart.org/content/27-metal-audio-samples-sfx
+TinyWorlds, Different steps on wood, stone, leaves, gravel and mud (CC0; recordings from pdsounds.org)
+https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
+
+Damage cue cut from Black Lodge Games' metal_grit_01 recording.
+UI lettering derived from Roboto Condensed Bold by the Roboto Project Authors (SIL Open Font License 1.1).
