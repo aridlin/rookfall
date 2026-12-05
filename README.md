@@ -49,7 +49,7 @@ The game uses C++17 and a three-tone GPU renderer. The dungeon, directional ches
 | --- | --- |
 | Linux | Install SDL2 and OpenGL ES 3 development files, a C++ compiler, and pkg-config. Run `./build.sh native`, then `./rookfall`. |
 | Browser | Activate Emscripten 7.0.0, run `./build.sh web`, then `python3 -m http.server --directory public`. |
-| Windows x64 | On Linux with MinGW-w64 and Python 3, set `SDL2_MINGW` to the x64 SDL2 development tree and run `ports/windows/build.sh` to produce the standalone EXE. |
+| Windows x64 | On Linux with MinGW-w64, CMake, and Python 3, set `SDL2_SOURCE` to the extracted SDL2 2.32.10 source and run `ports/windows/build.sh` to reproduce the standalone EXE. You can also set `SDL2_MINGW` to a prebuilt x64 SDL2 development tree. |
 | Android | On Linux, set `ANDROID_HOME`, `ANDROID_NDK_HOME`, `APK_KEYSTORE`, `APK_KEY_ALIAS`, and `APK_STORE_PASS`. Run `ports/android/build.sh` with a JDK, SDK 35, build-tools 35.0.0, and NDK r27. |
 
 The Linux download embeds SDL and uses glibc 2.29 or newer and the system's OpenGL ES driver. Make it executable after downloading with `chmod +x Rookfall-Linux-x64`, then run `./Rookfall-Linux-x64`. To reproduce the standalone build, set `SDL2_SOURCE` to the extracted SDL2 2.32.10 source and run `ports/linux/build-standalone.sh` with CMake, Python 3, and the Linux display, audio, and GLES development headers. Use `--version` to identify a desktop build and `--licenses` to read its bundled third-party notices.
