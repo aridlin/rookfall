@@ -64,17 +64,19 @@ async function capture(page, tmp) {
       if (f === 45) {
         await page.keyboard.press('Escape');
         await page.keyboard.press('ArrowUp');
-        await page.keyboard.press('ArrowUp');
       }
-      if (f === 51) await page.keyboard.down('Enter');
-      if (f === 55) { await page.keyboard.up('Enter'); await page.waitForTimeout(100); }
-      if (f === 68) await page.keyboard.press('c');
-      if (f === 104) await page.keyboard.press('ArrowRight');
-      if (f === 131) {
+      if (f === 47 || f === 57) await page.keyboard.press('Enter');
+      if (f === 76) await page.keyboard.press('ArrowDown');
+      if (f === 86 || f === 94) await page.keyboard.press('Escape');
+      if (f === 100) await page.keyboard.down('Enter');
+      if (f === 104) { await page.keyboard.up('Enter'); await page.waitForTimeout(100); }
+      if (f === 117) await page.keyboard.press('c');
+      if (f === 153) await page.keyboard.press('ArrowRight');
+      if (f === 180) {
         const [photo] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
         await photo.saveAs(path.join(media, 'selfie.png'));
       }
-      if (f === 159) await page.keyboard.press('c');
+      if (f === 208) await page.keyboard.press('c');
       const state = await page.evaluate(f => {
         window.captureFrame = f;
         advance();
@@ -107,6 +109,7 @@ async function capture(page, tmp) {
       held = next;
       const frame = await page.screenshot({ type: 'png' });
       if (f === 31 && state.screen === 8) fs.writeFileSync(path.join(media, 'workshop.png'), frame);
+      if (f === 72 && state.screen === 2) fs.writeFileSync(path.join(media, 'settings.png'), frame);
       if (state.screen === 3 && dwell === 9 && !savedDraft) {
         fs.writeFileSync(path.join(media, 'draft.png'), frame);
         savedDraft = true;
@@ -124,7 +127,7 @@ async function capture(page, tmp) {
   } finally { enc.stdin.end(); }
   if ((await finished)[0] !== 0) throw Error('Video encoding failed');
   const { audioEvents, clips } = await page.evaluate(() => ({ audioEvents, clips }));
-  if (!fs.existsSync(path.join(media, 'selfie.png')) || !fs.existsSync(path.join(media, 'workshop.png')) || !savedDraft || !sawHit || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
+  if (!fs.existsSync(path.join(media, 'selfie.png')) || !fs.existsSync(path.join(media, 'workshop.png')) || !fs.existsSync(path.join(media, 'settings.png')) || !savedDraft || !sawHit || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
     throw Error('Capture did not reach the second floor with combat, upgrades and recorded audio');
   const pcm = new Float32Array(Math.round(frames * 8000 / fps));
   for (const [frame, sample, gain] of audioEvents) {

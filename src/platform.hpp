@@ -245,6 +245,10 @@ static void setDesktopMode(SDL_Window* win,bool fillMonitor,const SDL_Rect& wind
    SDL_MaximizeWindow(win);
    return;
   }
+#ifdef _WIN32
+  // Keep the bottom edge inside the monitor so fullscreen detection does not promote the window.
+  --bounds.h;
+#endif
   SDL_SetWindowPosition(win,bounds.x,bounds.y);
   SDL_SetWindowSize(win,bounds.w,bounds.h);
   SDL_SetWindowResizable(win,SDL_FALSE);
