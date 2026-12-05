@@ -250,9 +250,10 @@ int main(int argc,char** argv){
  0
 #endif
  );SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);
+ int windowedW=960,windowedH=540,windowedX=SDL_WINDOWPOS_CENTERED,windowedY=SDL_WINDOWPOS_CENTERED;
  Uint32 flags=SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI;
  if(borderless)flags|=SDL_WINDOW_FULLSCREEN_DESKTOP;
- auto win=SDL_CreateWindow("Rookfall",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,960,540,flags);
+ auto win=SDL_CreateWindow("Rookfall",windowedX,windowedY,windowedW,windowedH,flags);
  if(!win||!SDL_GL_CreateContext(win)){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
 #ifdef _WIN32
  if(!loadGL()){SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Rookfall","OpenGL 3.3 is required.",win);return 1;}
@@ -303,8 +304,22 @@ int main(int argc,char** argv){
   if(!running)break;
   double now=SDL_GetPerformanceCounter();
   if(appliedBorderless!=borderless){
+   if(!appliedBorderless){
+    SDL_GetWindowSize(win,&windowedW,&windowedH);
+    SDL_GetWindowPosition(win,&windowedX,&windowedY);
+   }
    if(SDL_SetWindowFullscreen(win,borderless?SDL_WINDOW_FULLSCREEN_DESKTOP:0)==0){
     appliedBorderless=borderless;
+    if(!borderless){
+     SDL_Rect bounds{};
+     int display=SDL_GetWindowDisplayIndex(win);
+     if(SDL_GetDisplayUsableBounds(display,&bounds)==0){
+      windowedW=std::min(windowedW,std::max(320,bounds.w-24));
+      windowedH=std::min(windowedH,std::max(240,bounds.h-56));
+     }
+     SDL_SetWindowSize(win,windowedW,windowedH);
+     SDL_SetWindowPosition(win,windowedX,windowedY);
+    }
     SDL_GL_GetDrawableSize(win,&w,&h);resizeGame(w,h);
     interval=presentInterval();
     SDL_GL_SetSwapInterval(frameSync?1:0);nextPresent=now;
