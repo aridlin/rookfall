@@ -245,10 +245,26 @@ void main(){
       outColor=vec4(accent,1);return;
     }
     if(kind==16){
-      float zig=.46+.034*sin(uv.y*34.)+.023*sin(uv.y*73.);
-      bool fracture=abs(uv.x-zig)<.019 ||
-          (uv.y>.41 && uv.y<.59 && abs(uv.x-zig-(.59-uv.y)*.76)<.015);
-      if(fracture){outColor=vec4(abs(uv.x-zig)<.009?vec3(0):accent,1);return;}
+      // Draw the break on the same texel grid as the piece's silhouette.
+      ivec2 texelCell=ivec2(floor(uv*112.));
+      const int fractureKnots[8]=int[8](53,58,50,59,47,55,49,52);
+      int segment=min(texelCell.y/16,6);
+      int offset=texelCell.y-segment*16;
+      int first=fractureKnots[segment];
+      int center=first+(fractureKnots[segment+1]-first)*offset/16;
+      int across=texelCell.x-center;
+      bool visible=texelCell.y>=8&&texelCell.y<105;
+      int width=texelCell.y<20||texelCell.y>93?0:1;
+      int branchY=texelCell.y-49;
+      int branchX=59+branchY/2+max(0,branchY-7)/3;
+      bool branch=branchY>=0&&branchY<20&&texelCell.x==branchX;
+      if((visible&&abs(across)<=width)||branch){
+        outColor=vec4(0.,0.,0.,1.);return;
+      }
+      bool chipped=((texelCell.x^texelCell.y)&3)!=0;
+      if(visible&&across==width+1&&chipped&&ditherThreshold()<.78){
+        outColor=vec4(accent,1.);return;
+      }
     }
     vec3 pigment=dyed?accent:grayInk(tone);
     outColor=vec4(pigment,1);return;
