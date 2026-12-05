@@ -370,7 +370,9 @@ static void createMap(){
 }
 #include "impact.hpp"
 static void initGame(){
- decodeRecordings();prog=glCreateProgram();
+ if(clips[0].empty())decodeRecordings();
+ drawnGeneration=0;
+ prog=glCreateProgram();
  glAttachShader(prog,compile(GL_VERTEX_SHADER,vert));glAttachShader(prog,compile(GL_FRAGMENT_SHADER,frag));
  glLinkProgram(prog);GLint linked=0;glGetProgramiv(prog,GL_LINK_STATUS,&linked);
  if(!linked){char msg[2048];glGetProgramInfoLog(prog,sizeof msg,nullptr,msg);fprintf(stderr,"%s\n",msg);exit(1);}
@@ -596,11 +598,15 @@ static void button(int id,float x,float y,float w,const char* name,bool primary=
   for(int i=0;i<3;i++){rect(cx+i,y+8.5f+i,1.5f,1.5f,textInk);rect(cx+i,y+13.5f-i,1.5f,1.5f,textInk);}
  }
 }
+static int coverView(){return (2+int(menuTime*.95f))%16;}
+static float coverScan(){
+ float phase=std::fmod(screenAge,5.f)/1.10f;
+ return phase<1.f?phase:-1.f;
+}
 static void coverRook(float cx,float cy,float size){
  // Reuse the game's azimuth/elevation atlas as a printed cover illustration.
  float x=cx-size/2,y=cy-size/2;
- int view=2+int(menuTime*.95f)%16;
- quad(ui,{x,y,0},{x+size,y,0},{x+size,y+size,0},{x,y+size,0},(2*tiers+1)*16+view%16,14);
+ quad(ui,{x,y,0},{x+size,y,0},{x+size,y+size,0},{x,y+size,0},(2*tiers+1)*16+coverView(),14);
  vec2 uv[6]={{0,0},{1,0},{1,1},{0,0},{1,1},{0,1}};
  for(int j=0;j<6;j++)ui[ui.size()-6+j].setSpriteCorner(uv[j]);
 }
@@ -623,9 +629,9 @@ static void coverFeed(float x,float y,float w,float h){
  float span=std::min(w-16,h-20);
  coverRook(x+w*.5f,y+h*.51f,span*1.14f);
  rect(x+10,y+11,5,5,red);
- const float elapsed=std::fmod(screenAge,5.f);
- if(elapsed<1.10f){
-  float scan=y+9+(h-18)*(elapsed/1.10f);
+ float phase=coverScan();
+ if(phase>=0.f){
+  float scan=y+9+(h-18)*phase;
   rect(x+2,scan,12,1,red);rect(x+w-14,scan,12,1,red);
  }
 }
@@ -853,8 +859,12 @@ static void render(){
 static bool runFrame(float elapsed){
  using Clock=std::chrono::steady_clock;
  auto a=Clock::now();
+ bool onTitle=screen==Screen::Title;
+ int oldView=onTitle?coverView():0;
+ float oldScan=onTitle?coverScan():-1.f;
  tickFrame(elapsed);
- const bool live=screen==Screen::Play||screen==Screen::Title||screen==Screen::Selfie;
+ const bool live=screen==Screen::Play||screen==Screen::Selfie
+  ||(onTitle&&(oldView!=coverView()||oldScan!=coverScan()));
  const bool cardTransition=(screen==Screen::Upgrade||screen==Screen::Promotion)&&screenAge<.24f;
  if(!live&&!cardTransition&&!renderRequested)return false;
  renderRequested=cardTransition;

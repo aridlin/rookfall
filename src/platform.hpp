@@ -60,9 +60,24 @@ EM_JS(int,slotWrite,(const unsigned char* src,int n),{
 static Bytes readSlot(){int n=slotLength();if(n<=0||n>int(saveLimit))return {};Bytes b(n);slotRead(b.data(),n);return b;}
 static bool writeSlot(const Bytes&,const Bytes& b){return slotWrite(b.data(),b.size());}
 EM_JS(unsigned,runSeed,(),{return crypto.getRandomValues(new Uint32Array(1))[0];});
+static bool webContextLost=false;
+static EMSCRIPTEN_WEBGL_CONTEXT_HANDLE webContext;
+static double webWidth,webHeight;
+static bool loseWebContext(int,const void*,void*){
+ webContextLost=true;
+ clearInput();pauseRun();
+ return true;
+}
+static bool restoreWebContext(int,const void*,void*){
+ if(emscripten_webgl_make_context_current(webContext)!=EMSCRIPTEN_RESULT_SUCCESS)return false;
+ initGame();
+ webContextLost=false;
+ return true;
+}
 extern "C" {
-EMSCRIPTEN_KEEPALIVE void gameKey(int k,int down,int repeat){inputKey(k,down,repeat);}
-EMSCRIPTEN_KEEPALIVE void gamePointer(int event,float x,float y,int finger){pointer(event,x,y,finger);}
+EMSCRIPTEN_KEEPALIVE void gameKey(int k,int down,int repeat){if(!webContextLost)inputKey(k,down,repeat);}
+EMSCRIPTEN_KEEPALIVE void gamePointer(int event,float x,float y,int finger){if(!webContextLost)pointer(event,x,y,finger);}
+EMSCRIPTEN_KEEPALIVE void gameResize(double width,double height){webWidth=width;webHeight=height;}
 EMSCRIPTEN_KEEPALIVE void gameWake(){renderRequested=true;}
 EMSCRIPTEN_KEEPALIVE void gameBlur(){clearInput();pauseRun();}
 EMSCRIPTEN_KEEPALIVE int gameScreen(){return int(screen);}
@@ -83,6 +98,13 @@ EMSCRIPTEN_KEEPALIVE float gameValue(int i){
 }
 EM_JS(void,bindInput,(),{
  let c=document.getElementById('canvas'),p=null;
+ function reportSize(){
+  const bounds=c.getBoundingClientRect();
+  _gameResize(bounds.width,bounds.height);
+ }
+ if(typeof ResizeObserver==='function')new ResizeObserver(reportSize).observe(c);
+ else window.addEventListener('resize',reportSize);
+ reportSize();
  let codes={KeyA:0,ArrowLeft:0,KeyD:1,ArrowRight:1,KeyW:2,ArrowUp:2,KeyS:3,ArrowDown:3,Enter:4,Space:4,Escape:5,KeyP:5,Digit1:6,Digit2:7,Digit3:8,F3:9,KeyC:10};
  for(let name of ['keydown','keyup'])window.addEventListener(name,e=>{if(e.code in codes){e.preventDefault();_gameKey(codes[e.code],name==='keydown',e.repeat);}});
  for(let [n,event] of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'].entries()){
@@ -90,21 +112,26 @@ EM_JS(void,bindInput,(),{
    let r=c.getBoundingClientRect();_gamePointer(n,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,e.pointerType!=='mouse');if(n>=2)p=null;});
  }
  c.addEventListener('pointerleave',e=>{if(p===null&&e.pointerType==='mouse')_gamePointer(1,-1,-1,0);});
+ c.addEventListener('webglcontextlost',()=>{p=null;});
  window.addEventListener('focus',()=>_gameWake());
  window.addEventListener('blur',()=>{p=null;_gameBlur();});document.addEventListener('visibilitychange',()=>{if(document.hidden){p=null;_gameBlur();}else _gameWake();});
 });
 static bool frameWeb(double now,void*){
- static double prev=now;double w,h;emscripten_get_element_css_size("#canvas",&w,&h);
- if(w>0&&h>0){float scale=emscripten_get_device_pixel_ratio();
- int newW=std::max(1,int(std::round(w*scale))),newH=std::max(1,int(std::round(h*scale)));
+ static double prev=now;
+ if(webContextLost){prev=now;return true;}
+ if(webWidth>0&&webHeight>0){float scale=emscripten_get_device_pixel_ratio();
+ int newW=std::max(1,int(std::round(webWidth*scale))),newH=std::max(1,int(std::round(webHeight*scale)));
  if(newW!=fw||newH!=fh){emscripten_set_canvas_element_size("#canvas",newW,newH);resizeGame(newW,newH);}
  runFrame((now-prev)*.001);}prev=now;return true;
 }
 int main(){
  EmscriptenWebGLContextAttributes attrs;emscripten_webgl_init_context_attributes(&attrs);attrs.majorVersion=2;attrs.alpha=false;attrs.antialias=false;attrs.depth=true;attrs.stencil=false;
- auto ctx=emscripten_webgl_create_context("#canvas",&attrs);
- if(ctx<=0){EM_ASM({document.querySelector('canvas').replaceWith(document.createTextNode('Rookfall needs WebGL 2. Enable hardware acceleration or try another browser.'));});return 1;}
- emscripten_webgl_make_context_current(ctx);accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;music=readPref(5)!=0;int di=readPref(3);if(di>=1&&di<=6)ditherIndex=di-1;
+ webContext=emscripten_webgl_create_context("#canvas",&attrs);
+ if(webContext<=0){EM_ASM({document.querySelector('canvas').replaceWith(document.createTextNode('Rookfall needs WebGL 2. Enable hardware acceleration or try another browser.'));});return 1;}
+ emscripten_webgl_make_context_current(webContext);
+ emscripten_set_webglcontextlost_callback("#canvas",nullptr,false,loseWebContext);
+ emscripten_set_webglcontextrestored_callback("#canvas",nullptr,false,restoreWebContext);
+ accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;music=readPref(5)!=0;int di=readPref(3);if(di>=1&&di<=6)ditherIndex=di-1;
  touch=EM_ASM_INT({return navigator.maxTouchPoints>0;});initGame();loadSlot();bindInput();fw=0;
  emscripten_request_animation_frame_loop(frameWeb,nullptr);return 0;
 }

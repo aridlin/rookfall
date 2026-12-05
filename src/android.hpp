@@ -72,7 +72,7 @@ static bool attachWindow(){
  context=eglCreateContext(display,cfg,EGL_NO_CONTEXT,ctx);
  surface=eglCreateWindowSurface(display,cfg,activity->window,nullptr);
  if(context==EGL_NO_CONTEXT||surface==EGL_NO_SURFACE||!eglMakeCurrent(display,surface,surface,context))return false;
- snapW=snapH=0;latched=false;drawnGeneration=0;initGame();eglSwapInterval(display,1);return true;
+ initGame();eglSwapInterval(display,1);return true;
 }
 static void mobilePause(){
  fingerId=-1;clearInput();pauseRun();checkpoint();suspendAudio();

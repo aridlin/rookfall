@@ -3,6 +3,7 @@ struct Section {float r,h;};
 struct AtlasMesh {
  std::vector<vec3> points;
  std::vector<uint16_t> triangles;
+ size_t latheEnd=0;
 };
 static AtlasMesh pieceMesh(int type){
     Mesh m;
@@ -25,6 +26,7 @@ static AtlasMesh pieceMesh(int type){
         uint16_t a=(row-1)*stride+side,b=row*stride+side;
         atlas.triangles.insert(atlas.triangles.end(),{a,uint16_t(a+1),uint16_t(b+1),a,uint16_t(b+1),b});
     }
+    atlas.latheEnd=atlas.triangles.size();
     if(type==2)for(int j=0;j<6;j++){
         mat4 rot=glm::rotate(mat4(1),j*Pi/3,{0,1,0});
         box(m,{0,68.5,14},{9,7,6},1,0,rot);
@@ -71,13 +73,17 @@ static std::vector<unsigned char> generateChessAtlas(){
           vec3 a=mesh.points[first],b=mesh.points[second],c=mesh.points[third];
           vec2 A=projected[first],B=projected[second],C=projected[third];
           auto cross=[](vec2 p,vec2 q){return p.x*q.y-p.y*q.x;};
-          float area=cross(B-A,C-A);if(std::abs(area)<.0001f)continue;
+          // The lathed shells are closed and wound inward. The head details
+          // can overlap the shell and retain their original two-sided raster.
+          float area=cross(B-A,C-A);
+          if(std::abs(area)<.0001f||(i<mesh.latheEnd&&area<0))continue;
           float facing=area<0?-1.f:1.f;
           const float bound=std::abs(area)*(1.f+1e-5f);
-          const int top=std::max(0,int(floor(std::min({A.y,B.y,C.y}))));
-          const int bottom=std::min(tileSize-1,int(ceil(std::max({A.y,B.y,C.y}))));
-          const int left=std::max(0,int(floor(std::min({A.x,B.x,C.x}))));
-          const int rightEdge=std::min(tileSize-1,int(ceil(std::max({A.x,B.x,C.x}))));
+          // Only cover pixels whose centers land inside the projected bounds.
+          const int top=std::max(0,int(ceil(std::min({A.y,B.y,C.y})-.5f)));
+          const int bottom=std::min(tileSize-1,int(floor(std::max({A.y,B.y,C.y})-.5f)));
+          const int left=std::max(0,int(ceil(std::min({A.x,B.x,C.x})-.5f)));
+          const int rightEdge=std::min(tileSize-1,int(floor(std::max({A.x,B.x,C.x})-.5f)));
           for(int y=top;y<=bottom;y++)for(int x=left;x<=rightEdge;x++){
             vec2 q=vec2(x+.5f,y+.5f)-A;
             float vNumerator=cross(q,C-A)*facing,wNumerator=cross(B-A,q)*facing;
