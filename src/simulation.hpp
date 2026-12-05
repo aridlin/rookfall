@@ -17,7 +17,7 @@ static float random01(){rng=rng*1664525u+1013904223u;return (rng>>8)/16777216.f;
 #include "upgrades.hpp"
 struct SpoolState { float x,z,endX,endZ; unsigned long long outbound,returning; };
 static SpoolState spool;
-static unsigned spoolStrikes;
+static unsigned spoolStrikes,cardStrikes;
 static float guardTimer,echoAt,echoX,echoZ;
 static unsigned spawnCount;
 static void move(float &x,float &z,float dx,float dz,float radius){
@@ -35,10 +35,10 @@ static void addUnit(){
  auto &u=units[i];u={};u.x=Dungeon::center(at%Dungeon::side);u.z=Dungeon::center(at/Dungeon::side);
  static constexpr int opening[]={0,1,3};
  u.kind=spawnCount<3?opening[spawnCount]:random01()<.55f?0:random01()<.55f?1:3;
- // Every fourth arrival after the first descent is a short-range file ram.
- if(court.floor>=2&&spawnCount%4==0)u.kind=2;
+ // Regular file rams begin after the opening arrivals.
+ if(spawnCount>=7&&spawnCount%(court.floor==1?5:3)==2)u.kind=2;
  ++spawnCount;u.hp=(u.kind==2?4:u.kind?2:1)+court.floor/2+int(g.clock/120);u.phase=random01()*6.28f;
- if(court.floor>=3&&u.kind==1&&u.phase>2.f)u.phase=-1;
+ if(u.kind==1&&((court.floor>=2&&u.phase>2.f)||(spawnCount>=8&&spawnCount%2==0)))u.phase=-1;
  u.wait=.4f+random01();
 }
 #include "mint.hpp"
@@ -49,7 +49,7 @@ void start(int weapon,unsigned seed){resetCastle();g={};rng=seed|1;for(auto &u:u
  recoil=0;g.hp=6;g.z=0;g.goal=3;g.level=1;g.mode=1;g.phase=5;
  spool={};g.weapon=weapon>=0&&weapon<(spoolUnlocked?4:3)?weapon:Hammer;
  if(g.weapon==SpoolSlot)ranks[SteelSpool]=1;else g.levels[int(g.weapon)]=1;
- spawn=1;
+ spawn=.75f;
  for(int i=0;i<5;i++)addUnit();
 }
 void pick(int slot){
@@ -139,6 +139,7 @@ static void stepCards(float dt){
    if(dx*dx+dz*dz>=.24f)continue;
    int power=1+int(g.levels[Cards])/3+int((card.touched&banked)!=0);
    damage(unit,power,card.vx/6.6f,card.vz/6.6f,2.2f,0);
+   ++cardStrikes;
    card.touched|=bit;if(card.pierce--<=0)card.life=0;break;
   }
  }
@@ -159,10 +160,10 @@ extern "C" void tick(float dt,float mx,float mz){
  g.clock+=dt;g.wave=1+(int)(g.clock/25);spawn-=dt;
  if(spawn<=0&&!court.defeated){
   addUnit();
-  bool pressure=court.floor>1&&int(g.clock)%20<8;
-  if(pressure&&court.floor>=3&&spawnCount%5==0)addUnit();
-  float pace=clamp(1.48f-g.clock*.006f-(court.floor-1)*.12f,.52f,1.48f);
-  spawn=pace*(court.summoned?1.8f:1.f)*(pressure?.70f:1.f);
+  bool pressure=g.clock>=12.f&&int(g.clock-12.f)%18<7;
+  if(pressure&&spawnCount%5==0)addUnit();
+  float pace=clamp(1.26f-g.clock*.009f-(court.floor-1)*.12f,.39f,1.26f);
+  spawn=pace*(court.summoned?1.35f:1.f)*(pressure?.70f:1.f);
  }
  vec2 beforeCastle(g.x,g.z);bool castling=castleTime>0;
  stepCastle(dt,mx,mz);
@@ -221,7 +222,7 @@ extern "C" void tick(float dt,float mx,float mz){
  for(int j=0;j<N;j++)if(j!=i&&units[j].hp>0){float rx=u.x-units[j].x,rz=u.z-units[j].z,rr=rx*rx+rz*rz;if(rr>.0001f&&rr<.44f){float f=(.66f-sqrtf_(rr))*2.8f/sqrtf_(rr);vx+=rx*f;vz+=rz*f;}}
  u.vx+=(vx-u.vx)*dt*5;u.vz+=(vz-u.vz)*dt*5;}
  u.heading=atan2f(u.wind>0?u.ax:u.vx,u.wind>0?u.az:u.vz);
- if(d<.60f&&sight&&u.wind<=0&&u.y<.4f){hurtRook(u.x,u.z,u.kind==2&&u.burst>0?2:1);if(g.mode==3)return;}
+ if(d<.60f&&sight&&u.wind<=0&&(u.y<.4f||(u.kind==3&&u.burst>0))){hurtRook(u.x,u.z,u.burst>0&&(u.kind==2||u.kind==3)?2:1);if(g.mode==3)return;}
  }}
  move(u.x,u.z,u.vx*dt,u.vz*dt,.28f);
  if(u.stun>0||u.hp<=0){float drag=1/(1+dt*4.4f);u.vx*=drag;u.vz*=drag;}

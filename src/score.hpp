@@ -5,7 +5,7 @@
 struct Score {
  int step=0;
  float untilNext=0;
- void advance(float dt,bool boss,int floor,bool mintActive){
+ void advance(float dt,bool boss,int floor,bool mintActive,bool puzzle=false){
   untilNext-=dt;
   if(untilNext>0)return;
   bool tension=boss||mintActive;
@@ -24,19 +24,18 @@ struct Score {
   static constexpr int answers[]={6,6,5,4,6,7,8,4,6,7,6,5,8,7,6,4};
   int bar=(step/8+((floor-1)%4)*4)%16,beat=step%8;
   // A tiny amount of swing leaves space for attack cues.
-  const float interval=boss?.248f:mintActive?.275f:.311f;
+  const float interval=puzzle?.365f:boss?.235f:mintActive?.257f:.280f;
   untilNext+=interval*(beat%2==0?1.09f:.91f);
   const int lead=melody[bar][beat];
-  if(lead!=rest)playClip(FirstNote+lead,beat==0?.18f:.13f);
-  if(beat==0||beat==5){
-   playClip(FirstNote+roots[bar],beat==0?.21f:.14f);
-   playClip(Bass,tension?.23f:.13f);
+  if(lead!=rest)playClip(FirstNote+lead,puzzle?.28f:beat==0?.48f:.40f,true);
+  if(beat==0||beat==4||(beat==5&&tension)){
+   playClip(FirstNote+roots[bar],puzzle?.14f:beat==0?.31f:.20f,true);
+   if(!puzzle)playClip(Bass,tension?.43f:.31f,true);
   }
-  if(beat==2||beat==6||(tension&&(beat==3||beat==7)))playClip(Wood,beat%2?.055f:.095f);
-  if(tension&&beat==7)playClip(FirstNote+answers[bar],.125f);
-  if(boss&&beat==4)playClip(Bass,.15f);
-  if(mintActive&&beat==4)playClip(Stamp,.11f);
-  if(!tension&&beat==3&&bar%4==3)playClip(FirstNote+answers[bar],.092f);
+  if(beat==2||beat==6||(tension&&(beat==3||beat==7)))playClip(Wood,puzzle?.12f:beat%2?.13f:.23f,true);
+  if(tension&&beat==7)playClip(FirstNote+answers[bar],.27f,true);
+  if(mintActive&&beat==4)playClip(Stamp,.20f,true);
+  if(!tension&&beat==3&&bar%4==3)playClip(FirstNote+answers[bar],.23f,true);
   step=(step+1)%128;
  }
 };

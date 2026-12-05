@@ -19,8 +19,8 @@ done
 tool="$ANDROID_HOME/build-tools/35.0.0"
 sdkjar="$ANDROID_HOME/platforms/android-35/android.jar"
 mkdir -p "$out/java" "$out/dex"
-javac --release 8 -classpath "$sdkjar" -d "$out/java" ports/android/java/RookfallActivity.java
-"$tool/d8" --min-api 26 --lib "$sdkjar" --output "$out/dex" "$out/java/pl/aridlin/rookfall/RookfallActivity.class"
+javac --release 8 -classpath "$sdkjar" -d "$out/java" ports/android/java/*.java
+"$tool/d8" --min-api 26 --lib "$sdkjar" --output "$out/dex" "$out/java/pl/aridlin/rookfall/"*.class
 cp "$out/dex/classes.dex" "$out/classes.dex"
 "$tool/aapt2" compile --dir ports/android/res -o "$out/res.zip"
 cp FONT-LICENSE.txt public/CREDITS.txt "$out/assets/"

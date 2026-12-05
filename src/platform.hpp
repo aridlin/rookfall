@@ -14,8 +14,14 @@ EM_JS(int,downloadPhoto,(const char* filename),{
 });
 static const char* exportPhoto(){return downloadPhoto(photoFilename().c_str())?"DOWNLOAD STARTED":"SAVE FAILED";}
 EM_JS(void,webWake,(),{
- try{if(!Module.audio){Module.audio=new AudioContext();Module.sounds=[];}
- if(Module.audio.state==="suspended")Module.audio.resume().catch(()=>{});}catch(e){}
+ try{if(!Module.audio){
+  const Audio=window.AudioContext||window.webkitAudioContext;
+  Module.audio=new Audio();Module.sounds=[];
+  Module.audioLimiter=Module.audio.createDynamicsCompressor();
+  Module.audioLimiter.threshold.value=-5;Module.audioLimiter.knee.value=6;
+  Module.audioLimiter.connect(Module.audio.destination);
+ }
+ if(Module.audio.state!=="running"&&Module.audio.state!=="closed")Module.audio.resume().catch(()=>{});}catch(e){}
 });
 EM_JS(void,webClip,(int id,const float* samples,int length,float gain),{
  let ctx=Module.audio;if(!ctx||ctx.state!=="running")return;
@@ -23,12 +29,12 @@ EM_JS(void,webClip,(int id,const float* samples,int length,float gain),{
  if(!buffer){buffer=ctx.createBuffer(1,length,8000);buffer.copyToChannel(HEAPF32.subarray(samples>>2,(samples>>2)+length),0);Module.sounds[id]=buffer;}
  let node=ctx.createBufferSource(),volume=ctx.createGain();
  node.buffer=buffer;volume.gain.value=gain;
- node.connect(volume);volume.connect(ctx.destination);
+ node.connect(volume);volume.connect(Module.audioLimiter||ctx.destination);
  node.onended=()=>{node.disconnect();volume.disconnect();};
  node.start();
 });
 void audioWake(){webWake();}
-void playClip(int id,float gain){webClip(id,clips[id].data(),clips[id].size(),gain);}
+void playClip(int id,float gain,bool){webClip(id,clips[id].data(),clips[id].size(),gain);}
 EM_JS(int,readPref,(int n),{try{return Number(localStorage.getItem('rookfall.cpp.'+n)?? ((n===1||n===5)?1:0))|0;}catch(e){return (n===1||n===5)?1:0;}});
 EM_JS(void,writePref,(int n,int value),{try{localStorage.setItem('rookfall.cpp.'+n,value);}catch(e){}});
 void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,music);}
@@ -119,6 +125,27 @@ EM_JS(void,bindInput,(),{
  c.addEventListener('webglcontextlost',()=>{p=null;});
  window.addEventListener('focus',()=>_gameWake());
  window.addEventListener('blur',()=>{p=null;_gameBlur();});document.addEventListener('visibilitychange',()=>{if(document.hidden){p=null;_gameBlur();}else _gameWake();});
+ const runtime=document.querySelector('script[src$="/rook-runtime.js"]')?.getAttribute("src");
+ const releaseRuntime=path=>{
+  const [folder,file,extra]=(path||"").split("/");
+  return /^native-[0-9a-f]{12}$/.test(folder)&&file==="rook-runtime.js"&&extra===undefined;
+ };
+ if(releaseRuntime(runtime)){
+  let busy=false;
+  const check=async()=>{
+   if(busy||document.hidden||_gameScreen()!==0)return;
+   busy=true;
+   try{
+    const response=await fetch(location.href,{cache:"no-store"});
+    if(!response.ok)return;
+    const latest=new DOMParser().parseFromString(await response.text(),"text/html")
+     .querySelector('script[src$="/rook-runtime.js"]')?.getAttribute("src");
+    if(latest!==runtime&&releaseRuntime(latest)&&_gameScreen()===0)location.reload();
+   }catch(e){}finally{busy=false;}
+  };
+  window.addEventListener("focus",check);
+  setInterval(check,60000);
+ }
 });
 static bool frameWeb(double now,void*){
  static double prev=now;
@@ -155,10 +182,10 @@ static SDL_AudioDeviceID device;
 static Uint64 audioUntil=0;
 static bool audioRunning=false;
 struct Voice{int id=-1;size_t pos=0;float gain=1;};
-static Voice voices[8];static int nextVoice=0;
+static Voice voices[2][8];static unsigned nextVoice[2]{};
 static void mixAudio(void*,Uint8* bytes,int size){
  float* dst=(float*)bytes;size_t count=size/sizeof(float);std::fill(dst,dst+count,0.f);
- for(auto &v:voices)if(v.id>=0){auto& clip=clips[v.id];size_t n=std::min(count,clip.size()-v.pos);
+ for(auto &group:voices)for(auto &v:group)if(v.id>=0){auto& clip=clips[v.id];size_t n=std::min(count,clip.size()-v.pos);
  for(size_t j=0;j<n;j++)dst[j]+=clip[v.pos+j]*v.gain;
  v.pos+=n;if(v.pos>=clip.size())v.id=-1;}
 }
@@ -172,10 +199,10 @@ void audioWake(){
  // run so a quiet menu doesn't keep a device playing silence.
  if(sound&&screen==Screen::Play)openAudio();
 }
-void playClip(int id,float gain){
+void playClip(int id,float gain,bool musical){
  openAudio();
  if(!device)return;
- SDL_LockAudioDevice(device);voices[nextVoice]={id,0,gain};nextVoice=(nextVoice+1)%8;SDL_UnlockAudioDevice(device);
+ SDL_LockAudioDevice(device);voices[musical][nextVoice[musical]++%8]={id,0,gain};SDL_UnlockAudioDevice(device);
  audioUntil=std::max(audioUntil,SDL_GetTicks64()+Uint64((clips[id].size()+7)/8)+600);
  if(!audioRunning){SDL_PauseAudioDevice(device,0);audioRunning=true;}
 }
@@ -186,7 +213,7 @@ static int waitForAudioTail(bool suspended=false){
  if(now<audioUntil)return int(audioUntil-now);
  SDL_CloseAudioDevice(device);
  device=0;audioRunning=false;
- for(auto& voice:voices)voice={};
+ for(auto& group:voices)for(auto& voice:group)voice={};
  return -1;
 }
 static std::string prefs(){
@@ -205,6 +232,7 @@ unsigned runSeed(){return unsigned(std::time(nullptr))^unsigned(SDL_GetPerforman
 #include "icon.hpp"
 #ifdef ROOK_EMBED_NOTICES
 #include "third_party_notices.hpp"
+#include "update.hpp"
 #else
 #define ROOKFALL_VERSION "development"
 #endif
@@ -268,6 +296,7 @@ int main(int argc,char** argv){
  if(argc==2&&std::strcmp(argv[1],"--version")==0){printLaunchInfo("Rookfall " ROOKFALL_VERSION "\n");return 0;}
 #ifdef ROOK_EMBED_NOTICES
  if(argc==2&&std::strcmp(argv[1],"--licenses")==0){printLaunchInfo(thirdPartyNotices);return 0;}
+ if(int update=buildUpdate::handle(argc,argv);update>=0)return update;
 #endif
  if(argc==3&&std::strcmp(argv[1],"--frame-log")==0){
   frameLog=fopen(argv[2],"w");

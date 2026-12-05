@@ -15,7 +15,7 @@ static void resetHit();
 static void requestQuit();
 #endif
 void audioWake();
-void playClip(int id,float gain);
+void playClip(int id,float gain,bool musical=false);
 #include "score.hpp"
 void savePrefs();
 extern "C" unsigned runSeed();
@@ -42,6 +42,7 @@ static int starting=0,accent=0,best=0,focused=1;
 static bool sound=true,music=true,touch=false;
 static Score score;
 static float screenAge=0,brassPulse=0,shopPulse=0;
+static float cardCueWait=0;
 static int receipt=-1,brassGained=0;
 static float bossIntro=0,redrawPulse=0;
 static bool redrawSuccess=false;
@@ -173,6 +174,7 @@ static void resumeRun(){
  else {runIris=g.mode==1;show(g.mode==2?Screen::Upgrade:g.mode==5?Screen::Promotion:Screen::Play);}
 }
 static void beginRun(){
+ score={};cardCueWait=0;
  start(starting,runSeed());
  applyStartingStock();
  Profile next=profile;next.claimed=0;
@@ -201,7 +203,7 @@ static int starters(){return spoolUnlocked?4:3;}
 static void castle(vec2 direction){
  if(!launchCastle(direction))return;
  worldUploadNeeded=true;
- if(sound)playClip(Reel,.40f);
+ if(sound)playClip(CastleCue,.71f);
 }
 static int settingsChoices(int id){
  if(id==0)return accentCount;
@@ -396,7 +398,10 @@ static void tickFrame(float elapsed){
  float dt=std::min(std::max(elapsed,0.f),.1f);
  if((shopPulse>0&&shopPulse<=dt)||(redrawPulse>0&&redrawPulse<=dt))renderRequested=true;
  menuTime+=dt;screenAge+=dt;shutterAge+=dt;checkAge+=dt;redrawPulse=std::max(0.f,redrawPulse-dt);shopPulse=std::max(0.f,shopPulse-dt);brassPulse=std::max(0.f,brassPulse-dt);
- if(screen==Screen::Puzzle){advanceArbiter(dt);return;}
+ if(screen==Screen::Puzzle){
+  if(sound&&music&&dt>0)score.advance(dt,false,court.floor,false,true);
+  advanceArbiter(dt);return;
+ }
  if(screen!=Screen::Play)return;
  hpPulse=std::max(0.f,hpPulse-dt);xpPulse=std::max(0.f,xpPulse-dt);sealPulse=std::max(0.f,sealPulse-dt);
  bankNotice=std::max(0.f,bankNotice-dt);
@@ -409,7 +414,7 @@ static void tickFrame(float elapsed){
   int oldMintBrass=mint.brass,strokes=mint.strokes;float oldMintWarning=mint.warning;
   int hits=court.hits,earned=runBrass(),beat=court.beat,seals=court.seals;
   int health=int(g.hp),xp=int(g.xp);
-  unsigned reelHits=spoolStrikes,checks=castleChecks;bool hadBoss=court.summoned;
+  unsigned reelHits=spoolStrikes,cardHits=cardStrikes,checks=castleChecks;bool hadBoss=court.summoned;
   tick(step,float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y);
   if(g.hp>health){hpGain=int(g.hp)-health;hpPulse=.68f;if(sound)playClip(RepairPickup,.45f);}
   if(g.xp>xp){xpGain=int(g.xp)-xp;xpPulse=.32f;}
@@ -422,13 +427,15 @@ static void tickFrame(float elapsed){
   if(mint.brass>oldMintBrass){if(sound)playClip(Stamp,.42f);checkpoint();}
   if(runBrass()>earned){brassGained=runBrass()-earned;brassPulse=.85f;}
   if(sound&&spoolStrikes!=reelHits)playClip(Reel,.68f);
+  cardCueWait=std::max(0.f,cardCueWait-step);
+  if(sound&&cardStrikes!=cardHits&&cardCueWait<=0){playClip(CardStick,.62f);cardCueWait=.09f;}
   if(sound&&beat!=court.beat)playClip(Bass,.55f);
   if(hits!=court.hits&&sound)playClip(4,.92f);
   flashAge+=step;landWait-=step;
-  if(serial!=g.serial&&g.weapon==2&&sound)playClip(2,.6f);
+  if(serial!=g.serial&&g.weapon==Cards&&sound)playClip(CardCut,.72f);
   if(swing!=g.swing){
    flashAge=0;resetHit();hammerImpact=g.weapon==Hammer;
-   if(sound)playClip(int(g.weapon),.85f);
+   if(sound)playClip(hammerImpact?HammerDrive:ChairClang,.79f);
   }
   for(int i=0;i<N&&landWait<=0;i++)if(airborne[i]&&units[i].y==0){
    if(sound)playClip(3,.25f);landWait=.12f;

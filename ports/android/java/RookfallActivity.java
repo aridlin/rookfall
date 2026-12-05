@@ -80,6 +80,7 @@ public final class RookfallActivity extends NativeActivity {
         if (state != null && state.getString("photo") != null)
             pending = new File(getCacheDir(), state.getString("photo"));
         super.onCreate(state);
+        if (state == null) RookfallUpdate.check(this);
     }
     @Override protected synchronized void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);

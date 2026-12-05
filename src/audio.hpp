@@ -4,7 +4,8 @@
 #include <vector>
 #include <algorithm>
 enum Clip { HammerHit, ChairHit, CardThrow, Landing, Hurt, Wood, Bass, Tine, Reel, Stamp, FirstNote,
- Shutter=FirstNote+12, BoardMove, BoardReply, BoardMate, RepairPickup, SealPickup, IrisSlide, ClipCount };
+ Shutter=FirstNote+12, BoardMove, BoardReply, BoardMate, RepairPickup, SealPickup, IrisSlide,
+ HammerDrive, ChairClang, CardCut, CardStick, CastleCue, ClipCount };
 static std::vector<float> clips[ClipCount];
 static void decodeRecordings(){
  const unsigned char* data[]={hammerData,chairData,cardsData,landingData,hurtData,woodData,bassData,tineData,reelData,stampData};
@@ -65,4 +66,15 @@ static void decodeRecordings(){
  layer(SealPickup,FirstNote+9,140,910,.91f,.38f);
  layer(IrisSlide,Reel,0,545,1.36f,.42f);
  layer(IrisSlide,Wood,295,400,.82f,.42f);
+ layer(HammerDrive,HammerHit,0,1350,1.02f,.76f);
+ layer(HammerDrive,Bass,18,1100,.76f,.38f);
+ layer(HammerDrive,Stamp,330,430,1.31f,.29f);
+ layer(ChairClang,ChairHit,0,940,1.13f,.64f);
+ layer(ChairClang,Stamp,60,650,.73f,.37f);
+ layer(CardCut,CardThrow,0,620,1.47f,.67f);
+ layer(CardCut,Wood,120,255,1.32f,.27f);
+ layer(CardStick,Wood,0,305,1.55f,.52f);
+ layer(CardStick,Stamp,12,255,1.74f,.24f);
+ layer(CastleCue,Reel,0,520,1.33f,.49f);
+ layer(CastleCue,Wood,90,450,.98f,.38f);
 }

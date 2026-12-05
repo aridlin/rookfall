@@ -37,7 +37,9 @@ The ceiling camera also carries a **selfie stick**. Press C during a run or choo
 
 Level 3 Throwing Cards and Marked Cards unlock **Bank Shot**. The first wall rebound marks a card with an accent corner. It hits harder and can hit a piece it already passed through.
 
-The sixteen-bar percussion score adds layers during boss fights and mint encounters. Every instrument comes from a recorded metal or wooden object. Music has its own switch in Settings.
+The sixteen-bar score starts on entering the dungeon, changes during boss fights and mint encounters, and slows for the Arbiter. Every instrument comes from a recorded metal or wooden object. Use Music in Settings to switch off the score and keep sound effects.
+
+The browser checks for a new build while on the title screen. Standalone desktop builds check for signed updates at launch and replace the executable for the next launch when its folder is writable. Linux updates use system curl and OpenSSL. Set `ROOKFALL_DISABLE_UPDATES=1` to skip desktop update checks. Android checks at launch and offers the APK download for installation through Android.
 
 On the title screen, tap the weapon or use Left/Right to cycle the loadout. Use Up/Down to focus a button and release Enter or Space to select it. Press F3 for frame timings, or enable the graph under Settings. Open the **Accent** or **Dither** row to choose a value. Use Up/Down and Enter or tap an option, and use Escape or tap outside to close the list. On desktop, the **Display** dropdown and F11 switch between a resizable window and a borderless window sized to the monitor. Windows leaves a one-pixel gap at the bottom to avoid fullscreen detection. On Wayland, the compositor maximizes the borderless window. **Frame Rate / Uncapped** requests presentation without sync.
 
