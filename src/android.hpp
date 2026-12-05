@@ -1,5 +1,6 @@
 #pragma once
 #include <android_native_app_glue.h>
+#include <android/asset_manager.h>
 #include <android/input.h>
 #include <android/log.h>
 #include <android/window.h>
@@ -8,6 +9,7 @@
 #include <atomic>
 #include <ctime>
 #include "file_slot.hpp"
+#include "soundtrack_native.hpp"
 
 static android_app* activity;
 static void requestQuit(){ANativeActivity_finish(activity->activity);}
@@ -15,25 +17,40 @@ static void requestQuit(){ANativeActivity_finish(activity->activity);}
 static std::filesystem::path mobilePath(const char* name){return std::filesystem::path(activity->activity->internalDataPath)/name;}
 static std::filesystem::path slotPath(){return mobilePath("run.rf");}
 unsigned runSeed(){return unsigned(std::chrono::steady_clock::now().time_since_epoch().count());}
-void savePrefs(){std::ofstream f(mobilePath("settings"));f<<accent<<' '<<sound<<' '<<best<<' '<<ditherIndex<<' '<<perf.enabled<<' '<<music;}
+void savePrefs(){std::ofstream f(mobilePath("settings"));f<<accent<<' '<<sound<<' '<<best<<' '<<ditherIndex<<' '<<perf.enabled<<' '<<soundtrack;}
+static AAsset* trackAssets[soundtrackCount]{};
+static MusicBytes trackBytes[soundtrackCount]{};
+static MusicBytes musicBytes(int track){return trackBytes[track];}
+static void openTrackAssets(AAssetManager* manager){
+ if(!manager)return;
+ for(int i=1;i<soundtrackCount;i++){
+  trackAssets[i]=AAssetManager_open(manager,soundtracks[i].file,AASSET_MODE_BUFFER);
+  if(trackAssets[i]){
+   trackBytes[i]={static_cast<const unsigned char*>(AAsset_getBuffer(trackAssets[i])),
+                  int(AAsset_getLength(trackAssets[i]))};
+  }
+ }
+}
 static AAudioStream* stream;
 static std::chrono::steady_clock::time_point audioUntil;
-struct Cue{int id;float gain;bool musical;};
+struct Cue{int id;float gain;};
 static Cue cues[32];
 static std::atomic<unsigned> offered{0},consumed{0};
 struct Voice{int id=-1;float gain=0,position=0;};
-static Voice voices[2][8];static unsigned nextVoice[2]{};
+static Voice voices[8];static unsigned nextVoice=0;
 static aaudio_data_callback_result_t androidAudio(AAudioStream* device,void*,void* buffer,int32_t count){
- float *out=static_cast<float*>(buffer);std::fill(out,out+count,0.f);
+ float *out=static_cast<float*>(buffer);std::fill_n(out,2*count,0.f);
+ int rate=AAudioStream_getSampleRate(device);musicStream.mix(out,count,rate);
  unsigned r=consumed.load(),w=offered.load(std::memory_order_acquire);
- while(r!=w){Cue c=cues[r++%32];voices[c.musical][nextVoice[c.musical]++%8]={c.id,c.gain,0};}
+ while(r!=w){Cue c=cues[r++%32];voices[nextVoice++%8]={c.id,c.gain,0};}
  consumed.store(r,std::memory_order_release);
- float step=float(audioSampleRate)/AAudioStream_getSampleRate(device);
- for(auto &group:voices)for(auto &voice:group)if(voice.id>=0){auto& clip=clips[voice.id];
+ float step=float(audioSampleRate)/rate;
+ for(auto &voice:voices)if(voice.id>=0){auto& clip=clips[voice.id];
   for(int j=0;j<count;j++){
    size_t at=size_t(voice.position);if(at>=clip.size()){voice.id=-1;break;}
    float next=clip[std::min(at+1,clip.size()-1)];
-   out[j]+=(clip[at]+(next-clip[at])*(voice.position-at))*voice.gain;
+   float sample=(clip[at]+(next-clip[at])*(voice.position-at))*voice.gain;
+   out[2*j]+=sample;out[2*j+1]+=sample;
    voice.position+=step;
   }}
  return AAUDIO_CALLBACK_RESULT_CONTINUE;
@@ -42,28 +59,32 @@ static void openAudio(){
  if(stream)return;
  AAudioStreamBuilder* builder=nullptr;if(AAudio_createStreamBuilder(&builder)!=AAUDIO_OK)return;
  AAudioStreamBuilder_setDirection(builder,AAUDIO_DIRECTION_OUTPUT);
- AAudioStreamBuilder_setFormat(builder,AAUDIO_FORMAT_PCM_FLOAT);AAudioStreamBuilder_setChannelCount(builder,1);
+ AAudioStreamBuilder_setFormat(builder,AAUDIO_FORMAT_PCM_FLOAT);AAudioStreamBuilder_setChannelCount(builder,2);
  AAudioStreamBuilder_setDataCallback(builder,androidAudio,nullptr);
  auto status=AAudioStreamBuilder_openStream(builder,&stream);AAudioStreamBuilder_delete(builder);
  if(status!=AAUDIO_OK){stream=nullptr;return;}
  if(AAudioStream_requestStart(stream)!=AAUDIO_OK){AAudioStream_close(stream);stream=nullptr;}
 }
 void audioWake(){if(sound&&screen==Screen::Play)openAudio();}
-void playClip(int id,float gain,bool musical){
+static void setSoundtrack(int track,bool playing){
+ musicRequest.store(playing?track:-track,std::memory_order_relaxed);
+ if(playing)openAudio();
+}
+void playClip(int id,float gain){
  openAudio();
  unsigned w=offered.load();if(!stream||w-consumed.load(std::memory_order_acquire)>=32)return;
- cues[w%32]={id,gain,musical};offered.store(w+1,std::memory_order_release);
+ cues[w%32]={id,gain};offered.store(w+1,std::memory_order_release);
  auto duration=std::chrono::milliseconds(clipMilliseconds(id)+700);
  audioUntil=std::max(audioUntil,std::chrono::steady_clock::now()+duration);
 }
 static void suspendAudio(){
  if(stream){AAudioStream_requestStop(stream);AAudioStream_close(stream);stream=nullptr;}
- offered=consumed=0;for(auto &group:voices)for(auto &v:group)v={};
+ offered=consumed=0;for(auto &v:voices)v={};
  audioUntil={};
 }
 static int waitForAudioTail(){
  if(!stream)return -1;
- if(sound&&(screen==Screen::Play||screen==Screen::Selfie||screen==Screen::Puzzle))return -1;
+ if(sound&&(soundtrackPlaying()||screen==Screen::Play||screen==Screen::Selfie||screen==Screen::Puzzle))return -1;
  auto remaining=audioUntil-std::chrono::steady_clock::now();
  if(remaining>decltype(remaining){0})return std::chrono::ceil<std::chrono::milliseconds>(remaining).count();
  suspendAudio();
@@ -94,7 +115,7 @@ static bool attachWindow(){
  initGame();eglSwapInterval(display,1);return true;
 }
 static void mobilePause(){
- fingerId=-1;clearInput();pauseRun();checkpoint();suspendAudio();
+ fingerId=-1;clearInput();pauseRun();refreshSoundtrack(false);checkpoint();suspendAudio();
 }
 static float systemBottom(){
  JavaVM* vm=activity->activity->vm;JNIEnv* env=nullptr;
@@ -119,7 +140,7 @@ static void command(android_app*,int32_t cmd){
  switch(cmd){
  case APP_CMD_INIT_WINDOW:
   if(activity->window&&!attachWindow()){__android_log_print(ANDROID_LOG_ERROR,"Rookfall","EGL initialization failed: %x",eglGetError());releaseWindow();ANativeActivity_finish(activity->activity);}break;
- case APP_CMD_GAINED_FOCUS:focusedActivity=renderRequested=true;bottomInsetPx=systemBottom();break;
+ case APP_CMD_GAINED_FOCUS:focusedActivity=renderRequested=true;bottomInsetPx=systemBottom();refreshSoundtrack();break;
  case APP_CMD_CONTENT_RECT_CHANGED:renderRequested=true;bottomInsetPx=systemBottom();break;
  case APP_CMD_LOST_FOCUS:case APP_CMD_PAUSE:focusedActivity=false;mobilePause();break;
  case APP_CMD_TERM_WINDOW:mobilePause();releaseWindow();break;
@@ -145,10 +166,11 @@ static int32_t androidInput(android_app*,AInputEvent* e){
 }
 void android_main(android_app* app){
  activity=app;app->onAppCmd=command;app->onInputEvent=androidInput;
+ openTrackAssets(app->activity->assetManager);
  ANativeActivity_setWindowFlags(app->activity,AWINDOW_FLAG_FULLSCREEN,0);
  show(Screen::Title,1);touch=true;
  std::ifstream prefs(mobilePath("settings"));int a,b,hi,d;
- if(prefs>>a>>b>>hi>>d){accent=std::clamp(a,0,accentCount-1);sound=b;best=hi;ditherIndex=std::clamp(d,0,5);int graph=0;if(prefs>>graph)perf.enabled=graph!=0;int m=1;if(prefs>>m)music=m!=0;}
+ if(prefs>>a>>b>>hi>>d){accent=std::clamp(a,0,accentCount-1);sound=b;best=hi;ditherIndex=std::clamp(d,0,5);int graph=0;if(prefs>>graph)perf.enabled=graph!=0;int m=1;if(prefs>>m)soundtrack=loadSoundtrack(m);}
  loadSlot();
  using Clock=std::chrono::steady_clock;auto last=Clock::now();
  int wait=0;
@@ -169,4 +191,9 @@ void android_main(android_app* app){
   if(presented&&!eglSwapBuffers(display,surface)){mobilePause();releaseWindow();}
  }
  mobilePause();releaseWindow();
+ musicStream={};
+ for(int i=1;i<soundtrackCount;i++){
+  if(trackAssets[i])AAsset_close(trackAssets[i]);
+  trackAssets[i]=nullptr;trackBytes[i]={};
+ }
 }

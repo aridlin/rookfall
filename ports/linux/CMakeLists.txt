@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.16)
-project(RookfallStandalone LANGUAGES CXX)
+project(RookfallStandalone LANGUAGES CXX ASM)
 
 find_package(SDL2 CONFIG REQUIRED)
 find_package(PkgConfig REQUIRED)
@@ -12,8 +12,15 @@ add_custom_command(OUTPUT "${notices}"
     DEPENDS "${repo}/tools/embed-notices.py" "${repo}/public/CREDITS.txt"
             "${repo}/FONT-LICENSE.txt" "${repo}/include/glm/LICENSE"
             "${repo}/third_party/SDL2-LICENSE.txt" "${repo}/ports/android/AndroidManifest.xml"
+            "${repo}/third_party/minimp3-LICENSE.txt"
     VERBATIM)
-add_executable(Rookfall-Linux-x64 "${repo}/src/app.cpp" "${notices}")
+set(soundtrack "${CMAKE_CURRENT_BINARY_DIR}/soundtrack.S")
+file(GLOB tracks "${repo}/public/music-*.mp3")
+add_custom_command(OUTPUT "${soundtrack}"
+    COMMAND Python3::Interpreter "${repo}/tools/embed-soundtrack.py" "${soundtrack}"
+    DEPENDS "${repo}/tools/embed-soundtrack.py" ${tracks}
+    VERBATIM)
+add_executable(Rookfall-Linux-x64 "${repo}/src/app.cpp" "${notices}" "${soundtrack}")
 target_compile_features(Rookfall-Linux-x64 PRIVATE cxx_std_17)
 target_compile_definitions(Rookfall-Linux-x64 PRIVATE ROOK_EMBED_NOTICES)
 target_include_directories(Rookfall-Linux-x64 PRIVATE "${repo}/include"

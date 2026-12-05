@@ -7,10 +7,21 @@ https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-
 Damage cue cut from Black Lodge Games' metal_grit_01 recording.
 UI lettering derived from Roboto Condensed Bold by the Roboto Project Authors (SIL Open Font License 1.1).
 
-The score is an original sixteen-bar arrangement for recorded objects. Its tuned
-voice is Black Lodge Games' wobble_02, with dull_metal_collision_10 on bass
-and TinyWorlds' wood03 on percussion. The reel and menu latch use metal_grit_02
-and dull_metal_collision_03. The source recordings are CC0.
+The tuned game cues use Black Lodge Games' wobble_02. The reel and menu latch
+use metal_grit_02 and dull_metal_collision_03. The source recordings are CC0.
 
 The combat layers, chess moves, checkmate, iris and pickup cues reuse cuts of
 these same recordings. The game embeds the edited clips as 32 kHz, 16-bit PCM.
+
+Soundtrack choices (CC0):
+Lofi Hip Hop Loop — omfgdude
+https://opengameart.org/content/lofi-hip-hop-loop
+The Rush — tebruno99
+https://opengameart.org/content/the-rush
+Fireflies All Over the Sky — Yoiyami
+https://opengameart.org/content/fireflies-all-over-the-sky-%E2%80%94-yoiyami-core-breakcore-fusion
+Jazz n' brass loop — Emma_MA
+https://opengameart.org/content/jazz-n-brass-loop
+
+The standalone music decoder is minimp3 (CC0).
+https://github.com/lieff/minimp3

@@ -13,7 +13,7 @@ A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile che
 
 [![The Arbiter's chess board, shown in a recorded match](media/arbiter.png)](media/arbiter.mp4)
 
-[![The accent dropdown in the game's Settings](media/settings.png)](media/demo.mp4)
+[![The soundtrack dropdown in the game's Settings](media/soundtrack.png)](media/demo.mp4)
 
 The Git hook records the staged game when its source, assets, or capture tools change and commits the new media alongside the update. Each revision of this README shows its own screenshots.
 
@@ -37,7 +37,7 @@ The ceiling camera also carries a **selfie stick**. Press C during a run or choo
 
 Level 3 Throwing Cards and Marked Cards unlock **Bank Shot**. The first wall rebound marks a card with an accent corner. It hits harder and can hit a piece it already passed through.
 
-The sixteen-bar score starts on entering the dungeon, changes during boss fights and mint encounters, and slows for the Arbiter. Every instrument comes from a recorded metal or wooden object. Use Music in Settings to switch off the score and keep sound effects.
+Choose lo-fi, The Rush, breakcore, jazz, or Off under Music in Settings. Selecting a track plays it immediately so you can audition it. The standalone downloads include all four tracks for offline play. The browser loads just the selected track. [Track credits and licenses](public/CREDITS.txt)
 
 The browser checks for a new build while on the title screen. Standalone desktop builds check for signed updates at launch and replace the executable for the next launch when its folder is writable. Linux updates use system curl and OpenSSL. Set `ROOKFALL_DISABLE_UPDATES=1` to skip desktop update checks. Android checks at launch and offers the APK download for installation through Android.
 
@@ -72,4 +72,4 @@ If Emscripten or Chromium lives outside your shell path, set `git config rookfal
 
 On Apache, the versioned preview can use [the compression config](tools/apache-compression.conf) as its `.htaccess`. Provide `rook-runtime.js.gz` and `rook-runtime.wasm.gz` alongside the original files. The browser loads the ordinary runtime URLs with either encoding.
 
-The sound effects and score use recorded CC0 samples embedded as 32 kHz, 16-bit mono PCM. [Recording credits](public/CREDITS.txt) · [Sample bank recipe](tools/bake-recordings.py) · [Roboto Condensed font license](FONT-LICENSE.txt) · [GLM license](include/glm/LICENSE)
+The sound effects use recorded CC0 samples embedded as 32 kHz, 16-bit mono PCM. The four CC0 soundtrack choices use stereo MP3. [Recording credits](public/CREDITS.txt) · [Sample bank recipe](tools/bake-recordings.py) · [Roboto Condensed font license](FONT-LICENSE.txt) · [GLM license](include/glm/LICENSE)

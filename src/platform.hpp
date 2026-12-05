@@ -34,10 +34,39 @@ EM_JS(void,webClip,(int id,const float* samples,int length,int sampleRate,float 
  node.start();
 });
 void audioWake(){webWake();}
-void playClip(int id,float gain,bool){webClip(id,clips[id].data(),clips[id].size(),audioSampleRate,gain);}
+void playClip(int id,float gain){webClip(id,clips[id].data(),clips[id].size(),audioSampleRate,gain);}
+EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume),{
+ const file=UTF8ToString(filename);
+ let player=Module.trackPlayer;
+ if(!player&&!playing)return;
+ if(!player){
+  player=Module.trackPlayer=new Audio();
+  player.loop=true;player.preload="none";
+  if(Module.audio){
+   const gain=Module.audio.createGain();gain.gain.value=volume;
+   Module.audio.createMediaElementSource(player).connect(gain);
+   gain.connect(Module.audioLimiter||Module.audio.destination);
+  }else player.volume=volume;
+  player.rookfallVolume=volume;
+ }
+ if(file!==Module.trackFile){
+  Module.trackFile=file;
+  player.pause();
+  if(file){
+   const base=document.querySelector('script[src$="rook-runtime.js"]').src;
+   player.src=new URL(file,base).href;
+  }else{player.removeAttribute("src");player.load();}
+ }
+ if(playing&&player.paused)player.play().catch(()=>{});
+ else if(!playing&&!player.paused)player.pause();
+});
+static void setSoundtrack(int track,bool playing){
+ if(playing)webWake();
+ webSoundtrack(soundtracks[track].file,playing,soundtrackGain);
+}
 EM_JS(int,readPref,(int n),{try{return Number(localStorage.getItem('rookfall.cpp.'+n)?? ((n===1||n===5)?1:0))|0;}catch(e){return (n===1||n===5)?1:0;}});
 EM_JS(void,writePref,(int n,int value),{try{localStorage.setItem('rookfall.cpp.'+n,value);}catch(e){}});
-void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,music);}
+void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);}
 EM_JS(int,slotLength,(),{
  try{
   let hex=localStorage.getItem('rookfall.run.1')||"";
@@ -88,8 +117,8 @@ extern "C" {
 EMSCRIPTEN_KEEPALIVE void gameKey(int k,int down,int repeat){if(!webContextLost)inputKey(k,down,repeat);}
 EMSCRIPTEN_KEEPALIVE void gamePointer(int event,float x,float y,int finger){if(!webContextLost)pointer(event,x,y,finger);}
 EMSCRIPTEN_KEEPALIVE void gameResize(double width,double height){webWidth=width;webHeight=height;}
-EMSCRIPTEN_KEEPALIVE void gameWake(){renderRequested=true;}
-EMSCRIPTEN_KEEPALIVE void gameBlur(){clearInput();pauseRun();}
+EMSCRIPTEN_KEEPALIVE void gameWake(){renderRequested=true;refreshSoundtrack();}
+EMSCRIPTEN_KEEPALIVE void gameBlur(){clearInput();pauseRun();refreshSoundtrack(false);}
 EMSCRIPTEN_KEEPALIVE int gameScreen(){return int(screen);}
 EMSCRIPTEN_KEEPALIVE float gameValue(int i){
  if(i==18||i==19){
@@ -162,7 +191,7 @@ int main(){
  emscripten_webgl_make_context_current(webContext);
  emscripten_set_webglcontextlost_callback("#canvas",nullptr,false,loseWebContext);
  emscripten_set_webglcontextrestored_callback("#canvas",nullptr,false,restoreWebContext);
- accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;music=readPref(5)!=0;int di=readPref(3);if(di>=1&&di<=6)ditherIndex=di-1;
+ accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;soundtrack=loadSoundtrack(readPref(5));int di=readPref(3);if(di>=1&&di<=6)ditherIndex=di-1;
  touch=EM_ASM_INT({return navigator.maxTouchPoints>0;});initGame();loadSlot();bindInput();fw=0;
  emscripten_request_animation_frame_loop(frameWeb,nullptr);return 0;
 }
@@ -173,7 +202,23 @@ int main(){
 #include <SDL2/SDL.h>
 #include "file_slot.hpp"
 #include "photo_desktop.hpp"
+#include "soundtrack_native.hpp"
 #include <ctime>
+#ifndef ROOK_BENCH
+extern "C" {
+extern const unsigned char rook_music_lofi[],rook_music_rush[],rook_music_breakcore[],rook_music_jazz[];
+extern const int rook_music_lofi_size,rook_music_rush_size,rook_music_breakcore_size,rook_music_jazz_size;
+}
+static MusicBytes musicBytes(int track){
+ const MusicBytes sources[]={
+  {},{rook_music_lofi,rook_music_lofi_size},{rook_music_rush,rook_music_rush_size},
+  {rook_music_breakcore,rook_music_breakcore_size},{rook_music_jazz,rook_music_jazz_size},
+ };
+ return sources[track];
+}
+#else
+static MusicBytes musicBytes(int){return {};}
+#endif
 static void requestQuit(){
  SDL_Event event{};event.type=SDL_QUIT;
  SDL_PushEvent(&event);
@@ -182,16 +227,19 @@ static SDL_AudioDeviceID device;
 static Uint64 audioUntil=0;
 static bool audioRunning=false;
 struct Voice{int id=-1;size_t pos=0;float gain=1;};
-static Voice voices[2][8];static unsigned nextVoice[2]{};
+static Voice voices[8];static unsigned nextVoice=0;
 static void mixAudio(void*,Uint8* bytes,int size){
- float* dst=(float*)bytes;size_t count=size/sizeof(float);std::fill(dst,dst+count,0.f);
- for(auto &group:voices)for(auto &v:group)if(v.id>=0){auto& clip=clips[v.id];size_t n=std::min(count,clip.size()-v.pos);
- for(size_t j=0;j<n;j++)dst[j]+=clip[v.pos+j]*v.gain;
- v.pos+=n;if(v.pos>=clip.size())v.id=-1;}
+ float* dst=(float*)bytes;int frames=size/(2*sizeof(float));std::fill_n(dst,2*frames,0.f);
+ musicStream.mix(dst,frames,audioSampleRate);
+ for(auto &v:voices)if(v.id>=0){
+  const auto& clip=clips[v.id];size_t n=std::min(size_t(frames),clip.size()-v.pos);
+  for(size_t j=0;j<n;j++){float sample=clip[v.pos+j]*v.gain;dst[2*j]+=sample;dst[2*j+1]+=sample;}
+  v.pos+=n;if(v.pos>=clip.size())v.id=-1;
+ }
 }
 static void openAudio(){
  if(device)return;
- SDL_AudioSpec want{};want.freq=audioSampleRate;want.format=AUDIO_F32SYS;want.channels=1;want.samples=512;want.callback=mixAudio;
+ SDL_AudioSpec want{};want.freq=audioSampleRate;want.format=AUDIO_F32SYS;want.channels=2;want.samples=512;want.callback=mixAudio;
  device=SDL_OpenAudioDevice(nullptr,0,&want,nullptr,0);
 }
 void audioWake(){
@@ -199,21 +247,28 @@ void audioWake(){
  // run so a quiet menu doesn't keep a device playing silence.
  if(sound&&screen==Screen::Play)openAudio();
 }
-void playClip(int id,float gain,bool musical){
+static void wakeDevice(){
+ if(device&&!audioRunning){SDL_PauseAudioDevice(device,0);audioRunning=true;}
+}
+static void setSoundtrack(int track,bool playing){
+ musicRequest.store(playing?track:-track,std::memory_order_relaxed);
+ if(playing){openAudio();wakeDevice();}
+}
+void playClip(int id,float gain){
  openAudio();
  if(!device)return;
- SDL_LockAudioDevice(device);voices[musical][nextVoice[musical]++%8]={id,0,gain};SDL_UnlockAudioDevice(device);
+ SDL_LockAudioDevice(device);voices[nextVoice++%8]={id,0,gain};SDL_UnlockAudioDevice(device);
  audioUntil=std::max(audioUntil,SDL_GetTicks64()+Uint64(clipMilliseconds(id))+600);
- if(!audioRunning){SDL_PauseAudioDevice(device,0);audioRunning=true;}
+ wakeDevice();
 }
 static int waitForAudioTail(bool suspended=false){
  if(!device)return -1;
- if(!suspended&&sound&&(screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Selfie))return -1;
+ if(!suspended&&sound&&(soundtrackPlaying()||screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Selfie))return -1;
  Uint64 now=SDL_GetTicks64();
  if(now<audioUntil)return int(audioUntil-now);
  SDL_CloseAudioDevice(device);
  device=0;audioRunning=false;
- for(auto& group:voices)for(auto& voice:group)voice={};
+ for(auto& voice:voices)voice={};
  return -1;
 }
 static std::string prefs(){
@@ -223,7 +278,7 @@ static std::string prefs(){
 static std::filesystem::path slotPath(){auto f=prefs();if(f.empty())return {};return std::filesystem::u8path(f).parent_path()/"run.rf";}
 void savePrefs(){
  if(FILE* f=fopen(prefs().c_str(),"w")){
-  fprintf(f,"%d %d %d %d %d %d %d %d\n",accent,sound,best,ditherIndex,perf.enabled,music,frameSync,borderless);
+  fprintf(f,"%d %d %d %d %d %d %d %d\n",accent,sound,best,ditherIndex,perf.enabled,soundtrack,frameSync,borderless);
   fclose(f);
  }
 }
@@ -256,7 +311,7 @@ static void loadDesktopPrefs(){
   int a,s,b,d=1,graph=0,m=1,sync=1,full=1;
   if(fscanf(f,"%d%d%d%d%d%d%d%d",&a,&s,&b,&d,&graph,&m,&sync,&full)>=3){
    accent=std::clamp(a,0,accentCount-1);sound=s!=0;best=b;ditherIndex=std::clamp(d,0,5);
-   perf.enabled=graph!=0;music=m!=0;frameSync=sync!=0;borderless=full!=0;
+   perf.enabled=graph!=0;soundtrack=loadSoundtrack(m);frameSync=sync!=0;borderless=full!=0;
   }
   fclose(f);
  }
@@ -357,7 +412,8 @@ int main(int argc,char** argv){
    if(e.type==SDL_WINDOWEVENT){
     renderRequested=true;
     if(e.window.event==SDL_WINDOWEVENT_DISPLAY_CHANGED)interval=presentInterval();
-    if(e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){clearInput();pauseRun();}
+    if(e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){clearInput();pauseRun();refreshSoundtrack(false);}
+    if(e.window.event==SDL_WINDOWEVENT_FOCUS_GAINED)refreshSoundtrack();
    }
    if(e.type==SDL_KEYDOWN||e.type==SDL_KEYUP){
     int sym=e.key.keysym.sym,k=-1;

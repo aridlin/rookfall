@@ -11,6 +11,7 @@ sources = [
     ("Roboto Condensed", "FONT-LICENSE.txt"),
     ("GLM", "include/glm/LICENSE"),
     ("SDL2", "third_party/SDL2-LICENSE.txt"),
+    ("minimp3", "third_party/minimp3-LICENSE.txt"),
 ]
 notice = "\n\n".join(f"{title}\n{(repo / path).read_text(encoding='utf-8').strip()}"
                    for title, path in sources) + "\n"

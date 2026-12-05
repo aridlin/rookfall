@@ -15,8 +15,9 @@ static void resetHit();
 static void requestQuit();
 #endif
 void audioWake();
-void playClip(int id,float gain,bool musical=false);
-#include "score.hpp"
+void playClip(int id,float gain);
+static void setSoundtrack(int track,bool playing);
+#include "soundtrack.hpp"
 void savePrefs();
 extern "C" unsigned runSeed();
 enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle};
@@ -39,8 +40,8 @@ static int selfiePose=0;
 static const char* photoStatus=nullptr;
 static float shutterAge=5.f,checkAge=5.f;
 static int starting=0,accent=0,best=0,focused=1;
-static bool sound=true,music=true,touch=false;
-static Score score;
+static bool sound=true,touch=false,previewSoundtrack=false;
+static int soundtrack=defaultSoundtrack;
 static float screenAge=0,brassPulse=0,shopPulse=0;
 static float cardCueWait=0;
 static int receipt=-1,brassGained=0;
@@ -91,7 +92,16 @@ struct Button{float x,y,w,h;int id;};
 static std::vector<Button> buttons;
 static int hovered=-1, pointerPress=-1, keyPress=-1;
 static void clearInput(){renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);stick={};dragging=false;}
-static void show(Screen next,int focus=0){worldUploadNeeded=true;screen=next;screenAge=0;shopPulse=redrawPulse=0;focused=focus;settingsList=-1;buttons.clear();clearInput();accumulator=0;}
+static void refreshSoundtrack(bool focusedWindow=true){
+ bool playing=screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Upgrade||
+              screen==Screen::Promotion||(screen==Screen::Settings&&previewSoundtrack);
+ setSoundtrack(soundtrack,focusedWindow&&sound&&playing&&soundtrack>0);
+}
+static void show(Screen next,int focus=0){
+ worldUploadNeeded=true;screen=next;screenAge=0;shopPulse=redrawPulse=0;focused=focus;
+ settingsList=-1;previewSoundtrack=false;buttons.clear();clearInput();accumulator=0;
+ refreshSoundtrack();
+}
 static Bytes savedRun;
 static float saveClock=0;
 static bool saveError=false;
@@ -174,7 +184,7 @@ static void resumeRun(){
  else {runIris=g.mode==1;show(g.mode==2?Screen::Upgrade:g.mode==5?Screen::Promotion:Screen::Play);}
 }
 static void beginRun(){
- score={};cardCueWait=0;
+ cardCueWait=0;
  start(starting,runSeed());
  applyStartingStock();
  Profile next=profile;next.claimed=0;
@@ -208,6 +218,7 @@ static void castle(vec2 direction){
 static int settingsChoices(int id){
  if(id==0)return accentCount;
  if(id==2)return std::size(ditherCells);
+ if(id==4)return soundtrackCount;
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
  if(id==5||id==6)return 2;
 #endif
@@ -216,6 +227,7 @@ static int settingsChoices(int id){
 static int settingsValue(int id){
  if(id==0)return accent;
  if(id==2)return ditherIndex;
+ if(id==4)return soundtrack;
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
  if(id==5)return !frameSync;
  if(id==6)return !borderless;
@@ -234,6 +246,11 @@ static void chooseSettingsValue(int choice){
  if(choice<0||choice>=settingsChoices(id))return;
  bool changed=choice!=settingsValue(id);
  closeSettingsList();
+ if(id==4){
+  soundtrack=choice;previewSoundtrack=true;refreshSoundtrack();
+  if(changed)savePrefs();
+  return;
+ }
  if(!changed)return;
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
  if(id==5)frameSync=choice==0;
@@ -279,9 +296,8 @@ static void invoke(int id){
    break;
   }
   if(settingsChoices(id)){openSettingsList(id);break;}
-  if(id==1)sound=!sound;
+  if(id==1){sound=!sound;refreshSoundtrack();}
   if(id==3)toggleGraph();
-  if(id==4)music=!music;
   if(id==settingsBack)show(settingsParent,settingsParent==Screen::Title?1:0);
   savePrefs();break;
  case Screen::Paused:
@@ -398,10 +414,7 @@ static void tickFrame(float elapsed){
  float dt=std::min(std::max(elapsed,0.f),.1f);
  if((shopPulse>0&&shopPulse<=dt)||(redrawPulse>0&&redrawPulse<=dt))renderRequested=true;
  menuTime+=dt;screenAge+=dt;shutterAge+=dt;checkAge+=dt;redrawPulse=std::max(0.f,redrawPulse-dt);shopPulse=std::max(0.f,shopPulse-dt);brassPulse=std::max(0.f,brassPulse-dt);
- if(screen==Screen::Puzzle){
-  if(sound&&music&&dt>0)score.advance(dt,false,court.floor,false,true);
-  advanceArbiter(dt);return;
- }
+ if(screen==Screen::Puzzle){advanceArbiter(dt);return;}
  if(screen!=Screen::Play)return;
  hpPulse=std::max(0.f,hpPulse-dt);xpPulse=std::max(0.f,xpPulse-dt);sealPulse=std::max(0.f,sealPulse-dt);
  bankNotice=std::max(0.f,bankNotice-dt);
@@ -419,7 +432,6 @@ static void tickFrame(float elapsed){
   if(g.hp>health){hpGain=int(g.hp)-health;hpPulse=.68f;if(sound)playClip(RepairPickup,.45f);}
   if(g.xp>xp){xpGain=int(g.xp)-xp;xpPulse=.32f;}
   if(court.seals>seals){sealPulse=.62f;if(sound)playClip(SealPickup,.49f);}
-  if(sound&&music&&g.mode==1)score.advance(step,court.summoned&&!court.defeated,court.floor,mint.charge>0&&!mint.cleared);
   if(checks!=castleChecks){checkAge=0;if(sound)playClip(ChairHit,.58f);}
   if(!hadBoss&&court.summoned&&!court.arbiter()){bossIntro=1.2f;if(sound)playClip(Bass,.66f);}
   if(sound&&mint.strokes>strokes)playClip(Reel,.44f);
@@ -885,6 +897,7 @@ static void settingsDropdown(float x,float anchor,float width){
   switch(settingsList){
   case 0:text=accents[i].name;break;
   case 2:snprintf(pixels,sizeof pixels,"%d PX",ditherCells[i]);text=pixels;break;
+  case 4:text=soundtracks[i].title;break;
   case 5:text=i?"UNCAPPED":"SYNC";break;
   case 6:text=i?"WINDOWED":"BORDERLESS FULLSCREEN";break;
   }
@@ -912,7 +925,7 @@ static void panel(){
   option(1,sound?"MASTER AUDIO / ON":"MASTER AUDIO / OFF");
   snprintf(s,sizeof s,"DITHER / %d PX",ditherCells[ditherIndex]);option(2,s);
   option(3,perf.enabled?"FRAME GRAPH / ON":"FRAME GRAPH / OFF");
-  option(4,music?"MUSIC / ON":"MUSIC / OFF");
+  snprintf(s,sizeof s,"MUSIC / %s",soundtracks[soundtrack].label);option(4,s);
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
   option(5,frameSync?"FRAME RATE / SYNC":"FRAME RATE / UNCAPPED");
   option(6,borderless?"DISPLAY / BORDERLESS FULLSCREEN":"DISPLAY / WINDOWED");

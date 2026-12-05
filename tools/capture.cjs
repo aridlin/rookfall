@@ -28,6 +28,21 @@ function setupCapture() {
     return getRandom(a);
   };
   window.audioEvents = [];
+  window.musicEvents = [];
+  const mediaPlay = HTMLMediaElement.prototype.play;
+  const mediaPause = HTMLMediaElement.prototype.pause;
+  HTMLMediaElement.prototype.play = function (...args) {
+    if (this === Module.trackPlayer) {
+      const file = new URL(this.src).pathname.split('/').pop();
+      musicEvents.push([window.captureFrame, file, this.rookfallVolume]);
+    }
+    return mediaPlay.apply(this, args);
+  };
+  HTMLMediaElement.prototype.pause = function (...args) {
+    if (this === Module.trackPlayer && !this.paused)
+      musicEvents.push([window.captureFrame, '', 0]);
+    return mediaPause.apply(this, args);
+  };
   window.captureSampleRate = 0;
   window.clips = {};
   const start = AudioBufferSourceNode.prototype.start;
@@ -71,16 +86,21 @@ async function capture(page, tmp) {
       }
       if (f === 47 || f === 57) await page.keyboard.press('Enter');
       if (f === 76) await page.keyboard.press('ArrowDown');
-      if (f === 86 || f === 94) await page.keyboard.press('Escape');
-      if (f === 100) await page.keyboard.down('Enter');
-      if (f === 104) { await page.keyboard.up('Enter'); await page.waitForTimeout(100); }
-      if (f === 117) await page.keyboard.press('c');
-      if (f === 153) await page.keyboard.press('ArrowRight');
-      if (f === 180) {
+      if (f === 86) {
+        await page.keyboard.press('Escape');
+        for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('Enter');
+      }
+      if (f === 108 || f === 116) await page.keyboard.press('Escape');
+      if (f === 122) await page.keyboard.down('Enter');
+      if (f === 126) { await page.keyboard.up('Enter'); await page.waitForTimeout(100); }
+      if (f === 139) await page.keyboard.press('c');
+      if (f === 175) await page.keyboard.press('ArrowRight');
+      if (f === 202) {
         const [photo] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
         await photo.saveAs(path.join(media, 'selfie.png'));
       }
-      if (f === 208) await page.keyboard.press('c');
+      if (f === 230) await page.keyboard.press('c');
       const state = await page.evaluate(f => {
         window.captureFrame = f;
         advance();
@@ -112,6 +132,7 @@ async function capture(page, tmp) {
       for (const k of next) if (!held.has(k)) await page.keyboard.down(k);
       held = next;
       const frame = await page.screenshot({ type: 'png' });
+      if (f === 100 && state.screen === 2) fs.writeFileSync(path.join(media, 'soundtrack.png'), frame);
       if (f === 31 && state.screen === 8) fs.writeFileSync(path.join(media, 'workshop.png'), frame);
       if (f === 72 && state.screen === 2) fs.writeFileSync(path.join(media, 'settings.png'), frame);
       if (state.screen === 3 && dwell === 9 && !savedDraft) {
@@ -130,14 +151,39 @@ async function capture(page, tmp) {
     }
   } finally { enc.stdin.end(); }
   if ((await finished)[0] !== 0) throw Error('Video encoding failed');
-  const { audioEvents, clips, sampleRate } = await page.evaluate(
-    () => ({ audioEvents, clips, sampleRate: window.captureSampleRate }));
+  const { audioEvents, musicEvents, clips, sampleRate } = await page.evaluate(
+    () => ({ audioEvents, musicEvents, clips, sampleRate: window.captureSampleRate }));
+  if (!musicEvents.some(([, file]) => file === 'music-lofi.mp3'))
+    throw Error('Capture did not play the default soundtrack');
   if (!fs.existsSync(path.join(media, 'selfie.png')) || !fs.existsSync(path.join(media, 'workshop.png')) || !fs.existsSync(path.join(media, 'settings.png')) || !savedDraft || !sawHit || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
     throw Error('Capture did not reach the second floor with combat, upgrades and recorded audio');
-  const pcm = new Float32Array(Math.round(frames * sampleRate / fps));
+  const pcm = new Float32Array(2 * Math.round(frames * sampleRate / fps));
   for (const [frame, sample, gain] of audioEvents) {
-    const at = Math.round(frame * sampleRate / fps);
-    for (let i = 0; i < clips[sample].length && at + i < pcm.length; i++) pcm[at + i] += clips[sample][i] * gain;
+    const at = 2 * Math.round(frame * sampleRate / fps);
+    for (let i = 0; i < clips[sample].length && at + 2 * i < pcm.length; i++) {
+      const value = clips[sample][i] * gain;
+      pcm[at + 2 * i] += value;
+      pcm[at + 2 * i + 1] += value;
+    }
+  }
+  const decoded = new Map();
+  let current = '', offset = 0;
+  for (let i = 0; i < musicEvents.length; i++) {
+    const [frame, file, gain] = musicEvents[i];
+    if (!/^music-[a-z]+\.mp3$/.test(file)) continue;
+    if (file !== current) { current = file; offset = 0; }
+    if (!decoded.has(file)) {
+      const bytes = execFileSync('ffmpeg', ['-v', 'error', '-i', path.join(root, 'public', file),
+        '-f', 'f32le', '-ar', String(sampleRate), '-ac', '2', 'pipe:1'], { maxBuffer: 128 * 1024 * 1024 });
+      decoded.set(file, new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4));
+    }
+    const track = decoded.get(file);
+    const start = 2 * Math.round(frame * sampleRate / fps);
+    const end = Math.min(pcm.length, 2 * Math.round((musicEvents[i + 1]?.[0] ?? frames) * sampleRate / fps));
+    for (let at = start; at < end; at++) {
+      pcm[at] += track[offset] * gain;
+      offset = (offset + 1) % track.length;
+    }
   }
   let peak = 0;
   for (const sample of pcm) peak = Math.max(peak, Math.abs(sample));
@@ -147,7 +193,7 @@ async function capture(page, tmp) {
   }
   const audio = path.join(tmp, 'audio.f32');
   fs.writeFileSync(audio, Buffer.from(pcm.buffer));
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', video, '-f', 'f32le', '-ar', String(sampleRate), '-ac', '1',
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', video, '-f', 'f32le', '-ar', String(sampleRate), '-ac', '2',
     '-i', audio, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart',
     path.join(media, 'demo.mp4')]);
   console.log('Captured', frames, 'frames and', audioEvents.length, 'sound cues.');
@@ -157,7 +203,7 @@ async function main() {
   const files = { '/': ['index.html', 'text/html'], '/rook-runtime.js': ['rook-runtime.js', 'text/javascript'],
     '/rook-runtime.wasm': ['rook-runtime.wasm', 'application/wasm'], '/icon.svg': ['icon.svg', 'image/svg+xml'] };
   const server = http.createServer((req, res) => {
-    const asset = files[req.url];
+    const asset = files[req.url] || (/^\/music-[a-z]+\.mp3$/.test(req.url) ? [req.url.slice(1), 'audio/mpeg'] : null);
     if (!asset) { res.writeHead(404).end(); return; }
     res.setHeader('content-type', asset[1]);
     fs.createReadStream(path.join(root, 'public', asset[0])).on('error', () => res.destroy()).pipe(res);
