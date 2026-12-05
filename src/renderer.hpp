@@ -166,12 +166,23 @@ const char* vert=R"(#version 300 es
 precision highp float;precision highp int;
 layout(location=0) in vec3 p;
 layout(location=1) in float value;layout(location=2) in vec3 spriteInfo;layout(location=3) in float spriteScale;flat out float unit;
+#ifdef CARD_INSTANCES
+layout(location=4) in vec4 cardPlacement;
+uniform bool instancedCards;
+#endif
 uniform mat4 vp;
 out vec2 uv;out vec3 pos;flat out int kind;flat out float cellId;flat out float level;
 void main(){
-  gl_Position=vp*vec4(p,1.);
+  vec3 world=p;
+#ifdef CARD_INSTANCES
+  if(instancedCards){
+    float c=cardPlacement.z,s=cardPlacement.w;
+    world=vec3(c*p.x+s*p.z+cardPlacement.x,p.y+.69,c*p.z-s*p.x+cardPlacement.y);
+  }
+#endif
+  gl_Position=vp*vec4(world,1.);
   int ink=int(spriteInfo.x);
-  unit=spriteScale;kind=ink;cellId=value;pos=p;
+  unit=spriteScale;kind=ink;cellId=value;pos=world;
   const vec2 corners[6]=vec2[](vec2(0,1),vec2(1,1),vec2(1,0),vec2(0,1),vec2(1,0),vec2(0,0));
   uv=(ink==14||ink>=16)?spriteInfo.yz:corners[gl_VertexID%6];
   float tone;

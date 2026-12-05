@@ -25,6 +25,7 @@ static PFNGLDEPTHFUNCPROC glDepthFunc;
 static PFNGLDEPTHMASKPROC glDepthMask;
 static PFNGLDISABLEPROC glDisable;
 static PFNGLDRAWARRAYSPROC glDrawArrays;
+static PFNGLDRAWARRAYSINSTANCEDPROC glDrawArraysInstanced;
 static PFNGLDRAWELEMENTSPROC glDrawElements;
 static PFNGLENABLEPROC glEnable;
 static PFNGLENABLEVERTEXATTRIBARRAYPROC glEnableVertexAttribArray;
@@ -48,6 +49,7 @@ static PFNGLUNIFORM3FVPROC glUniform3fv;
 static PFNGLUNIFORMMATRIX4FVPROC glUniformMatrix4fv;
 static PFNGLUSEPROGRAMPROC glUseProgram;
 static PFNGLVERTEXATTRIBPOINTERPROC glVertexAttribPointer;
+static PFNGLVERTEXATTRIBDIVISORPROC glVertexAttribDivisor;
 static PFNGLVIEWPORTPROC glViewport;
 static PFNGLREADPIXELSPROC glReadPixels;
 static PFNGLGETERRORPROC glGetError;
@@ -75,6 +77,7 @@ static bool loadGL(){
  LOAD(glDepthMask)
  LOAD(glDisable)
  LOAD(glDrawArrays)
+ LOAD(glDrawArraysInstanced)
  LOAD(glDrawElements)
  LOAD(glEnable)
  LOAD(glEnableVertexAttribArray)
@@ -98,6 +101,7 @@ static bool loadGL(){
  LOAD(glUniformMatrix4fv)
  LOAD(glUseProgram)
  LOAD(glVertexAttribPointer)
+ LOAD(glVertexAttribDivisor)
  LOAD(glViewport)
 #undef LOAD
  return true;

@@ -52,7 +52,19 @@ static unsigned drawnGeneration=0;
 static GLuint prog,mapProgram,buffers[5],vertexArrays[5],uiElements[2];
 static bool graphUploadNeeded=true,renderRequested=true;
 static GLint uEye,uVP,uAccent,uDither;
-static GLint mapVP,mapAccent,mapDither;
+static GLint mapVP,mapAccent,mapDither,cardInstanced;
+static GLuint cardVao,cardVertices,cardData;
+static int cardCount[2],cardFirst[2];
+static std::array<glm::vec4,P> cardOffsets[2];
+static int activeCards[2];
+static void initCards();
+static void drawCards();
+static void toggleGraph(){
+ perf.enabled=!perf.enabled;
+ perf.count=perf.next=0;
+ perf.refresh=0;
+ graphUploadNeeded=true;
+}
 struct Button{float x,y,w,h;int id;};
 static std::vector<Button> buttons;
 static int hovered=-1, pointerPress=-1, keyPress=-1;
@@ -174,7 +186,7 @@ static void invoke(int id){
   if(id==0)accent=(accent+1)%accentCount;
   if(id==1)sound=!sound;
   if(id==2)ditherIndex=(ditherIndex+1)%6;
-  if(id==3)perf.enabled=!perf.enabled;
+  if(id==3)toggleGraph();
   if(id==4)music=!music;
   if(id==5)show(settingsParent,settingsParent==Screen::Title?1:0);
   savePrefs();break;
@@ -205,7 +217,7 @@ static void inputKey(int k,bool down,bool repeat){
   else if(screen==Screen::Play||screen==Screen::Paused)openSelfie();
   return;
  }
- if(k==9){if(down&&!repeat){perf.enabled=!perf.enabled;savePrefs();}return;}
+ if(k==9){if(down&&!repeat){toggleGraph();savePrefs();}return;}
  if(down)audioWake();
  if(screen==Screen::Play){
   if(k<4)keys[k]=down;
@@ -380,8 +392,10 @@ static void initGame(){
  uDither=glGetUniformLocation(prog,"inverseDitherCell");uAccent=glGetUniformLocation(prog,"accent");
  std::string mapFragment(frag);
  mapFragment.insert(mapFragment.find('\n')+1,"#define OPAQUE_MAP\n");
+ std::string mapVertex(vert);
+ mapVertex.insert(mapVertex.find('\n')+1,"#define CARD_INSTANCES\n");
  mapProgram=glCreateProgram();
- glAttachShader(mapProgram,compile(GL_VERTEX_SHADER,vert));
+ glAttachShader(mapProgram,compile(GL_VERTEX_SHADER,mapVertex.c_str()));
  glAttachShader(mapProgram,compile(GL_FRAGMENT_SHADER,mapFragment.c_str()));
  glLinkProgram(mapProgram);glGetProgramiv(mapProgram,GL_LINK_STATUS,&linked);
  if(!linked){char msg[2048];glGetProgramInfoLog(mapProgram,sizeof msg,nullptr,msg);fprintf(stderr,"%s\n",msg);exit(1);}
@@ -402,7 +416,7 @@ static void initGame(){
  glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);auto atlas=generateChessAtlas();
  glTexImage2D(GL_TEXTURE_2D,0,GL_RG8,tileSize*views,tileSize*tiers*4,0,GL_RG,GL_UNSIGNED_BYTE,atlas.data());
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
- initImpact();glDisable(GL_DITHER);actorsMesh.reserve(20000);ui.reserve(21000);
+ initCards();initImpact();glDisable(GL_DITHER);actorsMesh.reserve(20000);ui.reserve(21000);
 }
 static void drawMesh(int buffer,const Mesh& m){
  if(m.empty())return;
@@ -443,6 +457,37 @@ static Mesh makeCardModel(bool bankedCard){
  box(model,{0,.027f,0},{.09f,.012f,.09f},1,6);
  if(bankedCard)tri(model,{-.127f,.032f,.19f},{.127f,.032f,.19f},{.127f,.032f,-.04f},1,6);
  return model;
+}
+static void initCards(){
+ cardInstanced=glGetUniformLocation(mapProgram,"instancedCards");
+ Mesh normal=makeCardModel(false),banked=makeCardModel(true);
+ cardFirst[0]=0;cardCount[0]=normal.size();
+ cardFirst[1]=normal.size();cardCount[1]=banked.size();
+ normal.insert(normal.end(),banked.begin(),banked.end());
+ glGenVertexArrays(1,&cardVao);
+ glGenBuffers(1,&cardVertices);glGenBuffers(1,&cardData);
+ glBindVertexArray(cardVao);glBindBuffer(GL_ARRAY_BUFFER,cardVertices);
+ glBufferData(GL_ARRAY_BUFFER,normal.size()*sizeof(Vertex),normal.data(),GL_STATIC_DRAW);
+ glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(Vertex),nullptr);
+ glVertexAttribPointer(1,1,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,tone));
+ glVertexAttribPointer(2,3,GL_UNSIGNED_BYTE,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,kind));
+ for(int i=0;i<3;i++)glEnableVertexAttribArray(i);
+ glBindBuffer(GL_ARRAY_BUFFER,cardData);
+ glVertexAttribPointer(4,4,GL_FLOAT,GL_FALSE,sizeof(glm::vec4),nullptr);
+ glEnableVertexAttribArray(4);glVertexAttribDivisor(4,1);
+}
+static void drawCards(){
+ if(activeCards[0]+activeCards[1]==0)return;
+ glUniform1i(cardInstanced,1);
+ glBindVertexArray(cardVao);glBindBuffer(GL_ARRAY_BUFFER,cardData);
+ for(int i=0;i<2;i++){
+  int count=activeCards[i];
+  if(!count)continue;
+  glBufferData(GL_ARRAY_BUFFER,count*sizeof(glm::vec4),cardOffsets[i].data(),GL_STREAM_DRAW);
+  glDrawArraysInstanced(GL_TRIANGLES,cardFirst[i],cardCount[i],count);
+  perf.calls++;perf.triangles+=cardCount[i]/3*count;
+ }
+ glUniform1i(cardInstanced,0);
 }
 static void worldActors(const mat4& vp){
  auto &m=actorsMesh;m.clear();actorSprites.clear();vec3 eye=rig.lens(),p(g.x,0,g.z);
@@ -491,15 +536,14 @@ static void worldActors(const mat4& vp){
   mat4 facing=glm::rotate(glm::translate(mat4(1),p),g.heading-2.61f,{0,1,0});
   for(size_t i=first;i<m.size();i++)m[i].p=worldAt(facing,m[i].p);
  }
- static const Mesh cardModels[]={makeCardModel(false),makeCardModel(true)};
+ // Keep the two card meshes on the GPU. Upload only each card's position
+ // and rotation so wide volleys don't rebuild the same geometry every frame.
+ activeCards[0]=activeCards[1]=0;
  for(const auto& shot:shots){
   if(shot.life<=0||!view.containsSphere({shot.x,.69f,shot.z},.32f))continue;
-  mat4 pose=glm::translate(mat4(1),{shot.x,.69f,shot.z});
-  pose=glm::rotate(pose,shot.life*19.f,{0,1,0});
-  for(auto vertex:cardModels[(shot.touched&banked)!=0]){
-   vertex.p=worldAt(pose,vertex.p);
-   m.push_back(vertex);
-  }
+  float angle=shot.life*19.f;
+  int kind=(shot.touched&banked)!=0;
+  cardOffsets[kind][activeCards[kind]++]={shot.x,shot.z,cosf(angle),sinf(angle)};
  }
  if(flashAge<.32f){float r=.52f+flashAge*6.4f;
   float a=atan2f(g.dirZ,g.dirX)-.87f;
@@ -837,7 +881,7 @@ static void render(){
    if(drawnGeneration!=dungeon.generation)createMap();
    spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
    worldActors(vp);
-   useFlatInk(vp);drawMesh(0,mapMesh);drawMesh(1,actorsMesh);
+   useFlatInk(vp);drawMesh(0,mapMesh);drawMesh(1,actorsMesh);drawCards();
    glUseProgram(prog);drawMesh(4,actorSprites);
    // Only ink the part hidden behind a nearer piece or weapon.
    glDepthFunc(GL_GREATER);glDepthMask(GL_FALSE);drawMesh(4,rookOutline);
@@ -858,7 +902,8 @@ static void render(){
 }
 static bool runFrame(float elapsed){
  using Clock=std::chrono::steady_clock;
- auto a=Clock::now();
+ bool measure=perf.enabled&&screen==Screen::Play&&elapsed>0;
+ auto a=measure?Clock::now():Clock::time_point{};
  bool onTitle=screen==Screen::Title;
  int oldView=onTitle?coverView():0;
  float oldScan=onTitle?coverScan():-1.f;
@@ -868,12 +913,24 @@ static bool runFrame(float elapsed){
  const bool cardTransition=(screen==Screen::Upgrade||screen==Screen::Promotion)&&screenAge<.24f;
  if(!live&&!cardTransition&&!renderRequested)return false;
  renderRequested=cardTransition;
- auto b=Clock::now();
+ auto b=measure?Clock::now():Clock::time_point{};
  render();
- auto c=Clock::now();
- if(elapsed>0&&screen==Screen::Play)
+ if(measure&&screen==Screen::Play){
+  auto c=Clock::now();
   perf.add({1000.f*elapsed,std::chrono::duration<float,std::milli>(b-a).count(),
    std::chrono::duration<float,std::milli>(c-b).count(),perf.calls,perf.triangles});
+ }
  return true;
 }
+#if !defined(__EMSCRIPTEN__) && !defined(ROOK_BENCH)
+static int eventWait(bool presented){
+ if(presented||renderRequested)return 0;
+ if(screen==Screen::Title)return 8;
+ // A settled menu wakes on input. A status message only needs a timer
+ // until it expires, and tickFrame accepts up to 100 ms at a time.
+ if(shopPulse>0||redrawPulse>0)
+  return std::clamp(int(std::ceil(1000.f*std::max(shopPulse,redrawPulse))),1,90);
+ return -1;
+}
+#endif
 #include "platform.hpp"

@@ -186,10 +186,18 @@ int main(){
 #ifdef _WIN32
  if(!loadGL()){SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Rookfall","OpenGL 3.3 is required.",win);return 1;}
 #endif
- setWindowIcon(win);SDL_GL_SetSwapInterval(1);initGame();loadSlot();touch=SDL_GetNumTouchDevices()>0;
+ setWindowIcon(win);
+ bool paceOnCpu=SDL_GL_SetSwapInterval(1)!=0||SDL_GL_GetSwapInterval()==0;
+ initGame();loadSlot();touch=SDL_GetNumTouchDevices()>0;
  if(FILE* f=fopen(prefs().c_str(),"r")){int a,s,b,d=1,graph=0,m=1;if(fscanf(f,"%d%d%d%d%d%d",&a,&s,&b,&d,&graph,&m)>=3){music=m!=0;perf.enabled=graph!=0;accent=std::clamp(a,0,accentCount-1);sound=s;best=b;ditherIndex=std::clamp(d,0,5);}fclose(f);}
- double last=SDL_GetPerformanceCounter();bool running=true;
+ const double frequency=SDL_GetPerformanceFrequency();
+ double last=SDL_GetPerformanceCounter(),nextPresent=last;
+ bool running=true;
+ int wait=0;
  while(running){
+  if(wait<0)SDL_WaitEvent(nullptr);
+  else if(wait>0)SDL_WaitEventTimeout(nullptr,wait);
+  auto preceding=screen;
   int w,h,lw,lh;SDL_GL_GetDrawableSize(win,&w,&h);SDL_GetWindowSize(win,&lw,&lh);resizeGame(w,h);
   SDL_Event e;while(SDL_PollEvent(&e)){
    if(e.type==SDL_QUIT)running=false;
@@ -210,8 +218,20 @@ int main(){
    if(e.type==SDL_MOUSEMOTION&&e.motion.which!=SDL_TOUCH_MOUSEID)pointer(1,float(e.motion.x)/lw,float(e.motion.y)/lh,false);
    if(e.type==SDL_FINGERDOWN||e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP)pointer(e.type==SDL_FINGERDOWN?0:e.type==SDL_FINGERMOTION?1:2,e.tfinger.x,e.tfinger.y,true);
   }
-  double now=SDL_GetPerformanceCounter();bool presented=runFrame((now-last)/SDL_GetPerformanceFrequency());last=now;
-  if(presented)SDL_GL_SwapWindow(win);else SDL_Delay(8);
+  if(!running)break;
+  double now=SDL_GetPerformanceCounter();
+  double elapsed=wait!=0&&preceding!=screen?0:(now-last)/frequency;
+  bool presented=runFrame(elapsed);last=now;
+  if(presented){
+   SDL_GL_SwapWindow(win);
+   if(paceOnCpu){
+    // Keep unsynchronized drivers from running the GPU at full tilt.
+    double done=SDL_GetPerformanceCounter();
+    nextPresent=std::max(done,nextPresent+frequency/60);
+    if(nextPresent>done)SDL_Delay(Uint32(std::ceil((nextPresent-done)*1000/frequency)));
+   }
+  }else nextPresent=now;
+  wait=eventWait(presented);
  }
  checkpoint();SDL_Quit();return 0;
 }

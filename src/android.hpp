@@ -132,15 +132,19 @@ void android_main(android_app* app){
  if(prefs>>a>>b>>hi>>d){accent=std::clamp(a,0,accentCount-1);sound=b;best=hi;ditherIndex=std::clamp(d,0,5);int graph=0;if(prefs>>graph)perf.enabled=graph!=0;int m=1;if(prefs>>m)music=m!=0;}
  loadSlot();
  using Clock=std::chrono::steady_clock;auto last=Clock::now();
- bool presented=true;
+ int wait=0;
  while(!app->destroyRequested){
   android_poll_source* event=nullptr;
-  int timeout=focusedActivity&&surface!=EGL_NO_SURFACE?(presented?0:8):-1;
+  int timeout=focusedActivity&&surface!=EGL_NO_SURFACE?wait:-1;
+  auto preceding=screen;
   int ident=ALooper_pollOnce(timeout,nullptr,nullptr,(void**)&event);
   if(ident>=0&&event)event->process(app,event);
   if(app->destroyRequested||!focusedActivity||surface==EGL_NO_SURFACE){last=Clock::now();continue;}
   EGLint w,h;eglQuerySurface(display,surface,EGL_WIDTH,&w);eglQuerySurface(display,surface,EGL_HEIGHT,&h);resizeGame(w,h);
-  auto now=Clock::now();presented=runFrame(std::chrono::duration<float>(now-last).count());last=now;
+  auto now=Clock::now();
+  float elapsed=timeout!=0&&preceding!=screen?0:std::chrono::duration<float>(now-last).count();
+  bool presented=runFrame(elapsed);last=now;
+  wait=eventWait(presented);
   if(presented&&!eglSwapBuffers(display,surface)){mobilePause();releaseWindow();}
  }
  mobilePause();releaseWindow();
