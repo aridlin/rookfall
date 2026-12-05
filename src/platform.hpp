@@ -210,12 +210,15 @@ int main(int argc,char** argv){
  setWindowIcon(win);
  initGame();loadSlot();touch=SDL_GetNumTouchDevices()>0;
  if(FILE* f=fopen(prefs().c_str(),"r")){int a,s,b,d=1,graph=0,m=1,sync=1;if(fscanf(f,"%d%d%d%d%d%d%d",&a,&s,&b,&d,&graph,&m,&sync)>=3){music=m!=0;perf.enabled=graph!=0;accent=std::clamp(a,0,accentCount-1);sound=s;best=b;ditherIndex=std::clamp(d,0,5);frameSync=sync!=0;}fclose(f);}
- auto setFramePacing=[]{
-  int result=SDL_GL_SetSwapInterval(frameSync?1:0);
-  return frameSync&&(result!=0||SDL_GL_GetSwapInterval()==0);
- };
- bool appliedSync=frameSync,paceOnCpu=setFramePacing();
  const double frequency=SDL_GetPerformanceFrequency();
+ auto presentInterval=[&]{
+  SDL_DisplayMode mode{};
+  SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(win),&mode);
+  return frequency/(mode.refresh_rate>0?mode.refresh_rate:60);
+ };
+ bool appliedSync=frameSync;
+ SDL_GL_SetSwapInterval(frameSync?1:0);
+ double interval=presentInterval();
  double last=SDL_GetPerformanceCounter(),nextPresent=last;
  bool running=true;
  int wait=0;
@@ -228,6 +231,7 @@ int main(int argc,char** argv){
    if(e.type==SDL_QUIT)running=false;
    if(e.type==SDL_WINDOWEVENT){
     renderRequested=true;
+    if(e.window.event==SDL_WINDOWEVENT_DISPLAY_CHANGED)interval=presentInterval();
     if(e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){clearInput();pauseRun();}
    }
    if(e.type==SDL_KEYDOWN||e.type==SDL_KEYUP){
@@ -245,15 +249,17 @@ int main(int argc,char** argv){
   }
   if(!running)break;
   double now=SDL_GetPerformanceCounter();
-  if(appliedSync!=frameSync){appliedSync=frameSync;paceOnCpu=setFramePacing();nextPresent=now;}
+  if(appliedSync!=frameSync){
+   appliedSync=frameSync;SDL_GL_SetSwapInterval(frameSync?1:0);nextPresent=now;
+  }
   double elapsed=wait!=0&&preceding!=screen?0:(now-last)/frequency;
   bool presented=runFrame(elapsed);last=now;
   if(presented){
    SDL_GL_SwapWindow(win);
-   if(paceOnCpu){
-    // Keep unsynchronized drivers from running the GPU at full tilt.
+   if(frameSync){
+    // Some compositors accept a swap interval while presenting immediately.
     double done=SDL_GetPerformanceCounter();
-    nextPresent=std::max(done,nextPresent+frequency/60);
+    nextPresent=std::max(done,nextPresent+interval);
     if(nextPresent>done)SDL_Delay(Uint32(std::ceil((nextPresent-done)*1000/frequency)));
    }
   }else nextPresent=now;
