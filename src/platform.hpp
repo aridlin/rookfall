@@ -179,9 +179,9 @@ void playClip(int id,float gain){
  audioUntil=std::max(audioUntil,SDL_GetTicks64()+Uint64((clips[id].size()+7)/8)+600);
  if(!audioRunning){SDL_PauseAudioDevice(device,0);audioRunning=true;}
 }
-static int waitForAudioTail(){
+static int waitForAudioTail(bool suspended=false){
  if(!device)return -1;
- if(sound&&(screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Selfie))return -1;
+ if(!suspended&&sound&&(screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Selfie))return -1;
  Uint64 now=SDL_GetTicks64();
  if(now<audioUntil)return int(audioUntil-now);
  SDL_CloseAudioDevice(device);
@@ -311,7 +311,7 @@ int main(int argc,char** argv){
  SDL_GL_SetSwapInterval(frameSync?1:0);
  double interval=presentInterval();
  double last=SDL_GetPerformanceCounter(),nextPresent=last;
- bool running=true;
+ bool running=true,suspended=false;
  int wait=0;
  while(running){
   if(wait<0)SDL_WaitEvent(nullptr);
@@ -358,7 +358,14 @@ int main(int argc,char** argv){
   if(appliedSync!=frameSync){
    appliedSync=frameSync;SDL_GL_SetSwapInterval(frameSync?1:0);nextPresent=now;
   }
-  double elapsed=wait!=0&&preceding!=screen?0:(now-last)/frequency;
+  if(SDL_GetWindowFlags(win)&(SDL_WINDOW_MINIMIZED|SDL_WINDOW_HIDDEN)){
+   last=nextPresent=now;
+   wait=waitForAudioTail(true);
+   suspended=true;
+   continue;
+  }
+  double elapsed=suspended||(wait!=0&&preceding!=screen)?0:(now-last)/frequency;
+  if(suspended){suspended=false;renderRequested=true;nextPresent=now;}
   bool presented=runFrame(elapsed);last=now;
   if(presented){
    bool measurePresent=frameLog||(perf.enabled&&screen==Screen::Play&&frameCost.interval>0);

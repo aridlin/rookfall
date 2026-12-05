@@ -74,12 +74,12 @@ static bool graphUploadNeeded=true,renderRequested=true,worldUploadNeeded=true;
 static int activeAccent=-1,activeDither=-1;
 static GLint uEye,uVP,uAccent,uDither;
 static GLint mapVP,mapAccent,mapDither,cardInstanced;
-static GLuint cardVao,cardVertices,cardData;
+static GLuint cardVao[2],cardVertices,cardData[2];
 static int cardCount[2],cardFirst[2];
 static std::array<glm::vec4,P> cardOffsets[2];
 static int activeCards[2];
 static void initCards();
-static void drawCards();
+static void drawCards(bool upload);
 static void toggleGraph(){
  perf.enabled=!perf.enabled;
  perf.count=perf.next=0;
@@ -587,26 +587,32 @@ static void initCards(){
  cardFirst[0]=0;cardCount[0]=normal.size();
  cardFirst[1]=normal.size();cardCount[1]=banked.size();
  normal.insert(normal.end(),banked.begin(),banked.end());
- glGenVertexArrays(1,&cardVao);
- glGenBuffers(1,&cardVertices);glGenBuffers(1,&cardData);
- glBindVertexArray(cardVao);glBindBuffer(GL_ARRAY_BUFFER,cardVertices);
+ glGenVertexArrays(2,cardVao);
+ glGenBuffers(1,&cardVertices);glGenBuffers(2,cardData);
+ glBindBuffer(GL_ARRAY_BUFFER,cardVertices);
  glBufferData(GL_ARRAY_BUFFER,normal.size()*sizeof(Vertex),normal.data(),GL_STATIC_DRAW);
- glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(Vertex),nullptr);
- glVertexAttribPointer(1,1,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,tone));
- glVertexAttribPointer(2,4,GL_UNSIGNED_BYTE,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,kind));
- for(int i=0;i<3;i++)glEnableVertexAttribArray(i);
- glBindBuffer(GL_ARRAY_BUFFER,cardData);
- glVertexAttribPointer(4,4,GL_FLOAT,GL_FALSE,sizeof(glm::vec4),nullptr);
- glEnableVertexAttribArray(4);glVertexAttribDivisor(4,1);
+ for(int kind=0;kind<2;kind++){
+  glBindVertexArray(cardVao[kind]);glBindBuffer(GL_ARRAY_BUFFER,cardVertices);
+  glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(Vertex),nullptr);
+  glVertexAttribPointer(1,1,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,tone));
+  glVertexAttribPointer(2,4,GL_UNSIGNED_BYTE,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,kind));
+  for(int i=0;i<3;i++)glEnableVertexAttribArray(i);
+  glBindBuffer(GL_ARRAY_BUFFER,cardData[kind]);
+  glVertexAttribPointer(4,4,GL_FLOAT,GL_FALSE,sizeof(glm::vec4),nullptr);
+  glEnableVertexAttribArray(4);glVertexAttribDivisor(4,1);
+ }
 }
-static void drawCards(){
+static void drawCards(bool upload){
  if(activeCards[0]+activeCards[1]==0)return;
  glUniform1i(cardInstanced,1);
- glBindVertexArray(cardVao);glBindBuffer(GL_ARRAY_BUFFER,cardData);
  for(int i=0;i<2;i++){
   int count=activeCards[i];
   if(!count)continue;
-  glBufferData(GL_ARRAY_BUFFER,count*sizeof(glm::vec4),cardOffsets[i].data(),GL_STREAM_DRAW);
+  glBindVertexArray(cardVao[i]);
+  if(upload){
+   glBindBuffer(GL_ARRAY_BUFFER,cardData[i]);
+   glBufferData(GL_ARRAY_BUFFER,count*sizeof(glm::vec4),cardOffsets[i].data(),GL_STREAM_DRAW);
+  }
   glDrawArraysInstanced(GL_TRIANGLES,cardFirst[i],cardCount[i],count);
   perf.calls++;perf.triangles+=cardCount[i]/3*count;
  }
@@ -641,8 +647,16 @@ static void worldActors(const mat4& vp){
   enemyTell(m,e,base);
   if(e.dust>0){
    float age=1-glm::clamp(e.dust/.52f,0.f,1.f),r=.18f+.53f*age;
-   for(int j=0;j<12;j++){float a=j*Pi/6,b=a+.43f;
-    tri(m,base+vec3(0,.022,0),base+vec3(r*cosf(a),.019,r*sinf(a)),base+vec3(r*cosf(b),.019,r*sinf(b)),.26f*(1-age),10);}
+   static const auto fan=[]{
+    std::array<glm::vec4,12> wedges;
+    for(int j=0;j<12;j++){
+     float a=j*Pi/6,b=a+.43f;
+     wedges[j]={cosf(a),sinf(a),cosf(b),sinf(b)};
+    }
+    return wedges;
+   }();
+   for(const auto& edge:fan)
+    tri(m,base+vec3(0,.022,0),base+vec3(r*edge.x,.019,r*edge.y),base+vec3(r*edge.z,.019,r*edge.w),.26f*(1-age),10);
   }
   float fall=e.hp<=0?smooth(.13f,.61f,1.2f-e.dead):0;
   if(e.dead>0&&e.dead<.25f&&int(e.dead*28)%2==0)continue;
@@ -775,9 +789,10 @@ static void button(int id,float x,float y,float w,const char* name,bool primary=
   for(int i=0;i<3;i++){rect(cx+i,y+8.5f+i,1.5f,1.5f,textInk);rect(cx+i,y+13.5f-i,1.5f,1.5f,textInk);}
  }
 }
-static int coverView(){return (2+int(menuTime*.95f))%16;}
+static constexpr float coverTurnRate=.95f,coverScanPeriod=5.f,coverScanDuration=1.10f;
+static int coverView(){return (2+int(menuTime*coverTurnRate))%16;}
 static float coverScan(){
- float phase=std::fmod(screenAge,5.f)/1.10f;
+ float phase=std::fmod(screenAge,coverScanPeriod)/coverScanDuration;
  return phase<1.f?phase:-1.f;
 }
 static void coverRook(float cx,float cy,float size){
@@ -1083,7 +1098,7 @@ static void render(){
     spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
     worldActors(vp);
    }
-   useFlatInk(vp);drawMesh(0,mapMesh);drawMesh(1,actorsMesh,worldUploadNeeded);drawCards();
+   useFlatInk(vp);drawMesh(0,mapMesh);drawMesh(1,actorsMesh,worldUploadNeeded);drawCards(worldUploadNeeded);
    glUseProgram(prog);drawMesh(4,actorSprites,worldUploadNeeded);
    // Only ink the part hidden behind a nearer piece or weapon.
    glDepthFunc(GL_GREATER);glDepthMask(GL_FALSE);drawMesh(5,rookOutline,worldUploadNeeded);
@@ -1140,7 +1155,13 @@ static bool runFrame(float elapsed){
 #if !defined(__EMSCRIPTEN__) && !defined(ROOK_BENCH)
 static int eventWait(bool presented){
  if(presented||renderRequested)return 0;
- if(screen==Screen::Title)return 8;
+ if(screen==Screen::Title){
+  float scan=std::fmod(screenAge,coverScanPeriod);
+  if(scan<coverScanDuration)return 8;
+  float turn=menuTime*coverTurnRate;
+  float untilTurn=(std::floor(turn)+1-turn)/coverTurnRate;
+  return std::clamp(int(std::ceil(1000.f*std::min(coverScanPeriod-scan,untilTurn))),1,96);
+ }
  // A settled menu wakes on input. A status message only needs a timer
  // until it expires, and tickFrame accepts up to 100 ms at a time.
  if(shopPulse>0||redrawPulse>0)
