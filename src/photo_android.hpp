@@ -1,7 +1,7 @@
 #pragma once
 #include "photo_png.hpp"
 static const char* exportPhoto(){
- auto png=photo::framebuffer(fw,fh,colors[accent]);if(png.empty())return "CAPTURE FAILED";
+ auto png=photo::framebuffer(fw,fh,accents[accent].rgb);if(png.empty())return "CAPTURE FAILED";
  JavaVM* vm=activity->activity->vm;JNIEnv* env=nullptr;
  bool attached=vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6)!=JNI_OK;
  if(attached&&vm->AttachCurrentThread(&env,nullptr)!=JNI_OK)return "SAVE FAILED";

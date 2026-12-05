@@ -5,11 +5,12 @@ static bool castleCanCheck=false;
 static unsigned castleChecks=0;
 static vec2 travelDirection(0,-1),castleDirection(0,-1);
 static void resetCastle(){castleTime=castleCooldown=0;castleCanCheck=false;castleChecks=0;travelDirection={0,-1};}
+static float castlePeriod(){return castleRecharge*(1.f-.15f*ranks[QuickCastle]);}
 static bool launchCastle(vec2 direction){
  if(g.mode!=1||castleCooldown>0||g.freeze>0)return false;
  float length=glm::length(direction);
  castleDirection=length>.05f?direction/length:travelDirection;
- castleTime=castleDuration;castleCooldown=castleRecharge;castleCanCheck=true;
+ castleTime=castleDuration;castleCooldown=castlePeriod();castleCanCheck=true;
  g.inv=std::max(g.inv,.15f);
  return true;
 }

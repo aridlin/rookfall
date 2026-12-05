@@ -53,7 +53,7 @@ async function capture(page, tmp) {
     '-pix_fmt', 'yuv420p', video], { stdio: ['pipe', 'ignore', 'inherit'] });
   const finished = once(enc, 'close');
   let held = new Set(), dwell = 0, afterPromotion = 0, frames = 0;
-  let sawHit = false, sawUpgrade = false, sawKing = false, sawPromotion = false;
+  let sawHit = false, sawUpgrade = false, sawKing = false, sawPromotion = false, savedDraft = false;
   try {
     for (let f = 0; f < fps * 85; f++) {
       if (f === 15) {
@@ -107,6 +107,10 @@ async function capture(page, tmp) {
       held = next;
       const frame = await page.screenshot({ type: 'png' });
       if (f === 31 && state.screen === 8) fs.writeFileSync(path.join(media, 'workshop.png'), frame);
+      if (state.screen === 3 && dwell === 9 && !savedDraft) {
+        fs.writeFileSync(path.join(media, 'draft.png'), frame);
+        savedDraft = true;
+      }
       if (f === 12) fs.writeFileSync(path.join(media, 'menu.png'), frame);
       if (state.king && !sawKing && state.screen === 1) {
         fs.writeFileSync(path.join(media, 'iron-king.png'), frame);
@@ -120,7 +124,7 @@ async function capture(page, tmp) {
   } finally { enc.stdin.end(); }
   if ((await finished)[0] !== 0) throw Error('Video encoding failed');
   const { audioEvents, clips } = await page.evaluate(() => ({ audioEvents, clips }));
-  if (!fs.existsSync(path.join(media, 'selfie.png')) || !fs.existsSync(path.join(media, 'workshop.png')) || !sawHit || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
+  if (!fs.existsSync(path.join(media, 'selfie.png')) || !fs.existsSync(path.join(media, 'workshop.png')) || !savedDraft || !sawHit || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
     throw Error('Capture did not reach the second floor with combat, upgrades and recorded audio');
   const pcm = new Float32Array(Math.round(frames * 8000 / fps));
   for (const [frame, sample, gain] of audioEvents) {

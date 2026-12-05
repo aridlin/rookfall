@@ -89,7 +89,7 @@ int main(){
  EmscriptenWebGLContextAttributes attrs;emscripten_webgl_init_context_attributes(&attrs);attrs.majorVersion=2;attrs.alpha=false;attrs.antialias=false;attrs.depth=true;attrs.stencil=false;
  auto ctx=emscripten_webgl_create_context("#canvas",&attrs);
  if(ctx<=0){EM_ASM({document.querySelector('canvas').replaceWith(document.createTextNode('Rookfall needs WebGL 2. Enable hardware acceleration or try another browser.'));});return 1;}
- emscripten_webgl_make_context_current(ctx);accent=std::clamp(readPref(0),0,4);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;music=readPref(5)!=0;int di=readPref(3);if(di>=1&&di<=6)ditherIndex=di-1;
+ emscripten_webgl_make_context_current(ctx);accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;music=readPref(5)!=0;int di=readPref(3);if(di>=1&&di<=6)ditherIndex=di-1;
  touch=EM_ASM_INT({return navigator.maxTouchPoints>0;});initGame();loadSlot();bindInput();fw=0;
  emscripten_request_animation_frame_loop(frameWeb,nullptr);return 0;
 }
@@ -145,7 +145,7 @@ int main(){
  if(!loadGL()){SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Rookfall","OpenGL 3.3 is required.",win);return 1;}
 #endif
  setWindowIcon(win);SDL_GL_SetSwapInterval(1);initGame();loadSlot();touch=SDL_GetNumTouchDevices()>0;
- if(FILE* f=fopen(prefs().c_str(),"r")){int a,s,b,d=1,graph=0,m=1;if(fscanf(f,"%d%d%d%d%d%d",&a,&s,&b,&d,&graph,&m)>=3){music=m!=0;perf.enabled=graph!=0;accent=std::clamp(a,0,4);sound=s;best=b;ditherIndex=std::clamp(d,0,5);}fclose(f);}
+ if(FILE* f=fopen(prefs().c_str(),"r")){int a,s,b,d=1,graph=0,m=1;if(fscanf(f,"%d%d%d%d%d%d",&a,&s,&b,&d,&graph,&m)>=3){music=m!=0;perf.enabled=graph!=0;accent=std::clamp(a,0,accentCount-1);sound=s;best=b;ditherIndex=std::clamp(d,0,5);}fclose(f);}
  double last=SDL_GetPerformanceCounter();bool running=true;
  while(running){
   int w,h,lw,lh;SDL_GL_GetDrawableSize(win,&w,&h);SDL_GetWindowSize(win,&lw,&lh);resizeGame(w,h);

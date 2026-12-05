@@ -30,9 +30,14 @@ static float bossIntro=0,redrawPulse=0;
 static bool redrawSuccess=false;
 static float bankNotice=0;
 static int ditherIndex=1;static constexpr int ditherCells[]={1,2,3,4,6,8};
-static constexpr unsigned colors[]={0xbc3545,0x337382,0x957026,0x67509c,0x477546};
+struct Accent {unsigned rgb;const char* name;};
+static constexpr Accent accents[]={
+ {0xbc3545,"CARMINE"},{0x337382,"PETROL"},{0x957026,"OCHRE"},{0x67509c,"VIOLET"},
+ {0x477546,"MOSS"},{0xba531f,"VERMILION"},{0x365fa8,"COBALT"},{0x983764,"MULBERRY"},
+ {0x147f64,"JADE"},{0x626e80,"SLATE"}
+};
+static constexpr int accentCount=sizeof accents/sizeof accents[0];
 static constexpr const char* names[]={"PNEUMATIC HAMMER","STEEL CHAIR","THROWING CARDS","STEEL YO-YO"};
-static const char* hue[]={"CARMINE","PETROL","OCHRE","VIOLET","MOSS"};
 static int fw=960,fh=540;
 static float bottomInsetPx=0;
 static float uw=480,uh=270,accumulator=0,flashAge=10,landWait=0,menuTime=0;
@@ -59,19 +64,19 @@ static Bytes loadedRecord;
 static void loadSlot(){
  loadedRecord=readSlot();
  decodeProfile(loadedRecord,profile,savedRun);
- spoolUnlocked=ownedStock(0);
+ spoolUnlocked=ownedStock(YoYoStock);
 }
 static bool storeProfile(Profile next,const Bytes& run){
  Bytes record=encodeProfile(next,run);
  saveError=!writeSlot(loadedRecord,record);
  if(saveError)return false;
  loadedRecord=std::move(record);profile=next;
- spoolUnlocked=ownedStock(0);
+ spoolUnlocked=ownedStock(YoYoStock);
  return true;
 }
 static bool buyStock(int id){
- if(id<0||id>=2||ownedStock(id)||profile.brass<stockCost[id])return false;
- Profile next=profile;next.brass-=stockCost[id];next.stock|=1<<id;
+ if(id<0||id>=StockCount||ownedStock(id)||profile.brass<stockItems[id].cost)return false;
+ Profile next=profile;next.brass-=stockItems[id].cost;next.stock|=1<<id;
  return storeProfile(next,savedRun);
 }
 // A transient storage failure keeps the current run and its earned brass
@@ -110,7 +115,7 @@ static void resumeRun(){
 }
 static void beginRun(){
  start(starting,runSeed());
- if(ownedStock(1)){++court.vitality;g.hp=court.maxHP();}
+ applyStartingStock();
  Profile next=profile;next.claimed=0;
  recordProgress(next,captureRun());
  flashAge=10;landWait=saveClock=0;rig.reset();show(Screen::Play);
@@ -147,10 +152,10 @@ static void invoke(int id){
   else leaveSelfie();
   break;
  case Screen::Workshop:
-  if(id==2){show(Screen::Title,3);break;}
-  if(id>=0&&id<2){
+  if(id==StockCount){show(Screen::Title,3);break;}
+  if(id>=0&&id<StockCount){
    receipt=id;shopPulse=1.5f;
-   if(buyStock(id)){if(id==0)starting=3;if(sound)playClip(FirstNote+8,.42f);}
+   if(buyStock(id)){if(id==YoYoStock)starting=SpoolSlot;if(sound)playClip(FirstNote+8,.42f);}
    else if(sound)playClip(Wood,.24f);
   }
   break;
@@ -162,7 +167,7 @@ static void invoke(int id){
   break;
  case Screen::Replace:if(id==0)beginRun();else if(id==1)show(Screen::Title,1);else starting=(starting+1)%starters();break;
  case Screen::Settings:
-  if(id==0)accent=(accent+1)%5;
+  if(id==0)accent=(accent+1)%accentCount;
   if(id==1)sound=!sound;
   if(id==2)ditherIndex=(ditherIndex+1)%6;
   if(id==3)perf.enabled=!perf.enabled;
@@ -216,6 +221,12 @@ static void inputKey(int k,bool down,bool repeat){
  if(k>=6&&k<9){if(screen==Screen::Upgrade||screen==Screen::Promotion)invoke(k-6);else if(screen==Screen::Title)starting=k-6;return;}
  int count=screen==Screen::Settings?6:screen==Screen::Title?4:screen==Screen::Over?2:3;
  if(screen==Screen::Upgrade||screen==Screen::Paused)count=4;
+ if(screen==Screen::Workshop)count=StockCount+1;
+ if(screen==Screen::Settings&&focused==0&&(k==0||k==1)){
+  accent=(accent+(k==0?accentCount-1:1))%accentCount;
+  savePrefs();
+  return;
+ }
  if(screen==Screen::Selfie&&(k==0||k==1)){
   selfiePose=(selfiePose+(k==0?2:1))%3;
   if(sound)playClip(Wood,.2f);
@@ -269,7 +280,7 @@ static void tickFrame(float elapsed){
   int oldMintBrass=mint.brass,strokes=mint.strokes;float oldMintWarning=mint.warning;
   int hits=court.hits,earned=runBrass(),beat=court.beat;unsigned reelHits=spoolStrikes,checks=castleChecks;bool hadBoss=court.summoned;
   tick(step,float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y);
-  if(sound&&music&&g.mode==1)score.advance(step,court.summoned&&!court.defeated,court.floor);
+  if(sound&&music&&g.mode==1)score.advance(step,court.summoned&&!court.defeated,court.floor,mint.charge>0&&!mint.cleared);
   if(checks!=castleChecks){checkAge=0;if(sound)playClip(ChairHit,.58f);}
   if(!hadBoss&&court.summoned){bossIntro=1.2f;if(sound)playClip(Bass,.66f);}
   if(sound&&mint.strokes>strokes)playClip(Reel,.44f);
@@ -433,6 +444,7 @@ static void label(float x,float y,const char* s,float scale,int ink){
   x+=glyph.advance*factor+.36f*scale;
  }
 }
+#include "upgrade_icons.hpp"
 static void button(int id,float x,float y,float w,const char* name,bool primary=false){
  const bool active=id==(hovered>=0?hovered:focused);
  const bool pressed=id==keyPress||(id==pointerPress&&id==hovered);
@@ -447,7 +459,11 @@ static void button(int id,float x,float y,float w,const char* name,bool primary=
  int textInk=face==paper?black:paper;
  rect(x+1,y+1,w-2,21,face);
  if(active)rect(x+3,y+5,2,13,primary?paper:red);
- label(x+9,y+7.5f,name,1,textInk);
+ if(selector){
+  constexpr int weapons[]={Hammer,Chair,Cards,SteelSpool};
+  upgradeIcon(weapons[starting],x+8,y+5,.8f,textInk);
+ }
+ label(x+(selector?25:9),y+7.5f,name,1,textInk);
  if(selector){
   for(int i=0;i<starters();i++)rect(x+w-33+i*4,y+(i==starting?8:11),2,i==starting?7:4,textInk);
  }
@@ -465,6 +481,31 @@ static void coverRook(float cx,float cy,float size){
  vec2 uv[6]={{0,0},{1,0},{1,1},{0,0},{1,1},{0,1}};
  for(int j=0;j<6;j++)ui[ui.size()-6+j].spriteUV=uv[j];
 }
+static void coverFeed(float x,float y,float w,float h){
+ rect(x,y,w,h,black);rect(x+1,y+1,w-2,h-2,paper);
+ // Angled hatching sits outside the subject like a printed camera mask.
+ for(float dx=1;dx+6<w;dx+=5){
+  auto stripe=[&](float top,float slope){
+   float base=x+dx;
+   quad(ui,{base,top,0},{base+1,top,0},{base+1+slope,top+5,0},{base+slope,top+5,0},1,black);
+  };
+  stripe(y+1,4);stripe(y+h-6,4);
+ }
+ float inset=18;
+ for(float sign:{-1.f,1.f})for(float edge:{-1.f,1.f}){
+  float cx=x+w*.5f+sign*(w*.5f-inset),cy=y+h*.5f+edge*(h*.5f-inset);
+  rect(sign<0?cx:cx-10,cy,10,1.5f,black);
+  rect(cx,edge<0?cy:cy-10,1.5f,11,black);
+ }
+ float span=std::min(w-16,h-20);
+ coverRook(x+w*.5f,y+h*.51f,span*1.14f);
+ rect(x+10,y+11,5,5,red);
+ const float elapsed=std::fmod(screenAge,5.f);
+ if(elapsed<1.10f){
+  float scan=y+9+(h-18)*(elapsed/1.10f);
+  rect(x+2,scan,12,1,red);rect(x+w-14,scan,12,1,red);
+ }
+}
 static void mast(){
  rect(10,9,3,7,red);label(17,9,"ROOKFALL",1,black);
  label(uw-57,9,"CAM / 01",1,black);rect(10,20,uw-20,1,black);
@@ -474,10 +515,9 @@ static void title(){
  bool wide=uw>340;float w=wide?std::min(209.f,uw*.48f):uw-32;
  float x=wide?uw-w-16:16,y=wide?(uh-169)*.5f+6:std::min(uh*.47f,uh-181.f);
  if(wide){
-  float left=x-14;rect(left,26,1,uh-38,black);
-  float span=std::min(left-20,uh-61);
-  coverRook(left*.5f,uh*.50f,span*1.25f);
- }else coverRook(uw*.5f,(y+22)*.5f,std::min(y-20,uw*.75f)*1.20f);
+  const float frameW=x-30,frameH=uh-44;
+  coverFeed(12,28,frameW,frameH);
+ }else coverFeed(16,28,uw-32,y-34);
  float titleScale=std::min(4.0f,(w-5)/48);
  label(x,y,"ROOKFALL",titleScale,black);
  rect(x,y+titleScale*7+5,w,2,red);float row=y+titleScale*7+15;
@@ -493,7 +533,7 @@ static void title(){
 #include "viewfinder.hpp"
 #include "workshop.hpp"
 static void panel(){
- float ph=screen==Screen::Paused?177.f:screen==Screen::Settings?216.f:screen==Screen::Workshop?201.f:screen==Screen::Upgrade?191.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
+ float ph=screen==Screen::Paused?177.f:screen==Screen::Settings?216.f:screen==Screen::Workshop?248.f:screen==Screen::Upgrade?191.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
  rect(x-3,y-3,w+6,ph+6,red);rect(x-1,y-1,w+2,ph+2,black);rect(x,y,w,ph,paper);
  const char* title=screen==Screen::Workshop?"WORKSHOP":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"PROMOTION":screen==Screen::Upgrade?"UPGRADE":screen==Screen::Paused?"PAUSED":"RUN OVER";
  label(x+10,y+11,title,2.4f,black);rect(x+10,y+34,w-20,1,black);
@@ -504,7 +544,7 @@ static void panel(){
   label(x+9,y+40,"REPLACE SAVED RUN",1,black);
   button(2,x+10,y+54,w-20,names[starting]);button(0,x+10,y+86,w-20,"START NEW RUN");button(1,x+10,y+118,w-20,"KEEP SAVED RUN");
  }else if(screen==Screen::Settings){
-  snprintf(s,sizeof s,"ACCENT / %s",hue[accent]);button(0,x+10,y+37,w-20,s);
+  snprintf(s,sizeof s,"ACCENT / %s",accents[accent].name);button(0,x+10,y+37,w-20,s);
   button(1,x+10,y+66,w-20,sound?"MASTER AUDIO / ON":"MASTER AUDIO / OFF");
   snprintf(s,sizeof s,"DITHER / %d PX",ditherCells[ditherIndex]);button(2,x+10,y+95,w-20,s);
   button(3,x+10,y+124,w-20,perf.enabled?"FRAME GRAPH / ON":"FRAME GRAPH / OFF");
@@ -525,9 +565,17 @@ static void panel(){
    float faceY=row+3.f*ease*ease+(pointerPress==i||keyPress==i?1:0);
    rect(x+10,faceY+2,w-18,31,black);
    rect(x+8,faceY,w-18,31,active?red:black);rect(x+9,faceY+1,w-20,29,paper);
-   rect(x+9,faceY+1,19,29,active?black:paper);rect(x+27,faceY+1,1,29,active?red:black);
-   char digit[]={char('1'+i),0};label(x+14,faceY+10,digit,1.3f,active?paper:black);
-   label(x+32,faceY+5,s,.96f,black);label(x+32,faceY+19,royal?details[i]:detailOf(id),.78f,black);
+   rect(x+9,faceY+1,24,29,active?black:paper);rect(x+32,faceY+1,1,29,active?red:black);
+   if(royal){constexpr int stamps[]={Aftershock,Plating,LongString};upgradeIcon(stamps[i],x+13,faceY+7,1,active?paper:black);}
+   else upgradeIcon(id,x+13,faceY+7,1,active?paper:black);
+   auto rarity=royal?Rarity::Royal:catalog[id].rarity;
+   const char* tierInk=rarity==Rarity::Royal?"ROYAL":rarity==Rarity::Rare?"RARE":"STANDARD";
+   float stampWidth=std::strlen(tierInk)*3.25f+5;
+   float stampX=x+w-12-stampWidth;
+   rect(stampX,faceY+4,stampWidth,9,rarity==Rarity::Standard?black:red);
+   label(stampX+2,faceY+6,tierInk,.59f,paper);
+   if(!touch){char digit[]={char('1'+i),0};label(x+w-18,faceY+20,digit,.64f,black);}
+   label(x+37,faceY+5,s,.94f,black);label(x+37,faceY+19,royal?details[i]:detailOf(id),.77f,black);
   }
   if(screen==Screen::Upgrade){
    if(redrawPulse>0&&!redrawSuccess){
@@ -602,7 +650,7 @@ static void hud(){
   buttons.push_back({uw-32,0,32,31,0});
   float cx=touch?uw-56:8,cy=touch?bottom-67:bottom-26;
   rect(cx,cy,45,17,black);label(cx+4,cy+4,"CASTLE",.86f,paper);
-  float ready=1.f-castleCooldown/castleRecharge;
+  float ready=1.f-castleCooldown/castlePeriod();
   rect(cx,cy+14,45*glm::clamp(ready,0.f,1.f),3,red);
   if(touch)buttons.push_back({cx-3,cy-5,51,27,1});
  }
@@ -634,7 +682,7 @@ static void hud(){
 #include "graph.hpp"
 static void render(){
  perf.calls=perf.triangles=0;
- glViewport(0,0,fw,fh);unsigned c=colors[accent];
+ glViewport(0,0,fw,fh);unsigned c=accents[accent].rgb;
  glUniform1i(uDither,ditherCells[ditherIndex]);
  glUniform3f(uAccent,((c>>16)&255)/255.f,((c>>8)&255)/255.f,(c&255)/255.f);
  glClearColor(1,1,1,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
@@ -654,7 +702,7 @@ static void render(){
   glDepthFunc(GL_GREATER);glDepthMask(GL_FALSE);drawMesh(1,rookOutline);
   glDepthMask(GL_TRUE);glDepthFunc(GL_LESS);impact(vp);
   hud();
- }else if(screen==Screen::Title)title();else mast();
+ }else if(screen==Screen::Title)title();else if(screen!=Screen::Workshop)mast();
  if(screen==Screen::Play)drawGraph();
  if(screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Selfie)panel();
  glDisable(GL_DEPTH_TEST);glUniform1i(uImpact,0);

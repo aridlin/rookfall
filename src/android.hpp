@@ -129,7 +129,7 @@ void android_main(android_app* app){
  ANativeActivity_setWindowFlags(app->activity,AWINDOW_FLAG_FULLSCREEN,0);
  show(Screen::Title,1);touch=true;
  std::ifstream prefs(mobilePath("settings"));int a,b,hi,d;
- if(prefs>>a>>b>>hi>>d){accent=std::clamp(a,0,4);sound=b;best=hi;ditherIndex=std::clamp(d,0,5);int graph=0;if(prefs>>graph)perf.enabled=graph!=0;int m=1;if(prefs>>m)music=m!=0;}
+ if(prefs>>a>>b>>hi>>d){accent=std::clamp(a,0,accentCount-1);sound=b;best=hi;ditherIndex=std::clamp(d,0,5);int graph=0;if(prefs>>graph)perf.enabled=graph!=0;int m=1;if(prefs>>m)music=m!=0;}
  loadSlot();
  using Clock=std::chrono::steady_clock;auto last=Clock::now();
  while(!app->destroyRequested){

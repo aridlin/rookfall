@@ -38,7 +38,7 @@ static void leaveDrop(Loot type,float x,float z,int value=1){
 static void hurtRook(float x,float z,int amount){
  if(g.inv>0||g.hp<=0)return;
  g.inv=1.1f;
- if(ranks[Plating]&&guardTimer<=0){guardTimer=9;court.block=.52f;++court.blocked;return;}
+ if(ranks[Plating]&&guardTimer<=0){guardTimer=9.f-2.f*ranks[Grounding];court.block=.52f;++court.blocked;return;}
  court.lastLoss=std::min(amount,int(g.hp));
  g.hp-=court.lastLoss;court.hurt=.74f;++court.hits;
  vec2 delta(x-g.x,z-g.z);float d=glm::length(delta);
@@ -65,7 +65,7 @@ static void gather(float dt){
   auto &d=drops[i];d.age+=dt;
   float dx=g.x-d.x,dz=g.z-d.z,dist=std::hypot(dx,dz);
   bool special=d.type==Loot::Crown;
-  float radius=special?.86f:(d.type==Loot::Seal?2.45f:2.f)+.7f*court.magnet;
+  float radius=special?.86f:(d.type==Loot::Seal?2.45f:2.f)+.7f*court.magnet+.60f*ranks[FieldCoil];
   if(d.age<(special?.65f:.20f)||dist>radius||
      (d.type==Loot::Repair&&g.hp>=court.maxHP())||!dungeon.clear(d.x,d.z,g.x,g.z,.03f)){++i;continue;}
   if(!special&&dist>.48f){
@@ -73,7 +73,7 @@ static void gather(float dt){
   }
   switch(d.type){
    case Loot::Shard:g.xp+=d.value;break;
-   case Loot::Repair:g.hp=std::min(float(court.maxHP()),g.hp+2);break;
+   case Loot::Repair:g.hp=std::min(float(court.maxHP()),g.hp+2+ranks[PatchKit]);break;
    case Loot::Seal:if(++court.seals==court.quota())summonKing();break;
    case Loot::Crown:g.mode=5;break;
   }

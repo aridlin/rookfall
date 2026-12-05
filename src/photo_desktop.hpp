@@ -35,7 +35,7 @@ static const char* exportPhoto(){
  if(dir.empty())return "PICTURES UNAVAILABLE";
  dir/="Rookfall";std::filesystem::create_directories(dir,ec);
  if(ec)return "PICTURES UNAVAILABLE";
- auto png=photo::framebuffer(fw,fh,colors[accent]);if(png.empty())return "CAPTURE FAILED";
+ auto png=photo::framebuffer(fw,fh,accents[accent].rgb);if(png.empty())return "CAPTURE FAILED";
  for(unsigned i=0;i<32;i++){
   auto file=dir/photoFilename();
 #ifdef _WIN32

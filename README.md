@@ -8,7 +8,7 @@ A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile che
 
 <p>
   <img src="media/selfie.png" alt="The ceiling-mounted CCTV spider and the rook posing for a selfie" width="49%">
-  <img src="media/promotion.png" alt="Choosing a permanent promotion after collecting the Iron King’s crown" width="49%">
+  <img src="media/draft.png" alt="Illustrated upgrade choices showing their rarity" width="49%">
 </p>
 
 The Git hook records the staged game when its source, assets, or capture tools change and commits the new media alongside the update. Each revision of this README shows its own screenshots.
@@ -25,11 +25,11 @@ Each floor has a **Brass Mint**, marked on the minimap. Hold the pressure plate 
 
 The ceiling camera also carries a **selfie stick**. Press C during a run or choose Selfie Camera from Pause. Cycle the pose with Left/Right or tap its name, then press Enter on Snap or tap the shutter to save the picture. The dungeon waits while the spider gets the shot. Desktop saves PNGs in Pictures/Rookfall. The browser downloads the PNG, Android 10 and later adds it to the photo library, and Android 8–9 opens the system save dialog.
 
-**Brass** carries across runs. Earn one per four captures and six more for each boss. In the Workshop, eight brass unlocks the steel yo-yo and twelve buys two extra starting health. The yo-yo can strike on both legs of a throw. Move while it is out to change the return lane. Its Long String and Ratchet Return upgrades extend the throw and strengthen the catch. At a level-up, two brass redraws the hand.
+**Brass** carries across runs. Earn one per four captures and six more for each boss. In the Workshop, eight brass unlocks the steel yo-yo and twelve buys two extra starting health. The yo-yo can strike on both legs of a throw. Move while it is out to change the return lane. Its Long String and Ratchet Return upgrades extend the throw and strengthen the catch. Castle Bearings cost ten brass and grant a faster castle from the start. The nine-brass Scavenger Coil increases your starting pickup reach. At a level-up, two brass redraws the hand. Draft cards show their icons and Standard, Rare, or Royal tier.
 
 Level 3 Throwing Cards and Marked Cards unlock **Bank Shot**. The first wall rebound marks a card with an accent corner. It hits harder and can hit a piece it already passed through.
 
-The percussion score changes rhythm when a boss arrives. Every instrument comes from a recorded metal or wooden object. Music has its own switch in Settings.
+The sixteen-bar percussion score adds layers during boss fights and mint encounters. Every instrument comes from a recorded metal or wooden object. Music has its own switch in Settings.
 
 On the title screen, tap the weapon or use Left/Right to cycle the loadout. Use Up/Down to focus a button and release Enter or Space to select it. Press F3 for frame timings, or enable the graph under Settings. Accent color, dither size, and sound are configurable.
 

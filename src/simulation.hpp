@@ -77,6 +77,7 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift){
  if(u.hp<=0)return;
  amount+=court.temper;
  if(u.kind==4){
+  amount+=ranks[CrownBreaker];
   // Later monarchs shrug off part of a clustered impact. The first
   // strike of each burst still gets full value, including promotion damage.
   if(court.floor>=3&&u.stun>0)amount=std::max(1,(amount+1)/2);
@@ -110,7 +111,7 @@ static void checkCharge(vec2 before){
  if(first){
   castleCanCheck=false;++castleChecks;
   damage(*first,1,dir.x,dir.y,5.4f,1.35f);
-  castleCooldown=std::min(castleCooldown,castleRecharge*.5f);
+  castleCooldown=std::min(castleCooldown,castlePeriod()*.5f);
  }
 }
 #include "arsenal.hpp"

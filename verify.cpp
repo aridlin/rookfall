@@ -28,7 +28,7 @@ int main(){
    }
    auto arrived=Dungeon::cell(g.x,g.z);assert(arrived.x==goal.x&&arrived.z==goal.z);
   }
-  g={};spoolUnlocked=true;ranks[SteelSpool]=1;g.levels[Cards]=1;g.levels[Chair]=1;g.levels[Hammer]=1;g.hp=2;
+  g={};g.level=4;spoolUnlocked=true;ranks[SteelSpool]=1;ranks[Plating]=seed%2;g.levels[Cards]=1;g.levels[Chair]=1;g.levels[Hammer]=1;g.hp=2;
   for(int n=0;n<12;n++){draft();assert(offers[0]!=offers[1]&&offers[0]!=offers[2]&&offers[1]!=offers[2]);cards.insert(offers,offers+3);}
  }
  assert(layouts.size()==64&&cards.size()==UpgradeCount);
@@ -173,9 +173,26 @@ int main(){
  for(int i=1;i<=4;i++)assert(units[i].hp==4);
  assert(castleCooldown<=castleRecharge*.5f);
  puts("Castle checks one telegraphed piece in front, with a shorter recharge.");
+ // New ranks extend the old save layout. A v3 checkpoint has no suffix.
+ start(Hammer,707);
+ ranks[QuickCastle]=2;
+ assert(launchCastle({1,0})&&std::abs(castleCooldown-2.38f)<.001f);
+ ranks[CrownBreaker]=1;
+ units[kingSlot].kind=4;units[kingSlot].hp=10;
+ damage(units[kingSlot],1,1,0,0,0);
+ assert(units[kingSlot].hp==8);
+ Bytes extended=captureRun(),legacy=extended;
+ start(Hammer,21);
+ assert(unpack(extended,true)&&ranks[QuickCastle]==2&&ranks[CrownBreaker]==1);
+ legacy.resize(legacy.size()-sizeof(RankExtension));
+ RunSave oldHeader;std::memcpy(&oldHeader,legacy.data(),sizeof oldHeader);
+ oldHeader.version=3;oldHeader.bytes=legacy.size();oldHeader.checksum=digest(legacy);
+ std::memcpy(legacy.data(),&oldHeader,sizeof oldHeader);
+ assert(unpack(legacy,true)&&ranks[QuickCastle]==0&&ranks[CrownBreaker]==0);
+ puts("Castle and boss upgrades take effect. v4 ranks and v3 migration verified.");
  // Banked rewards share the checkpoint transaction, including when a run ends.
  Profile wallet=bankBrass({},9);
- wallet.brass-=stockCost[0];wallet.stock=1;
+ wallet.brass-=stockItems[YoYoStock].cost;wallet.stock=1;
  wallet=bankBrass(wallet,9);assert(wallet.brass==1&&wallet.claimed==9);
  Bytes restored;Profile loaded;
  decodeProfile(encodeProfile(wallet,captureRun()),loaded,restored);
@@ -183,6 +200,11 @@ int main(){
  decodeProfile(encodeProfile(wallet,{}),loaded,restored);
  assert(restored.empty()&&loaded.brass==1&&loaded.stock==1);
  decodeProfile(captureRun(),loaded,restored);assert(!loaded.brass&&unpack(restored,false));
+ Profile stored=profile;profile.stock=(1<<StockCount)-1;start(Hammer,707);applyStartingStock();
+ assert(court.maxHP()==8&&g.hp==8&&ranks[QuickCastle]==1&&ranks[FieldCoil]==1);
+ decodeProfile(encodeProfile(profile,captureRun()),loaded,restored);
+ assert(loaded.stock==profile.stock&&unpack(restored,true)&&ranks[FieldCoil]==1);
+ profile=stored;
  puts("Wallet, partial spending, duplicate reward protection and checkpoint envelope verified.");
 
 }

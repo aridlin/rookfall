@@ -43,7 +43,7 @@ static void stepMint(float dt){
   }
  }
  if(g.mode!=1)return;
- mint.charge=std::clamp(mint.charge+dt*(onPlate?1.f:-.65f),0.f,mintHold);
+ mint.charge=std::clamp(mint.charge+dt*(onPlate?1.f+.30f*ranks[MintDies]:-.65f),0.f,mintHold);
  if(mint.strokes<2&&mint.charge>=(mint.strokes==0?.65f:2.85f)){
   ++mint.strokes;mint.warning=mintTell;addUnit();
   if(court.floor>=3)addUnit();

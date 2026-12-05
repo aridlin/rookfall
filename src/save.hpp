@@ -7,7 +7,7 @@
 // the simulation layout or seeded dungeon algorithm changes.
 constexpr int legacyUpgradeCount=11;
 struct RunSave {
- uint32_t version=3,bytes=0,checksum=0;
+ uint32_t version=4,bytes=0,checksum=0;
  Run run{};CourtState courtState{};
  Unit enemies[N]{};Shot cards[P]{};
  int rank[legacyUpgradeCount]{},hand[3]{},previous[3]{};
@@ -19,10 +19,12 @@ struct RunSave {
 // weapon state after the two variable-length arrays.
 static_assert(sizeof(RunSave)==5120,"v1 checkpoint layout changed");
 struct RunExtras {
- int ranks[UpgradeCount-legacyUpgradeCount]{};
+ int ranks[3]{};
  float cooldown=0,castleRecovery=0;
  SpoolState spool{};
 };
+static constexpr int rankExtensionCount=UpgradeCount-QuickCastle;
+using RankExtension=std::array<int,rankExtensionCount>;
 using Bytes=std::vector<unsigned char>;
 static constexpr size_t saveLimit=64000;
 static uint32_t digest(const Bytes& data){
@@ -40,23 +42,24 @@ static Bytes captureRun(){
  s.recoilValue=recoil;s.guard=guardTimer;s.echo=echoAt;s.ex=echoX;s.ez=echoZ;
  s.lootCount=drops.size();s.tileCount=court.target.size();
  RunExtras extras{};
- std::copy(ranks+legacyUpgradeCount,ranks+UpgradeCount,extras.ranks);extras.cooldown=cool[3];extras.castleRecovery=castleCooldown;extras.spool=spool;
- s.bytes=sizeof(s)+sizeof(Drop)*s.lootCount+sizeof(Dungeon::Cell)*s.tileCount+sizeof(extras)+sizeof(MintState);
+ std::copy(ranks+legacyUpgradeCount,ranks+QuickCastle,extras.ranks);extras.cooldown=cool[3];extras.castleRecovery=castleCooldown;extras.spool=spool;
+ s.bytes=sizeof(s)+sizeof(Drop)*s.lootCount+sizeof(Dungeon::Cell)*s.tileCount+sizeof(extras)+sizeof(MintState)+sizeof(RankExtension);
  Bytes data(s.bytes);std::memcpy(data.data(),&s,sizeof s);
  auto* end=data.data()+sizeof s;
  if(s.lootCount)std::memcpy(end,drops.data(),s.lootCount*sizeof(Drop));
  if(s.tileCount)std::memcpy(end+s.lootCount*sizeof(Drop),court.target.data(),s.tileCount*sizeof(Dungeon::Cell));
- std::memcpy(data.data()+s.bytes-sizeof(mint)-sizeof(extras),&extras,sizeof extras);
- std::memcpy(data.data()+s.bytes-sizeof(mint),&mint,sizeof mint);
+ std::memcpy(data.data()+s.bytes-sizeof(RankExtension)-sizeof(mint)-sizeof(extras),&extras,sizeof extras);
+ std::memcpy(data.data()+s.bytes-sizeof(RankExtension)-sizeof(mint),&mint,sizeof mint);
+ std::memcpy(data.data()+s.bytes-sizeof(RankExtension),ranks+QuickCastle,sizeof(RankExtension));
  s.checksum=digest(data);std::memcpy(data.data(),&s,sizeof s);return data;
 }
 static bool unpack(const Bytes& data,bool apply){
  static_assert(std::is_trivially_copyable<RunSave>::value);
  if(data.size()<sizeof(RunSave)||data.size()>saveLimit)return false;
  RunSave s;std::memcpy(&s,data.data(),sizeof s);
- if((s.version<1||s.version>3)||s.bytes!=data.size()||s.checksum!=digest(data)||s.lootCount>128||s.tileCount>16)return false;
+ if((s.version<1||s.version>4)||s.bytes!=data.size()||s.checksum!=digest(data)||s.lootCount>128||s.tileCount>16)return false;
  size_t prefix=sizeof(s)+s.lootCount*sizeof(Drop)+s.tileCount*sizeof(Dungeon::Cell);
- if(prefix+(s.version>=2?sizeof(RunExtras):0)+(s.version>=3?sizeof(MintState):0)!=s.bytes)return false;
+ if(prefix+(s.version>=2?sizeof(RunExtras):0)+(s.version>=3?sizeof(MintState):0)+(s.version>=4?sizeof(RankExtension):0)!=s.bytes)return false;
  RunExtras extras{};
  if(s.version>=2)std::memcpy(&extras,data.data()+prefix,sizeof extras);
  MintState savedMint{};
@@ -65,6 +68,11 @@ static bool unpack(const Bytes& data,bool apply){
   if(!(savedMint.charge>=0&&savedMint.charge<=mintHold&&savedMint.warning>=0&&savedMint.warning<=mintTell)
     ||savedMint.strokes<0||savedMint.strokes>2||savedMint.cleared<0||savedMint.cleared>1
     ||savedMint.brass<0||int64_t(savedMint.brass)>int64_t(s.courtState.floor)*mintPayout)return false;
+ }
+ RankExtension extraRanks{};
+ if(s.version>=4){
+  std::memcpy(extraRanks.data(),data.data()+data.size()-sizeof extraRanks,sizeof extraRanks);
+  for(int i=0;i<rankExtensionCount;i++)if(extraRanks[i]<0||extraRanks[i]>catalog[QuickCastle+i].cap)return false;
  }
  if(s.run.mode!=1&&s.run.mode!=2&&s.run.mode!=5)return false;
  if(!(s.run.hp>0&&s.run.hp<=6+2.f*s.courtState.vitality)||s.courtState.floor<1||s.courtState.floor>10000000)return false;
@@ -77,7 +85,7 @@ static bool unpack(const Bytes& data,bool apply){
  dungeon.generate(s.courtState.seed);
  g=s.run;static_cast<CourtState&>(court)=s.courtState;mint=savedMint;placeMint();
  std::copy(s.enemies,s.enemies+N,units);std::copy(s.cards,s.cards+P,shots);
- std::copy(s.rank,s.rank+legacyUpgradeCount,ranks);std::copy(std::begin(extras.ranks),std::end(extras.ranks),ranks+legacyUpgradeCount);std::copy(s.hand,s.hand+3,offers);
+ std::copy(s.rank,s.rank+legacyUpgradeCount,ranks);std::copy(std::begin(extras.ranks),std::end(extras.ranks),ranks+legacyUpgradeCount);std::copy(extraRanks.begin(),extraRanks.end(),ranks+QuickCastle);std::copy(s.hand,s.hand+3,offers);
  std::copy(s.previous,s.previous+3,previousOffers);rng=s.random;spawnCount=s.spawned;
  spawn=s.spawnTime;std::copy(s.cooldown,s.cooldown+3,cool);cool[3]=extras.cooldown;castleCooldown=extras.castleRecovery;castleTime=0;spool=extras.spool;
  recoil=s.recoilValue;guardTimer=s.guard;echoAt=s.echo;echoX=s.ex;echoZ=s.ez;
