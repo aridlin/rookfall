@@ -11,3 +11,6 @@ The score is an original sixteen-bar arrangement for recorded objects. Its tuned
 voice is Black Lodge Games' wobble_02, with dull_metal_collision_10 on bass
 and TinyWorlds' wood03 on percussion. The reel and menu latch use metal_grit_02
 and dull_metal_collision_03. The source recordings are CC0.
+
+The chess moves, checkmate, iris and pickup cues reuse cuts of these same
+wood and metal recordings. The game stores the source clips as 8 kHz ADPCM.

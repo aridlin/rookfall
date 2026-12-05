@@ -14,8 +14,9 @@ struct CourtState {
 struct Court : CourtState {
  std::vector<Dungeon::Cell> target;
  // Old saves have phase zero on their Iron King, including even floors.
- bool regent()const{return summoned?units[kingSlot].phase<0:floor%2==0;}
- const char* bossName()const{return regent()?"GLASS REGENT":"IRON KING";}
+ bool arbiter()const{return summoned?units[kingSlot].phase==-2.f:floor%3==0;}
+ bool regent()const{return summoned?units[kingSlot].phase==-1.f:floor%2==0;}
+ const char* bossName()const{return arbiter()?"THE ARBITER":regent()?"GLASS REGENT":"IRON KING";}
  int quota()const{return std::min(4,1+floor);}
  int maxHP()const{return 6+2*vitality;}
 };
@@ -58,7 +59,9 @@ static void summonKing(){
  auto &king=units[kingSlot];king={};king.kind=4;king.x=Dungeon::center(spawnCell%Dungeon::side);
  king.z=Dungeon::center(spawnCell/Dungeon::side);int depth=std::min(court.floor-1,80);
  court.kingHealth=12+8*depth+3*std::max(0,depth-1)*std::max(0,depth-1);
- king.phase=court.regent()?-1.f:0.f;king.hp=court.kingHealth;court.summoned=true;court.timer=1.6f;
+ bool trial=court.arbiter();
+ king.phase=trial?-2.f:court.regent()?-1.f:0.f;king.hp=court.kingHealth;court.summoned=true;court.timer=1.6f;
+ if(trial){court.beat=0;g.mode=6;}
 }
 static void gather(float dt){
  for(size_t i=0;i<drops.size();){

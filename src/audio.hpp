@@ -3,7 +3,8 @@
 #include "foley.hpp"
 #include <vector>
 #include <algorithm>
-enum Clip { HammerHit, ChairHit, CardThrow, Landing, Hurt, Wood, Bass, Tine, Reel, Stamp, FirstNote, Shutter=FirstNote+12, ClipCount };
+enum Clip { HammerHit, ChairHit, CardThrow, Landing, Hurt, Wood, Bass, Tine, Reel, Stamp, FirstNote,
+ Shutter=FirstNote+12, BoardMove, BoardReply, BoardMate, RepairPickup, SealPickup, IrisSlide, ClipCount };
 static std::vector<float> clips[ClipCount];
 static void decodeRecordings(){
  const unsigned char* data[]={hammerData,chairData,cardsData,landingData,hurtData,woodData,bassData,tineData,reelData,stampData};
@@ -38,4 +39,30 @@ static void decodeRecordings(){
  }
  for(int i=0;i<400;i++)shutter[640+i]=clips[Reel][i]*.08f*(1.f-i/400.f);
 
+ // All new cues are short edits of the same low-rate CC0 recordings.
+ auto layer=[](int target,int source,int delay,int length,float speed,float gain){
+  auto& dst=clips[target];
+  const auto& src=clips[source];
+  dst.resize(std::max(dst.size(),size_t(delay+length)));
+  for(int i=0;i<length;i++){
+   float at=i*speed;
+   size_t j=size_t(at);
+   if(j+1>=src.size())break;
+   float fade=std::min(1.f,(length-i)*.0125f);
+   dst[delay+i]+=(src[j]+(src[j+1]-src[j])*(at-j))*gain*fade;
+  }
+ };
+ layer(BoardMove,Wood,0,440,1.26f,.80f);
+ layer(BoardMove,Stamp,80,360,1.44f,.24f);
+ layer(BoardReply,Stamp,0,620,.68f,.65f);
+ layer(BoardReply,Wood,125,390,.77f,.36f);
+ layer(BoardMate,Bass,0,1050,.83f,.52f);
+ layer(BoardMate,FirstNote+8,45,950,1.f,.65f);
+ layer(BoardMate,FirstNote+11,490,930,1.f,.44f);
+ layer(RepairPickup,Wood,0,270,1.55f,.34f);
+ layer(RepairPickup,FirstNote+7,85,745,1.f,.63f);
+ layer(SealPickup,Stamp,0,490,1.12f,.62f);
+ layer(SealPickup,FirstNote+9,140,910,.91f,.38f);
+ layer(IrisSlide,Reel,0,545,1.36f,.42f);
+ layer(IrisSlide,Wood,295,400,.82f,.42f);
 }

@@ -11,6 +11,8 @@ A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile che
   <img src="media/draft.png" alt="Illustrated upgrade choices showing their rarity" width="49%">
 </p>
 
+[![The Arbiter's chess board, shown in a recorded match](media/arbiter.png)](media/arbiter.mp4)
+
 The Git hook records the staged game when its source, assets, or capture tools change and commits the new media alongside the update. Each revision of this README shows its own screenshots.
 
 ## Play
@@ -22,6 +24,8 @@ Press Space to **castle** in your movement direction and slip through a strike. 
 Castle **into a winding-up enemy** to interrupt it. The first piece you catch takes damage and gets knocked back, and your castle recharges in half the usual time.
 
 Each floor has a **Brass Mint**, marked on the minimap. Hold the pressure plate for five seconds to mint four brass. When one half is marked, move to the other before the die falls. Leaving the plate winds it back.
+
+On every third floor, **the Arbiter** challenges you to three chess positions. Play White and find checkmate in one or two moves. Tap a piece and its destination or use the arrow keys and Enter. Press H or tap Hint for help. Completed rounds are saved.
 
 The ceiling camera also carries a **selfie stick**. Press C during a run or choose Selfie Camera from Pause. Cycle the pose with Left/Right or tap its name, then press Enter on Snap or tap the shutter to save the picture. The dungeon waits while the spider gets the shot. Desktop saves PNGs in Pictures/Rookfall. The browser downloads the PNG, Android 10 and later adds it to the photo library, and Android 8–9 opens the system save dialog.
 
@@ -51,6 +55,8 @@ The Linux download embeds SDL and uses the system's OpenGL ES driver. Make it ex
 With EGL, GLES, SDL2, and the same C++ build prerequisites, compile the benchmark with `c++ -O2 -std=c++17 -Iinclude bench.cpp -lEGL -lGLESv2 -lSDL2 -o bench`. Run `./bench /dev/dri/card0 baseline.csv` for the seeded 720p campaign, or `./bench /dev/dri/card0 crowded.csv graph stress` for the 1080p crowded-room benchmark with the in-game graph. Set the DRM path to the device under test. Mesa software rendering can be exercised with `LIBGL_ALWAYS_SOFTWARE=1 ./bench surfaceless crowded.csv stress`.
 
 The benchmark reports CPU simulation and submission separately from elapsed time through GPU completion. It skips 120 warm-up frames and records per-frame timings and draw counts in the optional CSV.
+
+On desktop, launch the executable with `--frame-log rookfall-frames.csv` to capture frame stalls. The local CSV records any gameplay frame gap or input, simulation, draw, presentation, or save operation that took at least 50 ms.
 
 ## Update the preview
 

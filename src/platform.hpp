@@ -105,7 +105,7 @@ EM_JS(void,bindInput,(),{
  if(typeof ResizeObserver==='function')new ResizeObserver(reportSize).observe(c);
  else window.addEventListener('resize',reportSize);
  reportSize();
- let codes={KeyA:0,ArrowLeft:0,KeyD:1,ArrowRight:1,KeyW:2,ArrowUp:2,KeyS:3,ArrowDown:3,Enter:4,Space:4,Escape:5,KeyP:5,Digit1:6,Digit2:7,Digit3:8,F3:9,KeyC:10};
+ let codes={KeyA:0,ArrowLeft:0,KeyD:1,ArrowRight:1,KeyW:2,ArrowUp:2,KeyS:3,ArrowDown:3,Enter:4,Space:4,Escape:5,KeyP:5,Digit1:6,Digit2:7,Digit3:8,F3:9,KeyC:10,KeyH:11};
  for(let name of ['keydown','keyup'])window.addEventListener(name,e=>{if(e.code in codes){e.preventDefault();_gameKey(codes[e.code],name==='keydown',e.repeat);}});
  for(let [n,event] of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'].entries()){
   c.addEventListener(event,e=>{if(n===0){if(p!==null||e.button!==0)return;p=e.pointerId;c.setPointerCapture(p);c.focus();}else if(p!==e.pointerId&&!(n===1&&p===null&&e.pointerType==='mouse'))return;
@@ -188,6 +188,11 @@ int main(int argc,char** argv){
 #ifdef ROOK_EMBED_NOTICES
  if(argc==2&&std::strcmp(argv[1],"--licenses")==0){printNotices();return 0;}
 #endif
+ if(argc==3&&std::strcmp(argv[1],"--frame-log")==0){
+  frameLog=fopen(argv[2],"w");
+  if(!frameLog){fprintf(stderr,"Could not open frame log: %s\n",argv[2]);return 1;}
+  fputs("gap_ms,input_ms,sim_ms,draw_ms,present_ms,save_ms,draws,triangles\n",frameLog);
+ }
  SDL_SetMainReady();
  if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO)<0){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
 #ifdef _WIN32
@@ -225,6 +230,11 @@ int main(int argc,char** argv){
  while(running){
   if(wait<0)SDL_WaitEvent(nullptr);
   else if(wait>0)SDL_WaitEventTimeout(nullptr,wait);
+  double inputStart=frameLog?SDL_GetPerformanceCounter():0;
+  saveDelay=0;
+#ifdef _WIN32
+  pollSaveResult();
+#endif
   auto preceding=screen;
   int w,h,lw,lh;SDL_GL_GetDrawableSize(win,&w,&h);SDL_GetWindowSize(win,&lw,&lh);resizeGame(w,h);
   SDL_Event e;while(SDL_PollEvent(&e)){
@@ -238,7 +248,7 @@ int main(int argc,char** argv){
     int sym=e.key.keysym.sym,k=-1;
     if(sym==SDLK_F11&&e.type==SDL_KEYDOWN&&!e.key.repeat){Uint32 flags=SDL_GetWindowFlags(win);
      SDL_SetWindowFullscreen(win,(flags&SDL_WINDOW_FULLSCREEN_DESKTOP)?0:SDL_WINDOW_FULLSCREEN_DESKTOP);}
-    switch(sym){case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
+    switch(sym){case SDLK_h:k=11;break;case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
     case SDLK_w:case SDLK_UP:k=2;break;case SDLK_s:case SDLK_DOWN:k=3;break;case SDLK_SPACE:case SDLK_RETURN:k=4;break;
     case SDLK_ESCAPE:case SDLK_p:k=5;break;case SDLK_1:case SDLK_2:case SDLK_3:k=6+sym-SDLK_1;break;}
     if(k>=0)inputKey(k,e.type==SDL_KEYDOWN,e.key.repeat);
@@ -255,7 +265,14 @@ int main(int argc,char** argv){
   double elapsed=wait!=0&&preceding!=screen?0:(now-last)/frequency;
   bool presented=runFrame(elapsed);last=now;
   if(presented){
+   bool measurePresent=frameLog||(perf.enabled&&screen==Screen::Play&&frameCost.interval>0);
+   double beforeSwap=measurePresent?SDL_GetPerformanceCounter():0;
    SDL_GL_SwapWindow(win);
+   if(measurePresent){
+    frameCost.present=1000.f*(SDL_GetPerformanceCounter()-beforeSwap)/frequency;
+    if(perf.enabled&&screen==Screen::Play&&perf.count&&frameCost.interval>0)
+     perf.data[(perf.next+Performance::capacity-1)%Performance::capacity].present=frameCost.present;
+   }
    if(frameSync){
     // Some compositors accept a swap interval while presenting immediately.
     double done=SDL_GetPerformanceCounter();
@@ -263,9 +280,23 @@ int main(int argc,char** argv){
     if(nextPresent>done)SDL_Delay(Uint32(std::ceil((nextPresent-done)*1000/frequency)));
    }
   }else nextPresent=now;
+  if(frameLog){
+   double gap=preceding==Screen::Play&&screen==Screen::Play?1000*elapsed:0;
+   double input=1000*(now-inputStart)/frequency;
+   if(std::max({gap,input,double(frameCost.update),double(frameCost.submit),double(frameCost.present),double(saveDelay)})>=50){
+    fprintf(frameLog,"%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%d\n",gap,input,frameCost.update,
+     frameCost.submit,frameCost.present,saveDelay,frameCost.calls,frameCost.triangles);
+    fflush(frameLog);
+   }
+  }
   wait=eventWait(presented);
  }
- checkpoint();SDL_Quit();return 0;
+ checkpoint(true);
+#ifdef _WIN32
+ saveQueue.reset();
+#endif
+ if(frameLog)fclose(frameLog);
+ SDL_Quit();return 0;
 }
 #endif
 #endif

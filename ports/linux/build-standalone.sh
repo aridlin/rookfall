@@ -2,7 +2,7 @@
 set -eu
 cd "$(dirname "$0")/../.."
 : "${SDL2_SOURCE:?Set SDL2_SOURCE to the extracted SDL2 2.32.10 source tree}"
-output="$PWD/build/linux"
+output="${ROOK_LINUX_BUILD_DIR:-$PWD/build/linux}"
 cmake -S "$SDL2_SOURCE" -B "$output/sdl-build" \
     -DCMAKE_BUILD_TYPE=MinSizeRel -DCMAKE_INSTALL_PREFIX="$output/sdl" \
     -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST=OFF \

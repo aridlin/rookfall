@@ -15,6 +15,10 @@ static PFNGLBINDFRAMEBUFFERPROC glBindFramebuffer;
 static PFNGLCHECKFRAMEBUFFERSTATUSPROC glCheckFramebufferStatus;
 static PFNGLFRAMEBUFFERTEXTURE2DPROC glFramebufferTexture2D;
 static PFNGLGENFRAMEBUFFERSPROC glGenFramebuffers;
+static PFNGLBINDRENDERBUFFERPROC glBindRenderbuffer;
+static PFNGLGENRENDERBUFFERSPROC glGenRenderbuffers;
+static PFNGLRENDERBUFFERSTORAGEPROC glRenderbufferStorage;
+static PFNGLFRAMEBUFFERRENDERBUFFERPROC glFramebufferRenderbuffer;
 static PFNGLCLEARPROC glClear;
 static PFNGLCLEARCOLORPROC glClearColor;
 static PFNGLCOMPILESHADERPROC glCompileShader;
@@ -67,6 +71,10 @@ static bool loadGL(){
  LOAD(glCheckFramebufferStatus)
  LOAD(glFramebufferTexture2D)
  LOAD(glGenFramebuffers)
+ LOAD(glBindRenderbuffer)
+ LOAD(glGenRenderbuffers)
+ LOAD(glRenderbufferStorage)
+ LOAD(glFramebufferRenderbuffer)
  LOAD(glClear)
  LOAD(glClearColor)
  LOAD(glCompileShader)

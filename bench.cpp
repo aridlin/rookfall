@@ -15,7 +15,7 @@ static void stageCrowd(){
   float angle=i*2.39996323f;
   shots[i]={0,0,6*cosf(angle),6*sinf(angle),1.2f,2,2,0};
  }
- flashAge=0;latched=false;rig.reset();
+ flashAge=0;hammerImpact=true;latched=false;rig.reset();
 }
 
 int main(int argc,char** argv){

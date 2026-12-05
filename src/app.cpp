@@ -10,12 +10,13 @@
 
 static const char* exportPhoto();
 static void drawSelfieScene(float age,int pose);
+static void resetHit();
 void audioWake();
 void playClip(int id,float gain);
 #include "score.hpp"
 void savePrefs();
 extern "C" unsigned runSeed();
-enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie};
+enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle};
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
 static constexpr int settingsBack=6;
 static bool frameSync=true;
@@ -35,6 +36,9 @@ static int receipt=-1,brassGained=0;
 static float bossIntro=0,redrawPulse=0;
 static bool redrawSuccess=false;
 static float bankNotice=0;
+static float hpPulse=0,xpPulse=0,sealPulse=0;
+static int hpGain=0,xpGain=0;
+static bool hammerImpact=false,runIris=false;
 static int ditherIndex=1;static constexpr int ditherCells[]={1,2,3,4,6,8};
 struct Accent {unsigned rgb;const char* name;};
 static constexpr Accent accents[]={
@@ -79,9 +83,17 @@ static void show(Screen next,int focus=0){screen=next;screenAge=0;shopPulse=redr
 static Bytes savedRun;
 static float saveClock=0;
 static bool saveError=false;
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(ROOK_BENCH)
+static FILE* frameLog=nullptr;
+static FrameCost frameCost{};
+static float saveDelay=0;
+#endif
 #include "profile.hpp"
 static Bytes readSlot();
 static bool writeSlot(const Bytes&,const Bytes&);
+#ifdef _WIN32
+static bool submitSave(const Bytes& expected,Bytes data);
+#endif
 static Bytes loadedRecord;
 static void loadSlot(){
  loadedRecord=readSlot();
@@ -90,7 +102,13 @@ static void loadSlot(){
 }
 static bool storeProfile(Profile next,const Bytes& run){
  Bytes record=encodeProfile(next,run);
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(ROOK_BENCH)
+ auto started=frameLog?std::chrono::steady_clock::now():std::chrono::steady_clock::time_point{};
+#endif
  saveError=!writeSlot(loadedRecord,record);
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(ROOK_BENCH)
+ if(frameLog)saveDelay+=std::chrono::duration<float,std::milli>(std::chrono::steady_clock::now()-started).count();
+#endif
  if(saveError)return false;
  loadedRecord=std::move(record);profile=next;
  spoolUnlocked=ownedStock(YoYoStock);
@@ -103,11 +121,16 @@ static bool buyStock(int id){
 }
 // A transient storage failure keeps the current run and its earned brass
 // together in memory. The next checkpoint, purchase, or restart can flush it.
-static void recordProgress(Profile next,Bytes run){
+static void recordProgress(Profile next,Bytes run,bool immediate=false){
+#ifdef _WIN32
+ if(!immediate&&submitSave(loadedRecord,encodeProfile(next,run))){
+  profile=next;savedRun=std::move(run);return;
+ }
+#endif
  if(!storeProfile(next,run))profile=next;
  savedRun=std::move(run);
 }
-static void saveProgress(Bytes run){recordProgress(bankBrass(profile,runBrass()),std::move(run));}
+static void saveProgress(Bytes run,bool immediate=false){recordProgress(bankBrass(profile,runBrass()),std::move(run),immediate);}
 static bool buyRedraw(){
  if(screen!=Screen::Upgrade)return false;
  Profile next=bankBrass(profile,runBrass());
@@ -126,21 +149,25 @@ static bool buyRedraw(){
  std::copy(oldPrevious.begin(),oldPrevious.end(),previousOffers);
  return false;
 }
-static void checkpoint(){
- if(g.hp<=0||!(screen==Screen::Play||screen==Screen::Paused||screen==Screen::Selfie||screen==Screen::Promotion||screen==Screen::Upgrade||(screen==Screen::Settings&&settingsParent==Screen::Paused)))return;
- saveProgress(captureRun());saveClock=0;
+static void checkpoint(bool immediate=false){
+ if(g.hp<=0||!(screen==Screen::Play||screen==Screen::Paused||screen==Screen::Selfie||screen==Screen::Promotion||screen==Screen::Upgrade||screen==Screen::Puzzle||(screen==Screen::Settings&&settingsParent==Screen::Paused)))return;
+ saveProgress(captureRun(),immediate);saveClock=0;
 }
+#include "arbiter.hpp"
 static void resumeRun(){
  if(!unpack(savedRun,true))return;
  rig.reset();flashAge=10;landWait=saveClock=0;
- show(g.mode==2?Screen::Upgrade:g.mode==5?Screen::Promotion:Screen::Play);
+ hpPulse=xpPulse=sealPulse=0;
+ if(g.mode==6)openArbiter();
+ else {runIris=g.mode==1;show(g.mode==2?Screen::Upgrade:g.mode==5?Screen::Promotion:Screen::Play);}
 }
 static void beginRun(){
  start(starting,runSeed());
  applyStartingStock();
  Profile next=profile;next.claimed=0;
  recordProgress(next,captureRun());
- flashAge=10;landWait=saveClock=0;rig.reset();show(Screen::Play);
+ hpPulse=xpPulse=sealPulse=0;
+ flashAge=10;landWait=saveClock=0;runIris=true;rig.reset();show(Screen::Play);
 }
 static void pauseRun(){if(screen==Screen::Play){pauseGame();show(Screen::Paused);checkpoint();}}
 static void openSelfie(){
@@ -168,6 +195,7 @@ static void invoke(int id){
  if(saveError&&(screen==Screen::Over||screen==Screen::Title))storeProfile(profile,savedRun);
  if(sound&&screen!=Screen::Play&&screen!=Screen::Workshop&&screen!=Screen::Selfie)playClip(Stamp,.24f);
  switch(screen){
+ case Screen::Puzzle:arbiterPress(id);break;
  case Screen::Selfie:
   if(id==0)takeSelfie();
   else if(id==1){selfiePose=(selfiePose+1)%3;if(sound)playClip(Wood,.2f);}
@@ -201,17 +229,17 @@ static void invoke(int id){
   savePrefs();break;
  case Screen::Paused:
   if(id==3)openSelfie();
-  if(id==0){pauseGame();show(Screen::Play);}
+  if(id==0){pauseGame();runIris=false;show(Screen::Play);}
   if(id==1){settingsParent=screen;show(Screen::Settings);}
-  if(id==2){checkpoint();if(!saveError)show(Screen::Title,1);}
+  if(id==2){checkpoint(true);if(!saveError)show(Screen::Title,1);}
   break;
- case Screen::Promotion:promote(id);rig.reset();flashAge=10;show(Screen::Play);checkpoint();break;
+ case Screen::Promotion:promote(id);rig.reset();flashAge=10;runIris=true;show(Screen::Play);checkpoint();break;
  case Screen::Upgrade:{
   if(id==3){redrawSuccess=buyRedraw();redrawPulse=1.2f;if(redrawSuccess){screenAge=0;focused=0;}break;}
   bool owned=bankShotUnlocked();
   pick(id);if(g.mode==1){
    if(!owned&&bankShotUnlocked())bankNotice=1.6f;
-   show(Screen::Play);checkpoint();
+   runIris=false;show(Screen::Play);checkpoint();
   }
   break;}
  case Screen::Over:if(id==0)beginRun();else show(Screen::Title,1);break;
@@ -220,6 +248,10 @@ static void invoke(int id){
 }
 static void inputKey(int k,bool down,bool repeat){
  if(!repeat)renderRequested=true;
+ if(screen==Screen::Puzzle){
+  if(down&&(!repeat||k<4)){audioWake();renderRequested=true;arbiterKey(k);}
+  return;
+ }
  if(k==10&&down&&!repeat){
   audioWake();
   if(screen==Screen::Selfie)leaveSelfie();
@@ -301,7 +333,9 @@ static void tickFrame(float elapsed){
  float dt=std::min(std::max(elapsed,0.f),.1f);
  if((shopPulse>0&&shopPulse<=dt)||(redrawPulse>0&&redrawPulse<=dt))renderRequested=true;
  menuTime+=dt;screenAge+=dt;shutterAge+=dt;checkAge+=dt;redrawPulse=std::max(0.f,redrawPulse-dt);shopPulse=std::max(0.f,shopPulse-dt);brassPulse=std::max(0.f,brassPulse-dt);
+ if(screen==Screen::Puzzle){advanceArbiter(dt);return;}
  if(screen!=Screen::Play)return;
+ hpPulse=std::max(0.f,hpPulse-dt);xpPulse=std::max(0.f,xpPulse-dt);sealPulse=std::max(0.f,sealPulse-dt);
  bankNotice=std::max(0.f,bankNotice-dt);
  bossIntro=std::max(0.f,bossIntro-dt);
  accumulator+=dt;
@@ -310,11 +344,16 @@ static void tickFrame(float elapsed){
   accumulator-=step;float serial=g.serial,swing=g.swing;
   bool airborne[N];for(int i=0;i<N;i++)airborne[i]=units[i].y>0;
   int oldMintBrass=mint.brass,strokes=mint.strokes;float oldMintWarning=mint.warning;
-  int hits=court.hits,earned=runBrass(),beat=court.beat;unsigned reelHits=spoolStrikes,checks=castleChecks;bool hadBoss=court.summoned;
+  int hits=court.hits,earned=runBrass(),beat=court.beat,seals=court.seals;
+  int health=int(g.hp),xp=int(g.xp);
+  unsigned reelHits=spoolStrikes,checks=castleChecks;bool hadBoss=court.summoned;
   tick(step,float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y);
+  if(g.hp>health){hpGain=int(g.hp)-health;hpPulse=.68f;if(sound)playClip(RepairPickup,.45f);}
+  if(g.xp>xp){xpGain=int(g.xp)-xp;xpPulse=.32f;}
+  if(court.seals>seals){sealPulse=.62f;if(sound)playClip(SealPickup,.49f);}
   if(sound&&music&&g.mode==1)score.advance(step,court.summoned&&!court.defeated,court.floor,mint.charge>0&&!mint.cleared);
   if(checks!=castleChecks){checkAge=0;if(sound)playClip(ChairHit,.58f);}
-  if(!hadBoss&&court.summoned){bossIntro=1.2f;if(sound)playClip(Bass,.66f);}
+  if(!hadBoss&&court.summoned&&!court.arbiter()){bossIntro=1.2f;if(sound)playClip(Bass,.66f);}
   if(sound&&mint.strokes>strokes)playClip(Reel,.44f);
   if(sound&&oldMintWarning>0&&mint.warning==0)playClip(HammerHit,.61f);
   if(mint.brass>oldMintBrass){if(sound)playClip(Stamp,.42f);checkpoint();}
@@ -324,11 +363,15 @@ static void tickFrame(float elapsed){
   if(hits!=court.hits&&sound)playClip(4,.92f);
   flashAge+=step;landWait-=step;
   if(serial!=g.serial&&g.weapon==2&&sound)playClip(2,.6f);
-  if(swing!=g.swing){flashAge=0;if(sound)playClip(int(g.weapon),.85f);}
+  if(swing!=g.swing){
+   flashAge=0;resetHit();hammerImpact=g.weapon==Hammer;
+   if(sound)playClip(int(g.weapon),.85f);
+  }
   for(int i=0;i<N&&landWait<=0;i++)if(airborne[i]&&units[i].y==0){
    if(sound)playClip(3,.25f);landWait=.12f;
   }
   rig.step(step);
+  if(g.mode==6){openArbiter();checkpoint();}
   if(g.mode==5){show(Screen::Promotion);checkpoint();}
   if(g.mode==2){show(Screen::Upgrade);checkpoint();}
   if(screen==Screen::Play&&(saveClock+=step)>=2.f)checkpoint();
@@ -787,6 +830,13 @@ static void hud(){
  rect(7,7,75,14,black);rect(11,11,5,5,red);label(20,11,"CAM 01",1,paper);
  int maxHP=court.maxHP();float cell=std::min(8.f,72.f/maxHP);
  for(int i=0;i<maxHP;i++)rect(8+i*cell,24,std::max(.4f,cell-1),4,i<int(g.hp)?red:black);
+ if(hpPulse>0&&court.hurt<=0){
+  float drift=(1-hpPulse/.68f)*5;
+  char heal[16];snprintf(heal,sizeof heal,"+%d HP",hpGain);
+  rect(8,33-drift,34,11,black);label(11,35-drift,heal,.87f,paper);
+  for(int i=std::max(0,int(g.hp)-hpGain);i<int(g.hp);i++)
+   rect(8+i*cell,29,std::max(.4f,cell-1),1.2f,red);
+ }
  if(court.hurt>0){
   float life=court.hurt/.74f,edge=1+3*life;
   rect(0,0,uw,edge,red);rect(0,uh-edge,uw,edge,red);rect(0,0,edge,uh,red);rect(uw-edge,0,edge,uh,red);
@@ -812,6 +862,15 @@ static void hud(){
  else snprintf(objective,sizeof objective,"F%d  SEALS %d/%d",court.floor,court.seals,court.quota());
  float ow=strlen(objective)*6+10;
  rect((uw-ow)/2,bottom-19,ow,14,black);label((uw-ow)/2+5,bottom-16,objective,1,paper);
+ if(sealPulse>0){
+  float lift=6*(1-sealPulse/.62f);
+  float x=(uw-ow)/2,y=bottom-22-lift;
+  rect(x,y,ow,1.3f,red);
+  for(float side:{-1.f,1.f}){
+   float at=uw*.5f+side*(ow*.5f+6+lift);
+   tri(ui,{at-2,y+5,0},{at+2,y+5,0},{at,y-1,0},1,red);
+  }
+ }
  if(court.summoned&&!court.defeated){
   rect((uw-ow)/2,bottom-8,ow,3,paper);rect((uw-ow)/2,bottom-8,ow*units[kingSlot].hp/court.kingHealth,3,red);
  }
@@ -825,6 +884,11 @@ static void hud(){
  float n=strlen(s)*6;rect(uw-n-36,7,n+6,14,paper);label(uw-n-33,11,s,1,black);
  float meterW=std::min(69.f,n);rect(uw-meterW-34,22,meterW,2,black);
  rect(uw-meterW-34,22,meterW*glm::clamp(g.xp/g.goal,0.f,1.f),2,red);
+ if(xpPulse>0){
+  float drift=5*(1-xpPulse/.32f);
+  char gain[16];snprintf(gain,sizeof gain,"+%d XP",xpGain);
+  rect(uw-65,26+drift,31,9,paper);label(uw-62,27+drift,gain,.74f,red);
+ }
  if(bankNotice>0&&bankShotUnlocked()){
   rect(8,51,75,12,black);label(11,54,"BANK SHOT ONLINE",.8f,paper);
  }
@@ -870,18 +934,23 @@ static void hud(){
 }
 #include "selfie_art.hpp"
 #include "graph.hpp"
+#include "arbiter_ui.hpp"
+#include "transitions.hpp"
 static void render(){
  perf.calls=perf.triangles=0;
  glViewport(0,0,fw,fh);unsigned c=accents[accent].rgb;
  glUniform1f(uDither,1.f/ditherCells[ditherIndex]);
  glUniform3f(uAccent,((c>>16)&255)/255.f,((c>>8)&255)/255.f,(c&255)/255.f);
  bool cachedHit=screen==Screen::Play&&reuseImpact();
+ if(!cachedHit&&screen==Screen::Play)beginImpactCapture();
  if(!cachedHit){
   glClearColor(1,1,1,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  }
  bool inDungeon=screen!=Screen::Title&&screen!=Screen::Workshop&&screen!=Screen::Replace&&(screen!=Screen::Settings||settingsParent==Screen::Paused);
  buttons.clear();clearUi();
- if(screen==Screen::Selfie){
+ if(screen==Screen::Puzzle){
+  arbiterScene();
+ }else if(screen==Screen::Selfie){
   drawSelfieScene(screenAge,selfiePose);
   selfieControls();
  }else if(inDungeon){
@@ -899,10 +968,13 @@ static void render(){
    glDepthFunc(GL_GREATER);glDepthMask(GL_FALSE);drawMesh(4,rookOutline);
    glDepthMask(GL_TRUE);glDepthFunc(GL_LESS);
   }
-  impact(vp);
+  if(screen==Screen::Play)impact(vp);
   hud();
  }else if(screen==Screen::Title)title();else if(screen!=Screen::Workshop)mast();
- if(screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Selfie)panel();
+ if(screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Selfie&&screen!=Screen::Puzzle)panel();
+ if(screen==Screen::Puzzle)irisOpen({uw*.5f,uh*.5f},arbiter.boardAge/.34f);
+ else if(screen==Screen::Play&&runIris)irisOpen({uw*.5f,uh*.60f},screenAge/.41f);
+ else if(screen==Screen::Upgrade||screen==Screen::Promotion)cutToCards(screenAge);
  glDisable(GL_DEPTH_TEST);
  mat4 ortho=glm::ortho(0.f,uw,uh,0.f);
  if(screen==Screen::Title){
@@ -915,22 +987,31 @@ static void render(){
 static bool runFrame(float elapsed){
  using Clock=std::chrono::steady_clock;
  bool measure=perf.enabled&&screen==Screen::Play&&elapsed>0;
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(ROOK_BENCH)
+ measure=measure||frameLog;
+ frameCost={};
+#endif
  auto a=measure?Clock::now():Clock::time_point{};
  bool onTitle=screen==Screen::Title;
  int oldView=onTitle?coverView():0;
  float oldScan=onTitle?coverScan():-1.f;
  tickFrame(elapsed);
  const bool live=screen==Screen::Play||screen==Screen::Selfie
+  ||(screen==Screen::Puzzle&&(arbiter.turn!=ArbiterTurn::White||arbiter.markAge>0||arbiter.moveAge<.21f||arbiter.boardAge<.42f))
   ||(onTitle&&(oldView!=coverView()||oldScan!=coverScan()));
  const bool cardTransition=(screen==Screen::Upgrade||screen==Screen::Promotion)&&screenAge<.24f;
  if(!live&&!cardTransition&&!renderRequested)return false;
  renderRequested=cardTransition;
  auto b=measure?Clock::now():Clock::time_point{};
  render();
- if(measure&&screen==Screen::Play){
+ if(measure){
   auto c=Clock::now();
-  perf.add({1000.f*elapsed,std::chrono::duration<float,std::milli>(b-a).count(),
-   std::chrono::duration<float,std::milli>(c-b).count(),perf.calls,perf.triangles});
+  FrameCost cost={1000.f*elapsed,std::chrono::duration<float,std::milli>(b-a).count(),
+   std::chrono::duration<float,std::milli>(c-b).count(),perf.calls,perf.triangles};
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(ROOK_BENCH)
+  frameCost=cost;
+#endif
+  if(perf.enabled&&screen==Screen::Play)perf.add(cost);
  }
  return true;
 }

@@ -1,0 +1,125 @@
+#pragma once
+#include "chess_puzzle.hpp"
+
+static constexpr int arbiterRounds=3,arbiterHintButton=64,arbiterExitButton=65;
+static constexpr chessPuzzle::Puzzle arbiterPuzzles[]={
+ {"k7/8/2R5/8/K7/8/8/1R6",1},
+ {"8/8/8/4QN2/8/3k2p1/8/3K4",1},
+ {"8/8/8/8/8/3k1K2/8/B1Qr4",1},
+ {"7k/3Q4/5K2/8/8/8/8/8",1},
+ {"8/8/8/6K1/8/6k1/5R1p/4N3",1},
+ {"8/7k/8/3R4/6R1/3K4/8/8",1},
+ {"8/8/8/8/7K/1Q6/8/6k1",2},
+ {"8/2Q4B/8/1r6/7K/8/6k1/8",2},
+ {"R7/8/7K/4R3/8/8/7k/8",2},
+ {"8/4p3/k2N4/8/8/2Q5/8/5K2",2},
+ {"4R3/8/N7/2p5/5K2/8/8/7k",2},
+ {"8/8/8/7N/2K5/p7/4Q3/2k5",2}
+};
+enum class ArbiterTurn { White, Black, Retry, Mate };
+struct ArbiterBoard {
+ chessPuzzle::Position board{};
+ chessPuzzle::Move last{},reply{},hint{};
+ ArbiterTurn turn=ArbiterTurn::White;
+ int cursor=52,selected=-1,remaining=0;
+ float wait=0,boardAge=0,markAge=0,moveAge=1;
+};
+static ArbiterBoard arbiter;
+
+static void resetArbiter(){
+ constexpr unsigned size=sizeof arbiterPuzzles/sizeof arbiterPuzzles[0]/2;
+ unsigned offset=(court.seed>>11)%size;
+ auto& puzzle=arbiterPuzzles[court.beat==0?offset:size+(offset+unsigned(court.beat)-1)%size];
+ arbiter={};
+ arbiter.board=chessPuzzle::readPosition(puzzle.position);
+ arbiter.remaining=puzzle.moves;
+ for(int i=56;i>=0;i-=8){
+  for(int j=0;j<8;j++)if(arbiter.board[i+j]>0){arbiter.cursor=i+j;return;}
+ }
+}
+static void openArbiter(){
+ resetArbiter();
+ show(Screen::Puzzle);
+ if(sound)playClip(IrisSlide,.64f);
+}
+static void winArbiter(){
+ auto& judge=units[kingSlot];judge.hp=0;judge.dead=0;
+ court.defeated=true;
+ g.kills++;g.score+=1500*court.floor;
+ leaveDrop(Loot::Crown,g.x,g.z);
+ g.inv=std::max(g.inv,1.5f);g.mode=1;
+ flashAge=10;runIris=true;
+ show(Screen::Play);
+ checkpoint();
+}
+static void advanceArbiter(float dt){
+ auto& a=arbiter;
+ a.boardAge+=dt;
+ a.moveAge+=dt;
+ if(a.markAge>0){
+  a.markAge=std::max(0.f,a.markAge-dt);
+  if(a.markAge==0)renderRequested=true;
+ }
+ if(a.turn==ArbiterTurn::White||(a.wait-=dt)>0)return;
+ renderRequested=true;
+ if(a.turn==ArbiterTurn::Mate){
+  if(++court.beat==arbiterRounds){winArbiter();return;}
+  resetArbiter();
+  checkpoint();
+ }else if(a.turn==ArbiterTurn::Retry)resetArbiter();
+ else{
+  if(a.reply.from>=0){
+   a.board=chessPuzzle::play(a.board,a.reply);a.last=a.reply;a.moveAge=0;
+   if(sound)playClip(BoardReply,.55f);
+  }
+  if(a.reply.from<0||chessPuzzle::solution(a.board,a.remaining).from<0){
+   a.turn=ArbiterTurn::Retry;a.wait=1.10f;
+  }else a.turn=ArbiterTurn::White;
+ }
+}
+static void leaveArbiter(){
+ checkpoint(true);
+ if(!saveError)show(Screen::Title,1);
+}
+static void arbiterPress(int square){
+ auto& a=arbiter;
+ if(square==arbiterExitButton){leaveArbiter();return;}
+ if(a.turn!=ArbiterTurn::White)return;
+ if(square==arbiterHintButton){
+  a.hint=chessPuzzle::solution(a.board,a.remaining);
+  return;
+ }
+ if(square<0||square>=64)return;
+ a.cursor=square;
+ if(a.board[square]>0){
+  a.selected=a.selected==square?-1:square;
+  return;
+ }
+ if(a.selected<0)return;
+ chessPuzzle::Move move{a.selected,square};
+ if(!chessPuzzle::legal(a.board,move,1)){a.markAge=.36f;return;}
+ bool capture=a.board[square]!=0;
+ a.board=chessPuzzle::play(a.board,move);
+ a.hint={};a.selected=-1;a.last=move;a.moveAge=0;
+ if(sound)playClip(capture?BoardReply:BoardMove,.65f);
+ auto replies=chessPuzzle::moves(a.board,-1);
+ if(replies.empty()&&chessPuzzle::inCheck(a.board,-1)){
+  a.turn=ArbiterTurn::Mate;a.wait=.78f;
+  if(sound)playClip(BoardMate,.64f);
+ }else{
+  a.turn=ArbiterTurn::Black;a.wait=.31f;
+  a.reply=chessPuzzle::defense(a.board,--a.remaining);
+ }
+}
+static void arbiterKey(int key){
+ auto& a=arbiter;
+ if(key==4)arbiterPress(a.cursor);
+ else if(key==5){if(a.selected>=0)a.selected=-1;else leaveArbiter();}
+ else if(key==11)arbiterPress(arbiterHintButton);
+ else if(key>=0&&key<4){
+  int x=a.cursor%8,z=a.cursor/8;
+  x=std::clamp(x+(key==1)-(key==0),0,7);
+  z=std::clamp(z+(key==3)-(key==2),0,7);
+  a.cursor=z*8+x;
+ }
+}

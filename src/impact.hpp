@@ -1,13 +1,15 @@
 // The regular palette is evaluated while drawing the scene. The exceptional
 // contact image is latched once and held through the short hit stop.
-static GLuint hitProgram,hitTexture,edgeTexture,edgeFramebuffer;
+static GLuint hitProgram,hitTexture,edgeTexture,edgeFramebuffer,captureFramebuffer,captureDepth;
+static bool captureSupported=false,writingCapture=false;
 static bool edgeReady=false,edgeSupported=false;
 static GLint hitFocus,hitPhase;
 static bool latched=false;
 static int snapW=0,snapH=0;
+static void resetHit(){latched=false;}
 static void initImpact(){
  snapW=snapH=0;
- latched=edgeReady=edgeSupported=false;
+ latched=edgeReady=edgeSupported=captureSupported=writingCapture=false;
  const char* vs=R"(#version 300 es
  void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);})";
  const char* fs=R"(#version 300 es
@@ -42,16 +44,23 @@ static void initImpact(){
  glGenTextures(1,&hitTexture);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,hitTexture);
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
  glGenFramebuffers(1,&edgeFramebuffer);
+ glGenFramebuffers(1,&captureFramebuffer);glGenRenderbuffers(1,&captureDepth);
  glGenTextures(1,&edgeTexture);glActiveTexture(GL_TEXTURE2);glBindTexture(GL_TEXTURE_2D,edgeTexture);
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
  glActiveTexture(GL_TEXTURE0);glUseProgram(prog);
 }
 static bool reuseImpact(){
- return flashAge<.082f&&latched&&snapW==fw&&snapH==fh;
+ return hammerImpact&&flashAge<.082f&&latched&&snapW==fw&&snapH==fh;
 }
 static void resizeImpactBuffers(){
  glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,fw,fh,0,GL_RGB,GL_UNSIGNED_BYTE,nullptr);
+ glBindFramebuffer(GL_FRAMEBUFFER,captureFramebuffer);
+ glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,hitTexture,0);
+ glBindRenderbuffer(GL_RENDERBUFFER,captureDepth);
+ glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT24,fw,fh);
+ glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,captureDepth);
+ captureSupported=glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE;
  glActiveTexture(GL_TEXTURE2);
  glTexImage2D(GL_TEXTURE_2D,0,GL_R8,fw,fh,0,GL_RED,GL_UNSIGNED_BYTE,nullptr);
  glBindFramebuffer(GL_FRAMEBUFFER,edgeFramebuffer);
@@ -59,6 +68,14 @@ static void resizeImpactBuffers(){
  edgeSupported=glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE;
  glBindFramebuffer(GL_FRAMEBUFFER,0);
  glActiveTexture(GL_TEXTURE1);snapW=fw;snapH=fh;
+}
+static void beginImpactCapture(){
+ if(!hammerImpact||flashAge>=.082f)return;
+ if(snapW!=fw||snapH!=fh){
+  glActiveTexture(GL_TEXTURE1);resizeImpactBuffers();glActiveTexture(GL_TEXTURE0);
+ }
+ writingCapture=captureSupported;
+ if(writingCapture)glBindFramebuffer(GL_FRAMEBUFFER,captureFramebuffer);
 }
 static void renderImpactEdges(){
  glActiveTexture(GL_TEXTURE2);
@@ -72,12 +89,14 @@ static void renderImpactEdges(){
  edgeReady=true;perf.calls++;perf.triangles++;
 }
 static void impact(const mat4& vp){
- if(flashAge>=.082f){latched=false;return;}
+ if(!hammerImpact||flashAge>=.082f){latched=false;return;}
  if(!reuseImpact()){
   glActiveTexture(GL_TEXTURE1);
   if(snapW!=fw||snapH!=fh)resizeImpactBuffers();
   edgeReady=false;
-  glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,fw,fh);glActiveTexture(GL_TEXTURE0);latched=true;
+  if(writingCapture){glBindFramebuffer(GL_FRAMEBUFFER,0);writingCapture=false;}
+  else glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,fw,fh);
+  glActiveTexture(GL_TEXTURE0);latched=true;
  }
  if(flashAge<.017f){glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);return;}
  glm::vec4 at=vp*glm::vec4(g.x+g.dirX*1.6f,.68f,g.z+g.dirZ*1.6f,1);

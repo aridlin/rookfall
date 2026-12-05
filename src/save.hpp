@@ -74,7 +74,9 @@ static bool unpack(const Bytes& data,bool apply){
   std::memcpy(extraRanks.data(),data.data()+data.size()-sizeof extraRanks,sizeof extraRanks);
   for(int i=0;i<rankExtensionCount;i++)if(extraRanks[i]<0||extraRanks[i]>catalog[QuickCastle+i].cap)return false;
  }
- if(s.run.mode!=1&&s.run.mode!=2&&s.run.mode!=5)return false;
+ if(s.run.mode!=1&&s.run.mode!=2&&s.run.mode!=5&&s.run.mode!=6)return false;
+ if(s.run.mode==6&&(!s.courtState.summoned||s.courtState.defeated||
+    s.enemies[kingSlot].phase!=-2.f||s.courtState.beat<0||s.courtState.beat>=3))return false;
  if(!(s.run.hp>0&&s.run.hp<=6+2.f*s.courtState.vitality)||s.courtState.floor<1||s.courtState.floor>10000000)return false;
  for(int id:s.hand)if(id< -1||id>=UpgradeCount)return false;
  auto inside=[](float x,float z){return std::isfinite(x)&&std::isfinite(z)&&std::abs(x)<32&&std::abs(z)<32;};

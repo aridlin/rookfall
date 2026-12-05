@@ -1,0 +1,25 @@
+#pragma once
+
+// One layer of flat ink over the feed. Keep the centre readable first.
+static void irisOpen(vec2 center,float progress){
+ if(progress>=1.f)return;
+ const auto& circle=unitCircle(40);
+ float reach=glm::length(vec2(std::max(center.x,uw-center.x),std::max(center.y,uh-center.y)));
+ float radius=(reach+3.f)*(1.f-(1.f-progress)*(1.f-progress)*(1.f-progress));
+ float outer=reach*1.35f;
+ for(int i=0;i<40;i++){
+  vec2 a(circle[i].x,circle[i].y),b(circle[i+1].x,circle[i+1].y);
+  vec2 left=center+a*radius,right=center+b*radius;
+  vec2 lipL=center+a*(radius+1.4f),lipR=center+b*(radius+1.4f);
+  quad(ui,vec3(lipL,0),vec3(lipR,0),vec3(center+b*outer,0),vec3(center+a*outer,0),1,black);
+  quad(ui,vec3(left,0),vec3(right,0),vec3(lipR,0),vec3(lipL,0),1,red);
+ }
+}
+static void cutToCards(float age){
+ if(age>=.23f)return;
+ float reach=(1.f-smooth(0,.23f,age))*34;
+ rect(0,0,uw,reach,black);
+ rect(0,uh-reach,uw,reach,black);
+ rect(0,reach,uw,1,red);
+ rect(0,uh-reach-1,uw,1,red);
+}

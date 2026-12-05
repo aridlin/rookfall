@@ -15,19 +15,29 @@ struct CeilingRig {
   }
   return limit;
  }
- void reset(){body=from=to={g.x,g.z+reach()};stride=1;gait=0;aim={g.x,.69f,g.z-.24f};}
+ void reset(){
+  body={g.x,g.z+reach()};
+  if(!dungeon.clear(g.x,g.z,body.x,body.y,.29f))body.y=g.z;
+  from=to=body;stride=1;gait=0;aim={g.x,.69f,g.z-.24f};
+ }
  void step(float dt){
   float boom=reach();vec2 goal(g.x,g.z+boom);
-  if(stride>=1&&glm::distance(goal,body)>.47f){from=body;to=goal;stride=0;}
-  if(stride<1){stride=std::min(1.f,stride+dt*3.1f);body=glm::mix(from,to,smooth(0,1,stride));}
-  body.x=glm::clamp(body.x,g.x-.16f,g.x+.16f);
-  body.y=glm::clamp(body.y,g.z,g.z+boom);
-  // A diagonal can still graze a tile at the extreme wall-hugging limit.
-  if(!dungeon.clear(g.x,g.z,body.x,body.y,.28f))body.x=g.x;
+  bool room=boom>1.65f&&dungeon.fits(g.x,g.z,.62f);
+  float drift=room?.78f:.18f;
+  if(stride>=1&&glm::distance(goal,body)>(room?.82f:.43f)){from=body;to=goal;stride=0;}
+  if(stride<1){stride=std::min(1.f,stride+dt*(room?2.45f:4.15f));body=glm::mix(from,to,smooth(0,1,stride));}
+  body.x=glm::clamp(body.x,g.x-drift,g.x+drift);
+  body.y=glm::clamp(body.y,g.z-(room?.32f:0.f),g.z+boom);
+  // Keep the eye on the rook's side of any wall, even mid-stride.
+  if(!dungeon.clear(g.x,g.z,body.x,body.y,.29f)){
+   body.x=g.x;
+   if(!dungeon.clear(g.x,g.z,body.x,body.y,.29f))body.y=g.z;
+   from=body;stride=1;
+  }
   gait=stride<1?sinf(Pi*stride)*sinf(stride*Pi*4):0;
-  aim=glm::mix(aim,vec3(g.x,.71f,g.z-.28f),1-expf(-dt*16.f));
-  aim.x=glm::clamp(aim.x,g.x-.08f,g.x+.08f);
-  aim.z=glm::clamp(aim.z,g.z-.38f,g.z-.15f);
+  aim=glm::mix(aim,vec3(g.x,.71f,g.z-.28f),1-expf(-dt*(room?5.7f:15.f)));
+  aim.x=glm::clamp(aim.x,g.x-(room?.46f:.12f),g.x+(room?.46f:.12f));
+  aim.z=glm::clamp(aim.z,g.z-(room?.66f:.40f),g.z+(room?.17f:-.13f));
  }
  vec3 lens()const{return {body.x,3.8f+.018f*gait,body.y};}
  mat4 matrix(float aspect)const{

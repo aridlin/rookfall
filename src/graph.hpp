@@ -25,7 +25,12 @@ static void composeGraph(){
  auto &last=perf.data[(perf.next+Performance::capacity-1)%Performance::capacity];
  label(left,top+h+2,"FRAME",.66f,black);label(left+24,top+h+2,"CPU",.66f,red);
  snprintf(s,sizeof s,"%d FRAMES   PEAK %.1f MS",perf.count,perf.worst);label(left+42,top+h+2,s,.66f,black);
- snprintf(s,sizeof s,"SIM %.2f   DRAW CPU %.2f MS",last.update,last.submit);label(left,y+61,s,.79f,black);
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(ROOK_BENCH)
+ snprintf(s,sizeof s,"SIM %.2f  DRAW %.2f  PRESENT %.2f",last.update,last.submit,last.present);
+#else
+ snprintf(s,sizeof s,"SIM %.2f   DRAW CPU %.2f MS",last.update,last.submit);
+#endif
+ label(left,y+61,s,.79f,black);
  snprintf(s,sizeof s,"%d X %d   %d DRAWS   %d TRI",fw,fh,last.calls,last.triangles);label(left,y+71,s,.75f,black);
 }
 

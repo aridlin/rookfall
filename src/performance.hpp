@@ -1,5 +1,5 @@
 #pragma once
-struct FrameCost{float interval,update,submit;int calls,triangles;};
+struct FrameCost{float interval,update,submit;int calls,triangles;float present=0;};
 struct Performance {
  static constexpr int capacity=240;
  std::array<FrameCost,capacity> data{};
