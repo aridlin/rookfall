@@ -33,20 +33,15 @@ static void composeGraph(){
 // between its 15 Hz updates, while the rest of the HUD is free to animate.
 static void drawGraph(){
  if(!perf.enabled||!perf.count)return;
- static Mesh graph;
+ static int indexCount=0;
  static float nextRefresh=-1;
  static int width=0,height=0;
  if(graphUploadNeeded||menuTime>=nextRefresh||width!=fw||height!=fh){
   float period=1.f/15.f;
   nextRefresh=menuTime+period;width=fw;height=fh;
-  ui.swap(graph);
-  ui.clear();composeGraph();
-  ui.swap(graph);
-  glBindBuffer(GL_ARRAY_BUFFER,buffers[3]);
-  glBufferData(GL_ARRAY_BUFFER,graph.size()*sizeof(Vertex),graph.data(),GL_STREAM_DRAW);
+  clearUi();composeGraph();
+  indexCount=uploadUi(3);
   graphUploadNeeded=false;
  }
- glBindVertexArray(vertexArrays[3]);
- perf.calls++;perf.triangles+=int(graph.size()/3);
- glDrawArrays(GL_TRIANGLES,0,graph.size());
+ drawIndexedUi(3,indexCount);
 }

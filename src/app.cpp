@@ -46,15 +46,17 @@ static bool dragging=false;
 static vec2 stick{},anchor{};
 static CeilingRig rig;
 static Mesh mapMesh,actorsMesh,actorSprites,ui,rookOutline;
+static std::vector<uint32_t> uiIndices;
+static size_t uiIndexedThrough=0;
 static unsigned drawnGeneration=0;
-static GLuint prog,mapProgram,buffers[5],vertexArrays[5];
-static bool graphUploadNeeded=true;
+static GLuint prog,mapProgram,buffers[5],vertexArrays[5],uiElements[2];
+static bool graphUploadNeeded=true,renderRequested=true;
 static GLint uEye,uVP,uAccent,uDither;
 static GLint mapVP,mapAccent,mapDither;
 struct Button{float x,y,w,h;int id;};
 static std::vector<Button> buttons;
 static int hovered=-1, pointerPress=-1, keyPress=-1;
-static void clearInput(){hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);stick={};dragging=false;}
+static void clearInput(){renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);stick={};dragging=false;}
 static void show(Screen next,int focus=0){screen=next;screenAge=0;shopPulse=redrawPulse=0;focused=focus;buttons.clear();clearInput();accumulator=0;}
 static Bytes savedRun;
 static float saveClock=0;
@@ -196,6 +198,7 @@ static void invoke(int id){
  }
 }
 static void inputKey(int k,bool down,bool repeat){
+ if(!repeat)renderRequested=true;
  if(k==10&&down&&!repeat){
   audioWake();
   if(screen==Screen::Selfie)leaveSelfie();
@@ -243,11 +246,13 @@ static void inputKey(int k,bool down,bool repeat){
 
 }
 static void pointer(int phase,float nx,float ny,bool finger){
+ if(finger&&!touch)renderRequested=true;
  touch|=finger;vec2 p(nx*uw,ny*uh);
  int target=-1;
  for(const auto& b:buttons){
   if(p.x>=b.x&&p.x<b.x+b.w&&p.y>=b.y&&p.y<b.y+b.h){target=b.id;break;}
  }
+ if(phase!=1||target!=hovered)renderRequested=true;
  if(phase==0){
   audioWake();keyPress=-1;pointerPress=hovered=target;
   if(target>=0){focused=target;anchor=p;return;}
@@ -265,12 +270,16 @@ static void pointer(int phase,float nx,float ny,bool finger){
  }
 }
 static void resizeGame(int w,int h){
- fw=std::max(1,w);fh=std::max(1,h);
+ w=std::max(1,w);h=std::max(1,h);
+ if(w==fw&&h==fh)return;
+ fw=w;fh=h;renderRequested=true;
  float scale=std::min(fw/226.f,fh/267.f);
  uw=fw/scale;uh=fh/scale;
 }
 static void tickFrame(float elapsed){
- float dt=std::min(std::max(elapsed,0.f),.1f);menuTime+=dt;screenAge+=dt;shutterAge+=dt;checkAge+=dt;redrawPulse=std::max(0.f,redrawPulse-dt);shopPulse=std::max(0.f,shopPulse-dt);brassPulse=std::max(0.f,brassPulse-dt);
+ float dt=std::min(std::max(elapsed,0.f),.1f);
+ if((shopPulse>0&&shopPulse<=dt)||(redrawPulse>0&&redrawPulse<=dt))renderRequested=true;
+ menuTime+=dt;screenAge+=dt;shutterAge+=dt;checkAge+=dt;redrawPulse=std::max(0.f,redrawPulse-dt);shopPulse=std::max(0.f,shopPulse-dt);brassPulse=std::max(0.f,brassPulse-dt);
  if(screen!=Screen::Play)return;
  bankNotice=std::max(0.f,bankNotice-dt);
  bossIntro=std::max(0.f,bossIntro-dt);
@@ -378,9 +387,10 @@ static void initGame(){
  mapAccent=glGetUniformLocation(mapProgram,"accent");
  mapDither=glGetUniformLocation(mapProgram,"inverseDitherCell");
  GLuint tex;
- glGenVertexArrays(5,vertexArrays);glGenBuffers(5,buffers);graphUploadNeeded=true;
+ glGenVertexArrays(5,vertexArrays);glGenBuffers(5,buffers);glGenBuffers(2,uiElements);graphUploadNeeded=renderRequested=true;
  for(int v=0;v<5;v++){
   glBindVertexArray(vertexArrays[v]);glBindBuffer(GL_ARRAY_BUFFER,buffers[v]);
+  if(v==2||v==3)glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,uiElements[v-2]);
   glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(Vertex),nullptr);
   glVertexAttribPointer(1,1,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,tone));
   glVertexAttribPointer(2,3,GL_UNSIGNED_BYTE,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,kind));
@@ -497,17 +507,65 @@ static constexpr int paper=5,black=7,red=6;
 static void rect(float x,float y,float w,float h,int ink){
  quad(ui,{x,y,0},{x+w,y,0},{x+w,y+h,0},{x,y+h,0},1,ink);
 }
+static void clearUi(){
+ ui.clear();
+ uiIndices.clear();
+ uiIndexedThrough=0;
+}
+static void indexPlainUi(){
+ while(uiIndexedThrough<ui.size())uiIndices.push_back(static_cast<uint32_t>(uiIndexedThrough++));
+}
+struct IndexedGlyph {std::vector<uint16_t> points,indices;};
+static const auto& indexedGlyphs(){
+ static const auto result=[]{
+  std::array<IndexedGlyph,std::size(glyphs)> result;
+  std::vector<int> local(std::size(glyphPoints),-1);
+  for(unsigned ch=0;ch<std::size(glyphs);ch++){
+   auto glyph=glyphs[ch];
+   auto& compact=result[ch];
+   compact.indices.reserve(glyph.count);
+   for(int j=0;j<glyph.count;j++){
+    uint16_t point=glyphIndex[glyph.first+j];
+    if(local[point]<0){local[point]=int(compact.points.size());compact.points.push_back(point);}
+    compact.indices.push_back(static_cast<uint16_t>(local[point]));
+   }
+   for(uint16_t point:compact.points)local[point]=-1;
+  }
+  return result;
+ }();
+ return result;
+}
 static void label(float x,float y,const char* s,float scale,int ink){
+ indexPlainUi();
  float factor=7.6f*scale/capUnits;
+ const auto& compact=indexedGlyphs();
  for(;*s;++s){
   unsigned ch=static_cast<unsigned char>(*s);if(ch<32||ch>90)ch=32;
   auto glyph=glyphs[ch-32];
-  for(int j=0;j<glyph.count;j++){
-   auto point=glyphPoints[glyphIndex[glyph.first+j]];
-   ui.push_back({{x+point[0]*factor,y+7.6f*scale-point[1]*factor,0},{1,float(ink)}});
+  const auto& model=compact[ch-32];
+  uint32_t first=static_cast<uint32_t>(ui.size());
+  for(uint16_t ix:model.points){
+   auto point=glyphPoints[ix];
+   ui.emplace_back(vec3(x+point[0]*factor,y+7.6f*scale-point[1]*factor,0),vec2(1.f,float(ink)));
   }
+  for(uint16_t ix:model.indices)uiIndices.push_back(first+ix);
   x+=glyph.advance*factor+.36f*scale;
  }
+ uiIndexedThrough=ui.size();
+}
+static int uploadUi(int buffer){
+ indexPlainUi();
+ glBindVertexArray(vertexArrays[buffer]);
+ glBindBuffer(GL_ARRAY_BUFFER,buffers[buffer]);
+ glBufferData(GL_ARRAY_BUFFER,ui.size()*sizeof(Vertex),ui.data(),GL_STREAM_DRAW);
+ glBufferData(GL_ELEMENT_ARRAY_BUFFER,uiIndices.size()*sizeof(uint32_t),uiIndices.data(),GL_STREAM_DRAW);
+ return static_cast<int>(uiIndices.size());
+}
+static void drawIndexedUi(int buffer,int count){
+ if(!count)return;
+ glBindVertexArray(vertexArrays[buffer]);
+ perf.calls++;perf.triangles+=count/3;
+ glDrawElements(GL_TRIANGLES,count,GL_UNSIGNED_INT,nullptr);
 }
 #include "upgrade_icons.hpp"
 static void button(int id,float x,float y,float w,const char* name,bool primary=false){
@@ -760,7 +818,7 @@ static void render(){
   glClearColor(1,1,1,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  }
  bool inDungeon=screen!=Screen::Title&&screen!=Screen::Workshop&&screen!=Screen::Replace&&(screen!=Screen::Settings||settingsParent==Screen::Paused);
- buttons.clear();ui.clear();
+ buttons.clear();clearUi();
  if(screen==Screen::Selfie){
   drawSelfieScene(screenAge,selfiePose);
   selfieControls();
@@ -788,14 +846,24 @@ static void render(){
  if(screen==Screen::Title){
   glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(ortho));glUniform3f(uEye,0,0,100);
  }else useFlatInk(ortho);
- drawMesh(2,ui);
+ drawIndexedUi(2,uploadUi(2));
  if(screen==Screen::Play)drawGraph();
  glUseProgram(prog);
 }
-static void runFrame(float elapsed){
+static bool runFrame(float elapsed){
  using Clock=std::chrono::steady_clock;
- auto a=Clock::now();tickFrame(elapsed);auto b=Clock::now();render();auto c=Clock::now();
- if(elapsed>0)perf.add({1000.f*elapsed,std::chrono::duration<float,std::milli>(b-a).count(),
-  std::chrono::duration<float,std::milli>(c-b).count(),perf.calls,perf.triangles});
+ auto a=Clock::now();
+ tickFrame(elapsed);
+ const bool live=screen==Screen::Play||screen==Screen::Title||screen==Screen::Selfie;
+ const bool cardTransition=(screen==Screen::Upgrade||screen==Screen::Promotion)&&screenAge<.24f;
+ if(!live&&!cardTransition&&!renderRequested)return false;
+ renderRequested=cardTransition;
+ auto b=Clock::now();
+ render();
+ auto c=Clock::now();
+ if(elapsed>0&&screen==Screen::Play)
+  perf.add({1000.f*elapsed,std::chrono::duration<float,std::milli>(b-a).count(),
+   std::chrono::duration<float,std::milli>(c-b).count(),perf.calls,perf.triangles});
+ return true;
 }
 #include "platform.hpp"

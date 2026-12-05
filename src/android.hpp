@@ -100,8 +100,8 @@ static void command(android_app*,int32_t cmd){
  switch(cmd){
  case APP_CMD_INIT_WINDOW:
   if(activity->window&&!attachWindow()){__android_log_print(ANDROID_LOG_ERROR,"Rookfall","EGL initialization failed: %x",eglGetError());releaseWindow();ANativeActivity_finish(activity->activity);}break;
- case APP_CMD_GAINED_FOCUS:focusedActivity=true;bottomInsetPx=systemBottom();break;
- case APP_CMD_CONTENT_RECT_CHANGED:bottomInsetPx=systemBottom();break;
+ case APP_CMD_GAINED_FOCUS:focusedActivity=renderRequested=true;bottomInsetPx=systemBottom();break;
+ case APP_CMD_CONTENT_RECT_CHANGED:renderRequested=true;bottomInsetPx=systemBottom();break;
  case APP_CMD_LOST_FOCUS:case APP_CMD_PAUSE:focusedActivity=false;mobilePause();break;
  case APP_CMD_TERM_WINDOW:mobilePause();releaseWindow();break;
  case APP_CMD_SAVE_STATE:checkpoint();break;
@@ -132,15 +132,16 @@ void android_main(android_app* app){
  if(prefs>>a>>b>>hi>>d){accent=std::clamp(a,0,accentCount-1);sound=b;best=hi;ditherIndex=std::clamp(d,0,5);int graph=0;if(prefs>>graph)perf.enabled=graph!=0;int m=1;if(prefs>>m)music=m!=0;}
  loadSlot();
  using Clock=std::chrono::steady_clock;auto last=Clock::now();
+ bool presented=true;
  while(!app->destroyRequested){
   android_poll_source* event=nullptr;
-  int timeout=focusedActivity&&surface!=EGL_NO_SURFACE?0:-1;
+  int timeout=focusedActivity&&surface!=EGL_NO_SURFACE?(presented?0:8):-1;
   int ident=ALooper_pollOnce(timeout,nullptr,nullptr,(void**)&event);
   if(ident>=0&&event)event->process(app,event);
   if(app->destroyRequested||!focusedActivity||surface==EGL_NO_SURFACE){last=Clock::now();continue;}
   EGLint w,h;eglQuerySurface(display,surface,EGL_WIDTH,&w);eglQuerySurface(display,surface,EGL_HEIGHT,&h);resizeGame(w,h);
-  auto now=Clock::now();runFrame(std::chrono::duration<float>(now-last).count());last=now;
-  if(!eglSwapBuffers(display,surface)){mobilePause();releaseWindow();}
+  auto now=Clock::now();presented=runFrame(std::chrono::duration<float>(now-last).count());last=now;
+  if(presented&&!eglSwapBuffers(display,surface)){mobilePause();releaseWindow();}
  }
  mobilePause();releaseWindow();
 }

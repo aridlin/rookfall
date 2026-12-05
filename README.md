@@ -56,4 +56,6 @@ Install FFmpeg, activate Emscripten 7.0.0, and run `npm ci` and `npx playwright 
 
 If Emscripten or Chromium lives outside your shell path, set `git config rookfall.emsdk /path/to/emsdk` or `git config rookfall.chrome /path/to/chrome`. To record manually, run `./build.sh web` and `npm run capture`.
 
+On Apache, the versioned preview can use [the compression config](tools/apache-compression.conf) as its `.htaccess`. Provide `rook-runtime.js.gz` and `rook-runtime.wasm.gz` alongside the original files. The browser loads the ordinary runtime URLs with either encoding.
+
 The sound effects are recorded CC0 samples, stored as 8 kHz mono ADPCM. [Recording credits](public/CREDITS.txt) · [Roboto Condensed font license](FONT-LICENSE.txt) · [GLM license](include/glm/LICENSE)

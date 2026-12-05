@@ -63,6 +63,7 @@ EM_JS(unsigned,runSeed,(),{return crypto.getRandomValues(new Uint32Array(1))[0];
 extern "C" {
 EMSCRIPTEN_KEEPALIVE void gameKey(int k,int down,int repeat){inputKey(k,down,repeat);}
 EMSCRIPTEN_KEEPALIVE void gamePointer(int event,float x,float y,int finger){pointer(event,x,y,finger);}
+EMSCRIPTEN_KEEPALIVE void gameWake(){renderRequested=true;}
 EMSCRIPTEN_KEEPALIVE void gameBlur(){clearInput();pauseRun();}
 EMSCRIPTEN_KEEPALIVE int gameScreen(){return int(screen);}
 EMSCRIPTEN_KEEPALIVE float gameValue(int i){
@@ -89,7 +90,8 @@ EM_JS(void,bindInput,(),{
    let r=c.getBoundingClientRect();_gamePointer(n,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,e.pointerType!=='mouse');if(n>=2)p=null;});
  }
  c.addEventListener('pointerleave',e=>{if(p===null&&e.pointerType==='mouse')_gamePointer(1,-1,-1,0);});
- window.addEventListener('blur',()=>{p=null;_gameBlur();});document.addEventListener('visibilitychange',()=>{if(document.hidden){p=null;_gameBlur();}});
+ window.addEventListener('focus',()=>_gameWake());
+ window.addEventListener('blur',()=>{p=null;_gameBlur();});document.addEventListener('visibilitychange',()=>{if(document.hidden){p=null;_gameBlur();}else _gameWake();});
 });
 static bool frameWeb(double now,void*){
  static double prev=now;double w,h;emscripten_get_element_css_size("#canvas",&w,&h);
@@ -164,7 +166,10 @@ int main(){
   int w,h,lw,lh;SDL_GL_GetDrawableSize(win,&w,&h);SDL_GetWindowSize(win,&lw,&lh);resizeGame(w,h);
   SDL_Event e;while(SDL_PollEvent(&e)){
    if(e.type==SDL_QUIT)running=false;
-   if(e.type==SDL_WINDOWEVENT&&e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){clearInput();pauseRun();}
+   if(e.type==SDL_WINDOWEVENT){
+    renderRequested=true;
+    if(e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){clearInput();pauseRun();}
+   }
    if(e.type==SDL_KEYDOWN||e.type==SDL_KEYUP){
     int sym=e.key.keysym.sym,k=-1;
     if(sym==SDLK_F11&&e.type==SDL_KEYDOWN&&!e.key.repeat){Uint32 flags=SDL_GetWindowFlags(win);
@@ -178,8 +183,8 @@ int main(){
    if(e.type==SDL_MOUSEMOTION&&e.motion.which!=SDL_TOUCH_MOUSEID)pointer(1,float(e.motion.x)/lw,float(e.motion.y)/lh,false);
    if(e.type==SDL_FINGERDOWN||e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP)pointer(e.type==SDL_FINGERDOWN?0:e.type==SDL_FINGERMOTION?1:2,e.tfinger.x,e.tfinger.y,true);
   }
-  double now=SDL_GetPerformanceCounter();runFrame((now-last)/SDL_GetPerformanceFrequency());last=now;
-  SDL_GL_SwapWindow(win);
+  double now=SDL_GetPerformanceCounter();bool presented=runFrame((now-last)/SDL_GetPerformanceFrequency());last=now;
+  if(presented)SDL_GL_SwapWindow(win);else SDL_Delay(8);
  }
  checkpoint();SDL_Quit();return 0;
 }
