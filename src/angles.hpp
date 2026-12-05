@@ -39,14 +39,14 @@ static std::vector<unsigned char> generateChessAtlas(){
     // Red stores the tone, with reserved values for transparency and accent. Green stores signed sprite
     // depth mapped to a byte. A zero byte denotes empty coverage.
     std::vector<unsigned char> result(width*height*2);
-    std::array<float,tileSize*tileSize> depth;
-    std::array<unsigned char,tileSize*tileSize> tone;
+    std::vector<float> depth(tileSize*tileSize);
+    std::vector<unsigned char> tone(tileSize*tileSize);
     for(int type=0;type<4;type++){
       Mesh mesh=pieceMesh(type);
       for(int tier=0;tier<tiers;tier++)for(int view=0;view<views;view++){
         float az=view*2*Pi/views,el=glm::radians(tier==3?74.f:10.f+20*tier);
         vec3 right(cosf(az),0,-sinf(az)),front(sinf(az)*cosf(el),sinf(el),cosf(az)*cosf(el)),up=glm::cross(front,right);
-        depth.fill(-1000);
+        std::fill(depth.begin(),depth.end(),-1000);
         for(size_t i=0;i<mesh.size();i+=3){
           vec3 a=mesh[i].p,b=mesh[i+1].p,c=mesh[i+2].p;
           auto project=[&](vec3 p){return vec2(56+glm::dot(p,right),83-glm::dot(p,up));};

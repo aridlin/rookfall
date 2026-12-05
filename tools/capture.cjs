@@ -156,10 +156,16 @@ async function main() {
     await once(server, 'listening');
     browser = await chromium.launch({ executablePath: process.env.CHROME_PATH, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
     const page = await browser.newPage({ viewport });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', message => {
+      if (/WebGL.*(?:INVALID_|OUT_OF_MEMORY)/.test(message.text())) errors.push(message.text());
+    });
     await page.addInitScript(setupCapture);
     await page.goto('http://127.0.0.1:' + server.address().port);
     await page.waitForFunction(() => window.Module?._gameScreen?.() === 0, null, { polling: 100 });
     await capture(page, tmp);
+    if (errors.length) throw Error(errors.slice(0, 3).join("\n"));
   } finally {
     await browser?.close();
     server.close();

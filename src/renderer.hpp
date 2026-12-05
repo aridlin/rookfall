@@ -56,7 +56,7 @@ struct CirclePoint {float x,y,shade;};
 static const std::array<CirclePoint,49>& unitCircle(int segments){
  // Meshes use at most 48 sides. Each sector is shared by the caps, wall and shading.
  static const auto circles=[]{
-  std::array<std::array<CirclePoint,49>,49> data{};
+  std::vector<std::array<CirclePoint,49>> data(49);
   for(int sides=3;sides<=48;sides++)for(int i=0;i<=sides;i++){
    float angle=i*2*Pi/sides;
    data[sides][i]={cosf(angle),sinf(angle),.68f+.32f*(.5f+.5f*cosf(angle+.7f))};
