@@ -1,4 +1,4 @@
-Recorded sounds, edited for Rookfall and lossily encoded:
+Recorded sounds edited for Rookfall:
 Black Lodge Games, 27 Metal Audio Samples (CC0)
 https://opengameart.org/content/27-metal-audio-samples-sfx
 TinyWorlds, Different steps on wood, stone, leaves, gravel and mud (CC0; recordings from pdsounds.org)
@@ -13,4 +13,4 @@ and TinyWorlds' wood03 on percussion. The reel and menu latch use metal_grit_02
 and dull_metal_collision_03. The source recordings are CC0.
 
 The combat layers, chess moves, checkmate, iris and pickup cues reuse cuts of
-these same wood and metal recordings. The game stores the source clips as 8 kHz ADPCM.
+these same recordings. The game embeds the edited clips as 32 kHz, 16-bit PCM.

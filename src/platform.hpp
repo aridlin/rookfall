@@ -23,10 +23,10 @@ EM_JS(void,webWake,(),{
  }
  if(Module.audio.state!=="running"&&Module.audio.state!=="closed")Module.audio.resume().catch(()=>{});}catch(e){}
 });
-EM_JS(void,webClip,(int id,const float* samples,int length,float gain),{
+EM_JS(void,webClip,(int id,const float* samples,int length,int sampleRate,float gain),{
  let ctx=Module.audio;if(!ctx||ctx.state!=="running")return;
  let buffer=Module.sounds[id];
- if(!buffer){buffer=ctx.createBuffer(1,length,8000);buffer.copyToChannel(HEAPF32.subarray(samples>>2,(samples>>2)+length),0);Module.sounds[id]=buffer;}
+ if(!buffer){buffer=ctx.createBuffer(1,length,sampleRate);buffer.copyToChannel(HEAPF32.subarray(samples>>2,(samples>>2)+length),0);Module.sounds[id]=buffer;}
  let node=ctx.createBufferSource(),volume=ctx.createGain();
  node.buffer=buffer;volume.gain.value=gain;
  node.connect(volume);volume.connect(Module.audioLimiter||ctx.destination);
@@ -34,7 +34,7 @@ EM_JS(void,webClip,(int id,const float* samples,int length,float gain),{
  node.start();
 });
 void audioWake(){webWake();}
-void playClip(int id,float gain,bool){webClip(id,clips[id].data(),clips[id].size(),gain);}
+void playClip(int id,float gain,bool){webClip(id,clips[id].data(),clips[id].size(),audioSampleRate,gain);}
 EM_JS(int,readPref,(int n),{try{return Number(localStorage.getItem('rookfall.cpp.'+n)?? ((n===1||n===5)?1:0))|0;}catch(e){return (n===1||n===5)?1:0;}});
 EM_JS(void,writePref,(int n,int value),{try{localStorage.setItem('rookfall.cpp.'+n,value);}catch(e){}});
 void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,music);}
@@ -191,7 +191,7 @@ static void mixAudio(void*,Uint8* bytes,int size){
 }
 static void openAudio(){
  if(device)return;
- SDL_AudioSpec want{};want.freq=8000;want.format=AUDIO_F32SYS;want.channels=1;want.samples=256;want.callback=mixAudio;
+ SDL_AudioSpec want{};want.freq=audioSampleRate;want.format=AUDIO_F32SYS;want.channels=1;want.samples=512;want.callback=mixAudio;
  device=SDL_OpenAudioDevice(nullptr,0,&want,nullptr,0);
 }
 void audioWake(){
@@ -203,7 +203,7 @@ void playClip(int id,float gain,bool musical){
  openAudio();
  if(!device)return;
  SDL_LockAudioDevice(device);voices[musical][nextVoice[musical]++%8]={id,0,gain};SDL_UnlockAudioDevice(device);
- audioUntil=std::max(audioUntil,SDL_GetTicks64()+Uint64((clips[id].size()+7)/8)+600);
+ audioUntil=std::max(audioUntil,SDL_GetTicks64()+Uint64(clipMilliseconds(id))+600);
  if(!audioRunning){SDL_PauseAudioDevice(device,0);audioRunning=true;}
 }
 static int waitForAudioTail(bool suspended=false){

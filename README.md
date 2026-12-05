@@ -72,4 +72,4 @@ If Emscripten or Chromium lives outside your shell path, set `git config rookfal
 
 On Apache, the versioned preview can use [the compression config](tools/apache-compression.conf) as its `.htaccess`. Provide `rook-runtime.js.gz` and `rook-runtime.wasm.gz` alongside the original files. The browser loads the ordinary runtime URLs with either encoding.
 
-The sound effects are recorded CC0 samples, stored as 8 kHz mono ADPCM. [Recording credits](public/CREDITS.txt) · [Roboto Condensed font license](FONT-LICENSE.txt) · [GLM license](include/glm/LICENSE)
+The sound effects and score use recorded CC0 samples embedded as 32 kHz, 16-bit mono PCM. [Recording credits](public/CREDITS.txt) · [Sample bank recipe](tools/bake-recordings.py) · [Roboto Condensed font license](FONT-LICENSE.txt) · [GLM license](include/glm/LICENSE)

@@ -28,6 +28,7 @@ function setupCapture() {
     return getRandom(a);
   };
   window.audioEvents = [];
+  window.captureSampleRate = 0;
   window.clips = {};
   const start = AudioBufferSourceNode.prototype.start;
   const connect = AudioBufferSourceNode.prototype.connect;
@@ -39,6 +40,9 @@ function setupCapture() {
   AudioBufferSourceNode.prototype.start = function (...args) {
     const id = Module.sounds.indexOf(this.buffer);
     if (id >= 0) {
+      if (window.captureSampleRate && this.buffer.sampleRate !== window.captureSampleRate)
+        throw Error('Capture received mixed audio sample rates');
+      window.captureSampleRate = this.buffer.sampleRate;
       audioEvents.push([window.captureFrame, id, gains.get(this)?.gain.value ?? 1]);
       clips[id] ??= Array.from(this.buffer.getChannelData(0));
     }
@@ -126,18 +130,25 @@ async function capture(page, tmp) {
     }
   } finally { enc.stdin.end(); }
   if ((await finished)[0] !== 0) throw Error('Video encoding failed');
-  const { audioEvents, clips } = await page.evaluate(() => ({ audioEvents, clips }));
+  const { audioEvents, clips, sampleRate } = await page.evaluate(
+    () => ({ audioEvents, clips, sampleRate: window.captureSampleRate }));
   if (!fs.existsSync(path.join(media, 'selfie.png')) || !fs.existsSync(path.join(media, 'workshop.png')) || !fs.existsSync(path.join(media, 'settings.png')) || !savedDraft || !sawHit || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
     throw Error('Capture did not reach the second floor with combat, upgrades and recorded audio');
-  const pcm = new Float32Array(Math.round(frames * 8000 / fps));
+  const pcm = new Float32Array(Math.round(frames * sampleRate / fps));
   for (const [frame, sample, gain] of audioEvents) {
-    const at = Math.round(frame * 8000 / fps);
+    const at = Math.round(frame * sampleRate / fps);
     for (let i = 0; i < clips[sample].length && at + i < pcm.length; i++) pcm[at + i] += clips[sample][i] * gain;
+  }
+  let peak = 0;
+  for (const sample of pcm) peak = Math.max(peak, Math.abs(sample));
+  if (peak > .98) {
+    const scale = .98 / peak;
+    for (let i = 0; i < pcm.length; i++) pcm[i] *= scale;
   }
   const audio = path.join(tmp, 'audio.f32');
   fs.writeFileSync(audio, Buffer.from(pcm.buffer));
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', video, '-f', 'f32le', '-ar', '8000', '-ac', '1',
-    '-i', audio, '-c:v', 'copy', '-c:a', 'aac', '-ar', '32000', '-b:a', '32k', '-movflags', '+faststart',
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', video, '-f', 'f32le', '-ar', String(sampleRate), '-ac', '1',
+    '-i', audio, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart',
     path.join(media, 'demo.mp4')]);
   console.log('Captured', frames, 'frames and', audioEvents.length, 'sound cues.');
 }
