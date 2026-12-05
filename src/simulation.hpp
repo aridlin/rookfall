@@ -80,6 +80,8 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift){
  amount+=court.temper;
  if(u.kind==4){
   amount+=ranks[CrownBreaker];
+  if(court.gatekeeper()&&court.warning>0)amount=std::max(1,(amount+2)/3);
+  if(court.hollowKnight()&&u.y>.45f)return;
   // Later monarchs shrug off part of a clustered impact. The first
   // strike of each burst still gets full value, including promotion damage.
   if(court.floor>=3&&u.stun>0)amount=std::max(1,(amount+1)/2);
@@ -173,7 +175,7 @@ extern "C" void tick(float dt,float mx,float mz){
  stepMint(dt);if(g.mode!=1)return;
  float nearest=100,ax=0,az=-1;g.inv=clamp(g.inv-dt,0,2);
  for(int i=0;i<N;i++){auto &u=units[i];u.dust=clamp(u.dust-dt,0,1);if(u.hp<=0&&u.dead<=0)continue;
- if(u.y>0||u.vy>0){u.y+=u.vy*dt;u.vy-=11*dt;if(u.y<=0){u.y=u.vy=0;u.dust=.52f;}}
+ if(u.kind!=4&&(u.y>0||u.vy>0)){u.y+=u.vy*dt;u.vy-=11*dt;if(u.y<=0){u.y=u.vy=0;u.dust=.52f;}}
  float dx=g.x-u.x,dz=g.z-u.z,d=sqrtf_(dx*dx+dz*dz)+.0001f;
  if(u.hp<=0){u.dead-=dt;}else{
  bool sight=d<8&&dungeon.clear(u.x,u.z,g.x,g.z,.09f);

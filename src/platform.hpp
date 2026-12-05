@@ -64,7 +64,7 @@ static void setSoundtrack(int track,bool playing){
  if(playing)webWake();
  webSoundtrack(soundtracks[track].file,playing,soundtrackGain);
 }
-EM_JS(int,readPref,(int n),{try{return Number(localStorage.getItem('rookfall.cpp.'+n)?? ((n===1||n===5)?1:0))|0;}catch(e){return (n===1||n===5)?1:0;}});
+EM_JS(int,readPref,(int n),{try{return Number(localStorage.getItem('rookfall.cpp.'+n)?? (n===1?1:n===5?-1:0))|0;}catch(e){return n===1?1:n===5?-1:0;}});
 EM_JS(void,writePref,(int n,int value),{try{localStorage.setItem('rookfall.cpp.'+n,value);}catch(e){}});
 void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);}
 EM_JS(int,slotLength,(),{
@@ -132,11 +132,12 @@ EMSCRIPTEN_KEEPALIVE float gameValue(int i){
   return goal?(i==18?goal->x:goal->z):(i==18?g.x:g.z);
  }
  if(i>=20&&i<23)return offers[i-20];
- switch(i){case 0:return g.x;case 1:return g.z;case 2:return g.level;case 3:return g.swing;case 4:return g.kills;case 5:return rig.body.y;case 6:return g.serial;case 7:return g.weapon;case 8:return accent;case 9:return sound;case 10:return court.floor;case 11:return court.seals;case 12:return units[kingSlot].hp;case 13:return court.hits;case 14:return g.hp;case 15:return court.summoned;case 16:return court.defeated;case 17:return g.clock;case 23:return ditherCells[ditherIndex];case 24:return perf.enabled;case 25:return perf.count;default:return 0;}
+ switch(i){case 0:return g.x;case 1:return g.z;case 2:return g.level;case 3:return g.swing;case 4:return g.kills;case 5:return rig.body.y;case 6:return g.serial;case 7:return g.weapon;case 8:return accent;case 9:return sound;case 10:return court.floor;case 11:return court.seals;case 12:return units[kingSlot].hp;case 13:return court.hits;case 14:return g.hp;case 15:return court.summoned;case 16:return court.defeated;case 17:return g.clock;case 23:return ditherCells[ditherIndex];case 24:return perf.enabled;case 25:return perf.count;case 26:return castleCooldown;case 27:return float(profile.awards&0xffff);case 28:return brassPartyAge;case 29:return court.bossPhase();case 30:return profile.brass;default:return 0;}
 }
 }
 EM_JS(void,bindInput,(),{
  let c=document.getElementById('canvas'),p=null;
+ const touchPointers=new Set();
  function reportSize(){
   const bounds=c.getBoundingClientRect();
   _gameResize(bounds.width,bounds.height);
@@ -147,13 +148,25 @@ EM_JS(void,bindInput,(),{
  let codes={KeyA:0,ArrowLeft:0,KeyD:1,ArrowRight:1,KeyW:2,ArrowUp:2,KeyS:3,ArrowDown:3,Enter:4,Space:4,Escape:5,KeyP:5,Digit1:6,Digit2:7,Digit3:8,F3:9,KeyC:10,KeyH:11};
  for(let name of ['keydown','keyup'])window.addEventListener(name,e=>{if(e.code in codes){e.preventDefault();_gameKey(codes[e.code],name==='keydown',e.repeat);}});
  for(let [n,event] of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'].entries()){
-  c.addEventListener(event,e=>{if(n===0){if(p!==null||e.button!==0)return;p=e.pointerId;c.setPointerCapture(p);c.focus();}else if(p!==e.pointerId&&!(n===1&&p===null&&e.pointerType==='mouse'))return;
-   let r=c.getBoundingClientRect();_gamePointer(n,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,e.pointerType!=='mouse');if(n>=2)p=null;});
+  c.addEventListener(event,e=>{
+   const isTouch=e.pointerType==='touch';
+   if(isTouch&&n>=2)touchPointers.delete(e.pointerId);
+   if(n===0){
+    if(e.button!==0)return;
+    if(isTouch){touchPointers.add(e.pointerId);c.setPointerCapture(e.pointerId);}
+    if(p!==null){if(isTouch&&touchPointers.size===2)_gamePointer(4,0,0,1);return;}
+    if(isTouch&&touchPointers.size>1)return;
+    p=e.pointerId;c.setPointerCapture(p);c.focus();
+   }else if(p!==e.pointerId&&!(n===1&&p===null&&e.pointerType==='mouse'))return;
+   const r=c.getBoundingClientRect();
+   _gamePointer(n,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,e.pointerType!=='mouse');
+   if(n>=2)p=null;
+  });
  }
  c.addEventListener('pointerleave',e=>{if(p===null&&e.pointerType==='mouse')_gamePointer(1,-1,-1,0);});
- c.addEventListener('webglcontextlost',()=>{p=null;});
+ c.addEventListener('webglcontextlost',()=>{p=null;touchPointers.clear();});
  window.addEventListener('focus',()=>_gameWake());
- window.addEventListener('blur',()=>{p=null;_gameBlur();});document.addEventListener('visibilitychange',()=>{if(document.hidden){p=null;_gameBlur();}else _gameWake();});
+ window.addEventListener('blur',()=>{p=null;touchPointers.clear();_gameBlur();});document.addEventListener('visibilitychange',()=>{if(document.hidden){p=null;touchPointers.clear();_gameBlur();}else _gameWake();});
  const runtime=document.querySelector('script[src$="/rook-runtime.js"]')?.getAttribute("src");
  const releaseRuntime=path=>{
   const [folder,file,extra]=(path||"").split("/");
@@ -308,7 +321,7 @@ static void printLaunchInfo(const char* body){
 }
 static void loadDesktopPrefs(){
  if(FILE* f=fopen(prefs().c_str(),"r")){
-  int a,s,b,d=1,graph=0,m=1,sync=1,full=1;
+  int a,s,b,d=1,graph=0,m=defaultSoundtrack,sync=1,full=1;
   if(fscanf(f,"%d%d%d%d%d%d%d%d",&a,&s,&b,&d,&graph,&m,&sync,&full)>=3){
    accent=std::clamp(a,0,accentCount-1);sound=s!=0;best=b;ditherIndex=std::clamp(d,0,5);
    perf.enabled=graph!=0;soundtrack=loadSoundtrack(m);frameSync=sync!=0;borderless=full!=0;
@@ -396,6 +409,8 @@ int main(int argc,char** argv){
  double interval=presentInterval();
  double last=SDL_GetPerformanceCounter(),nextPresent=last;
  bool running=true,suspended=false;
+ std::vector<SDL_FingerID> fingers;
+ SDL_FingerID primaryFinger=0;bool hasPrimaryFinger=false;
  int wait=0;
  while(running){
   if(wait<0)SDL_WaitEvent(nullptr);
@@ -412,7 +427,7 @@ int main(int argc,char** argv){
    if(e.type==SDL_WINDOWEVENT){
     renderRequested=true;
     if(e.window.event==SDL_WINDOWEVENT_DISPLAY_CHANGED)interval=presentInterval();
-    if(e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){clearInput();pauseRun();refreshSoundtrack(false);}
+    if(e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){fingers.clear();hasPrimaryFinger=false;clearInput();pauseRun();refreshSoundtrack(false);}
     if(e.window.event==SDL_WINDOWEVENT_FOCUS_GAINED)refreshSoundtrack();
    }
    if(e.type==SDL_KEYDOWN||e.type==SDL_KEYUP){
@@ -425,7 +440,19 @@ int main(int argc,char** argv){
    }
    if(e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP){if(e.button.which!=SDL_TOUCH_MOUSEID&&e.button.button==SDL_BUTTON_LEFT)pointer(e.type==SDL_MOUSEBUTTONDOWN?0:2,float(e.button.x)/lw,float(e.button.y)/lh,false);}
    if(e.type==SDL_MOUSEMOTION&&e.motion.which!=SDL_TOUCH_MOUSEID)pointer(1,float(e.motion.x)/lw,float(e.motion.y)/lh,false);
-   if(e.type==SDL_FINGERDOWN||e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP)pointer(e.type==SDL_FINGERDOWN?0:e.type==SDL_FINGERMOTION?1:2,e.tfinger.x,e.tfinger.y,true);
+   if(e.type==SDL_FINGERDOWN||e.type==SDL_FINGERMOTION||e.type==SDL_FINGERUP){
+    auto id=e.tfinger.fingerId;
+    if(e.type==SDL_FINGERDOWN){
+     fingers.push_back(id);
+     if(fingers.size()==1){primaryFinger=id;hasPrimaryFinger=true;}
+     else if(fingers.size()==2&&hasPrimaryFinger)pointer(4,0,0,true);
+    }
+    if(hasPrimaryFinger&&id==primaryFinger){
+     pointer(e.type==SDL_FINGERDOWN?0:e.type==SDL_FINGERMOTION?1:2,e.tfinger.x,e.tfinger.y,true);
+     if(e.type==SDL_FINGERUP)hasPrimaryFinger=false;
+    }
+    if(e.type==SDL_FINGERUP)fingers.erase(std::remove(fingers.begin(),fingers.end(),id),fingers.end());
+   }
   }
   if(!running)break;
   double now=SDL_GetPerformanceCounter();

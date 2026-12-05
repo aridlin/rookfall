@@ -1,17 +1,17 @@
-Recorded sounds edited for Rookfall:
-Black Lodge Games, 27 Metal Audio Samples (CC0)
-https://opengameart.org/content/27-metal-audio-samples-sfx
-TinyWorlds, Different steps on wood, stone, leaves, gravel and mud (CC0; recordings from pdsounds.org)
+Recorded sound effects edited for Rookfall (CC0):
+
+StarNinjas, 10 Impact/Shield Blocks. Cardboard strikes for chair and damage cues.
+https://opengameart.org/content/10-impactshield-blocks
+Kenney, 54 Casino Sound Effects. Card handling, chip taps and UI clicks.
+https://opengameart.org/content/54-casino-sound-effects-cards-dice-chips
+Brian MacIntosh, Metal Impact Sounds (thud2.wav) and Mechanical Sounds (lightclunk2.wav).
+https://opengameart.org/content/metal-impact-sounds
+https://opengameart.org/content/mechanical-sounds
+TinyWorlds, Different steps on wood, stone, leaves, gravel and mud.
 https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
 
-Damage cue cut from Black Lodge Games' metal_grit_01 recording.
-UI lettering derived from Roboto Condensed Bold by the Roboto Project Authors (SIL Open Font License 1.1).
-
-The tuned game cues use Black Lodge Games' wobble_02. The reel and menu latch
-use metal_grit_02 and dull_metal_collision_03. The source recordings are CC0.
-
-The combat layers, chess moves, checkmate, iris and pickup cues reuse cuts of
-these same recordings. The game embeds the edited clips as 32 kHz, 16-bit PCM.
+The game uses 32 kHz mono IMA ADPCM for effects and stereo MP3 for music.
+UI lettering uses Roboto Condensed Bold by the Roboto Project Authors (SIL Open Font License 1.1).
 
 Soundtrack choices (CC0):
 Lofi Hip Hop Loop — omfgdude

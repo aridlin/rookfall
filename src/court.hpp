@@ -14,9 +14,15 @@ struct CourtState {
 struct Court : CourtState {
  std::vector<Dungeon::Cell> target;
  // Old saves have phase zero on their Iron King, including even floors.
- bool arbiter()const{return summoned?units[kingSlot].phase==-2.f:floor%3==0;}
- bool regent()const{return summoned?units[kingSlot].phase==-1.f:floor%2==0;}
- const char* bossName()const{return arbiter()?"THE ARBITER":regent()?"GLASS REGENT":"IRON KING";}
+ int bossPhase()const{return summoned?int(units[kingSlot].phase):-(floor-1)%5;}
+ bool regent()const{return bossPhase()==-1;}
+ bool arbiter()const{return bossPhase()==-2;}
+ bool gatekeeper()const{return bossPhase()==-3;}
+ bool hollowKnight()const{return bossPhase()==-4;}
+ const char* bossName()const{
+  constexpr const char* names[]={"IRON KING","GLASS REGENT","THE ARBITER","THE GATEKEEPER","HOLLOW KNIGHT"};
+  return names[std::clamp(-bossPhase(),0,4)];
+ }
  int quota()const{return std::min(4,1+floor);}
  int maxHP()const{return 6+2*vitality;}
 };
@@ -59,9 +65,9 @@ static void summonKing(){
  auto &king=units[kingSlot];king={};king.kind=4;king.x=Dungeon::center(spawnCell%Dungeon::side);
  king.z=Dungeon::center(spawnCell/Dungeon::side);int depth=std::min(court.floor-1,80);
  court.kingHealth=12+8*depth+3*std::max(0,depth-1)*std::max(0,depth-1);
- bool trial=court.arbiter();
- king.phase=trial?-2.f:court.regent()?-1.f:0.f;king.hp=court.kingHealth;court.summoned=true;court.timer=1.6f;
- if(trial){court.beat=0;g.mode=6;}
+ king.phase=float(court.bossPhase());
+ king.hp=court.kingHealth;court.summoned=true;court.timer=1.6f;
+ if(court.arbiter()){court.beat=0;g.mode=6;}
 }
 static void gather(float dt){
  for(size_t i=0;i<drops.size();){
@@ -121,8 +127,50 @@ static void markRegentCut(){
   court.target.push_back({x,z});
  }
 }
+static bool knightLeap(){return court.hollowKnight()&&court.beat%2==1;}
+static bool royalRush(){return regentSlide()||knightLeap();}
+static float royalStrikeTime(){return knightLeap()?.48f:regentSlide()?.36f:.26f;}
+
+static void markGatekeeper(Dungeon::Cell at){
+ // The marked bars leave a perpendicular escape. Use the clear axis in a corridor.
+ constexpr int axes[2][2]={{0,1},{1,0}};
+ int axis=court.beat%2,dx=axes[axis][0],dz=axes[axis][1];
+ if(!dungeon.open(at.x+dx,at.z+dz)&&!dungeon.open(at.x-dx,at.z-dz))std::swap(dx,dz);
+ for(int z=-1;z<=1;++z)for(int x=-1;x<=1;++x){
+  if(x*dz==z*dx&&(x||z))continue;
+  if(dungeon.open(at.x+x,at.z+z))court.target.push_back({at.x+x,at.z+z});
+ }
+}
+
+static bool markKnight(Unit& king){
+ auto from=Dungeon::cell(king.x,king.z);
+ auto end=from;
+ float nearest=1e9f;
+ for(int z=-2;z<=2;++z)for(int x=-2;x<=2;++x){
+  if(std::abs(x*z)!=2||!dungeon.open(from.x+x,from.z+z))continue;
+  float wx=Dungeon::center(from.x+x),wz=Dungeon::center(from.z+z);
+  if(!dungeon.clear(king.x,king.z,wx,wz,.30f))continue;
+  float distance=std::hypot(wx-g.x,wz-g.z);
+  if(distance<nearest){nearest=distance;end={from.x+x,from.z+z};}
+ }
+ if(nearest==1e9f)return false;
+ for(auto d:{Dungeon::Cell{-1,0},{1,0},{0,-1},{0,1}}){
+  if(dungeon.open(end.x+d.x,end.z+d.z))court.target.push_back({end.x+d.x,end.z+d.z});
+ }
+ court.target.push_back(end);
+ king.ax=king.x;king.az=king.z;
+ return true;
+}
+
 static void markBoard(Unit& king){
  auto c=Dungeon::cell(g.x,g.z);court.target.clear();++court.beat;
+ if(court.gatekeeper()){
+  markGatekeeper(c);court.warning=king.hp<=court.kingHealth*.5f?.99f:1.24f;return;
+ }
+ if(knightLeap()){
+  if(markKnight(king)){court.warning=.85f;return;}
+  ++court.beat;
+ }
  if(court.regent()){
   bool slide=regentSlide();
   if(slide&&!markRegentSlide(king)){++court.beat;slide=false;}
@@ -143,26 +191,31 @@ static void stepKing(Unit &king,float dt,bool sight,float dist){
  king.stun=std::max(0.f,king.stun-dt);
  bool resting=court.warning>0||court.strike>0;
  if(court.warning>0){
-  court.warning-=dt;if(court.warning<=0)court.strike=regentSlide()?.36f:.26f;
+  court.warning-=dt;if(court.warning<=0)court.strike=royalStrikeTime();
  }
  if(court.strike>0){
-  if(regentSlide()&&!court.target.empty()){
+  if(royalRush()&&!court.target.empty()){
    auto end=court.target.back();
-   float t=std::clamp(1.f-(court.strike-dt)/.36f,0.f,1.f);
+   float t=std::clamp(1.f-(court.strike-dt)/royalStrikeTime(),0.f,1.f);
    float ease=t*t*(3-2*t);
    king.x=king.ax+(Dungeon::center(end.x)-king.ax)*ease;
    king.z=king.az+(Dungeon::center(end.z)-king.az)*ease;
-   if(std::hypot(king.x-g.x,king.z-g.z)<.83f)hurtRook(king.x,king.z,2);
+   if(knightLeap()){
+    king.y=std::sin(t*3.14159265f)*1.5f;
+    if(t>=1.f){king.y=0;auto at=Dungeon::cell(g.x,g.z);
+     for(auto cell:court.target)if(at.x==cell.x&&at.z==cell.z){hurtRook(king.x,king.z,2);break;}
+    }
+   }else if(std::hypot(king.x-g.x,king.z-g.z)<.83f)hurtRook(king.x,king.z,2);
   }else{
    auto at=Dungeon::cell(g.x,g.z);
    for(auto cell:court.target)if(at.x==cell.x&&at.z==cell.z){hurtRook(king.x,king.z,2);break;}
   }
   court.strike-=dt;
-  if(court.strike<=0){court.target.clear();court.timer=regentSlide()?2.10f:(king.hp<=court.kingHealth*.5f?1.25f:1.8f);}
+  if(court.strike<=0){court.target.clear();court.timer=court.gatekeeper()?2.25f:royalRush()?2.10f:(king.hp<=court.kingHealth*.5f?1.25f:1.8f);}
  }
  if(resting)return;
  court.timer-=dt;
- if(sight&&dist<(court.regent()?6.8f:5.3f)&&court.timer<=0){markBoard(king);return;}
+ if(sight&&dist<(court.regent()||court.hollowKnight()?6.8f:5.3f)&&court.timer<=0){markBoard(king);return;}
  vec2 target=sight&&dungeon.clear(king.x,king.z,g.x,g.z,.32f)?vec2(g.x,g.z):dungeon.next(king.x,king.z);
  vec2 delta=target-vec2(king.x,king.z);float d=glm::length(delta);
  if(d>.04f&&dist>.85f){float speed=king.hp<=court.kingHealth*.5f?1.35f:1.10f;

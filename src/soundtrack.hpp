@@ -12,7 +12,7 @@ static constexpr SoundtrackChoice soundtracks[]={
  {"JAZZ","JAZZ / JAZZ N' BRASS","music-jazz.mp3"},
 };
 static constexpr int soundtrackCount=sizeof soundtracks/sizeof soundtracks[0];
-static constexpr int defaultSoundtrack=1;
+static constexpr int defaultSoundtrack=3;
 static constexpr float soundtrackGain=.52f;
 static int loadSoundtrack(int value){
  return value>=0&&value<soundtrackCount?value:defaultSoundtrack;

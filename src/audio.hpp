@@ -5,7 +5,7 @@
 #include <iterator>
 enum Clip { HammerHit, ChairHit, CardThrow, Landing, Hurt, Wood, Bass, Tine, Reel, Stamp, FirstNote,
  Shutter=FirstNote+12, BoardMove, BoardReply, BoardMate, RepairPickup, SealPickup, IrisSlide,
- HammerDrive, ChairClang, CardCut, CardStick, CastleCue, ClipCount };
+ HammerDrive, ChairClang, CardCut, CardStick, CastleCue, AwardCue, ClipCount };
 static std::vector<float> clips[ClipCount];
 static constexpr int cueSamples(float milliseconds){
  return int(milliseconds*audioSampleRate/1000.f+.5f);
@@ -13,16 +13,38 @@ static constexpr int cueSamples(float milliseconds){
 static size_t clipMilliseconds(int id){
  return (clips[id].size()*1000+audioSampleRate-1)/audioSampleRate;
 }
-static void decodeRecordings(){
- const int16_t* data[]={hammerData,chairData,cardsData,landingData,hurtData,woodData,bassData,tineData,reelData,stampData};
- const size_t counts[]={std::size(hammerData),std::size(chairData),std::size(cardsData),std::size(landingData),std::size(hurtData),
-  std::size(woodData),std::size(bassData),std::size(tineData),std::size(reelData),std::size(stampData)};
- for(int n=0;n<FirstNote;n++){
-  clips[n].resize(counts[n]);
-  std::transform(data[n],data[n]+counts[n],clips[n].begin(),[](int16_t sample){return sample/32768.f;});
+// The bake tool stores mono IMA WAV blocks without the WAV container.
+static void decodeCue(const uint8_t* data,int samples,std::vector<float>& out){
+ constexpr int stepTable[]={
+  7,8,9,10,11,12,13,14,16,17,19,21,23,25,28,31,34,37,41,45,50,55,60,66,73,80,
+  88,97,107,118,130,143,157,173,190,209,230,253,279,307,337,371,408,449,494,544,
+  598,658,724,796,876,963,1060,1166,1282,1411,1552,1707,1878,2066,2272,2499,2749,
+  3024,3327,3660,4026,4428,4871,5358,5894,6484,7132,7845,8630,9493,10442,11487,
+  12635,13899,15289,16818,18500,20350,22385,24623,27086,29794,32767
+ };
+ constexpr int indexDelta[]={-1,-1,-1,-1,2,4,6,8};
+ out.resize(samples);
+ for(int n=0;n<samples;data+=256){
+  int value=(int(data[0])|(int(data[1])<<8));if(value>=32768)value-=65536;
+  int index=std::min(int(data[2]),88);
+  out[n++]=value/32768.f;
+  for(int j=0;j<504&&n<samples;++j){
+   int nibble=(data[4+j/2]>>((j%2)*4))&15;
+   int magnitude=nibble&7;
+   int difference=((2*magnitude+1)*stepTable[index])>>3;
+   value=std::clamp(value+(nibble&8?-difference:difference),-32768,32767);
+   index=std::clamp(index+indexDelta[magnitude],0,88);
+   out[n++]=value/32768.f;
+  }
  }
+}
+static void decodeRecordings(){
+ const uint8_t* data[]={hammerData,chairData,cardsData,landingData,hurtData,woodData,bassData,tineData,reelData,stampData};
+ const int counts[]={hammerSamples,chairSamples,cardsSamples,landingSamples,hurtSamples,woodSamples,
+  bassSamples,tineSamples,reelSamples,stampSamples};
+ for(int n=0;n<FirstNote;n++)decodeCue(data[n],counts[n],clips[n]);
 
- // Tune the struck metal recording by changing playback speed once at startup.
+ // Pitch-shift the recorded chip tap for pickup and achievement cues.
  constexpr float hz[]={110,130.81f,146.83f,164.81f,174.61f,196,220,261.63f,293.66f,329.63f,349.23f,392};
  for(int n=0;n<12;n++){
   const auto& original=clips[Tine];auto& dest=clips[FirstNote+n];
@@ -69,15 +91,17 @@ static void decodeRecordings(){
  layer(SealPickup,FirstNote+9,17.5f,113.75f,.91f,.38f);
  layer(IrisSlide,Reel,0,68.125f,1.36f,.42f);
  layer(IrisSlide,Wood,36.875f,50,.82f,.42f);
- layer(HammerDrive,HammerHit,0,168.75f,1.02f,.76f);
- layer(HammerDrive,Bass,2.25f,137.5f,.76f,.38f);
- layer(HammerDrive,Stamp,41.25f,53.75f,1.31f,.29f);
+ layer(HammerDrive,HammerHit,0,181,1.f,.82f);
+ layer(HammerDrive,ChairHit,4,66,.85f,.28f);
+ layer(HammerDrive,Reel,36,65,1.15f,.23f);
  layer(ChairClang,ChairHit,0,117.5f,1.13f,.64f);
- layer(ChairClang,Stamp,7.5f,81.25f,.73f,.37f);
+ layer(ChairClang,Reel,5,60,1.20f,.34f);
  layer(CardCut,CardThrow,0,77.5f,1.47f,.67f);
- layer(CardCut,Wood,15,31.875f,1.32f,.27f);
+ layer(CardCut,CardThrow,19,46,.93f,.20f);
  layer(CardStick,Wood,0,38.125f,1.55f,.52f);
  layer(CardStick,Stamp,1.5f,31.875f,1.74f,.24f);
- layer(CastleCue,Reel,0,65,1.33f,.49f);
- layer(CastleCue,Wood,11.25f,56.25f,.98f,.38f);
+ layer(CastleCue,CardThrow,0,80,1.22f,.64f);
+ layer(CastleCue,Wood,18,56.25f,.98f,.38f);
+ layer(AwardCue,FirstNote+5,0,105,1.f,.46f);
+ layer(AwardCue,FirstNote+9,77,125,1.f,.58f);
 }

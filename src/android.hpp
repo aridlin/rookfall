@@ -159,7 +159,7 @@ static int32_t androidInput(android_app*,AInputEvent* e){
  if(type==AMOTION_EVENT_ACTION_MOVE){for(idx=0;idx<AMotionEvent_getPointerCount(e);idx++)if(AMotionEvent_getPointerId(e,idx)==fingerId)break;}
  if(idx>=AMotionEvent_getPointerCount(e))return 1;
  int id=AMotionEvent_getPointerId(e,idx),phase=1;
- if(type==AMOTION_EVENT_ACTION_DOWN||type==AMOTION_EVENT_ACTION_POINTER_DOWN){if(fingerId>=0)return 1;fingerId=id;phase=0;}
+ if(type==AMOTION_EVENT_ACTION_DOWN||type==AMOTION_EVENT_ACTION_POINTER_DOWN){if(fingerId>=0){if(AMotionEvent_getPointerCount(e)==2)pointer(4,0,0,true);return 1;}fingerId=id;phase=0;}
  else if(type==AMOTION_EVENT_ACTION_UP||type==AMOTION_EVENT_ACTION_POINTER_UP)phase=2;
  if(id!=fingerId)return 1;
  pointer(phase,AMotionEvent_getX(e,idx)/fw,AMotionEvent_getY(e,idx)/fh,true);if(phase==2)fingerId=-1;return 1;

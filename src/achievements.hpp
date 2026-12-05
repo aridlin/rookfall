@@ -1,0 +1,36 @@
+#pragma once
+
+enum Award { FirstCapture, FirstCastle, FirstMint, RoyalCapture, PuzzleMate, DeepCourt,
+             WorkshopFit, FullWorkshop, GateBroken, KnightFallen, AwardCount };
+struct AwardInfo { const char* name; const char* goal; int icon; };
+static constexpr AwardInfo awards[]={
+ {"FIRST CAPTURE","TAKE YOUR FIRST PIECE",Hammer},
+ {"SAFE SQUARE","CASTLE FOR THE FIRST TIME",QuickCastle},
+ {"FRESH PRESS","FINISH A BRASS MINT",MintDies},
+ {"CROWN TAKEN","DEFEAT A DUNGEON BOSS",CrownBreaker},
+ {"CHECKMATE","SOLVE THE ARBITER'S TRIAL",Piercing},
+ {"DEEP COURT","REACH FLOOR SIX",Plating},
+ {"FITTED OUT","BUY A WORKSHOP ITEM",Spring},
+ {"FULL WORKSHOP","OWN EVERY WORKSHOP ITEM",SteelSpool},
+ {"OPEN THE GATES","DEFEAT THE GATEKEEPER",WideSweep},
+ {"GROUNDED","DEFEAT THE HOLLOW KNIGHT",Grounding}
+};
+static_assert(std::size(awards)==AwardCount&&AwardCount<32);
+static int awardQueue[AwardCount],awardRead=0,awardWrite=0;
+static constexpr float awardDuration=3.8f;
+static float awardAge=0;
+static bool unlockedAward(int id){return (profile.awards&(1u<<id))!=0;}
+static bool unlockAward(Award id){
+ if(unlockedAward(id))return false;
+ profile.awards|=1u<<id;
+ awardQueue[awardWrite++]=id;
+ renderRequested=true;
+ return true;
+}
+static void tickAwards(float dt){
+ if(awardRead==awardWrite)return;
+ if(awardAge==0&&sound)playClip(AwardCue,.52f);
+ awardAge+=dt;
+ if(awardAge>=awardDuration){++awardRead;awardAge=0;}
+ renderRequested=true;
+}

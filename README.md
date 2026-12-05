@@ -15,6 +15,8 @@ A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile che
 
 [![The soundtrack dropdown in the game's Settings](media/soundtrack.png)](media/demo.mp4)
 
+[![The expanded workshop](media/workshop-gear.png)](media/demo.mp4) · [Achievement log](media/achievements.png)
+
 The Git hook records the staged game when its source, assets, or capture tools change and commits the new media alongside the update. Each revision of this README shows its own screenshots.
 
 ## Play
@@ -33,11 +35,11 @@ On every third floor, **the Arbiter** challenges you to three chess positions. P
 
 The ceiling camera also carries a **selfie stick**. Press C during a run or choose Selfie Camera from Pause. Cycle the pose with Left/Right or tap its name, then press Enter on Snap or tap the shutter to save the picture. The dungeon waits while the spider gets the shot. Desktop saves PNGs in Pictures/Rookfall. The browser downloads the PNG, Android 10 and later adds it to the photo library, and Android 8–9 opens the system save dialog.
 
-**Brass** carries across runs. Earn one per four captures and six more for each boss. In the Workshop, eight brass unlocks the steel yo-yo and twelve buys two extra starting health. The yo-yo can strike on both legs of a throw. Move while it is out to change the return lane. Its Long String and Ratchet Return upgrades extend the throw and strengthen the catch. Castle Bearings cost ten brass and grant a faster castle from the start. The nine-brass Scavenger Coil increases your starting pickup reach. At a level-up, two brass redraws the hand. Draft cards show their icons and Standard, Rare, or Royal tier.
+**Brass** carries across runs. Earn one per 16 captures, 12 per boss, and four per mint. Spend four to redraw at a level-up, or save for permanent gear. The Workshop carries eight items, including the Steel Yo-Yo, the Field Medkit, and the Crown Vise. Gear applies to new runs. The Workshop's Awards log keeps unlocked achievements across runs.
 
 Level 3 Throwing Cards and Marked Cards unlock **Bank Shot**. The first wall rebound marks a card with an accent corner. It hits harder and can hit a piece it already passed through.
 
-Choose lo-fi, The Rush, breakcore, jazz, or Off under Music in Settings. Selecting a track plays it immediately so you can audition it. The standalone downloads include all four tracks for offline play. The browser loads just the selected track. [Track credits and licenses](public/CREDITS.txt)
+Choose lo-fi, The Rush, breakcore, jazz, or Off under Music in Settings. Breakcore is the default. Selecting a track plays it immediately so you can audition it. The standalone downloads include all four tracks for offline play. The browser loads just the selected track. [Track credits and licenses](public/CREDITS.txt)
 
 The browser checks for a new build while on the title screen. Standalone desktop builds check for signed updates at launch and replace the executable for the next launch when its folder is writable. Linux updates use system curl and OpenSSL. Set `ROOKFALL_DISABLE_UPDATES=1` to skip desktop update checks. Android checks at launch and offers the APK download for installation through Android.
 
@@ -72,4 +74,4 @@ If Emscripten or Chromium lives outside your shell path, set `git config rookfal
 
 On Apache, the versioned preview can use [the compression config](tools/apache-compression.conf) as its `.htaccess`. Provide `rook-runtime.js.gz` and `rook-runtime.wasm.gz` alongside the original files. The browser loads the ordinary runtime URLs with either encoding.
 
-The sound effects use recorded CC0 samples embedded as 32 kHz, 16-bit mono PCM. The four CC0 soundtrack choices use stereo MP3. [Recording credits](public/CREDITS.txt) · [Sample bank recipe](tools/bake-recordings.py) · [Roboto Condensed font license](FONT-LICENSE.txt) · [GLM license](include/glm/LICENSE)
+The sound effects use recorded CC0 samples embedded as 32 kHz mono IMA ADPCM. The four CC0 soundtrack choices use stereo MP3. [Recording credits](public/CREDITS.txt) · [Sample bank recipe](tools/bake-recordings.py) · [Roboto Condensed font license](FONT-LICENSE.txt) · [GLM license](include/glm/LICENSE)

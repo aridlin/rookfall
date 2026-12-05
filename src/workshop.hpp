@@ -3,14 +3,15 @@ static void workshop(float x,float y,float w){
  char line[64];
  rect(x+10,y+38,w-20,15,black);
  snprintf(line,sizeof line,"%d BRASS",profile.brass);label(x+15,y+42,line,1,paper);
- label(x+w-95,y+42,"1 PER 4 CAPTURES",.76f,paper);
- for(int i=0;i<StockCount;i++){
+ snprintf(line,sizeof line,"GEAR %d / 2",workshopPage+1);label(x+w-58,y+42,line,.76f,paper);
+ for(int row=0;row<shopPageSize;++row){
+  int i=workshopPage*shopPageSize+row;
   const auto& item=stockItems[i];
-  const float top=y+57+35*i;
+  const float top=y+57+35*row;
   const bool owned=ownedStock(i);
-  const bool focus=i==(hovered>=0?hovered:focused);
-  const bool pressed=(pointerPress==i&&hovered==i)||keyPress==i;
-  buttons.push_back({x+10,top,w-20,32,i});
+  const bool focus=row==(hovered>=0?hovered:focused);
+  const bool pressed=(pointerPress==row&&hovered==row)||keyPress==row;
+  buttons.push_back({x+10,top,w-20,32,row});
   rect(x+12,top+2,w-22,30,black);
   float face=top+(pressed?2:0);
   rect(x+10,face,w-22,30,focus?red:black);
@@ -28,6 +29,10 @@ static void workshop(float x,float y,float w){
   if(saveError)snprintf(line,sizeof line,"SAVE FAILED / TRY AGAIN");
   else if(ownedStock(receipt))snprintf(line,sizeof line,"FITTED / AVAILABLE ON NEW RUNS");
   else snprintf(line,sizeof line,"NEED %d MORE BRASS",stockItems[receipt].cost-profile.brass);
- }else snprintf(line,sizeof line,"BOSS CAPTURE / +6 BRASS");
- label(x+11,y+201,line,.85f,black);button(StockCount,x+10,y+216,w-20,"BACK");
+ }else snprintf(line,sizeof line,"BOSS CAPTURE / +%d BRASS",bossBrass);
+ label(x+11,y+201,line,.85f,black);
+ float width=(w-28)/3;
+ button(shopPageButton,x+10,y+216,width,workshopPage?"GEAR 1":"GEAR 2");
+ button(shopAwardsButton,x+14+width,y+216,width,"AWARDS");
+ button(shopBackButton,x+18+2*width,y+216,width,"BACK");
 }

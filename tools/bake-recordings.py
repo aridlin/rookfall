@@ -1,7 +1,8 @@
-"""Bake the original CC0 archive recordings into the game's embedded PCM bank."""
+"""Bake the original CC0 archive recordings into the game's embedded IMA ADPCM bank."""
 import argparse
 from array import array
 from pathlib import Path
+import struct
 import subprocess
 import sys
 from zipfile import ZipFile
@@ -9,34 +10,33 @@ from zipfile import ZipFile
 SAMPLE_RATE = 32000
 # Name, archive, source stem, duration, playback rate, filter and peak level.
 CUES = [
-    ("hammer", "metal", "dull_metal_collision_12", .43, .76, "highpass=f=35", .70),
-    ("chair", "metal", "dull_metal_collision_06", .20, 1.14, "highpass=f=90", .93),
-    ("cards", "steps", "leaves01", .10, 1.20, "highpass=f=260", .30),
-    ("landing", "steps", "stone01", .18, .87, "highpass=f=60", .26),
-    ("hurt", "metal", "metal_grit_01", .23, .95, "highpass=f=80", .38),
-    ("wood", "steps", "wood03", .12, 1.00, "highpass=f=150,lowpass=f=8500", .90),
-    ("bass", "metal", "dull_metal_collision_10", .26, 1.00, "lowpass=f=560", .90),
-    ("tine", "metal", "wobble_02", .44, 1.00, "highpass=f=110,lowpass=f=3800", .90),
-    ("reel", "metal", "metal_grit_02", .17, 1.00, "highpass=f=220,lowpass=f=11000", .90),
-    ("stamp", "metal", "dull_metal_collision_03", .10, 1.00, "highpass=f=180,lowpass=f=5600", .90),
+    ("hammer", "clunks", "thud", .32, .86, "highpass=f=48,lowpass=f=2550", .48),
+    ("chair", "impact", "impact.6", .17, 1.08, "highpass=f=150,lowpass=f=3900", .37),
+    ("cards", "cards", "card-slide-3", .125, 1.07, "highpass=f=240,lowpass=f=5700", .24),
+    ("landing", "steps", "stone01", .14, .87, "highpass=f=75,lowpass=f=2750", .21),
+    ("hurt", "impact", "impact.3", .20, .79, "highpass=f=92,lowpass=f=2700", .34),
+    ("wood", "steps", "wood03", .115, 1.06, "highpass=f=180,lowpass=f=4100", .26),
+    ("bass", "clunks", "thud", .24, .71, "highpass=f=48,lowpass=f=570", .40),
+    ("tine", "cards", "chips-collide-2", .225, .81, "highpass=f=310,lowpass=f=2350", .27),
+    ("reel", "clunks", "clunks", .12, 1.14, "highpass=f=160,lowpass=f=3600", .30),
+    ("stamp", "cards", "card-place-2", .10, 1., "highpass=f=150,lowpass=f=4500", .29),
 ]
 
 
 def bake(archive, stem, duration, speed, filters, peak):
-    matches = [
-        name for name in archive.namelist()
-        if Path(name).stem == stem or Path(name).stem.startswith(stem + "_")
-    ]
-    if len(matches) != 1:
-        raise ValueError(f"Expected one recording for {stem}")
+    if isinstance(archive, ZipFile):
+        source_data = archive.read(next(name for name in archive.namelist() if Path(name).stem == stem))
+    else:
+        source_data = (archive / (stem + ".wav")).read_bytes()
     raw = subprocess.check_output(
         [
             "ffmpeg", "-v", "error", "-i", "pipe:0",
             "-af", f"aresample={SAMPLE_RATE},asetrate={round(SAMPLE_RATE * speed)},"
-                   f"aresample={SAMPLE_RATE},{filters}",
+                   f"aresample={SAMPLE_RATE},{filters},"
+                   "acompressor=threshold=0.16:ratio=2.2:attack=4:release=65:knee=2.5",
             "-ac", "1", "-f", "f32le", "pipe:1",
         ],
-        input=archive.read(matches[0]),
+        input=source_data,
     )
     source = array("f")
     source.frombytes(raw)
@@ -45,22 +45,33 @@ def bake(archive, stem, duration, speed, filters, peak):
     threshold = max(map(abs, source)) * .035
     onset = next(i for i, sample in enumerate(source) if abs(sample) > threshold)
     count = round(duration * SAMPLE_RATE)
-    cut = source[max(0, onset - round(.001 * SAMPLE_RATE)):][:count]
+    cut = source[max(0, onset - round(.0025 * SAMPLE_RATE)):][:count]
     cut.extend([0.0] * (count - len(cut)))
-    fade_in = max(1, round(.001 * SAMPLE_RATE))
+    fade_in = max(1, round(.0025 * SAMPLE_RATE))
     fade_out = max(1, round(.012 * SAMPLE_RATE))
     faded = [
         sample * min(1.0, i / fade_in, (count - 1 - i) / fade_out)
         for i, sample in enumerate(cut)
     ]
     gain = peak / max(map(abs, faded))
-    return [round(32767 * sample * gain) for sample in faded]
+    pcm = array("h", (round(32767 * sample * gain) for sample in faded))
+    if sys.byteorder != "little":
+        pcm.byteswap()
+    wav = subprocess.check_output(
+        ["ffmpeg", "-v", "error", "-f", "s16le", "-ar", str(SAMPLE_RATE), "-ac", "1",
+         "-i", "pipe:0", "-c:a", "adpcm_ima_wav", "-block_size", "256", "-f", "wav", "pipe:1"],
+        input=pcm.tobytes(),
+    )
+    at = 12
+    while wav[at:at+4] != b"data":
+        size = struct.unpack_from("<I", wav, at+4)[0]
+        at += 8 + size + size % 2
+    return wav[at+8:], count
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("metal", type=Path, help="Black Lodge Games metal recordings ZIP")
-    parser.add_argument("steps", type=Path, help="TinyWorlds steps recordings ZIP")
+    parser.add_argument("sources", type=Path, help="Recordings listed in public/CREDITS.txt")
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
     lines = [
@@ -69,15 +80,17 @@ def main():
         "// Generated by tools/bake-recordings.py from the sources in public/CREDITS.txt.",
         f"static constexpr int audioSampleRate={SAMPLE_RATE};",
     ]
-    with ZipFile(args.metal) as metal, ZipFile(args.steps) as steps:
-        files = {"metal": metal, "steps": steps}
+    with ZipFile(args.sources / "steps.zip") as steps, ZipFile(args.sources / "impact.zip") as impact, ZipFile(args.sources / "cards.zip") as cards:
+        files = {"steps": steps, "impact": impact, "cards": cards, "clunks": args.sources}
         for name, archive, *recipe in CUES:
-            data = bake(files[archive], *recipe)
-            lines.append(f"static constexpr int16_t {name}Data[]={{")
+            data, count = bake(files[archive], *recipe)
+            lines.append(f"static constexpr int {name}Samples={count};")
+            lines.append(f"static constexpr uint8_t {name}Data[]={{")
             for start in range(0, len(data), 24):
                 lines.append(",".join(map(str, data[start:start + 24])) + ",")
             lines.append("};")
     args.output.write_text("\n".join(lines) + "\n", encoding="ascii")
+
 
 
 if __name__ == "__main__":

@@ -22,7 +22,7 @@ struct ArbiterBoard {
  chessPuzzle::Move last{},reply{},hint{};
  ArbiterTurn turn=ArbiterTurn::White;
  int cursor=52,selected=-1,remaining=0;
- float wait=0,boardAge=0,markAge=0,moveAge=1;
+ float wait=0,boardAge=0,markAge=0,moveAge=1,hintNotice=0;
 };
 static ArbiterBoard arbiter;
 
@@ -46,6 +46,7 @@ static void winArbiter(){
  auto& judge=units[kingSlot];judge.hp=0;judge.dead=0;
  court.defeated=true;
  g.kills++;g.score+=1500*court.floor;
+ unlockAward(PuzzleMate);unlockAward(RoyalCapture);
  leaveDrop(Loot::Crown,g.x,g.z);
  g.inv=std::max(g.inv,1.5f);g.mode=1;
  flashAge=10;runIris=true;
@@ -56,6 +57,7 @@ static void advanceArbiter(float dt){
  auto& a=arbiter;
  a.boardAge+=dt;
  a.moveAge+=dt;
+ if(a.hintNotice>0){a.hintNotice=std::max(0.f,a.hintNotice-dt);if(a.hintNotice==0)renderRequested=true;}
  if(a.markAge>0){
   a.markAge=std::max(0.f,a.markAge-dt);
   if(a.markAge==0)renderRequested=true;
@@ -86,7 +88,13 @@ static void arbiterPress(int square){
  if(square==arbiterExitButton){leaveArbiter();return;}
  if(a.turn!=ArbiterTurn::White)return;
  if(square==arbiterHintButton){
-  a.hint=chessPuzzle::solution(a.board,a.remaining);
+  if(a.hint.from>=0)return;
+  if(g.hp<=1.f){a.hintNotice=1.6f;return;}
+  auto hint=chessPuzzle::solution(a.board,a.remaining);
+  if(hint.from<0)return;
+  a.hint=hint;g.hp-=1.f;++court.hits;
+  if(sound)playClip(Hurt,.63f);
+  checkpoint(true);
   return;
  }
  if(square<0||square>=64)return;

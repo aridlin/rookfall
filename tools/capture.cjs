@@ -80,6 +80,13 @@ async function capture(page, tmp) {
         await page.keyboard.press('ArrowDown');
         await page.keyboard.press('Enter');
       }
+      if (f === 33) await page.keyboard.press('ArrowRight');
+      if (f === 38) {
+        await page.keyboard.press('ArrowUp');
+        await page.keyboard.press('ArrowUp');
+        await page.keyboard.press('Enter');
+      }
+      if (f === 43) await page.keyboard.press('Escape');
       if (f === 45) {
         await page.keyboard.press('Escape');
         await page.keyboard.press('ArrowUp');
@@ -133,6 +140,8 @@ async function capture(page, tmp) {
       held = next;
       const frame = await page.screenshot({ type: 'png' });
       if (f === 100 && state.screen === 2) fs.writeFileSync(path.join(media, 'soundtrack.png'), frame);
+      if (f === 36 && state.screen === 8) fs.writeFileSync(path.join(media, 'workshop-gear.png'), frame);
+      if (f === 42 && state.screen === 11) fs.writeFileSync(path.join(media, 'achievements.png'), frame);
       if (f === 31 && state.screen === 8) fs.writeFileSync(path.join(media, 'workshop.png'), frame);
       if (f === 72 && state.screen === 2) fs.writeFileSync(path.join(media, 'settings.png'), frame);
       if (state.screen === 3 && dwell === 9 && !savedDraft) {
@@ -153,7 +162,7 @@ async function capture(page, tmp) {
   if ((await finished)[0] !== 0) throw Error('Video encoding failed');
   const { audioEvents, musicEvents, clips, sampleRate } = await page.evaluate(
     () => ({ audioEvents, musicEvents, clips, sampleRate: window.captureSampleRate }));
-  if (!musicEvents.some(([, file]) => file === 'music-lofi.mp3'))
+  if (!musicEvents.some(([, file]) => file === 'music-breakcore.mp3'))
     throw Error('Capture did not play the default soundtrack');
   if (!fs.existsSync(path.join(media, 'selfie.png')) || !fs.existsSync(path.join(media, 'workshop.png')) || !fs.existsSync(path.join(media, 'settings.png')) || !savedDraft || !sawHit || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
     throw Error('Capture did not reach the second floor with combat, upgrades and recorded audio');

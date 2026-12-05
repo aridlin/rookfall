@@ -222,6 +222,12 @@ vec3 grayInk(float shade){
   return vec3(step(ditherThreshold(),shade));
 }
 void main(){
+  if(kind>=24&&kind<30){
+    const vec3 lights[6]=vec3[6](vec3(.95,.19,.34),vec3(1.,.51,.22),vec3(1.,.84,.30),
+      vec3(.33,.86,.54),vec3(.28,.65,.95),vec3(.74,.37,.93));
+    if(level<ditherThreshold())discard;
+    outColor=vec4(lights[kind-24],1.);return;
+  }
 #ifndef OPAQUE_MAP
   gl_FragDepth=gl_FragCoord.z;
   if(kind==14||kind>=16){
