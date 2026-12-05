@@ -20,7 +20,7 @@ static void stepCastle(float dt,float mx,float mz){
  if(len>.1f)travelDirection=movement/len;
  if(castleTime<=0)return;
  float slice=std::min(dt,castleTime);
- float speed=4.f+8.f*castleTime/castleDuration;
+ float speed=(4.f+8.f*castleTime/castleDuration)*(hasRelic(LongStep)?1.33f:1.f);
  move(g.x,g.z,castleDirection.x*speed*slice,castleDirection.y*speed*slice,.35f);
  castleTime-=slice;
 }

@@ -45,7 +45,7 @@ static void leaveDrop(Loot type,float x,float z,int value=1){
 static void hurtRook(float x,float z,int amount){
  if(g.inv>0||g.hp<=0)return;
  g.inv=1.1f;
- if(ranks[Plating]&&guardTimer<=0){guardTimer=9.f-2.f*ranks[Grounding];court.block=.52f;++court.blocked;return;}
+ if((ranks[Plating]||hasRelic(QuietBell))&&guardTimer<=0){guardTimer=9.f-2.f*ranks[Grounding]-(ranks[Plating]&&hasRelic(QuietBell)?2.f:0.f);court.block=.52f;++court.blocked;return;}
  court.lastLoss=std::min(amount,int(g.hp));
  g.hp-=court.lastLoss;court.hurt=.74f;++court.hits;
  vec2 delta(x-g.x,z-g.z);float d=glm::length(delta);

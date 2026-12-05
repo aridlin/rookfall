@@ -15,7 +15,7 @@ A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile che
 
 [![The soundtrack dropdown in the game's Settings](media/soundtrack.png)](media/demo.mp4)
 
-[![The expanded workshop](media/workshop-gear.png)](media/demo.mp4) · [Achievement log](media/achievements.png)
+[![The expanded workshop](media/workshop-gear.png)](media/demo.mp4) · [Achievement log](media/achievements.png) · [Adventure Line](media/adventure-line.png)
 
 The Git hook records the staged game when its source, assets, or capture tools change and commits the new media alongside the update. Each revision of this README shows its own screenshots.
 
@@ -26,6 +26,8 @@ Move with WASD, the arrow keys, or a touch drag. Attacks fire automatically. Pic
 On desktop and Android, **Quit** on the main menu closes the game.
 
 Press Space to **castle** in your movement direction and slip through a strike. On touch, tap Castle to use your last movement direction or drag from it to aim. The meter refills in 3.4 seconds. Tower sentries lock onto a straight lane one floor down. Move aside during the wind-up, then attack while they recover.
+
+A seal or crown that has been on the floor for 30 seconds gains a direction arrow. At 60 seconds, an accent line shows a route through open rooms and hallways. Taking a crown offers three rotating **Royal Relics**. Choose one to carry through the rest of the run.
 
 Castle **into a winding-up enemy** to interrupt it. The first piece you catch takes damage and gets knocked back, and your castle recharges in half the usual time.
 

@@ -596,7 +596,7 @@ static void initGame(){
   for(int i=0;i<3;i++)glEnableVertexAttribArray(i);
  }
  glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);auto atlas=generateChessAtlas();
- glTexImage2D(GL_TEXTURE_2D,0,GL_RG8,tileSize*views,tileSize*tiers*4,0,GL_RG,GL_UNSIGNED_BYTE,atlas.data());
+ glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,tileSize*views,tileSize*tiers*4,0,GL_RGB,GL_UNSIGNED_BYTE,atlas.data());
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
  initCards();initImpact();glDisable(GL_DITHER);actorsMesh.reserve(20000);ui.reserve(21000);
 }
@@ -685,10 +685,12 @@ static void drawCards(bool upload){
  }
  glUniform1i(cardInstanced,0);
 }
+#include "loot_guide.hpp"
 static void worldActors(const mat4& vp){
  auto &m=actorsMesh;m.clear();actorSprites.clear();vec3 eye=rig.lens(),p(g.x,0,g.z);
  float phase=g.phase,load=g.serial>0&&phase<.23f?sinf(Pi*phase/.23f):0;
  const ViewVolume view(vp);
+ if(screen==Screen::Play){updateLootGuide(vp);drawLootGuide(m,view);}
  royalBoard(m);drawLoot(m,view);
  if(view.containsSphere({mintCenter.x,.4f,mintCenter.y},2.4f))drawMint(m);
  contact(m,p+vec3(0,.01,0),.55f);
@@ -702,7 +704,7 @@ static void worldActors(const mat4& vp){
  }
  piece(actorSprites,p,eye,g.heading,2,PieceSize::Rook,-.12f*load,court.hurt>.48f?21:14);
  rookOutline.assign(actorSprites.end()-6,actorSprites.end());for(auto &v:rookOutline)v.kind=20;
- if(ranks[Plating]&&guardTimer<=0)ring(m,p+vec3(0,.026f,0),.63f,.032f,0,2*Pi,1,6);
+ if((ranks[Plating]||hasRelic(QuietBell))&&guardTimer<=0)ring(m,p+vec3(0,.026f,0),.63f,.032f,0,2*Pi,1,6);
  if(echoAt>=0)ring(m,{echoX,.026f,echoZ},1.6f-3.1f*echoAt,.045f,0,2*Pi,1,6);
  for(int i=0;i<N;i++){
   auto &e=units[i];if(e.hp<=0&&e.dead<=0)continue;
@@ -960,7 +962,7 @@ static void settingsDropdown(float x,float anchor,float width){
 static void panel(){
  float ph=screen==Screen::Paused?177.f:screen==Screen::Settings?71.f+settingsStep*settingsBack:(screen==Screen::Workshop||screen==Screen::Awards)?248.f:screen==Screen::Upgrade?191.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
  rect(x-3,y-3,w+6,ph+6,red);rect(x-1,y-1,w+2,ph+2,black);rect(x,y,w,ph,paper);
- const char* title=screen==Screen::Workshop?"WORKSHOP":screen==Screen::Awards?"ACHIEVEMENTS":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"PROMOTION":screen==Screen::Upgrade?"UPGRADE":screen==Screen::Paused?"PAUSED":"RUN OVER";
+ const char* title=screen==Screen::Workshop?"WORKSHOP":screen==Screen::Awards?"ACHIEVEMENTS":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"ROYAL RELICS":screen==Screen::Upgrade?"UPGRADE":screen==Screen::Paused?"PAUSED":"RUN OVER";
  label(x+10,y+11,title,2.4f,black);rect(x+10,y+34,w-20,1,black);
  char s[64];
  if(screen==Screen::Workshop){
@@ -984,13 +986,11 @@ static void panel(){
   option(settingsBack,"BACK");
   if(settingsList>=0)settingsDropdown(x+10,y+37+settingsStep*settingsList,w-20);
  }else if(screen==Screen::Promotion||screen==Screen::Upgrade){
-  const char* titles[]={"IRON TEMPER","HEARTWOOD","LODESTONE"};
-  const char* details[]={"+1 DAMAGE TO EVERY WEAPON","+2 MAX HEALTH","PULL DROPS FROM FARTHER AWAY"};
   for(int i=0;i<3;i++){
-   bool royal=screen==Screen::Promotion;int id=royal?0:offers[i];if(id<0)continue;
+   bool royal=screen==Screen::Promotion;int id=royal?relicOffer(court.seed,i):offers[i];if(id<0)continue;
    float row=y+41+i*36;
-   const char* tier=rankOf(id)?"LV":"NEW";
-   if(royal)snprintf(s,sizeof s,"%s",titles[i]);else if(rankOf(id))snprintf(s,sizeof s,"%s / %s %d",catalog[id].title,tier,rankOf(id)+1);
+   const char* tier=!royal&&rankOf(id)?"LV":"NEW";
+   if(royal)snprintf(s,sizeof s,"%s",relics[id].name);else if(rankOf(id))snprintf(s,sizeof s,"%s / %s %d",catalog[id].title,tier,rankOf(id)+1);
    else snprintf(s,sizeof s,"%s / %s",catalog[id].title,tier);
    buttons.push_back({x+8,row,w-16,33,i});
    bool active=i==(hovered>=0?hovered:focused);
@@ -999,7 +999,7 @@ static void panel(){
    rect(x+10,faceY+2,w-18,31,black);
    rect(x+8,faceY,w-18,31,active?red:black);rect(x+9,faceY+1,w-20,29,paper);
    rect(x+9,faceY+1,24,29,active?black:paper);rect(x+32,faceY+1,1,29,active?red:black);
-   if(royal){constexpr int stamps[]={Aftershock,Plating,LongString};upgradeIcon(stamps[i],x+13,faceY+7,1,active?paper:black);}
+   if(royal)upgradeIcon(relics[id].icon,x+13,faceY+7,1,active?paper:black);
    else upgradeIcon(id,x+13,faceY+7,1,active?paper:black);
    auto rarity=royal?Rarity::Royal:catalog[id].rarity;
    const char* tierInk=rarity==Rarity::Royal?"ROYAL":rarity==Rarity::Rare?"RARE":"STANDARD";
@@ -1008,7 +1008,7 @@ static void panel(){
    rect(stampX,faceY+4,stampWidth,9,rarity==Rarity::Standard?black:red);
    label(stampX+2,faceY+6,tierInk,.59f,paper);
    if(!touch){char digit[]={char('1'+i),0};label(x+w-18,faceY+20,digit,.64f,black);}
-   label(x+37,faceY+5,s,.94f,black);label(x+37,faceY+19,royal?details[i]:detailOf(id),.77f,black);
+   label(x+37,faceY+5,s,.94f,black);label(x+37,faceY+19,royal?relics[id].detail:detailOf(id),.77f,black);
   }
   if(screen==Screen::Upgrade){
    if(redrawPulse>0&&!redrawSuccess){
@@ -1028,6 +1028,34 @@ static void panel(){
   if(saveError)snprintf(s,sizeof s,"SAVE FAILED / TRY AGAIN");
   else snprintf(s,sizeof s,"%d BRASS EARNED / %d IN BANK",runBrass(),profile.brass);label(x+10,y+62,s,.9f,red);
   button(0,x+10,y+76,w-20,"PLAY AGAIN",true);button(1,x+10,y+110,w-20,"MAIN MENU");
+ }
+}
+static void lootGuideHud(){
+ if(screen!=Screen::Play||lootGuide.age<guideArrowDelay)return;
+ vec2 direction=lootGuide.direction;
+ float distance=glm::length(direction);
+ if(distance<.025f)return;
+ direction/=distance;
+ vec2 side(-direction.y,direction.x),center(uw*.5f-17,41);
+ rect(center.x-11,center.y-11,60,22,black);
+ auto along=[&](float length,float width){
+  vec2 p=center+direction*length+side*width;
+  return vec3(p.x,p.y,0);
+ };
+ tri(ui,along(8,0),along(-6,6),along(-3,0),1,paper);
+ tri(ui,along(8,0),along(-3,0),along(-6,-6),1,paper);
+ label(center.x+12,center.y-4,lootGuide.type==Loot::Crown?"CROWN":"SEAL",.78f,paper);
+ if(lootGuide.placardVisible){
+  constexpr float width=127.f,height=15.f;
+  float px=(lootGuide.placardNdc.x+1)*uw*.5f;
+  float py=(1-lootGuide.placardNdc.y)*uh*.5f;
+  float bottom=uh-uh*bottomInsetPx/fh;
+  float x=std::clamp(px-width*.5f,7.f,uw-width-7.f);
+  float y=std::clamp(py+12,53.f,std::max(53.f,bottom-56));
+  rect(x+1,y+1,width,height,red);
+  rect(x,y,width,height,black);
+  label(x+5,y+4,"ROOKFALL ADVENTURE LINE",.81f,paper);
+  label(x+116,y+3,"TM",.43f,paper);
  }
 }
 static void hud(){
@@ -1131,6 +1159,7 @@ static void hud(){
   rect(mapX+2*(x+7)-1,mapY+2*(z+7)-1,4,4,red);rect(mapX+2*(x+7),mapY+2*(z+7),2,2,paper);
  }
  rect(mapX+13,mapY+13,4,4,red);
+ lootGuideHud();
  if(touch&&screen==Screen::Play){
   vec2 p=dragging?anchor:vec2(34,bottom-35);
   for(int j=0;j<20;j++){float a=j*Pi/10;rect(p.x+18*cosf(a),p.y+18*sinf(a),2,2,black);}

@@ -15,6 +15,7 @@ struct Run {float x,z,heading,hp,inv,clock,kills,xp,goal,level,mode,weapon,phase
 static Unit units[N]; static Shot shots[P]; static Run g;static unsigned rng;static float spawn,cool[4],recoil;
 static float random01(){rng=rng*1664525u+1013904223u;return (rng>>8)/16777216.f;}
 #include "upgrades.hpp"
+#include "relics.hpp"
 struct SpoolState { float x,z,endX,endZ; unsigned long long outbound,returning; };
 static SpoolState spool;
 static unsigned spoolStrikes,cardStrikes;
@@ -43,7 +44,7 @@ static void addUnit(){
 }
 #include "mint.hpp"
 extern "C" {
-void start(int weapon,unsigned seed){resetCastle();g={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
+void start(int weapon,unsigned seed){carriedRelics=0;resetCastle();g={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
  court=Court{};court.seed=seed;drops.clear();dungeon.generate(seed);mint={};placeMint();spawnCount=0;guardTimer=0;echoAt=-1;
  std::fill(ranks,ranks+UpgradeCount,0);std::fill(previousOffers,previousOffers+3,-1);std::fill(offers,offers+3,-1);
  recoil=0;g.hp=6;g.z=0;g.goal=3;g.level=1;g.mode=1;g.phase=5;
@@ -62,7 +63,11 @@ void pick(int slot){
 }
 void promote(int choice){
  if(g.mode!=5||choice<0||choice>2)return;
- if(choice==0)++court.temper;else if(choice==1)++court.vitality;else ++court.magnet;
+ int id=relicOffer(court.seed,choice);
+ if(id==IronSigil)++court.temper;
+ else if(id==Heartwood)++court.vitality;
+ else if(id==Lodestone)++court.magnet;
+ else carriedRelics|=1u<<id;
  resetCastle();++court.floor;court.captures=court.seals=court.issued=court.beat=0;
  court.summoned=court.defeated=false;court.warning=court.strike=court.hurt=court.block=0;
  court.arrival=1.5f;court.target.clear();drops.clear();
@@ -70,7 +75,7 @@ void promote(int choice){
  int mintBrass=mint.brass;mint={};mint.brass=mintBrass;placeMint();
  for(auto &u:units)u={};for(auto &s:shots)s={};
  spool={};g.x=g.z=0;g.inv=1.3f;g.freeze=0;g.phase=5;g.mode=1;
- g.hp=std::min(float(court.maxHP()),g.hp+1);guardTimer=recoil=0;echoAt=-1;spawn=.9f;
+ g.hp=std::min(float(court.maxHP()),g.hp+(hasRelic(AmberVial)?3:1));guardTimer=recoil=0;echoAt=-1;spawn=.9f;
  for(float &v:cool)v=0;for(int i=0;i<4;i++)addUnit();
 }
 void pauseGame(){if(g.mode==1)g.mode=4;else if(g.mode==4)g.mode=1;}
@@ -79,7 +84,7 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift){
  if(u.hp<=0)return;
  amount+=court.temper;
  if(u.kind==4){
-  amount+=ranks[CrownBreaker];
+  amount+=ranks[CrownBreaker]+(hasRelic(KingBrand)?2:0);
   if(court.gatekeeper()&&court.warning>0)amount=std::max(1,(amount+2)/3);
   if(court.hollowKnight()&&u.y>.45f)return;
   // Later monarchs shrug off part of a clustered impact. The first
@@ -114,6 +119,7 @@ static void checkCharge(vec2 before){
  }
  if(first){
   castleCanCheck=false;++castleChecks;
+  if(hasRelic(RedThread))g.xp+=2;
   damage(*first,1,dir.x,dir.y,5.4f,1.35f);
   castleCooldown=std::min(castleCooldown,castlePeriod()*.5f);
  }
@@ -242,7 +248,7 @@ extern "C" void tick(float dt,float mx,float mz){
   if(best>=0){
    attack(best,ax,az);
    constexpr float periods[]={1.62f,1.20f,1.f,1.52f};
-   cool[best]=clamp(periods[best]-.095f*weaponRank(best)-.14f*ranks[Spring],.45f,2);
+   cool[best]=clamp((periods[best]-.095f*weaponRank(best)-.14f*ranks[Spring])*(hasRelic(ClockSpring)?.82f:1.f),.45f,2);
   }
  }
  if(previous<.23f&&g.phase>=.23f&&g.weapon<2){

@@ -172,11 +172,18 @@ static Mesh makeLootModel(Loot type){
   tube(model,{0,.049f,0},{0,.072f,0},.235f,.235f,8,1,6);
   box(model,{0,.087f,0},{.23f,.025f,.075f},1,5);break;
  case Loot::Crown:
-  tube(model,{0,0,0},{0,.18f,0},.28f,.4f,8,.15f,8);
-  for(int j=0;j<5;j++){
-   float angle=j*2*Pi/5;
-   vec3 prong(.30f*cosf(angle),.17f,.30f*sinf(angle));
-   tube(model,prong,prong+vec3(0,.27f,0),.10f,.025f,5,1,6);
+  tube(model,{0,-.045f,0},{0,.065f,0},.39f,.50f,10,.12f,8);
+  tube(model,{0,.065f,0},{0,.14f,0},.50f,.49f,10,1,6);
+  tube(model,{0,.14f,0},{0,.22f,0},.49f,.52f,10,.27f,8);
+  for(int j=0;j<5;++j){
+   float angle=(j+.5f)*2*Pi/5;
+   vec3 radial(cosf(angle),0,sinf(angle)),side(-radial.z,0,radial.x);
+   vec3 base=radial*.46f+vec3(0,.18f,0),tip=radial*.63f+vec3(0,.58f,0);
+   vec3 left=base-side*.24f,right=base+side*.24f,ridge=radial*.52f+vec3(0,.27f,0);
+   tri(model,tip,left,ridge,.8f,8);
+   tri(model,tip,ridge,right,.34f,8);
+   tri(model,tip,right,left,1,6);
+   tube(model,tip-vec3(0,.01f,0),tip+vec3(0,.087f,0),.048f,.031f,5,1,6);
   }
   break;
  }
@@ -186,7 +193,7 @@ static void drawLoot(Mesh& m,const ViewVolume& view){
  static const Mesh models[]={makeLootModel(Loot::Shard),makeLootModel(Loot::Repair),
    makeLootModel(Loot::Seal),makeLootModel(Loot::Crown)};
  for(const auto& d:drops){
-  if(!view.containsSphere({d.x,.25f,d.z},.82f))continue;
+  if(!view.containsSphere({d.x,.25f,d.z},d.type==Loot::Crown?.98f:.82f))continue;
   vec3 center(d.x,.15f+.045f*sinf(g.clock*3+d.x),d.z);
   for(auto vertex:models[static_cast<int>(d.type)]){
    vertex.p+=center;

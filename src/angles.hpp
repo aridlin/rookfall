@@ -51,9 +51,9 @@ static AtlasMesh pieceMesh(int type){
 }
 static std::vector<unsigned char> generateChessAtlas(){
     int width=tileSize*views,height=tileSize*tiers*4;
-    // Red stores the tone, with reserved values for transparency and accent. Green stores signed sprite
-    // depth mapped to a byte. A zero byte denotes empty coverage.
-    std::vector<unsigned char> result(width*height*2);
+    // Red and blue hold the intact and cracked versions of the same texel.
+    // Green holds their shared depth. Both tones reserve 0 for no coverage.
+    std::vector<unsigned char> result(width*height*3);
     std::vector<float> depth(tileSize*tileSize);
     std::vector<unsigned char> tone(tileSize*tileSize);
     for(int type=0;type<4;type++){
@@ -103,16 +103,31 @@ static std::vector<unsigned char> generateChessAtlas(){
           }
         }
         SpriteBounds bounds;
-        for(int y=1;y<tileSize-1;y++)for(int x=1;x<tileSize-1;x++){
-          int id=y*tileSize+x;if(depth[id]<-900)continue;
-          bounds.left=std::min(bounds.left,static_cast<unsigned char>(x-1));
-          bounds.top=std::min(bounds.top,static_cast<unsigned char>(y-1));
-          bounds.right=std::max(bounds.right,static_cast<unsigned char>(x+2));
-          bounds.bottom=std::max(bounds.bottom,static_cast<unsigned char>(y+2));
-          bool line=false;for(int off:{-1,1,-tileSize,tileSize})if(depth[id]-depth[id+off]>4)line=true;
-          int dest=2*((tileSize*(type*tiers+tier)+y)*width+tileSize*view+x);
-          result[dest]=line?1:tone[id];
-          result[dest+1]=static_cast<unsigned char>(glm::clamp((depth[id]+32.f)*255.f/128.f,0.f,255.f));
+        constexpr int crackKnots[]={53,58,50,59,47,55,49,52};
+        for(int y=1;y<tileSize-1;y++){
+          int segment=std::min(y/16,6);
+          int first=crackKnots[segment];
+          int crackX=first+(crackKnots[segment+1]-first)*(y-segment*16)/16;
+          int crackWidth=y<20||y>93?0:1;
+          int branchY=y-49,branchX=59+branchY/2+std::max(0,branchY-7)/3;
+          bool hasCrack=y>=8&&y<105,hasBranch=branchY>=0&&branchY<20;
+          for(int x=1;x<tileSize-1;x++){
+            int id=y*tileSize+x;if(depth[id]<-900)continue;
+            bounds.left=std::min(bounds.left,static_cast<unsigned char>(x-1));
+            bounds.top=std::min(bounds.top,static_cast<unsigned char>(y-1));
+            bounds.right=std::max(bounds.right,static_cast<unsigned char>(x+2));
+            bounds.bottom=std::max(bounds.bottom,static_cast<unsigned char>(y+2));
+            bool line=false;for(int off:{-1,1,-tileSize,tileSize})if(depth[id]-depth[id+off]>4)line=true;
+            int dest=3*((tileSize*(type*tiers+tier)+y)*width+tileSize*view+x);
+            unsigned char intact=line?1:tone[id];
+            unsigned char cracked=intact;
+            int across=x-crackX;
+            if((hasCrack&&std::abs(across)<=crackWidth)||(hasBranch&&x==branchX))cracked=1;
+            else if(!line&&hasCrack&&across==crackWidth+1&&((x^y)&3)!=0)cracked=254;
+            result[dest]=intact;
+            result[dest+1]=static_cast<unsigned char>(glm::clamp((depth[id]+32.f)*255.f/128.f,0.f,255.f));
+            result[dest+2]=cracked;
+          }
         }
         spriteBounds[(type*tiers+tier)*views+view]=bounds;
       }
