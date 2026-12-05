@@ -19,6 +19,8 @@ The Git hook records the staged game when its source, assets, or capture tools c
 
 Move with WASD, the arrow keys, or a touch drag. Attacks fire automatically. Pick up shards to draft upgrades and repair crosses to recover health. Press Escape or tap the pause icon to pause or save and quit. Continue resumes a run on the same device and browser or app installation.
 
+On desktop and Android, **Quit** on the main menu closes the game.
+
 Press Space to **castle** in your movement direction and slip through a strike. On touch, tap Castle to use your last movement direction or drag from it to aim. The meter refills in 3.4 seconds. Tower sentries lock onto a straight lane one floor down. Move aside during the wind-up, then attack while they recover.
 
 Castle **into a winding-up enemy** to interrupt it. The first piece you catch takes damage and gets knocked back, and your castle recharges in half the usual time.

@@ -21,7 +21,11 @@ EM_JS(void,webClip,(int id,const float* samples,int length,float gain),{
  let ctx=Module.audio;if(!ctx||ctx.state!=="running")return;
  let buffer=Module.sounds[id];
  if(!buffer){buffer=ctx.createBuffer(1,length,8000);buffer.copyToChannel(HEAPF32.subarray(samples>>2,(samples>>2)+length),0);Module.sounds[id]=buffer;}
- let node=ctx.createBufferSource(),volume=ctx.createGain();node.buffer=buffer;volume.gain.value=gain;node.connect(volume);volume.connect(ctx.destination);node.start();
+ let node=ctx.createBufferSource(),volume=ctx.createGain();
+ node.buffer=buffer;volume.gain.value=gain;
+ node.connect(volume);volume.connect(ctx.destination);
+ node.onended=()=>{node.disconnect();volume.disconnect();};
+ node.start();
 });
 void audioWake(){webWake();}
 void playClip(int id,float gain){webClip(id,clips[id].data(),clips[id].size(),gain);}
@@ -143,6 +147,10 @@ int main(){
 #include "file_slot.hpp"
 #include "photo_desktop.hpp"
 #include <ctime>
+static void requestQuit(){
+ SDL_Event event{};event.type=SDL_QUIT;
+ SDL_PushEvent(&event);
+}
 static SDL_AudioDeviceID device;
 static Uint64 audioUntil=0;
 static bool audioRunning=false;

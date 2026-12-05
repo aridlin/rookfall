@@ -11,12 +11,20 @@
 static const char* exportPhoto();
 static void drawSelfieScene(float age,int pose);
 static void resetHit();
+#ifndef __EMSCRIPTEN__
+static void requestQuit();
+#endif
 void audioWake();
 void playClip(int id,float gain);
 #include "score.hpp"
 void savePrefs();
 extern "C" unsigned runSeed();
 enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle};
+#ifdef __EMSCRIPTEN__
+static constexpr int titleButtons=4;
+#else
+static constexpr int titleButtons=5;
+#endif
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
 static constexpr int settingsBack=7,settingsStep=27;
 static bool frameSync=true,borderless=true;
@@ -59,8 +67,8 @@ static Mesh mapMesh,actorsMesh,actorSprites,ui,rookOutline;
 static std::vector<uint32_t> uiIndices;
 static size_t uiIndexedThrough=0;
 static unsigned drawnGeneration=0;
-static GLuint prog,mapProgram,buffers[5],vertexArrays[5],uiElements[2];
-static bool graphUploadNeeded=true,renderRequested=true;
+static GLuint prog,mapProgram,buffers[6],vertexArrays[6],uiElements[2];
+static bool graphUploadNeeded=true,renderRequested=true,worldUploadNeeded=true;
 static int activeAccent=-1,activeDither=-1;
 static GLint uEye,uVP,uAccent,uDither;
 static GLint mapVP,mapAccent,mapDither,cardInstanced;
@@ -80,7 +88,7 @@ struct Button{float x,y,w,h;int id;};
 static std::vector<Button> buttons;
 static int hovered=-1, pointerPress=-1, keyPress=-1;
 static void clearInput(){renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);stick={};dragging=false;}
-static void show(Screen next,int focus=0){screen=next;screenAge=0;shopPulse=redrawPulse=0;focused=focus;buttons.clear();clearInput();accumulator=0;}
+static void show(Screen next,int focus=0){worldUploadNeeded=true;screen=next;screenAge=0;shopPulse=redrawPulse=0;focused=focus;buttons.clear();clearInput();accumulator=0;}
 static Bytes savedRun;
 static float saveClock=0;
 static bool saveError=false;
@@ -189,7 +197,9 @@ static void takeSelfie(){
 }
 static int starters(){return spoolUnlocked?4:3;}
 static void castle(vec2 direction){
- if(launchCastle(direction)&&sound)playClip(Reel,.40f);
+ if(!launchCastle(direction))return;
+ worldUploadNeeded=true;
+ if(sound)playClip(Reel,.40f);
 }
 static void invoke(int id){
  audioWake();
@@ -215,6 +225,9 @@ static void invoke(int id){
   if(id==1){if(savedRun.empty())beginRun();else resumeRun();}
   if(id==2){settingsParent=screen;show(Screen::Settings);}
   if(id==3)show(Screen::Workshop);
+#ifndef __EMSCRIPTEN__
+  if(id==4)requestQuit();
+#endif
   break;
  case Screen::Replace:if(id==0)beginRun();else if(id==1)show(Screen::Title,1);else starting=(starting+1)%starters();break;
  case Screen::Settings:
@@ -279,7 +292,7 @@ static void inputKey(int k,bool down,bool repeat){
  hovered=pointerPress=keyPress=-1;
  if(k==5){if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
  if(k>=6&&k<9){if(screen==Screen::Upgrade||screen==Screen::Promotion)invoke(k-6);else if(screen==Screen::Title)starting=k-6;return;}
- int count=screen==Screen::Settings?settingsBack+1:screen==Screen::Title?4:screen==Screen::Over?2:3;
+ int count=screen==Screen::Settings?settingsBack+1:screen==Screen::Title?titleButtons:screen==Screen::Over?2:3;
  if(screen==Screen::Upgrade||screen==Screen::Paused)count=4;
  if(screen==Screen::Workshop)count=StockCount+1;
  if(screen==Screen::Settings&&focused==0&&(k==0||k==1)){
@@ -328,7 +341,7 @@ static void pointer(int phase,float nx,float ny,bool finger){
 static void resizeGame(int w,int h){
  w=std::max(1,w);h=std::max(1,h);
  if(w==fw&&h==fh)return;
- fw=w;fh=h;renderRequested=true;
+ fw=w;fh=h;renderRequested=worldUploadNeeded=true;
  float scale=std::min(fw/226.f,fh/267.f);
  uw=fw/scale;uh=fh/scale;
 }
@@ -373,7 +386,7 @@ static void tickFrame(float elapsed){
   for(int i=0;i<N&&landWait<=0;i++)if(airborne[i]&&units[i].y==0){
    if(sound)playClip(3,.25f);landWait=.12f;
   }
-  rig.step(step);
+  rig.step(step);worldUploadNeeded=true;
   if(g.mode==6){openArbiter();checkpoint();}
   if(g.mode==5){show(Screen::Promotion);checkpoint();}
   if(g.mode==2){show(Screen::Upgrade);checkpoint();}
@@ -458,8 +471,9 @@ static void initGame(){
  mapAccent=glGetUniformLocation(mapProgram,"accent");
  mapDither=glGetUniformLocation(mapProgram,"inverseDitherCell");
  GLuint tex;
- glGenVertexArrays(5,vertexArrays);glGenBuffers(5,buffers);glGenBuffers(2,uiElements);graphUploadNeeded=renderRequested=true;
- for(int v=0;v<5;v++){
+ glGenVertexArrays(6,vertexArrays);glGenBuffers(6,buffers);glGenBuffers(2,uiElements);
+ graphUploadNeeded=renderRequested=worldUploadNeeded=true;
+ for(int v=0;v<6;v++){
   glBindVertexArray(vertexArrays[v]);glBindBuffer(GL_ARRAY_BUFFER,buffers[v]);
   if(v==2||v==3)glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,uiElements[v-2]);
   glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(Vertex),nullptr);
@@ -472,11 +486,11 @@ static void initGame(){
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
  initCards();initImpact();glDisable(GL_DITHER);actorsMesh.reserve(20000);ui.reserve(21000);
 }
-static void drawMesh(int buffer,const Mesh& m){
+static void drawMesh(int buffer,const Mesh& m,bool upload=true){
  if(m.empty())return;
  perf.calls++;perf.triangles+=int(m.size()/3);
  glBindVertexArray(vertexArrays[buffer]);
- if(buffer){
+ if(buffer&&upload){
   glBindBuffer(GL_ARRAY_BUFFER,buffers[buffer]);
   glBufferData(GL_ARRAY_BUFFER,m.size()*sizeof(Vertex),m.data(),GL_STREAM_DRAW);
  }
@@ -756,7 +770,9 @@ static void mast(){
 static void title(){
  rect(0,0,uw,uh,paper);mast();
  bool wide=uw>340;float w=wide?std::min(209.f,uw*.48f):uw-32;
- float x=wide?uw-w-16:16,y=wide?(uh-169)*.5f+6:std::min(uh*.47f,uh-181.f);
+ constexpr float quitSpace=titleButtons>4?31.f:0.f;
+ float x=wide?uw-w-16:16;
+ float y=wide?(uh-169-quitSpace)*.5f+6:std::min(uh*.47f,uh-181.f-quitSpace);
  if(wide){
   const float frameW=x-30,frameH=uh-44;
   coverFeed(12,28,frameW,frameH);
@@ -769,9 +785,10 @@ static void title(){
  float half=(w-4)*.5f;
  button(2,x,row+75,half,"SETTINGS");
  button(3,x+half+4,row+75,half,"WORKSHOP");
- label(x,row+111,touch?"DRAG TO MOVE":"WASD / ARROWS TO MOVE",1,black);
- label(x,row+122,touch?"DRAG CASTLE TO EVADE":"SPACE TO CASTLE",1,black);
- if(saveError)label(x,row+134,"SAVE UNAVAILABLE",.86f,red);
+ if(titleButtons>4)button(4,x,row+107,w,"QUIT");
+ label(x,row+111+quitSpace,touch?"DRAG TO MOVE":"WASD / ARROWS TO MOVE",1,black);
+ label(x,row+122+quitSpace,touch?"DRAG CASTLE TO EVADE":"SPACE TO CASTLE",1,black);
+ if(saveError)label(x,row+134+quitSpace,"SAVE UNAVAILABLE",.86f,red);
 }
 #include "viewfinder.hpp"
 #include "workshop.hpp"
@@ -978,13 +995,18 @@ static void render(){
    glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3f(uEye,eye.x,eye.y,eye.z);
 
    if(drawnGeneration!=dungeon.generation)createMap();
-   spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
-   worldActors(vp);
-   useFlatInk(vp);drawMesh(0,mapMesh);drawMesh(1,actorsMesh);drawCards();
-   glUseProgram(prog);drawMesh(4,actorSprites);
+   // The simulation still runs at 60 Hz. A faster display can present the
+   // same scene geometry again without rebuilding and uploading it.
+   if(worldUploadNeeded){
+    spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
+    worldActors(vp);
+   }
+   useFlatInk(vp);drawMesh(0,mapMesh);drawMesh(1,actorsMesh,worldUploadNeeded);drawCards();
+   glUseProgram(prog);drawMesh(4,actorSprites,worldUploadNeeded);
    // Only ink the part hidden behind a nearer piece or weapon.
-   glDepthFunc(GL_GREATER);glDepthMask(GL_FALSE);drawMesh(4,rookOutline);
+   glDepthFunc(GL_GREATER);glDepthMask(GL_FALSE);drawMesh(5,rookOutline,worldUploadNeeded);
    glDepthMask(GL_TRUE);glDepthFunc(GL_LESS);
+   worldUploadNeeded=false;
   }
   if(screen==Screen::Play)impact(vp);
   hud();
