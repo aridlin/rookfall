@@ -33,7 +33,7 @@ static void leaveDrop(Loot type,float x,float z,int value=1){
   }
   if(nearest){nearest->value+=value;return;}
  }
- if(type==Loot::Repair&&std::count_if(drops.begin(),drops.end(),[](const Drop& d){return d.type==Loot::Repair;})>=4)return;
+ if(type==Loot::Repair&&std::any_of(drops.begin(),drops.end(),[](const Drop& d){return d.type==Loot::Repair;}))return;
  drops.push_back({type,x,z,0,value});
 }
 static void hurtRook(float x,float z,int amount){
@@ -67,16 +67,16 @@ static void gather(float dt){
  for(size_t i=0;i<drops.size();){
   auto &d=drops[i];d.age+=dt;
   float dx=g.x-d.x,dz=g.z-d.z,dist=std::hypot(dx,dz);
-  bool special=d.type==Loot::Crown;
-  float radius=special?.86f:(d.type==Loot::Seal?2.45f:2.f)+.7f*court.magnet+.60f*ranks[FieldCoil];
-  if(d.age<(special?.65f:.20f)||dist>radius||
-     (d.type==Loot::Repair&&g.hp>=court.maxHP())||!dungeon.clear(d.x,d.z,g.x,g.z,.03f)){++i;continue;}
-  if(!special&&dist>.48f){
+  bool crown=d.type==Loot::Crown,repair=d.type==Loot::Repair;
+  float radius=crown?.86f:repair?.58f:(d.type==Loot::Seal?2.45f:2.f)+.7f*court.magnet+.60f*ranks[FieldCoil];
+  if(d.age<(crown?.65f:.20f)||dist>radius||
+     (repair&&g.hp>=court.maxHP())||!dungeon.clear(d.x,d.z,g.x,g.z,.03f)){++i;continue;}
+  if(!crown&&!repair&&dist>.48f){
    float step=std::min(dist,dt*7);d.x+=dx*step/dist;d.z+=dz*step/dist;++i;continue;
   }
   switch(d.type){
    case Loot::Shard:g.xp+=d.value;break;
-   case Loot::Repair:g.hp=std::min(float(court.maxHP()),g.hp+2+ranks[PatchKit]);break;
+   case Loot::Repair:g.hp=std::min(float(court.maxHP()),g.hp+1+ranks[PatchKit]);break;
    case Loot::Seal:if(++court.seals==court.quota())summonKing();break;
    case Loot::Crown:g.mode=5;break;
   }

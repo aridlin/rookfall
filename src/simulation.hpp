@@ -56,7 +56,9 @@ void pick(int slot){
  if(g.mode!=2||slot<0||slot>=3||offers[slot]<0)return;
  int id=offers[slot];
  if(id<3)g.levels[id]++;else if(id!=Recovery)ranks[id]++;
- g.level++;g.xp-=g.goal;g.goal+=2;g.hp=clamp(g.hp+(id==Recovery?3:court.floor==1?1:0),0,court.maxHP());g.mode=1;
+ g.level++;g.xp-=g.goal;g.goal+=2;
+ if(id==Recovery)g.hp=std::min(g.hp+2,float(court.maxHP()));
+ g.mode=1;
 }
 void promote(int choice){
  if(g.mode!=5||choice<0||choice>2)return;
@@ -68,7 +70,7 @@ void promote(int choice){
  int mintBrass=mint.brass;mint={};mint.brass=mintBrass;placeMint();
  for(auto &u:units)u={};for(auto &s:shots)s={};
  spool={};g.x=g.z=0;g.inv=1.3f;g.freeze=0;g.phase=5;g.mode=1;
- g.hp=std::min(float(court.maxHP()),g.hp+2);guardTimer=recoil=0;echoAt=-1;spawn=.9f;
+ g.hp=std::min(float(court.maxHP()),g.hp+1);guardTimer=recoil=0;echoAt=-1;spawn=.9f;
  for(float &v:cool)v=0;for(int i=0;i<4;i++)addUnit();
 }
 void pauseGame(){if(g.mode==1)g.mode=4;else if(g.mode==4)g.mode=1;}
@@ -91,7 +93,7 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift){
  if(u.hp<=0){u.dead=1.2f;g.kills++;g.score+=u.kind?150:100;++court.captures;
   leaveDrop(Loot::Shard,u.x,u.z,u.kind?2:1);
   if(court.captures%std::min(6,2+court.floor)==0&&court.issued<court.quota()){leaveDrop(Loot::Seal,u.x,u.z);++court.issued;}
-  if(court.captures%(court.floor==1?5:8)==0)leaveDrop(Loot::Repair,u.x,u.z);}
+  if(court.captures%10==0)leaveDrop(Loot::Repair,u.x,u.z);}
 }
 // A castle aimed into a telegraphed attack checks the first piece in its path.
 static void checkCharge(vec2 before){
@@ -160,7 +162,7 @@ extern "C" void tick(float dt,float mx,float mz){
   bool pressure=court.floor>1&&int(g.clock)%20<8;
   if(pressure&&court.floor>=3&&spawnCount%5==0)addUnit();
   float pace=clamp(1.48f-g.clock*.006f-(court.floor-1)*.12f,.52f,1.48f);
-  spawn=pace*(court.summoned?2.5f:1.f)*(pressure?.70f:1.f);
+  spawn=pace*(court.summoned?1.8f:1.f)*(pressure?.70f:1.f);
  }
  vec2 beforeCastle(g.x,g.z);bool castling=castleTime>0;
  stepCastle(dt,mx,mz);

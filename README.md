@@ -19,7 +19,7 @@ The Git hook records the staged game when its source, assets, or capture tools c
 
 ## Play
 
-Move with WASD, the arrow keys, or a touch drag. Attacks fire automatically. Pick up shards to draft upgrades and repair crosses to recover health. Press Escape or tap the pause icon to pause or save and quit. Continue resumes a run on the same device and browser or app installation.
+Move with WASD, the arrow keys, or a touch drag. Attacks fire automatically. Pick up shards to draft upgrades. Every ten captures can leave a repair cross if none is already waiting. Walk over a cross to recover one health, or draft Patch Kit to make each cross restore more. Press Escape or tap the pause icon to pause or save and quit. Continue resumes a run on the same device and browser or app installation.
 
 On desktop and Android, **Quit** on the main menu closes the game.
 

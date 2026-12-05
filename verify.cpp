@@ -123,6 +123,25 @@ int main(){
  assert(g.mode==5);snap=captureRun();start(0,21);assert(unpack(snap,true)&&g.mode==5);
  int generation=dungeon.generation;promote(0);assert(dungeon.generation!=unsigned(generation)&&court.floor==2&&court.temper==1&&ranks[Plating]==1&&drops.empty());
  puts("Physical drops, boss patterns, hurt/guard separation, saved attack and promotion, corruption detection and next floor verified.");
+ // Damage carries into the next fight even when the player levels up nearby.
+ start(Hammer,707);
+ auto repairs=[](){return std::count_if(drops.begin(),drops.end(),[](const Drop& d){return d.type==Loot::Repair;});};
+ for(int i=1;i<=20;i++){
+  units[0]={};units[0].hp=1;units[0].x=1.5f;
+  damage(units[0],1,1,0,1,0);
+  assert(repairs()==(i>=10?1:0));
+ }
+ g.hp=2;court.magnet=2;ranks[FieldCoil]=2;
+ take(Boots);assert(g.hp==2);
+ for(int i=0;i<60;i++)gather(1.f/60);
+ assert(g.hp==2&&repairs()==1);
+ g.x=1.5f;gather(.02f);
+ assert(g.hp==3&&repairs()==0);
+ ranks[PatchKit]=1;leaveDrop(Loot::Repair,g.x,g.z);gather(.24f);
+ assert(g.hp==5&&repairs()==0);
+ g.hp=1;take(Recovery);assert(g.hp==3);
+ g.mode=5;promote(0);assert(g.hp==4);
+ puts("Sparse repairs, contact pickup, Patch Kit and deliberate healing verified.");
  // Test the tap-direction fallback, recharge, resume, and wall constraint.
  start(Hammer,707);for(auto& u:units)u={};
  stepCastle(1.f/60,1,0);assert(launchCastle({0,0}));
