@@ -3,7 +3,7 @@
 static GLuint hitProgram,hitTexture,edgeTexture,edgeFramebuffer,captureFramebuffer,captureDepth;
 static bool captureSupported=false,writingCapture=false;
 static bool edgeReady=false,edgeSupported=false;
-static GLint hitFocus,hitPhase,hitAccent;
+static GLint hitFocus,hitPhase,hitAccent,hitLuminance;
 static bool latched=false;
 static int snapW=0,snapH=0;
 static void resetHit(){latched=false;}
@@ -14,7 +14,7 @@ static void initImpact(){
  void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);})";
  const char* fs=R"(#version 300 es
  precision highp float;precision highp int;
- uniform sampler2D capture;uniform sampler2D edges;uniform vec2 focus;uniform vec3 ink;uniform int phase;out vec4 color;
+ uniform sampler2D capture;uniform sampler2D edges;uniform vec2 focus;uniform vec3 ink;uniform float inkLuminance;uniform int phase;out vec4 color;
  vec3 palette(float value){
   if(value==0.)return vec3(0.);
   if(value==1.)return vec3(1.);
@@ -22,7 +22,7 @@ static void initImpact(){
  }
  float lum(ivec2 p){
   float red=texelFetch(capture,clamp(p,ivec2(0),textureSize(capture,0)-1),0).r;
-  return dot(palette(red),vec3(.21,.72,.07));
+  return red>0.&&red<1.?inkLuminance:red;
  }
  float edgeAt(ivec2 p,float scale){
   ivec2 x=ivec2(max(1,int(2.*scale)),0),y=x.yx;
@@ -49,6 +49,7 @@ static void initImpact(){
  glLinkProgram(hitProgram);glUseProgram(hitProgram);glUniform1i(glGetUniformLocation(hitProgram,"capture"),1);
  glUniform1i(glGetUniformLocation(hitProgram,"edges"),2);
  hitAccent=glGetUniformLocation(hitProgram,"ink");
+ hitLuminance=glGetUniformLocation(hitProgram,"inkLuminance");
  hitFocus=glGetUniformLocation(hitProgram,"focus");hitPhase=glGetUniformLocation(hitProgram,"phase");
  glGenTextures(1,&hitTexture);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,hitTexture);
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
@@ -114,7 +115,9 @@ static void impact(const mat4& vp){
  glm::vec4 at=vp*glm::vec4(g.x+g.dirX*1.6f,.68f,g.z+g.dirZ*1.6f,1);
  glUseProgram(hitProgram);glDisable(GL_DEPTH_TEST);
  unsigned color=accents[accent].rgb;
- glUniform3f(hitAccent,((color>>16)&255)/255.f,((color>>8)&255)/255.f,(color&255)/255.f);
+ vec3 palette(((color>>16)&255)/255.f,((color>>8)&255)/255.f,(color&255)/255.f);
+ glUniform3fv(hitAccent,1,glm::value_ptr(palette));
+ glUniform1f(hitLuminance,glm::dot(palette,vec3(.21f,.72f,.07f)));
  if(edgeSupported&&!edgeReady)renderImpactEdges();
  glUniform2f(hitFocus,fw*(.5f+.5f*at.x/at.w),fh*(.5f+.5f*at.y/at.w));glUniform1i(hitPhase,(edgeReady?2:0)+(flashAge>.053f));
  perf.calls++;perf.triangles++;glDrawArrays(GL_TRIANGLES,0,3);glUseProgram(prog);

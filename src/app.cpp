@@ -18,10 +18,10 @@ void savePrefs();
 extern "C" unsigned runSeed();
 enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle};
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-static constexpr int settingsBack=6;
-static bool frameSync=true;
+static constexpr int settingsBack=7,settingsStep=27;
+static bool frameSync=true,borderless=true;
 #else
-static constexpr int settingsBack=5;
+static constexpr int settingsBack=5,settingsStep=29;
 #endif
 static Screen screen=Screen::Title,settingsParent=Screen::Title;
 static Screen selfieParent=Screen::Play;
@@ -61,6 +61,7 @@ static size_t uiIndexedThrough=0;
 static unsigned drawnGeneration=0;
 static GLuint prog,mapProgram,buffers[5],vertexArrays[5],uiElements[2];
 static bool graphUploadNeeded=true,renderRequested=true;
+static int activeAccent=-1,activeDither=-1;
 static GLint uEye,uVP,uAccent,uDither;
 static GLint mapVP,mapAccent,mapDither,cardInstanced;
 static GLuint cardVao,cardVertices,cardData;
@@ -224,6 +225,7 @@ static void invoke(int id){
   if(id==4)music=!music;
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
   if(id==5)frameSync=!frameSync;
+  if(id==6){borderless=!borderless;break;}
 #endif
   if(id==settingsBack)show(settingsParent,settingsParent==Screen::Title?1:0);
   savePrefs();break;
@@ -436,7 +438,7 @@ static void createMap(){
 #include "impact.hpp"
 static void initGame(){
  if(clips[0].empty())decodeRecordings();
- drawnGeneration=0;
+ drawnGeneration=0;activeAccent=activeDither=-1;
  prog=glCreateProgram();
  glAttachShader(prog,compile(GL_VERTEX_SHADER,vert));glAttachShader(prog,compile(GL_FRAGMENT_SHADER,frag));
  glLinkProgram(prog);GLint linked=0;glGetProgramiv(prog,GL_LINK_STATUS,&linked);
@@ -462,9 +464,8 @@ static void initGame(){
   if(v==2||v==3)glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,uiElements[v-2]);
   glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(Vertex),nullptr);
   glVertexAttribPointer(1,1,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,tone));
-  glVertexAttribPointer(2,3,GL_UNSIGNED_BYTE,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,kind));
-  glVertexAttribPointer(3,1,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,spriteScale));
-  for(int i=0;i<4;i++)glEnableVertexAttribArray(i);
+  glVertexAttribPointer(2,4,GL_UNSIGNED_BYTE,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,kind));
+  for(int i=0;i<3;i++)glEnableVertexAttribArray(i);
  }
  glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);auto atlas=generateChessAtlas();
  glTexImage2D(GL_TEXTURE_2D,0,GL_RG8,tileSize*views,tileSize*tiers*4,0,GL_RG,GL_UNSIGNED_BYTE,atlas.data());
@@ -481,12 +482,20 @@ static void drawMesh(int buffer,const Mesh& m){
  }
  glDrawArrays(GL_TRIANGLES,0,m.size());
 }
+static void usePalette(){
+ if(activeAccent==accent&&activeDither==ditherIndex)return;
+ activeAccent=accent;activeDither=ditherIndex;
+ unsigned color=accents[accent].rgb;
+ float red=((color>>16)&255)/255.f,green=((color>>8)&255)/255.f,blue=(color&255)/255.f;
+ float cell=1.f/ditherCells[ditherIndex];
+ glUseProgram(mapProgram);
+ glUniform1f(mapDither,cell);glUniform3f(mapAccent,red,green,blue);
+ glUseProgram(prog);
+ glUniform1f(uDither,cell);glUniform3f(uAccent,red,green,blue);
+}
 static void useFlatInk(const mat4& vp){
  glUseProgram(mapProgram);
  glUniformMatrix4fv(mapVP,1,GL_FALSE,glm::value_ptr(vp));
- unsigned color=accents[accent].rgb;
- glUniform3f(mapAccent,((color>>16)&255)/255.f,((color>>8)&255)/255.f,(color&255)/255.f);
- glUniform1f(mapDither,1.f/ditherCells[ditherIndex]);
 }
 static void drawDungeonMap(const mat4& vp){
  useFlatInk(vp);drawMesh(0,mapMesh);
@@ -523,7 +532,7 @@ static void initCards(){
  glBufferData(GL_ARRAY_BUFFER,normal.size()*sizeof(Vertex),normal.data(),GL_STATIC_DRAW);
  glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(Vertex),nullptr);
  glVertexAttribPointer(1,1,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,tone));
- glVertexAttribPointer(2,3,GL_UNSIGNED_BYTE,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,kind));
+ glVertexAttribPointer(2,4,GL_UNSIGNED_BYTE,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,kind));
  for(int i=0;i<3;i++)glEnableVertexAttribArray(i);
  glBindBuffer(GL_ARRAY_BUFFER,cardData);
  glVertexAttribPointer(4,4,GL_FLOAT,GL_FALSE,sizeof(glm::vec4),nullptr);
@@ -557,7 +566,7 @@ static void worldActors(const mat4& vp){
    tri(m,tip-side*.045f,tip+side*.045f,tip-dir*(.25f+tail*(i==0?1.1f:.68f)),1,i==0?6:7);
   }
  }
- piece(actorSprites,p,eye,g.heading,2,.0205f,-.12f*load,court.hurt>.48f?21:14);
+ piece(actorSprites,p,eye,g.heading,2,PieceSize::Rook,-.12f*load,court.hurt>.48f?21:14);
  rookOutline.assign(actorSprites.end()-6,actorSprites.end());for(auto &v:rookOutline)v.kind=20;
  if(ranks[Plating]&&guardTimer<=0)ring(m,p+vec3(0,.026f,0),.63f,.032f,0,2*Pi,1,6);
  if(echoAt>=0)ring(m,{echoX,.026f,echoZ},1.6f-3.1f*echoAt,.045f,0,2*Pi,1,6);
@@ -578,7 +587,7 @@ static void worldActors(const mat4& vp){
   if(e.dead>0&&e.dead<.25f&&int(e.dead*28)%2==0)continue;
   base.y+=e.y+.20f*fall;
   float side=glm::dot(vec2(e.vx,e.vz),glm::normalize(vec2(eye.z-e.z,e.x-eye.x)+vec2(.0001f)))>=0?1:-1;
-  piece(actorSprites,base,eye,e.heading,int(e.kind),e.kind?.019f:.0165f,side*(fall*1.35f+.035f*std::min(5.f,e.stun*glm::length(vec2(e.vx,e.vz)))),e.crack?16:14);
+  piece(actorSprites,base,eye,e.heading,int(e.kind),e.kind?PieceSize::Opponent:PieceSize::Pawn,side*(fall*1.35f+.035f*std::min(5.f,e.stun*glm::length(vec2(e.vx,e.vz)))),e.crack?16:14);
  }
  if(g.serial>0&&g.weapon==SpoolSlot&&phase<spoolCatch)drawSpool(m);
  if(g.serial>0&&phase<.61f&&g.weapon<2){
@@ -767,7 +776,7 @@ static void title(){
 #include "viewfinder.hpp"
 #include "workshop.hpp"
 static void panel(){
- float ph=screen==Screen::Paused?177.f:screen==Screen::Settings?71.f+29.f*settingsBack:screen==Screen::Workshop?248.f:screen==Screen::Upgrade?191.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
+ float ph=screen==Screen::Paused?177.f:screen==Screen::Settings?71.f+settingsStep*settingsBack:screen==Screen::Workshop?248.f:screen==Screen::Upgrade?191.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
  rect(x-3,y-3,w+6,ph+6,red);rect(x-1,y-1,w+2,ph+2,black);rect(x,y,w,ph,paper);
  const char* title=screen==Screen::Workshop?"WORKSHOP":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"PROMOTION":screen==Screen::Upgrade?"UPGRADE":screen==Screen::Paused?"PAUSED":"RUN OVER";
  label(x+10,y+11,title,2.4f,black);rect(x+10,y+34,w-20,1,black);
@@ -778,15 +787,17 @@ static void panel(){
   label(x+9,y+40,"REPLACE SAVED RUN",1,black);
   button(2,x+10,y+54,w-20,names[starting]);button(0,x+10,y+86,w-20,"START NEW RUN");button(1,x+10,y+118,w-20,"KEEP SAVED RUN");
  }else if(screen==Screen::Settings){
-  snprintf(s,sizeof s,"ACCENT / %s",accents[accent].name);button(0,x+10,y+37,w-20,s);
-  button(1,x+10,y+66,w-20,sound?"MASTER AUDIO / ON":"MASTER AUDIO / OFF");
-  snprintf(s,sizeof s,"DITHER / %d PX",ditherCells[ditherIndex]);button(2,x+10,y+95,w-20,s);
-  button(3,x+10,y+124,w-20,perf.enabled?"FRAME GRAPH / ON":"FRAME GRAPH / OFF");
-  button(4,x+10,y+153,w-20,music?"MUSIC / ON":"MUSIC / OFF");
+  auto option=[&](int id,const char* text){button(id,x+10,y+37+settingsStep*id,w-20,text);};
+  snprintf(s,sizeof s,"ACCENT / %s",accents[accent].name);option(0,s);
+  option(1,sound?"MASTER AUDIO / ON":"MASTER AUDIO / OFF");
+  snprintf(s,sizeof s,"DITHER / %d PX",ditherCells[ditherIndex]);option(2,s);
+  option(3,perf.enabled?"FRAME GRAPH / ON":"FRAME GRAPH / OFF");
+  option(4,music?"MUSIC / ON":"MUSIC / OFF");
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-  button(5,x+10,y+182,w-20,frameSync?"FRAME RATE / SYNC":"FRAME RATE / UNCAPPED");
+  option(5,frameSync?"FRAME RATE / SYNC":"FRAME RATE / UNCAPPED");
+  option(6,borderless?"DISPLAY / BORDERLESS FULLSCREEN":"DISPLAY / WINDOWED");
 #endif
-  button(settingsBack,x+10,y+37+29*settingsBack,w-20,"BACK");
+  option(settingsBack,"BACK");
  }else if(screen==Screen::Promotion||screen==Screen::Upgrade){
   const char* titles[]={"IRON TEMPER","HEARTWOOD","LODESTONE"};
   const char* details[]={"+1 DAMAGE TO EVERY WEAPON","+2 MAX HEALTH","PULL DROPS FROM FARTHER AWAY"};
@@ -947,9 +958,7 @@ static void hud(){
 #include "transitions.hpp"
 static void render(){
  perf.calls=perf.triangles=0;
- glViewport(0,0,fw,fh);unsigned c=accents[accent].rgb;
- glUniform1f(uDither,1.f/ditherCells[ditherIndex]);
- glUniform3f(uAccent,((c>>16)&255)/255.f,((c>>8)&255)/255.f,(c&255)/255.f);
+ glViewport(0,0,fw,fh);usePalette();
  bool cachedHit=screen==Screen::Play&&reuseImpact();
  if(!cachedHit&&screen==Screen::Play)beginImpactCapture();
  if(!cachedHit){

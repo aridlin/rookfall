@@ -186,7 +186,12 @@ static std::string prefs(){
  std::string path=std::string(dir)+"settings";SDL_free(dir);return path;
 }
 static std::filesystem::path slotPath(){auto f=prefs();if(f.empty())return {};return std::filesystem::u8path(f).parent_path()/"run.rf";}
-void savePrefs(){if(FILE* f=fopen(prefs().c_str(),"w")){fprintf(f,"%d %d %d %d %d %d %d\n",accent,sound,best,ditherIndex,perf.enabled,music,frameSync);fclose(f);}}
+void savePrefs(){
+ if(FILE* f=fopen(prefs().c_str(),"w")){
+  fprintf(f,"%d %d %d %d %d %d %d %d\n",accent,sound,best,ditherIndex,perf.enabled,music,frameSync,borderless);
+  fclose(f);
+ }
+}
 unsigned runSeed(){return unsigned(std::time(nullptr))^unsigned(SDL_GetPerformanceCounter());}
 #ifndef ROOK_BENCH
 #include "icon.hpp"
@@ -210,6 +215,16 @@ static void printLaunchInfo(const char* body){
  fputs(body,stdout);
 #endif
 }
+static void loadDesktopPrefs(){
+ if(FILE* f=fopen(prefs().c_str(),"r")){
+  int a,s,b,d=1,graph=0,m=1,sync=1,full=1;
+  if(fscanf(f,"%d%d%d%d%d%d%d%d",&a,&s,&b,&d,&graph,&m,&sync,&full)>=3){
+   accent=std::clamp(a,0,accentCount-1);sound=s!=0;best=b;ditherIndex=std::clamp(d,0,5);
+   perf.enabled=graph!=0;music=m!=0;frameSync=sync!=0;borderless=full!=0;
+  }
+  fclose(f);
+ }
+}
 int main(int argc,char** argv){
  if(argc==2&&std::strcmp(argv[1],"--version")==0){printLaunchInfo("Rookfall " ROOKFALL_VERSION "\n");return 0;}
 #ifdef ROOK_EMBED_NOTICES
@@ -222,6 +237,7 @@ int main(int argc,char** argv){
  }
  SDL_SetMainReady();
  if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO)<0){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
+ loadDesktopPrefs();
 #ifdef _WIN32
  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_CORE);
 #else
@@ -234,21 +250,22 @@ int main(int argc,char** argv){
  0
 #endif
  );SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);
- auto win=SDL_CreateWindow("Rookfall",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,960,540,SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI|SDL_WINDOW_FULLSCREEN_DESKTOP);
+ Uint32 flags=SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI;
+ if(borderless)flags|=SDL_WINDOW_FULLSCREEN_DESKTOP;
+ auto win=SDL_CreateWindow("Rookfall",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,960,540,flags);
  if(!win||!SDL_GL_CreateContext(win)){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
 #ifdef _WIN32
  if(!loadGL()){SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Rookfall","OpenGL 3.3 is required.",win);return 1;}
 #endif
  setWindowIcon(win);
  initGame();loadSlot();touch=SDL_GetNumTouchDevices()>0;
- if(FILE* f=fopen(prefs().c_str(),"r")){int a,s,b,d=1,graph=0,m=1,sync=1;if(fscanf(f,"%d%d%d%d%d%d%d",&a,&s,&b,&d,&graph,&m,&sync)>=3){music=m!=0;perf.enabled=graph!=0;accent=std::clamp(a,0,accentCount-1);sound=s;best=b;ditherIndex=std::clamp(d,0,5);frameSync=sync!=0;}fclose(f);}
  const double frequency=SDL_GetPerformanceFrequency();
  auto presentInterval=[&]{
   SDL_DisplayMode mode{};
   SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(win),&mode);
   return frequency/(mode.refresh_rate>0?mode.refresh_rate:60);
  };
- bool appliedSync=frameSync;
+ bool appliedSync=frameSync,appliedBorderless=borderless;
  SDL_GL_SetSwapInterval(frameSync?1:0);
  double interval=presentInterval();
  double last=SDL_GetPerformanceCounter(),nextPresent=last;
@@ -273,8 +290,7 @@ int main(int argc,char** argv){
    }
    if(e.type==SDL_KEYDOWN||e.type==SDL_KEYUP){
     int sym=e.key.keysym.sym,k=-1;
-    if(sym==SDLK_F11&&e.type==SDL_KEYDOWN&&!e.key.repeat){Uint32 flags=SDL_GetWindowFlags(win);
-     SDL_SetWindowFullscreen(win,(flags&SDL_WINDOW_FULLSCREEN_DESKTOP)?0:SDL_WINDOW_FULLSCREEN_DESKTOP);}
+    if(sym==SDLK_F11&&e.type==SDL_KEYDOWN&&!e.key.repeat){borderless=!borderless;renderRequested=true;}
     switch(sym){case SDLK_h:k=11;break;case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
     case SDLK_w:case SDLK_UP:k=2;break;case SDLK_s:case SDLK_DOWN:k=3;break;case SDLK_SPACE:case SDLK_RETURN:k=4;break;
     case SDLK_ESCAPE:case SDLK_p:k=5;break;case SDLK_1:case SDLK_2:case SDLK_3:k=6+sym-SDLK_1;break;}
@@ -286,6 +302,15 @@ int main(int argc,char** argv){
   }
   if(!running)break;
   double now=SDL_GetPerformanceCounter();
+  if(appliedBorderless!=borderless){
+   if(SDL_SetWindowFullscreen(win,borderless?SDL_WINDOW_FULLSCREEN_DESKTOP:0)==0){
+    appliedBorderless=borderless;
+    SDL_GL_GetDrawableSize(win,&w,&h);resizeGame(w,h);
+    interval=presentInterval();
+    SDL_GL_SetSwapInterval(frameSync?1:0);nextPresent=now;
+   }else borderless=appliedBorderless;
+   savePrefs();renderRequested=true;
+  }
   if(appliedSync!=frameSync){
    appliedSync=frameSync;SDL_GL_SetSwapInterval(frameSync?1:0);nextPresent=now;
   }

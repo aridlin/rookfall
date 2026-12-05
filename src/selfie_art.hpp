@@ -148,9 +148,7 @@ static void drawSelfieScene(float age,int pose){
  mat4 vp=glm::perspective(fov,aspect,.065f,45.f)*glm::lookAt(worldEye,worldAt(stage,aim),vec3(0,1,0));
  glViewport(0,0,fw,fh);glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);glDepthFunc(GL_LESS);
  glClearColor(1,1,1,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
- unsigned c=accents[accent].rgb;
- glUniform3f(uAccent,((c>>16)&255)/255.f,((c>>8)&255)/255.f,(c&255)/255.f);
- glUniform1f(uDither,1.f/ditherCells[ditherIndex]);
+ usePalette();
  glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3fv(uEye,1,glm::value_ptr(worldEye));
  if(drawnGeneration!=dungeon.generation)createMap();
  drawDungeonMap(vp);
@@ -163,14 +161,14 @@ static void drawSelfieScene(float age,int pose){
   if(u.kind==4){royalPiece(m,u);continue;}
   vec3 at(u.x,.01f,u.z);
   contact(m,at,.36f);at.y+=u.y;
-  piece(m,at,worldEye,u.heading,int(u.kind),u.kind?.019f:.0165f,0,u.crack?16:14);
+  piece(m,at,worldEye,u.heading,int(u.kind),u.kind?PieceSize::Opponent:PieceSize::Pawn,0,u.crack?16:14);
  }
  drawMesh(1,m);
  // Keep the posed subjects visible even when the boom crosses a tight corner.
  glClear(GL_DEPTH_BUFFER_BIT);m.clear();
  vec3 rook(g.x,0,g.z);
  contact(m,rook+vec3(0,.012f,0),.52f);
- piece(m,rook,worldEye,selfieBearing()-.30f,2,.0205f,pose==1?-.065f:.032f);
+ piece(m,rook,worldEye,selfieBearing()-.30f,2,PieceSize::Rook,pose==1?-.065f:.032f);
  size_t local=m.size();
  if(onStick)selfieHousing(m,body);
  selfieLegs(m,body,pose,age,grip);selfieStick(m,grip,eye,onStick);

@@ -24,14 +24,19 @@ using glm::mat4;
 static constexpr int tileSize=112,views=16,tiers=4;
 struct SpriteBounds { unsigned char left=tileSize-1,top=tileSize-1,right=0,bottom=0; };
 static std::array<SpriteBounds,4*views*tiers> spriteBounds{};
+// Chess pieces only use three scales. Store the scale selector next to the
+// atlas coordinates so regular vertices don't carry another float.
+enum class PieceSize:unsigned char { Flat, Pawn, Opponent, Rook };
+static constexpr float pieceScales[]={0,.0165f,.019f,.0205f};
 struct Vertex {
  vec3 p;
- float tone=0,spriteScale=0;
+ float tone=0;
  unsigned char kind=0,u=0,v=0;
+ PieceSize size=PieceSize::Flat;
  Vertex(vec3 point,vec2 ink):p(point),tone(ink.x),kind(static_cast<unsigned char>(ink.y)){}
  void setSpriteCorner(vec2 uv){u=static_cast<unsigned char>(uv.x*tileSize+.5f);v=static_cast<unsigned char>(uv.y*tileSize+.5f);}
 };
-static_assert(sizeof(Vertex)==24,"Vertex uploads should remain packed");
+static_assert(sizeof(Vertex)==20,"Vertex uploads should remain packed");
 using Mesh=std::vector<Vertex>;
 
 // A conservative view test saves CPU assembly for distant effects and pieces.
@@ -168,7 +173,7 @@ GLuint compile(GLenum type,const char* src){
 const char* vert=R"(#version 300 es
 precision highp float;precision highp int;
 layout(location=0) in vec3 p;
-layout(location=1) in float value;layout(location=2) in vec3 spriteInfo;layout(location=3) in float spriteScale;flat out float unit;
+layout(location=1) in float value;layout(location=2) in vec4 spriteInfo;flat out float unit;
 #ifdef CARD_INSTANCES
 layout(location=4) in vec4 cardPlacement;
 uniform bool instancedCards;
@@ -185,7 +190,8 @@ void main(){
 #endif
   gl_Position=vp*vec4(world,1.);
   int ink=int(spriteInfo.x);
-  unit=spriteScale;kind=ink;cellId=value;pos=world;
+  const vec4 scales=vec4(0.,.0165,.019,.0205);
+  unit=scales[int(spriteInfo.w)];kind=ink;cellId=value;pos=world;
   const vec2 corners[6]=vec2[](vec2(0,1),vec2(1,1),vec2(1,0),vec2(0,1),vec2(1,0),vec2(0,0));
   uv=(ink==14||ink>=16)?spriteInfo.yz/112.:corners[gl_VertexID%6];
   float tone;
@@ -268,7 +274,8 @@ void main(){
 }
 )";
 static vec3 spriteRight(1,0,0);
-void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,float scale,float tilt,int state=14){
+void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,PieceSize size,float tilt,int state=14){
+  float scale=pieceScales[int(size)];
   vec3 ray=glm::normalize(eye-(p+vec3(0,.8f,0)));
   vec3 right=glm::normalize(spriteRight-ray*glm::dot(ray,spriteRight));
   vec3 up=glm::normalize(glm::cross(ray,right));
@@ -287,7 +294,7 @@ void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,float scale,float tilt,
   across*=u1-u0;rise*=v1-v0;
   quad(m,left,left+across,left+across+rise,left+rise,tile,state);
   const vec2 uv[6]={{u0,v1},{u1,v1},{u1,v0},{u0,v1},{u1,v0},{u0,v0}};
-  for(int j=0;j<6;j++){m[m.size()-6+j].setSpriteCorner(uv[j]);m[m.size()-6+j].spriteScale=scale;}
+  for(int j=0;j<6;j++){m[m.size()-6+j].setSpriteCorner(uv[j]);m[m.size()-6+j].size=size;}
 
 }
 void contact(Mesh&m,vec3 p,float radius){
