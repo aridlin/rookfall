@@ -51,6 +51,34 @@ int main(){
   for(int j=0;j<90;j++){tick(1.f/60,0,0);warned|=e.wind>0;launched|=e.burst>0;elevation=std::max(elevation,e.y);}
   assert(warned&&launched);if(kind==1)assert(elevation==0);else assert(elevation>.25f);
  }
+ // The centre card of a volley hits a standing piece, reflects, and crosses it again.
+ auto bankTest=[](int level,int pierce,bool empowered){
+  start(Cards,707);for(auto& u:units)u={};
+  g.levels[Cards]=level;ranks[Piercing]=pierce;
+  assert(bankShotUnlocked()==empowered);
+  auto walls=[](){
+   int c=Dungeon::side/2;
+   dungeon.floor[Dungeon::index(c+2,c)]=0;dungeon.floor[Dungeon::index(c-1,c)]=0;
+  };
+  walls();units[0].x=.8f;units[0].hp=20;attack(Cards,1,0);
+  Shot* center=nullptr;
+  for(auto& card:shots)if(card.life>0){
+   if(std::abs(card.vz)<.001f)center=&card;else card.life=0;
+  }
+  assert(center);
+  for(int i=0;i<8;i++)stepCards(1.f/60);
+  int base=1+level/3;
+  assert(units[0].hp==20-base);
+  for(int i=0;i<35;i++)stepCards(1.f/60);
+  assert(bool(center->touched&banked)==empowered);
+  int expected=20-base-(empowered?base+1:0);
+  assert(units[0].hp==expected);
+  auto saved=captureRun();assert(unpack(saved,true));walls();
+  for(int i=0;i<32;i++)stepCards(1.f/60);
+  assert(units[0].hp==expected); // A later bounce never resets the contact list.
+ };
+ bankTest(2,2,false);bankTest(3,0,false);bankTest(3,1,true);bankTest(3,2,true);
+ puts("Bank Shot rank gates, rebound bonus, single reset and in-flight save verified.");
  // Outbound and returning sweeps can each tag a piece exactly once per cast.
  spoolUnlocked=true;start(SpoolSlot,707);assert(g.weapon==SpoolSlot&&rankOf(SteelSpool)==1);
  take(RatchetReturn);float reach=spoolReach();take(LongString);assert(spoolReach()>reach);
@@ -107,6 +135,44 @@ int main(){
  assert(launchCastle({1,0}));for(int i=0;i<12;i++)stepCastle(1.f/60,0,0);
  assert(dungeon.fits(g.x,g.z,.35f)&&g.x<Dungeon::tile*.5f);
  puts("Castle direction, invulnerability, wall collision and saved recharge verified.");
+ // The mint can be abandoned and revisited; previously fired strokes stay spent.
+ for(unsigned seed=1;seed<=64;++seed){
+  start(Hammer,seed);auto cell=Dungeon::cell(mintCenter.x,mintCenter.y);
+  assert(dungeon.distance[Dungeon::index(cell.x,cell.z)]>0);
+  assert(dungeon.fits(mintCenter.x,mintCenter.y,mintHalf));
+ }
+ start(Hammer,707);g.x=mintCenter.x;g.z=mintCenter.y;
+ for(int i=0;i<42;i++)stepMint(1.f/60);
+ assert(mint.strokes==1&&mint.warning>0);
+ Bytes atMint=captureRun();vec2 original=mintCenter;start(Chair,11);
+ assert(unpack(atMint,true)&&mintCenter==original&&mint.warning>0);
+ g.x+=4;for(int i=0;i<120;i++)stepMint(1.f/60);
+ assert(mint.strokes==1&&mint.charge==0&&g.hp==court.maxHP());
+ g.x=mintCenter.x;g.z=mintCenter.y;
+ for(int i=0;i<220;i++)stepMint(1.f/60);
+ assert(mint.strokes==2&&mint.warning>0);
+ // Standing on the marked half takes a hit. It still pays once at completion.
+ for(int i=0;i<200;i++)stepMint(1.f/60);
+ assert(g.hp==court.maxHP()-2&&mint.cleared&&runBrass()==mintPayout);
+ for(int i=0;i<360;i++)stepMint(1.f/60);
+ Bytes spent=captureRun();assert(unpack(spent,true)&&mint.cleared&&runBrass()==mintPayout);
+ g.mode=5;promote(0);assert(!mint.cleared&&mint.charge==0&&mint.brass==mintPayout);
+ puts("Mint placement, stamp damage, retreat, checkpoint and single payout verified.");
+ // A castle checks one committed piece in front. A passive piece or king is safe.
+ start(Hammer,707);for(auto& u:units)u={};
+ units[0].x=.65f;units[0].hp=4;units[0].wind=.4f;units[0].kind=2;
+ units[1]=units[0];units[1].x=.70f;
+ units[2]=units[0];units[2].x=.3f;units[2].kind=4;
+ units[3]=units[0];units[3].x=.25f;units[3].wind=0;
+ units[4]=units[0];units[4].x=-.12f;
+ assert(launchCastle({1,0}));
+ for(int frame=0;frame<11;frame++){
+  vec2 before(g.x,g.z);stepCastle(1.f/60,0,0);checkCharge(before);
+ }
+ assert(castleChecks==1&&units[0].hp==3&&units[0].wind==0&&units[0].stun>0);
+ for(int i=1;i<=4;i++)assert(units[i].hp==4);
+ assert(castleCooldown<=castleRecharge*.5f);
+ puts("Castle checks one telegraphed piece in front, with a shorter recharge.");
  // Banked rewards share the checkpoint transaction, including when a run ends.
  Profile wallet=bankBrass({},9);
  wallet.brass-=stockCost[0];wallet.stock=1;

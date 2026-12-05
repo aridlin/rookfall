@@ -1,0 +1,179 @@
+#pragma once
+
+// The selfie rig works in a small frame around the rook. Pick an open sightline
+// once per position so the stick points along a corridor instead of into a wall.
+static float selfieBearing(){
+ static unsigned gen=0;static vec2 last(-999);static float angle=0;
+ vec2 p(g.x,g.z);
+ if(gen==dungeon.generation&&p==last)return angle;
+ gen=dungeon.generation;last=p;float best=-1;
+ for(int i=0;i<16;++i){
+  float a=i*Pi/8;vec2 f(sinf(a),cosf(a)),r(f.y,-f.x);
+  float score=0;
+  for(float d=.35f;d<4.6f;d+=.35f){
+   vec2 v=p+f*d+r*.23f;
+   if(!dungeon.clear(p.x,p.y,v.x,v.y,.09f))break;
+   score+=1;
+  }
+  vec2 bot=p+r*.95f;
+  if(dungeon.clear(p.x,p.y,bot.x,bot.y,.16f))score+=3;
+  if(score>best){best=score;angle=a;}
+ }
+ return angle;
+}
+
+static void selfieHousing(Mesh& m,const mat4& body){
+ auto casing=[&](vec3 p,vec3 size,float ink){b(m,body,p,size,1,ink);};
+ // The rain hood overhangs the long enamel shell, with a folded lip either side.
+ casing({0,0,-.08f},{.70f,.47f,1.31f},7);
+ casing({0,.028f,-.076f},{.713f,.345f,1.21f},5);
+ for(float side:{-1.f,1.f}){
+  casing({side*.359f,.02f,-.662f},{.018f,.35f,.036f},7);
+  casing({side*.359f,-.122f,-.07f},{.018f,.028f,1.18f},7);
+ }
+ casing({0,.276f,-.008f},{.82f,.15f,1.69f},7);
+ casing({0,.335f,-.008f},{.79f,.065f,1.66f},5);
+ for(float side:{-1.f,1.f}){
+  casing({side*.391f,.252f,.018f},{.06f,.15f,1.61f},5);
+  casing({side*.422f,.197f,.018f},{.012f,.026f,1.61f},7);
+  casing({side*.429f,.272f,-.58f},{.012f,.085f,.13f},6);
+  for(int j=0;j<4;++j)casing({side*.361f,.07f,-.47f+j*.094f},{.018f,.105f,.034f},7);
+  casing({side*.361f,-.054f,-.33f},{.019f,.035f,.43f},6);
+ }
+ casing({0,0,.585f},{.64f,.41f,.09f},7);
+ auto barrel=[&](float a,float z,float r,float R,int ink){
+  limb(m,body,{0,-.018f,a},{0,-.018f,z},r,R,1,ink,18);
+ };
+ barrel(.59f,.675f,.204f,.209f,5);barrel(.675f,.716f,.192f,.183f,7);
+ barrel(.716f,.721f,.139f,.139f,6);barrel(.721f,.726f,.088f,.088f,7);
+ limb(m,body,{-.048f,.031f,.727f},{-.048f,.031f,.732f},.027f,.027f,1,5,8);
+ casing({.245f,.09f,.637f},{.055f,.029f,.014f},6);
+ casing({0,-.285f,-.15f},{.37f,.16f,.56f},7);
+ casing({0,-.376f,-.15f},{.28f,.045f,.46f},6);
+}
+
+static void selfieJoint(Mesh& m,vec3 p,float r){
+ tube(m,p-vec3(0,0,.033f),p+vec3(0,0,.033f),r,r,8,.12f,7);
+ tube(m,p+vec3(0,0,.034f),p+vec3(0,0,.040f),r*.48f,r*.48f,8,1,5);
+}
+static void selfieLeg(Mesh& m,vec3 root,vec3 elbow,vec3 ankle,vec3 foot){
+ tube(m,root,elbow,.069f,.046f,6,.22f,8);
+ tube(m,glm::mix(root,elbow,.25f),glm::mix(root,elbow,.74f),.074f,.064f,6,.60f,8);
+ tube(m,elbow,ankle,.048f,.027f,6,.22f,8);
+ tube(m,ankle,foot,.031f,.013f,5,.24f,7);
+ selfieJoint(m,elbow,.085f);
+}
+static void selfieLegs(Mesh& m,const mat4& body,int pose,float age,vec3 grip){
+ float wave=sinf(age*2.7f);
+ auto root=[&](float x,float z){return worldAt(body,{x,-.15f,z});};
+ // Two rear legs keep their magnetic pads against the ceiling.
+ for(int i=0;i<2;++i){
+  float s=i?1.f:-1.f;
+  vec3 shoulder=root(.27f*s,-.62f);
+  vec3 knee=shoulder+vec3(s*.51f,.31f,-.21f);
+  vec3 pad{1.15f+s*.80f,4.18f,-1.03f+s*.21f};
+  vec3 ankle=pad+vec3(s*.13f,-.25f,.19f);
+  selfieLeg(m,shoulder,knee,ankle,pad);
+  box(m,pad,{.24f,.065f,.17f},.20f,8);
+  // A thin mounting plate against the ceiling makes the contact read in tall shots.
+  box(m,pad+vec3(0,.035f,0),{.40f,.017f,.29f},.63f,8);
+ }
+ for(int i=0;i<2;++i)for(int j=0;j<2;++j){
+  float s=i?1.f:-1.f;
+  vec3 shoulder=root(s*.30f,j?-.22f:.11f);
+  vec3 knee=shoulder+vec3(s*(j?.54f:.70f),j?.15f:-.22f,j?-.27f:.14f);
+  vec3 ankle=knee+vec3(s*(j?.21f:.20f),j?-.36f:-.42f,-.05f);
+  selfieLeg(m,shoulder,knee,ankle,ankle+vec3(-s*.12f,-.055f,.07f));
+ }
+ // The front left leg makes a two-pronged peace sign when selected.
+ vec3 wrist=worldAt(body,{-.70f,.09f,.67f});
+ vec3 shoulder=root(-.28f,.42f);
+ if(pose==1)wrist+=vec3(-.12f,.46f+.06f*wave,0);
+ selfieLeg(m,shoulder,worldAt(body,{-1.02f,-.08f,.30f}),wrist,wrist+vec3(0,.08f,0));
+ vec3 palm=wrist+vec3(0,.065f,0);
+ tube(m,palm-vec3(.078f,0,0),palm+vec3(.078f,0,0),.059f,.059f,8,.12f,7);
+ for(float s:{-1.f,1.f}){
+  vec3 knuckle=palm+vec3(s*.056f,0,0);
+  vec3 tip=palm+vec3(s*(pose==1?.18f:.10f),pose==1?.30f:-.11f,.024f);
+  tube(m,knuckle,tip,.037f,.024f,5,.12f,7);
+  tube(m,tip,tip+vec3(-s*.041f,pose==1?.037f:-.029f,0),.026f,.018f,5,1,6);
+ }
+ // The eighth leg wraps a three-finger gripper around the stick's rubber handle.
+ shoulder=root(.28f,.46f);
+ vec3 elbow=worldAt(body,{.86f,-.30f,.65f});
+ selfieLeg(m,shoulder,elbow,grip+vec3(.11f,-.035f,0),grip);
+ for(float dz:{-.055f,.055f}){
+  tube(m,grip+vec3(.09f,-.04f,dz),grip+vec3(0,.094f,dz),.043f,.036f,5,.1f,7);
+  tube(m,grip+vec3(0,.094f,dz),grip+vec3(-.071f,.019f,dz),.037f,.022f,5,.18f,7);
+ }
+}
+
+static void selfieStick(Mesh& m,vec3 grip,vec3 eye,bool onStick){
+ vec3 mount=eye+vec3(.105f,-.19f,.17f);
+ vec3 axis=glm::normalize(mount-grip);
+ tube(m,grip-axis*.25f,grip+axis*.22f,.087f,.082f,9,.13f,7);
+ for(float t:{-.19f,-.11f,-.03f,.05f,.13f})tube(m,grip+axis*t,grip+axis*(t+.026f),.089f,.089f,9,1,6);
+ for(int j=0;j<3;++j){
+  vec3 a=glm::mix(grip+axis*.20f,mount,j/3.f),b=glm::mix(grip+axis*.20f,mount,(j+1)/3.f);
+  float r=.052f-.009f*j;
+  tube(m,a,b,r,r,8,.50f,8);
+  tube(m,b-axis*.06f,b,r+.006f,r+.006f,8,.05f,7);
+ }
+ if(onStick)return; // The taking lens sees the subject side of its stick.
+ box(m,mount+vec3(-.05f,.07f,0),{.17f,.19f,.12f},.15f,7);
+ box(m,eye+vec3(0,0,.13f),{.42f,.27f,.17f},.1f,7);
+ box(m,eye+vec3(0,.016f,.038f),{.39f,.20f,.018f},1,5);
+ tube(m,eye+vec3(0,0,.055f),eye,.076f,.079f,12,.1f,7);
+ tube(m,eye,eye-vec3(0,0,.009f),.044f,.044f,12,1,6);
+}
+
+static void drawSelfieScene(float age,int pose){
+ const float aspect=float(fw)/fh;
+ const bool onStick=age>=.80f,portrait=aspect<.9f;
+ const mat4 stage=glm::rotate(glm::translate(mat4(1),{g.x,0,g.z}),selfieBearing(),vec3(0,1,0));
+ float settle=sinf(age*2.4f)*.018f,lean=pose==0?.08f:pose==1?-.10f:.17f;
+ vec3 bodyAt(portrait?.83f:1.27f,portrait?1.96f:1.60f,.015f);
+ if(pose==2)bodyAt+=vec3(.05f,-.08f,1.08f);
+ mat4 body=glm::rotate(glm::translate(mat4(1),bodyAt),-.77f+(pose==2?.50f:0),vec3(0,1,0));
+ body=glm::rotate(body,lean+settle,vec3(0,0,1));
+ body=glm::rotate(body,pose==2?-.11f:.045f,vec3(1,0,0));
+ vec3 grip=bodyAt+vec3(.39f,-.55f,1.19f);
+ float extended=smooth(.03f,.70f,age);
+ vec3 eye=glm::mix(grip+vec3(-.06f,.12f,.76f),vec3(.43f,1.78f,3.8f),extended);
+ vec3 target(portrait?.54f:.63f,portrait?1.51f:1.24f,0);
+ vec3 origin=onStick?eye:worldAt(body,{-.02f,-.018f,.75f});
+ vec3 aim=onStick?target:glm::mix(grip,eye,.60f)+vec3(0,-.16f,0);
+ float fov=onStick?std::max(glm::radians(45.f),2.f*atanf(tanf(glm::radians(24.5f))/aspect)):glm::radians(77.f);
+ vec3 worldEye=worldAt(stage,origin);
+ mat4 vp=glm::perspective(fov,aspect,.065f,45.f)*glm::lookAt(worldEye,worldAt(stage,aim),vec3(0,1,0));
+ glViewport(0,0,fw,fh);glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);glDepthFunc(GL_LESS);
+ glClearColor(1,1,1,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+ unsigned c=colors[accent];
+ glUniform3f(uAccent,((c>>16)&255)/255.f,((c>>8)&255)/255.f,(c&255)/255.f);
+ glUniform1i(uDither,ditherCells[ditherIndex]);glUniform1i(uImpact,0);
+ glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3fv(uEye,1,glm::value_ptr(worldEye));
+ if(drawnGeneration!=dungeon.generation)createMap();
+ drawMesh(0,mapMesh);
+ auto& m=actorsMesh;m.clear();
+ spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
+ // Other pieces and physical drops stay in the shot where the player left them.
+ drawLoot(m);
+ for(const Unit& u:units){
+  if(u.hp<=0||std::hypot(u.x-g.x,u.z-g.z)>12.f)continue;
+  if(u.kind==4){royalPiece(m,u);continue;}
+  vec3 at(u.x,.01f,u.z);
+  contact(m,at,.36f);at.y+=u.y;
+  piece(m,at,worldEye,u.heading,int(u.kind),u.kind?.019f:.0165f,0,u.crack?16:14);
+ }
+ drawMesh(1,m);
+ // Keep the posed subjects visible even when the boom crosses a tight corner.
+ glClear(GL_DEPTH_BUFFER_BIT);m.clear();
+ vec3 rook(g.x,0,g.z);
+ contact(m,rook+vec3(0,.012f,0),.52f);
+ piece(m,rook,worldEye,selfieBearing()-.30f,2,.0205f,pose==1?-.065f:.032f);
+ size_t local=m.size();
+ if(onStick)selfieHousing(m,body);
+ selfieLegs(m,body,pose,age,grip);selfieStick(m,grip,eye,onStick);
+ for(size_t i=local;i<m.size();++i)m[i].p=worldAt(stage,m[i].p);
+ drawMesh(1,m);
+}

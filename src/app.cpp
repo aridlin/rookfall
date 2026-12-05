@@ -8,13 +8,19 @@
 #include <cstdint>
 #include <cstring>
 
+static const char* exportPhoto();
+static void drawSelfieScene(float age,int pose);
 void audioWake();
 void playClip(int id,float gain);
 #include "score.hpp"
 void savePrefs();
 extern "C" unsigned runSeed();
-enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop};
+enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie};
 static Screen screen=Screen::Title,settingsParent=Screen::Title;
+static Screen selfieParent=Screen::Play;
+static int selfiePose=0;
+static const char* photoStatus=nullptr;
+static float shutterAge=5.f,checkAge=5.f;
 static int starting=0,accent=0,best=0,focused=1;
 static bool sound=true,music=true,touch=false;
 static Score score;
@@ -22,6 +28,7 @@ static float screenAge=0,brassPulse=0,shopPulse=0;
 static int receipt=-1,brassGained=0;
 static float bossIntro=0,redrawPulse=0;
 static bool redrawSuccess=false;
+static float bankNotice=0;
 static int ditherIndex=1;static constexpr int ditherCells[]={1,2,3,4,6,8};
 static constexpr unsigned colors[]={0xbc3545,0x337382,0x957026,0x67509c,0x477546};
 static constexpr const char* names[]={"PNEUMATIC HAMMER","STEEL CHAIR","THROWING CARDS","STEEL YO-YO"};
@@ -93,7 +100,7 @@ static bool buyRedraw(){
  return false;
 }
 static void checkpoint(){
- if(g.hp<=0||!(screen==Screen::Play||screen==Screen::Paused||screen==Screen::Promotion||screen==Screen::Upgrade||(screen==Screen::Settings&&settingsParent==Screen::Paused)))return;
+ if(g.hp<=0||!(screen==Screen::Play||screen==Screen::Paused||screen==Screen::Selfie||screen==Screen::Promotion||screen==Screen::Upgrade||(screen==Screen::Settings&&settingsParent==Screen::Paused)))return;
  saveProgress(captureRun());saveClock=0;
 }
 static void resumeRun(){
@@ -109,6 +116,22 @@ static void beginRun(){
  flashAge=10;landWait=saveClock=0;rig.reset();show(Screen::Play);
 }
 static void pauseRun(){if(screen==Screen::Play){pauseGame();show(Screen::Paused);checkpoint();}}
+static void openSelfie(){
+ selfieParent=screen;
+ if(screen==Screen::Play)pauseRun();
+ photoStatus=nullptr;shutterAge=5;show(Screen::Selfie);
+ if(sound)playClip(Reel,.28f);
+}
+static void leaveSelfie(){
+ if(selfieParent==Screen::Play){pauseGame();show(Screen::Play);}
+ else show(Screen::Paused,3);
+}
+static void takeSelfie(){
+ screenAge=std::max(screenAge,1.3f);
+ drawSelfieScene(screenAge,selfiePose);
+ photoStatus=exportPhoto();shutterAge=0;
+ if(sound)playClip(Shutter,.74f);
+}
 static int starters(){return spoolUnlocked?4:3;}
 static void castle(vec2 direction){
  if(launchCastle(direction)&&sound)playClip(Reel,.40f);
@@ -116,8 +139,13 @@ static void castle(vec2 direction){
 static void invoke(int id){
  audioWake();
  if(saveError&&(screen==Screen::Over||screen==Screen::Title))storeProfile(profile,savedRun);
- if(sound&&screen!=Screen::Play&&screen!=Screen::Workshop)playClip(Stamp,.24f);
+ if(sound&&screen!=Screen::Play&&screen!=Screen::Workshop&&screen!=Screen::Selfie)playClip(Stamp,.24f);
  switch(screen){
+ case Screen::Selfie:
+  if(id==0)takeSelfie();
+  else if(id==1){selfiePose=(selfiePose+1)%3;if(sound)playClip(Wood,.2f);}
+  else leaveSelfie();
+  break;
  case Screen::Workshop:
   if(id==2){show(Screen::Title,3);break;}
   if(id>=0&&id<2){
@@ -142,19 +170,31 @@ static void invoke(int id){
   if(id==5)show(settingsParent,settingsParent==Screen::Title?1:0);
   savePrefs();break;
  case Screen::Paused:
+  if(id==3)openSelfie();
   if(id==0){pauseGame();show(Screen::Play);}
   if(id==1){settingsParent=screen;show(Screen::Settings);}
   if(id==2){checkpoint();if(!saveError)show(Screen::Title,1);}
   break;
  case Screen::Promotion:promote(id);rig.reset();flashAge=10;show(Screen::Play);checkpoint();break;
- case Screen::Upgrade:
+ case Screen::Upgrade:{
   if(id==3){redrawSuccess=buyRedraw();redrawPulse=1.2f;if(redrawSuccess){screenAge=0;focused=0;}break;}
-  pick(id);if(g.mode==1){show(Screen::Play);checkpoint();}break;
+  bool owned=bankShotUnlocked();
+  pick(id);if(g.mode==1){
+   if(!owned&&bankShotUnlocked())bankNotice=1.6f;
+   show(Screen::Play);checkpoint();
+  }
+  break;}
  case Screen::Over:if(id==0)beginRun();else show(Screen::Title,1);break;
  case Screen::Play:if(id==0)pauseRun();else if(id==1)castle(stick);break;
  }
 }
 static void inputKey(int k,bool down,bool repeat){
+ if(k==10&&down&&!repeat){
+  audioWake();
+  if(screen==Screen::Selfie)leaveSelfie();
+  else if(screen==Screen::Play||screen==Screen::Paused)openSelfie();
+  return;
+ }
  if(k==9){if(down&&!repeat){perf.enabled=!perf.enabled;savePrefs();}return;}
  if(down)audioWake();
  if(screen==Screen::Play){
@@ -172,10 +212,15 @@ static void inputKey(int k,bool down,bool repeat){
  }
  if(!down||repeat)return;
  hovered=pointerPress=keyPress=-1;
- if(k==5){if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(5);return;}
+ if(k==5){if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(5);return;}
  if(k>=6&&k<9){if(screen==Screen::Upgrade||screen==Screen::Promotion)invoke(k-6);else if(screen==Screen::Title)starting=k-6;return;}
  int count=screen==Screen::Settings?6:screen==Screen::Title?4:screen==Screen::Over?2:3;
- if(screen==Screen::Upgrade)count=4;
+ if(screen==Screen::Upgrade||screen==Screen::Paused)count=4;
+ if(screen==Screen::Selfie&&(k==0||k==1)){
+  selfiePose=(selfiePose+(k==0?2:1))%3;
+  if(sound)playClip(Wood,.2f);
+  return;
+ }
  if(k==2||k==3){
   int direction=k==2?-1:1;
   do {focused=(focused+count+direction)%count;}
@@ -212,18 +257,24 @@ static void resizeGame(int w,int h){
  uw=fw/scale;uh=fh/scale;
 }
 static void tickFrame(float elapsed){
- float dt=std::min(std::max(elapsed,0.f),.1f);menuTime+=dt;screenAge+=dt;redrawPulse=std::max(0.f,redrawPulse-dt);shopPulse=std::max(0.f,shopPulse-dt);brassPulse=std::max(0.f,brassPulse-dt);
+ float dt=std::min(std::max(elapsed,0.f),.1f);menuTime+=dt;screenAge+=dt;shutterAge+=dt;checkAge+=dt;redrawPulse=std::max(0.f,redrawPulse-dt);shopPulse=std::max(0.f,shopPulse-dt);brassPulse=std::max(0.f,brassPulse-dt);
  if(screen!=Screen::Play)return;
+ bankNotice=std::max(0.f,bankNotice-dt);
  bossIntro=std::max(0.f,bossIntro-dt);
  accumulator+=dt;
  constexpr float step=1.f/60;
  while(accumulator+1.e-7f>=step&&screen==Screen::Play){
   accumulator-=step;float serial=g.serial,swing=g.swing;
   bool airborne[N];for(int i=0;i<N;i++)airborne[i]=units[i].y>0;
-  int hits=court.hits,earned=runBrass(),beat=court.beat;unsigned reelHits=spoolStrikes;bool hadBoss=court.summoned;
+  int oldMintBrass=mint.brass,strokes=mint.strokes;float oldMintWarning=mint.warning;
+  int hits=court.hits,earned=runBrass(),beat=court.beat;unsigned reelHits=spoolStrikes,checks=castleChecks;bool hadBoss=court.summoned;
   tick(step,float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y);
   if(sound&&music&&g.mode==1)score.advance(step,court.summoned&&!court.defeated,court.floor);
+  if(checks!=castleChecks){checkAge=0;if(sound)playClip(ChairHit,.58f);}
   if(!hadBoss&&court.summoned){bossIntro=1.2f;if(sound)playClip(Bass,.66f);}
+  if(sound&&mint.strokes>strokes)playClip(Reel,.44f);
+  if(sound&&oldMintWarning>0&&mint.warning==0)playClip(HammerHit,.61f);
+  if(mint.brass>oldMintBrass){if(sound)playClip(Stamp,.42f);checkpoint();}
   if(runBrass()>earned){brassGained=runBrass()-earned;brassPulse=.85f;}
   if(sound&&spoolStrikes!=reelHits)playClip(Reel,.68f);
   if(sound&&beat!=court.beat)playClip(Bass,.55f);
@@ -309,10 +360,11 @@ static void chair(Mesh&m,mat4 pose){
 }
 #include "court_art.hpp"
 #include "arsenal_art.hpp"
+#include "mint_art.hpp"
 static void worldActors(){
  auto &m=actorsMesh;m.clear();vec3 eye=rig.lens(),p(g.x,0,g.z);
  float phase=g.phase,load=g.serial>0&&phase<.23f?sinf(Pi*phase/.23f):0;
- royalBoard(m);drawLoot(m);
+ royalBoard(m);drawLoot(m);drawMint(m);
  contact(m,p+vec3(0,.01,0),.55f);
  if(castleTime>0){
   vec3 dir(castleDirection.x,0,castleDirection.y),side(dir.z,0,-dir.x);
@@ -356,6 +408,10 @@ static void worldActors(){
   b(m,pose,{0,0,0},{.31f,.032f,.45f},.05f,8);
   b(m,pose,{0,.018f,0},{.26f,.01f,.39f},1,5);
   b(m,pose,{0,.027f,0},{.09f,.012f,.09f},1,6);
+  if(s.touched&banked){
+   tri(m,worldAt(pose,{-.127f,.032f,.19f}),worldAt(pose,{.127f,.032f,.19f}),
+       worldAt(pose,{.127f,.032f,-.04f}),1,6);
+  }
  }
  if(flashAge<.32f){float r=.52f+flashAge*6.4f;
   float a=atan2f(g.dirZ,g.dirX)-.87f;
@@ -434,9 +490,10 @@ static void title(){
  label(x,row+122,touch?"DRAG CASTLE TO EVADE":"SPACE TO CASTLE",1,black);
  if(saveError)label(x,row+134,"SAVE UNAVAILABLE",.86f,red);
 }
+#include "viewfinder.hpp"
 #include "workshop.hpp"
 static void panel(){
- float ph=screen==Screen::Settings?216.f:screen==Screen::Workshop?201.f:screen==Screen::Upgrade?191.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
+ float ph=screen==Screen::Paused?177.f:screen==Screen::Settings?216.f:screen==Screen::Workshop?201.f:screen==Screen::Upgrade?191.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
  rect(x-3,y-3,w+6,ph+6,red);rect(x-1,y-1,w+2,ph+2,black);rect(x,y,w,ph,paper);
  const char* title=screen==Screen::Workshop?"WORKSHOP":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"PROMOTION":screen==Screen::Upgrade?"UPGRADE":screen==Screen::Paused?"PAUSED":"RUN OVER";
  label(x+10,y+11,title,2.4f,black);rect(x+10,y+34,w-20,1,black);
@@ -479,7 +536,11 @@ static void panel(){
    button(3,x+8,y+151,w-16,s);
   }
  }else if(screen==Screen::Paused){
-  button(0,x+10,y+44,w-20,"RESUME",true);button(1,x+10,y+76,w-20,"SETTINGS");button(2,x+10,y+110,w-20,"SAVE AND QUIT");
+  float half=(w-24)*.5f;
+  button(0,x+10,y+43,w-20,"RESUME",true);
+  button(1,x+10,y+75,half,"SETTINGS");
+  button(2,x+14+half,y+75,half,"SAVE AND QUIT");
+  button(3,x+10,y+107,w-20,"SELFIE CAMERA");
   if(saveError)label(x+10,y+143,"SAVE FAILED / TRY AGAIN",1,red);
  }else{
   snprintf(s,sizeof s,"%d CAPTURES / BEST %d",int(g.kills),best);label(x+10,y+47,s,1,black);
@@ -501,6 +562,17 @@ static void hud(){
   rect(ox-18,oy-3,36,13,black);label(ox-14,oy,loss,1,paper);
   for(int j=0;j<court.lastLoss;j++)rect(8+(g.hp+j)*cell,22-3*life,cell-1,4,paper);
  }else if(court.block>0){rect(8,31,37,11,paper);label(10,33,"GUARD",1,black);}
+ if(glm::length(mintCenter-vec2(g.x,g.z))<4.f&&(!mint.cleared||mintReceipt>0)){
+  float x=uw*.5f-45,y=bottom-38;
+  rect(x,y,90,16,black);
+  const char* status=mint.cleared?"MINT / +4 BRASS":mint.warning>0?"DODGE MARKED HALF":mint.charge>0?"HOLD THE PLATE":"BRASS MINT / HOLD";
+  label(x+4,y+3,status,.86f,paper);
+  rect(x+2,y+12,86,2,paper);rect(x+2,y+12,86*mint.charge/mintHold,2,red);
+ }
+ if(checkAge<.62f){
+  float lift=std::min(checkAge*20.f,4.f);
+  rect(8,33-lift,32,12,black);label(11,35-lift,"CHECK!",.9f,paper);
+ }
  char objective[64];
  if(court.defeated)snprintf(objective,sizeof objective,"TAKE THE CROWN");
  else if(court.summoned)snprintf(objective,sizeof objective,"%s",court.bossName());
@@ -520,6 +592,9 @@ static void hud(){
  float n=strlen(s)*6;rect(uw-n-36,7,n+6,14,paper);label(uw-n-33,11,s,1,black);
  float meterW=std::min(69.f,n);rect(uw-meterW-34,22,meterW,2,black);
  rect(uw-meterW-34,22,meterW*glm::clamp(g.xp/g.goal,0.f,1.f),2,red);
+ if(bankNotice>0&&bankShotUnlocked()){
+  rect(8,51,75,12,black);label(11,54,"BANK SHOT ONLINE",.8f,paper);
+ }
  if(brassPulse>0){char earned[32];snprintf(earned,sizeof earned,"BRASS +%d",brassGained);
   rect(8,38,53,11,paper);label(10,40,earned,.8f,red);}
  rect(uw-26,5,21,21,black);rect(uw-20,11,3,8,paper);rect(uw-15,11,3,8,paper);
@@ -538,6 +613,12 @@ static void hud(){
  rect(mapX-1,mapY-1,32,32,black);rect(mapX,mapY,30,30,paper);
  for(int z=-7;z<=7;z++)for(int x=-7;x<=7;x++)if(!dungeon.open(c.x+x,c.z+z))
   rect(mapX+2*(x+7),mapY+2*(z+7),2,2,black);
+ if(!mint.cleared){
+  auto cell=Dungeon::cell(mintCenter.x,mintCenter.y);
+  int dx=cell.x-c.x,dz=cell.z-c.z,range=std::max({7,std::abs(dx),std::abs(dz)});
+  float x=mapX+14+std::round(14.f*dx/range),y=mapY+14+std::round(14.f*dz/range);
+  rect(x-2,y-2,5,5,red);rect(x-1,y-1,3,3,paper);rect(x,y,1,1,black);
+ }
  for(const auto& d:drops)if(d.type==Loot::Seal||d.type==Loot::Crown){
   auto at=Dungeon::cell(d.x,d.z);int x=std::clamp(at.x-c.x,-7,7),z=std::clamp(at.z-c.z,-7,7);
   rect(mapX+2*(x+7)-1,mapY+2*(z+7)-1,4,4,red);rect(mapX+2*(x+7),mapY+2*(z+7),2,2,paper);
@@ -549,6 +630,7 @@ static void hud(){
   rect(p.x+stick.x*14-3,p.y+stick.y*14-3,6,6,red);
  }
 }
+#include "selfie_art.hpp"
 #include "graph.hpp"
 static void render(){
  perf.calls=perf.triangles=0;
@@ -558,7 +640,10 @@ static void render(){
  glClearColor(1,1,1,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  bool inDungeon=screen!=Screen::Title&&screen!=Screen::Workshop&&screen!=Screen::Replace&&(screen!=Screen::Settings||settingsParent==Screen::Paused);
  buttons.clear();ui.clear();
- if(inDungeon){
+ if(screen==Screen::Selfie){
+  drawSelfieScene(screenAge,selfiePose);
+  selfieControls();
+ }else if(inDungeon){
   glEnable(GL_DEPTH_TEST);mat4 vp=rig.matrix(float(fw)/fh);vec3 eye=rig.lens();
   glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3fv(uEye,1,glm::value_ptr(eye));
   glUniform1i(uImpact,0);
@@ -571,7 +656,7 @@ static void render(){
   hud();
  }else if(screen==Screen::Title)title();else mast();
  if(screen==Screen::Play)drawGraph();
- if(screen!=Screen::Play&&screen!=Screen::Title)panel();
+ if(screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Selfie)panel();
  glDisable(GL_DEPTH_TEST);glUniform1i(uImpact,0);
  mat4 ortho=glm::ortho(0.f,uw,uh,0.f);glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(ortho));
  glUniform3f(uEye,0,0,100);drawMesh(2,ui);

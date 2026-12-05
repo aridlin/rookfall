@@ -68,6 +68,13 @@ async function capture(page, tmp) {
       }
       if (f === 51) await page.keyboard.down('Enter');
       if (f === 55) { await page.keyboard.up('Enter'); await page.waitForTimeout(100); }
+      if (f === 68) await page.keyboard.press('c');
+      if (f === 104) await page.keyboard.press('ArrowRight');
+      if (f === 131) {
+        const [photo] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
+        await photo.saveAs(path.join(media, 'selfie.png'));
+      }
+      if (f === 159) await page.keyboard.press('c');
       const state = await page.evaluate(f => {
         window.captureFrame = f;
         advance();
@@ -113,7 +120,7 @@ async function capture(page, tmp) {
   } finally { enc.stdin.end(); }
   if ((await finished)[0] !== 0) throw Error('Video encoding failed');
   const { audioEvents, clips } = await page.evaluate(() => ({ audioEvents, clips }));
-  if (!fs.existsSync(path.join(media, 'workshop.png')) || !sawHit || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
+  if (!fs.existsSync(path.join(media, 'selfie.png')) || !fs.existsSync(path.join(media, 'workshop.png')) || !sawHit || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
     throw Error('Capture did not reach the second floor with combat, upgrades and recorded audio');
   const pcm = new Float32Array(Math.round(frames * 8000 / fps));
   for (const [frame, sample, gain] of audioEvents) {

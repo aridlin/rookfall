@@ -43,8 +43,12 @@ static PFNGLUNIFORMMATRIX4FVPROC glUniformMatrix4fv;
 static PFNGLUSEPROGRAMPROC glUseProgram;
 static PFNGLVERTEXATTRIBPOINTERPROC glVertexAttribPointer;
 static PFNGLVIEWPORTPROC glViewport;
+static PFNGLREADPIXELSPROC glReadPixels;
+static PFNGLGETERRORPROC glGetError;
 static bool loadGL(){
 #define LOAD(name) name=reinterpret_cast<decltype(name)>(SDL_GL_GetProcAddress(#name));if(!name)return false;
+ LOAD(glReadPixels)
+ LOAD(glGetError)
  LOAD(glActiveTexture)
  LOAD(glAttachShader)
  LOAD(glBindBuffer)

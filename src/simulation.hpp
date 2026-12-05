@@ -7,6 +7,10 @@ static float clamp(float x,float low,float high){return x<low?low:x>high?high:x;
 static const int N=38, P=48;
 struct Unit {float x,z,kind,hp,vx,vz,y,vy,stun,dust,crack,heading,dead,phase,wait,wind,burst,ax,az;};
 struct Shot {float x,z,vx,vz,life,bounces,pierce; unsigned long long touched;};
+// Spare bits travel with the saved projectile. Cards already airborne on upgrade
+// or migrated from older builds finish the throw with their original behavior.
+static constexpr unsigned long long bankReady=1ull<<62,banked=1ull<<63;
+static_assert(N<=62);
 struct Run {float x,z,heading,hp,inv,clock,kills,xp,goal,level,mode,weapon,phase,dirX,dirZ,serial,swing,freeze,score,levels[3],wave;};
 static Unit units[N]; static Shot shots[P]; static Run g;static unsigned rng;static float spawn,cool[4],recoil;
 static float random01(){rng=rng*1664525u+1013904223u;return (rng>>8)/16777216.f;}
@@ -37,9 +41,10 @@ static void addUnit(){
  if(court.floor>=3&&u.kind==1&&u.phase>2.f)u.phase=-1;
  u.wait=.4f+random01();
 }
+#include "mint.hpp"
 extern "C" {
 void start(int weapon,unsigned seed){resetCastle();g={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
- court=Court{};court.seed=seed;drops.clear();dungeon.generate(seed);spawnCount=0;guardTimer=0;echoAt=-1;
+ court=Court{};court.seed=seed;drops.clear();dungeon.generate(seed);mint={};placeMint();spawnCount=0;guardTimer=0;echoAt=-1;
  std::fill(ranks,ranks+UpgradeCount,0);std::fill(previousOffers,previousOffers+3,-1);std::fill(offers,offers+3,-1);
  recoil=0;g.hp=6;g.z=0;g.goal=3;g.level=1;g.mode=1;g.phase=5;
  spool={};g.weapon=weapon>=0&&weapon<(spoolUnlocked?4:3)?weapon:Hammer;
@@ -60,6 +65,7 @@ void promote(int choice){
  court.summoned=court.defeated=false;court.warning=court.strike=court.hurt=court.block=0;
  court.arrival=1.5f;court.target.clear();drops.clear();
  court.seed=court.seed*1664525u+1013904223u;dungeon.generate(court.seed);
+ int mintBrass=mint.brass;mint={};mint.brass=mintBrass;placeMint();
  for(auto &u:units)u={};for(auto &s:shots)s={};
  spool={};g.x=g.z=0;g.inv=1.3f;g.freeze=0;g.phase=5;g.mode=1;
  g.hp=std::min(float(court.maxHP()),g.hp+2);guardTimer=recoil=0;echoAt=-1;spawn=.9f;
@@ -86,11 +92,53 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift){
   if(court.captures%std::min(6,2+court.floor)==0&&court.issued<court.quota()){leaveDrop(Loot::Seal,u.x,u.z);++court.issued;}
   if(court.captures%(court.floor==1?5:8)==0)leaveDrop(Loot::Repair,u.x,u.z);}
 }
+// A castle aimed into a telegraphed attack checks the first piece in its path.
+static void checkCharge(vec2 before){
+ vec2 after(g.x,g.z),path=after-before;float distance=glm::length(path);
+ if(!castleCanCheck||distance<.0001f)return;
+ vec2 dir=path/distance;
+ Unit* first=nullptr;float closest=distance+.62f;
+ for(auto& u:units){
+  if(u.hp<=0||u.kind==4||u.wind<=0)continue;
+  vec2 offset=vec2(u.x,u.z)-before;
+  float along=glm::dot(offset,dir);
+  if(along<0||along>=closest)continue;
+  vec2 nearest=before+std::min(along,distance)*dir;
+  if(glm::length(vec2(u.x,u.z)-nearest)>.62f||!dungeon.clear(nearest.x,nearest.y,u.x,u.z,.08f))continue;
+  first=&u;closest=along;
+ }
+ if(first){
+  castleCanCheck=false;++castleChecks;
+  damage(*first,1,dir.x,dir.y,5.4f,1.35f);
+  castleCooldown=std::min(castleCooldown,castleRecharge*.5f);
+ }
+}
 #include "arsenal.hpp"
 static void attack(int w,float ax,float az){
  int lv=weaponRank(w);g.weapon=w;g.dirX=ax;g.dirZ=az;g.phase=0;g.serial++;g.heading=atan2f(ax,az);
  if(w==SpoolSlot)castSpool();
- if(w==2){int count=(lv>=3?5:3)+2*ranks[SplitDeck];for(int j=0;j<count;j++){for(auto &s:shots)if(s.life<=0){float a=g.heading+(j-count/2)*.20f;s={g.x,g.z,6.6f*sinf(a),6.6f*cosf(a),1.8f,1.f+(lv/2),float(ranks[Piercing]),0};break;}}}
+ if(w==2){int count=(lv>=3?5:3)+2*ranks[SplitDeck];for(int j=0;j<count;j++){for(auto &s:shots)if(s.life<=0){float a=g.heading+(j-count/2)*.20f;s={g.x,g.z,6.6f*sinf(a),6.6f*cosf(a),1.8f,1.f+(lv/2),float(ranks[Piercing]),bankShotUnlocked()?bankReady:0};break;}}}
+}
+static void stepCards(float dt){
+ for(auto& card:shots){
+  if(card.life<=0)continue;
+  float x=card.x+card.vx*dt,z=card.z+card.vz*dt;
+  float before=card.bounces;
+  if(!dungeon.fits(x,card.z,.07f)){card.vx=-card.vx;--card.bounces;x=card.x;}
+  if(!dungeon.fits(x,z,.07f)){card.vz=-card.vz;--card.bounces;z=card.z;}
+  card.x=x;card.z=z;card.life-=dt;
+  if(card.bounces<0){card.life=0;continue;}
+  if(card.bounces<before&&(card.touched&bankReady))card.touched=banked;
+  for(int j=0;j<N;j++){
+   auto& unit=units[j];unsigned long long bit=1ull<<j;
+   if(unit.hp<=0||(card.touched&bit))continue;
+   float dx=unit.x-x,dz=unit.z-z;
+   if(dx*dx+dz*dz>=.24f)continue;
+   int power=1+int(g.levels[Cards])/3+int((card.touched&banked)!=0);
+   damage(unit,power,card.vx/6.6f,card.vz/6.6f,2.2f,0);
+   card.touched|=bit;if(card.pierce--<=0)card.life=0;break;
+  }
+ }
 }
 extern "C" void tick(float dt,float mx,float mz){
  if(g.mode!=1)return;
@@ -113,9 +161,12 @@ extern "C" void tick(float dt,float mx,float mz){
   float pace=clamp(1.48f-g.clock*.006f-(court.floor-1)*.12f,.52f,1.48f);
   spawn=pace*(court.summoned?2.5f:1.f)*(pressure?.70f:1.f);
  }
+ vec2 beforeCastle(g.x,g.z);bool castling=castleTime>0;
  stepCastle(dt,mx,mz);
+ if(castling)checkCharge(beforeCastle);
  float mag=sqrtf_(mx*mx+mz*mz);if(mag>0){move(g.x,g.z,mx*3.1f*(1+.12f*ranks[Boots])*dt/mag,mz*3.1f*(1+.12f*ranks[Boots])*dt/mag,.35f);if(g.phase>.6f)g.heading=atan2f(mx,mz);}
  dungeon.updateFlow(g.x,g.z);gather(dt);if(g.mode!=1)return;
+ stepMint(dt);if(g.mode!=1)return;
  float nearest=100,ax=0,az=-1;g.inv=clamp(g.inv-dt,0,2);
  for(int i=0;i<N;i++){auto &u=units[i];u.dust=clamp(u.dust-dt,0,1);if(u.hp<=0&&u.dead<=0)continue;
  if(u.y>0||u.vy>0){u.y+=u.vy*dt;u.vy-=11*dt;if(u.y<=0){u.y=u.vy=0;u.dust=.52f;}}
@@ -194,11 +245,6 @@ extern "C" void tick(float dt,float mx,float mz){
  if(d<(w?2.60f:2.85f)+.09f*lv && dungeon.clear(g.x,g.z,u.x,u.z,.03f) && (x*g.dirX+z*g.dirZ)/d>(w?-.42f-.27f*ranks[WideSweep]:.27f)){
  damage(u,w==0?2+lv/2:1+lv/2,x/d,z/d,(w?4.7f:7.8f)*(1.15f-.12f*d),w==0&&d<nearest+.52f?clamp(4.3f-.53f*d,2.1f,3.35f):0);hit=true;}}
  if(hit){if(!w&&ranks[Aftershock]){echoAt=.38f;echoX=g.x+g.dirX*1.65f;echoZ=g.z+g.dirZ*1.65f;if(!dungeon.fits(echoX,echoZ,.04f)){echoX=g.x;echoZ=g.z;}}recoil=w?.85f:2.9f;g.swing++;g.freeze=w?.035f:.085f;}}
- for(auto &s:shots)if(s.life>0){float nx=s.x+s.vx*dt,nz=s.z+s.vz*dt;
- if(!dungeon.fits(nx,s.z,.07f)){s.vx=-s.vx;s.bounces--;nx=s.x;}
- if(!dungeon.fits(nx,nz,.07f)){s.vz=-s.vz;s.bounces--;nz=s.z;}
- s.x=nx;s.z=nz;s.life-=dt;if(s.bounces<0){s.life=0;continue;}
- for(int j=0;j<N;j++){auto &u=units[j];if(u.hp<=0||(s.touched&(1ull<<j)))continue;float x=u.x-s.x,z=u.z-s.z;
- if(x*x+z*z<.24f){damage(u,1+(int)g.levels[2]/3,s.vx/6.6f,s.vz/6.6f,2.2f,0);s.touched|=1ull<<j;if(s.pierce--<=0)s.life=0;break;}}}
+ stepCards(dt);
  if(g.xp>=g.goal&&g.freeze<=0){draft();g.mode=2;}
 }

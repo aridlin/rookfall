@@ -12,7 +12,7 @@ static bool ownedStock(int item){return item>=0&&item<2&&(profile.stock&(1<<item
 static int runBrass(){
  const int captures=int(std::clamp(g.kills,0.f,float(brassLimit)))/4;
  const int bosses=std::clamp(court.floor-1,0,10000000)+int(court.defeated);
- return captures+6*bosses;
+ return captures+6*bosses+mint.brass;
 }
 static Profile bankBrass(Profile balance,int earned){
  balance.brass=std::min(brassLimit,balance.brass+std::max(0,earned-balance.claimed));

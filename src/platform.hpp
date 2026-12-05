@@ -1,6 +1,18 @@
+#include "photo_name.hpp"
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #include <emscripten/html5.h>
+EM_JS(int,downloadPhoto,(const char* filename),{
+ try{
+  // Run synchronously inside the actual shutter input while the clean WebGL
+  // drawing buffer and the browser's download gesture are both available.
+  let png=document.getElementById('canvas').toDataURL('image/png');
+  if(!png.startsWith('data:image/png;'))return 0;
+  let a=document.createElement('a');a.href=png;a.download=UTF8ToString(filename);
+  document.body.appendChild(a);a.click();a.remove();return 1;
+ }catch(e){return 0;}
+});
+static const char* exportPhoto(){return downloadPhoto(photoFilename().c_str())?"DOWNLOAD STARTED":"SAVE FAILED";}
 EM_JS(void,webWake,(),{
  try{if(!Module.audio){Module.audio=new AudioContext();Module.sounds=[];}
  if(Module.audio.state==="suspended")Module.audio.resume().catch(()=>{});}catch(e){}
@@ -57,7 +69,7 @@ EMSCRIPTEN_KEEPALIVE float gameValue(int i){
 }
 EM_JS(void,bindInput,(),{
  let c=document.getElementById('canvas'),p=null;
- let codes={KeyA:0,ArrowLeft:0,KeyD:1,ArrowRight:1,KeyW:2,ArrowUp:2,KeyS:3,ArrowDown:3,Enter:4,Space:4,Escape:5,KeyP:5,Digit1:6,Digit2:7,Digit3:8,F3:9};
+ let codes={KeyA:0,ArrowLeft:0,KeyD:1,ArrowRight:1,KeyW:2,ArrowUp:2,KeyS:3,ArrowDown:3,Enter:4,Space:4,Escape:5,KeyP:5,Digit1:6,Digit2:7,Digit3:8,F3:9,KeyC:10};
  for(let name of ['keydown','keyup'])window.addEventListener(name,e=>{if(e.code in codes){e.preventDefault();_gameKey(codes[e.code],name==='keydown',e.repeat);}});
  for(let [n,event] of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'].entries()){
   c.addEventListener(event,e=>{if(n===0){if(p!==null||e.button!==0)return;p=e.pointerId;c.setPointerCapture(p);c.focus();}else if(p!==e.pointerId&&!(n===1&&p===null&&e.pointerType==='mouse'))return;
@@ -87,6 +99,7 @@ int main(){
 #define SDL_MAIN_HANDLED
 #include <SDL2/SDL.h>
 #include "file_slot.hpp"
+#include "photo_desktop.hpp"
 #include <ctime>
 static SDL_AudioDeviceID device;
 struct Voice{int id=-1;size_t pos=0;float gain=1;};
@@ -143,7 +156,7 @@ int main(){
     int sym=e.key.keysym.sym,k=-1;
     if(sym==SDLK_F11&&e.type==SDL_KEYDOWN&&!e.key.repeat){Uint32 flags=SDL_GetWindowFlags(win);
      SDL_SetWindowFullscreen(win,(flags&SDL_WINDOW_FULLSCREEN_DESKTOP)?0:SDL_WINDOW_FULLSCREEN_DESKTOP);}
-    switch(sym){case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
+    switch(sym){case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
     case SDLK_w:case SDLK_UP:k=2;break;case SDLK_s:case SDLK_DOWN:k=3;break;case SDLK_SPACE:case SDLK_RETURN:k=4;break;
     case SDLK_ESCAPE:case SDLK_p:k=5;break;case SDLK_1:case SDLK_2:case SDLK_3:k=6+sym-SDLK_1;break;}
     if(k>=0)inputKey(k,e.type==SDL_KEYDOWN,e.key.repeat);

@@ -3,7 +3,7 @@
 #include "foley.hpp"
 #include <vector>
 #include <algorithm>
-enum Clip { HammerHit, ChairHit, CardThrow, Landing, Hurt, Wood, Bass, Tine, Reel, Stamp, FirstNote, ClipCount=FirstNote+12 };
+enum Clip { HammerHit, ChairHit, CardThrow, Landing, Hurt, Wood, Bass, Tine, Reel, Stamp, FirstNote, Shutter=FirstNote+12, ClipCount };
 static std::vector<float> clips[ClipCount];
 static void decodeRecordings(){
  const unsigned char* data[]={hammerData,chairData,cardsData,landingData,hurtData,woodData,bassData,tineData,reelData,stampData};
@@ -29,4 +29,13 @@ static void decodeRecordings(){
    dest[i]=original[j]+(original[j+1]-original[j])*(phase-j);
   }
  }
+ // Two short curtain clicks, cut from the recorded latch and wood block.
+ auto& shutter=clips[Shutter];shutter.assign(1040,0.f);
+ for(int i=0;i<240;i++){
+  float fade=1.f-i/240.f;
+  shutter[i]=clips[Stamp][i]*fade;
+  shutter[335+i]=clips[Wood][i]*.56f*fade;
+ }
+ for(int i=0;i<400;i++)shutter[640+i]=clips[Reel][i]*.08f*(1.f-i/400.f);
+
 }

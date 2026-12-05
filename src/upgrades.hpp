@@ -17,7 +17,10 @@ static constexpr int SpoolSlot=3;
 static bool spoolUnlocked=false;
 static int offers[3], previousOffers[3],ranks[UpgradeCount];
 static int rankOf(int id){return id<3?int(g.levels[id]):ranks[id];}
+static bool bankShotUnlocked(){return rankOf(Cards)>=3&&rankOf(Piercing)>=1;}
 static const char* detailOf(int id){
+ if(id==Piercing&&!bankShotUnlocked())return "PIERCE +1 / BANK SHOT AT CARDS 3";
+ if(id==Cards&&rankOf(Cards)>=2&&!bankShotUnlocked())return "BANK SHOT / CARDS 3 + MARKED CARDS";
  if(id<3&&rankOf(id)>0)return id==Cards?"FASTER VOLLEYS / MORE DAMAGE":"FASTER SWINGS / MORE REACH";
  if(id==SteelSpool&&rankOf(id)>0)return "FASTER THROWS / HARDER HITS";
  return catalog[id].detail;

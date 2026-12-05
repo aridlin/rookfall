@@ -10,6 +10,7 @@
 #include "file_slot.hpp"
 
 static android_app* activity;
+#include "photo_android.hpp"
 static std::filesystem::path mobilePath(const char* name){return std::filesystem::path(activity->activity->internalDataPath)/name;}
 static std::filesystem::path slotPath(){return mobilePath("run.rf");}
 unsigned runSeed(){return unsigned(std::chrono::steady_clock::now().time_since_epoch().count());}

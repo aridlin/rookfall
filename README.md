@@ -7,7 +7,7 @@ A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile che
 [![Gameplay from the current demo showing the Iron King encounter](media/iron-king.png)](media/demo.mp4)
 
 <p>
-  <img src="media/workshop.png" alt="Workshop showing brass prices for the steel yo-yo and reinforced base" width="49%">
+  <img src="media/selfie.png" alt="The ceiling-mounted CCTV spider and the rook posing for a selfie" width="49%">
   <img src="media/promotion.png" alt="Choosing a permanent promotion after collecting the Iron King’s crown" width="49%">
 </p>
 
@@ -19,7 +19,15 @@ Move with WASD, the arrow keys, or a touch drag. Attacks fire automatically. Pic
 
 Press Space to **castle** in your movement direction and slip through a strike. On touch, tap Castle to use your last movement direction or drag from it to aim. The meter refills in 3.4 seconds. Tower sentries lock onto a straight lane one floor down. Move aside during the wind-up, then attack while they recover.
 
+Castle **into a winding-up enemy** to interrupt it. The first piece you catch takes damage and gets knocked back, and your castle recharges in half the usual time.
+
+Each floor has a **Brass Mint**, marked on the minimap. Hold the pressure plate for five seconds to mint four brass. When one half is marked, move to the other before the die falls. Leaving the plate winds it back.
+
+The ceiling camera also carries a **selfie stick**. Press C during a run or choose Selfie Camera from Pause. Cycle the pose with Left/Right or tap its name, then press Enter on Snap or tap the shutter to save the picture. The dungeon waits while the spider gets the shot. Desktop saves PNGs in Pictures/Rookfall. The browser downloads the PNG, Android 10 and later adds it to the photo library, and Android 8–9 opens the system save dialog.
+
 **Brass** carries across runs. Earn one per four captures and six more for each boss. In the Workshop, eight brass unlocks the steel yo-yo and twelve buys two extra starting health. The yo-yo can strike on both legs of a throw. Move while it is out to change the return lane. Its Long String and Ratchet Return upgrades extend the throw and strengthen the catch. At a level-up, two brass redraws the hand.
+
+Level 3 Throwing Cards and Marked Cards unlock **Bank Shot**. The first wall rebound marks a card with an accent corner. It hits harder and can hit a piece it already passed through.
 
 The percussion score changes rhythm when a boss arrives. Every instrument comes from a recorded metal or wooden object. Music has its own switch in Settings.
 
@@ -34,7 +42,7 @@ The game uses C++17 and a three-tone GPU renderer. The dungeon, directional ches
 | Linux | Install SDL2 and OpenGL ES 3 development files, a C++ compiler, and pkg-config. Run `./build.sh native`, then `./rookfall`. |
 | Browser | Activate Emscripten 7.0.0, run `./build.sh web`, then `python3 -m http.server --directory public`. |
 | Windows x64 | On Linux with MinGW-w64, set `SDL2_MINGW` to the x64 SDL2 development tree and run `ports/windows/build.sh`. Keep the generated EXE and SDL2.dll together. |
-| Android | On Linux, set `ANDROID_HOME`, `ANDROID_NDK_HOME`, `APK_KEYSTORE`, `APK_KEY_ALIAS`, and `APK_STORE_PASS`. Run `ports/android/build.sh` with SDK 35, build-tools 35.0.0, and NDK r27. |
+| Android | On Linux, set `ANDROID_HOME`, `ANDROID_NDK_HOME`, `APK_KEYSTORE`, `APK_KEY_ALIAS`, and `APK_STORE_PASS`. Run `ports/android/build.sh` with a JDK, SDK 35, build-tools 35.0.0, and NDK r27. |
 
 ## Update the preview
 

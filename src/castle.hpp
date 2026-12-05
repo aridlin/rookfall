@@ -1,13 +1,15 @@
 #pragma once
 static constexpr float castleRecharge=3.4f,castleDuration=.18f;
 static float castleCooldown=0,castleTime=0;
+static bool castleCanCheck=false;
+static unsigned castleChecks=0;
 static vec2 travelDirection(0,-1),castleDirection(0,-1);
-static void resetCastle(){castleTime=castleCooldown=0;travelDirection={0,-1};}
+static void resetCastle(){castleTime=castleCooldown=0;castleCanCheck=false;castleChecks=0;travelDirection={0,-1};}
 static bool launchCastle(vec2 direction){
  if(g.mode!=1||castleCooldown>0||g.freeze>0)return false;
  float length=glm::length(direction);
  castleDirection=length>.05f?direction/length:travelDirection;
- castleTime=castleDuration;castleCooldown=castleRecharge;
+ castleTime=castleDuration;castleCooldown=castleRecharge;castleCanCheck=true;
  g.inv=std::max(g.inv,.15f);
  return true;
 }

@@ -1,10 +1,13 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="pl.aridlin.rookfall" android:versionCode="2" android:versionName="0.2">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="pl.aridlin.rookfall" android:versionCode="3" android:versionName="0.3">
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
  <uses-feature android:glEsVersion="0x00030000" android:required="true"/>
- <application android:hasCode="false" android:allowBackup="false" android:label="Rookfall" android:icon="@drawable/rook" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:extractNativeLibs="true">
-  <activity android:name="android.app.NativeActivity" android:exported="true" android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|density">
+ <application android:hasCode="true" android:allowBackup="false" android:label="Rookfall" android:icon="@drawable/rook" android:theme="@android:style/Theme.Material.NoActionBar.Fullscreen" android:extractNativeLibs="true">
+  <activity android:name=".RookfallActivity" android:exported="true" android:configChanges="orientation|keyboardHidden|screenSize|screenLayout|density">
+   <meta-data android:name="android.app.lib_name" android:value="rookfall"/>
+  </activity>
+  <activity-alias android:name="android.app.NativeActivity" android:targetActivity=".RookfallActivity" android:exported="true">
    <meta-data android:name="android.app.lib_name" android:value="rookfall"/>
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
-  </activity>
+  </activity-alias>
  </application>
 </manifest>
