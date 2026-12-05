@@ -37,7 +37,7 @@ Level 3 Throwing Cards and Marked Cards unlock **Bank Shot**. The first wall reb
 
 The sixteen-bar percussion score adds layers during boss fights and mint encounters. Every instrument comes from a recorded metal or wooden object. Music has its own switch in Settings.
 
-On the title screen, tap the weapon or use Left/Right to cycle the loadout. Use Up/Down to focus a button and release Enter or Space to select it. Press F3 for frame timings, or enable the graph under Settings. Accent color, dither size, and sound are configurable. On desktop, **Display** and F11 switch between a resizable window and borderless fullscreen. **Frame Rate / Uncapped** requests presentation without sync.
+On the title screen, tap the weapon or use Left/Right to cycle the loadout. Use Up/Down to focus a button and release Enter or Space to select it. Press F3 for frame timings, or enable the graph under Settings. Open the **Accent** or **Dither** row to choose a value. Use Up/Down and Enter or tap an option, and use Escape or tap outside to close the list. On desktop, the **Display** dropdown and F11 switch between a resizable window and a borderless window sized to the monitor. On Wayland, the compositor maximizes the borderless window. **Frame Rate / Uncapped** requests presentation without sync. **Quit** exits the installed game from the title screen.
 
 ## Build
 

@@ -233,6 +233,33 @@ static void loadDesktopPrefs(){
   fclose(f);
  }
 }
+static void setDesktopMode(SDL_Window* win,bool fillMonitor,const SDL_Rect& windowed){
+ int display=std::max(0,SDL_GetWindowDisplayIndex(win));
+ SDL_SetWindowBordered(win,fillMonitor?SDL_FALSE:SDL_TRUE);
+ SDL_SetWindowResizable(win,SDL_TRUE);
+ if(fillMonitor){
+  // Keep the window in the compositor's normal presentation path.
+  const char* driver=SDL_GetCurrentVideoDriver();
+  SDL_Rect bounds{};
+  if((driver&&std::strcmp(driver,"wayland")==0)||SDL_GetDisplayBounds(display,&bounds)!=0){
+   SDL_MaximizeWindow(win);
+   return;
+  }
+  SDL_SetWindowPosition(win,bounds.x,bounds.y);
+  SDL_SetWindowSize(win,bounds.w,bounds.h);
+  SDL_SetWindowResizable(win,SDL_FALSE);
+ }else{
+  if(SDL_GetWindowFlags(win)&SDL_WINDOW_MAXIMIZED)SDL_RestoreWindow(win);
+  SDL_Rect usable{};
+  int width=windowed.w,height=windowed.h;
+  if(SDL_GetDisplayUsableBounds(display,&usable)==0){
+   width=std::min(width,std::max(320,usable.w-24));
+   height=std::min(height,std::max(240,usable.h-56));
+  }
+  SDL_SetWindowSize(win,width,height);
+  SDL_SetWindowPosition(win,windowed.x,windowed.y);
+ }
+}
 int main(int argc,char** argv){
  if(argc==2&&std::strcmp(argv[1],"--version")==0){printLaunchInfo("Rookfall " ROOKFALL_VERSION "\n");return 0;}
 #ifdef ROOK_EMBED_NOTICES
@@ -258,11 +285,13 @@ int main(int argc,char** argv){
  0
 #endif
  );SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);
- int windowedW=960,windowedH=540,windowedX=SDL_WINDOWPOS_CENTERED,windowedY=SDL_WINDOWPOS_CENTERED;
+ SDL_Rect windowed{SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,960,540};
  Uint32 flags=SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI;
- if(borderless)flags|=SDL_WINDOW_FULLSCREEN_DESKTOP;
- auto win=SDL_CreateWindow("Rookfall",windowedX,windowedY,windowedW,windowedH,flags);
- if(!win||!SDL_GL_CreateContext(win)){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
+ if(borderless)flags|=SDL_WINDOW_BORDERLESS;
+ auto win=SDL_CreateWindow("Rookfall",windowed.x,windowed.y,windowed.w,windowed.h,flags);
+ if(!win){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
+ setDesktopMode(win,borderless,windowed);
+ if(!SDL_GL_CreateContext(win)){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
 #ifdef _WIN32
  if(!loadGL()){SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Rookfall","OpenGL 3.3 is required.",win);return 1;}
 #endif
@@ -313,25 +342,13 @@ int main(int argc,char** argv){
   double now=SDL_GetPerformanceCounter();
   if(appliedBorderless!=borderless){
    if(!appliedBorderless){
-    SDL_GetWindowSize(win,&windowedW,&windowedH);
-    SDL_GetWindowPosition(win,&windowedX,&windowedY);
+    SDL_GetWindowSize(win,&windowed.w,&windowed.h);
+    SDL_GetWindowPosition(win,&windowed.x,&windowed.y);
    }
-   if(SDL_SetWindowFullscreen(win,borderless?SDL_WINDOW_FULLSCREEN_DESKTOP:0)==0){
-    appliedBorderless=borderless;
-    if(!borderless){
-     SDL_Rect bounds{};
-     int display=SDL_GetWindowDisplayIndex(win);
-     if(SDL_GetDisplayUsableBounds(display,&bounds)==0){
-      windowedW=std::min(windowedW,std::max(320,bounds.w-24));
-      windowedH=std::min(windowedH,std::max(240,bounds.h-56));
-     }
-     SDL_SetWindowSize(win,windowedW,windowedH);
-     SDL_SetWindowPosition(win,windowedX,windowedY);
-    }
-    SDL_GL_GetDrawableSize(win,&w,&h);resizeGame(w,h);
-    interval=presentInterval();
-    SDL_GL_SetSwapInterval(frameSync?1:0);nextPresent=now;
-   }else borderless=appliedBorderless;
+   setDesktopMode(win,borderless,windowed);
+   appliedBorderless=borderless;
+   SDL_GL_GetDrawableSize(win,&w,&h);resizeGame(w,h);
+   interval=presentInterval();
    savePrefs();renderRequested=true;
   }
   if(appliedSync!=frameSync){

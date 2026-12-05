@@ -32,6 +32,8 @@ static bool frameSync=true,borderless=true;
 static constexpr int settingsBack=5,settingsStep=29;
 #endif
 static Screen screen=Screen::Title,settingsParent=Screen::Title;
+static int settingsList=-1;
+static constexpr int settingsItem=32,settingsDismiss=63;
 static Screen selfieParent=Screen::Play;
 static int selfiePose=0;
 static const char* photoStatus=nullptr;
@@ -88,7 +90,7 @@ struct Button{float x,y,w,h;int id;};
 static std::vector<Button> buttons;
 static int hovered=-1, pointerPress=-1, keyPress=-1;
 static void clearInput(){renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);stick={};dragging=false;}
-static void show(Screen next,int focus=0){worldUploadNeeded=true;screen=next;screenAge=0;shopPulse=redrawPulse=0;focused=focus;buttons.clear();clearInput();accumulator=0;}
+static void show(Screen next,int focus=0){worldUploadNeeded=true;screen=next;screenAge=0;shopPulse=redrawPulse=0;focused=focus;settingsList=-1;buttons.clear();clearInput();accumulator=0;}
 static Bytes savedRun;
 static float saveClock=0;
 static bool saveError=false;
@@ -201,6 +203,44 @@ static void castle(vec2 direction){
  worldUploadNeeded=true;
  if(sound)playClip(Reel,.40f);
 }
+static int settingsChoices(int id){
+ if(id==0)return accentCount;
+ if(id==2)return std::size(ditherCells);
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+ if(id==5||id==6)return 2;
+#endif
+ return 0;
+}
+static int settingsValue(int id){
+ if(id==0)return accent;
+ if(id==2)return ditherIndex;
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+ if(id==5)return !frameSync;
+ if(id==6)return !borderless;
+#endif
+ return 0;
+}
+static void openSettingsList(int id){
+ settingsList=id;
+ clearInput();focused=settingsItem+settingsValue(id);
+}
+static void closeSettingsList(){
+ focused=settingsList;settingsList=-1;clearInput();
+}
+static void chooseSettingsValue(int choice){
+ int id=settingsList;
+ if(choice<0||choice>=settingsChoices(id))return;
+ bool changed=choice!=settingsValue(id);
+ closeSettingsList();
+ if(!changed)return;
+#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
+ if(id==5)frameSync=choice==0;
+ if(id==6){borderless=choice==0;return;}
+#endif
+ if(id==0){accent=choice;resetHit();}
+ if(id==2){ditherIndex=choice;resetHit();}
+ savePrefs();
+}
 static void invoke(int id){
  audioWake();
  if(saveError&&(screen==Screen::Over||screen==Screen::Title))storeProfile(profile,savedRun);
@@ -231,15 +271,15 @@ static void invoke(int id){
   break;
  case Screen::Replace:if(id==0)beginRun();else if(id==1)show(Screen::Title,1);else starting=(starting+1)%starters();break;
  case Screen::Settings:
-  if(id==0){accent=(accent+1)%accentCount;resetHit();}
+  if(settingsList>=0){
+   if(id==settingsDismiss)closeSettingsList();
+   else chooseSettingsValue(id-settingsItem);
+   break;
+  }
+  if(settingsChoices(id)){openSettingsList(id);break;}
   if(id==1)sound=!sound;
-  if(id==2){ditherIndex=(ditherIndex+1)%6;resetHit();}
   if(id==3)toggleGraph();
   if(id==4)music=!music;
-#if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-  if(id==5)frameSync=!frameSync;
-  if(id==6){borderless=!borderless;break;}
-#endif
   if(id==settingsBack)show(settingsParent,settingsParent==Screen::Title?1:0);
   savePrefs();break;
  case Screen::Paused:
@@ -288,6 +328,15 @@ static void inputKey(int k,bool down,bool repeat){
   else {int id=keyPress;keyPress=-1;if(id>=0&&id==focused)invoke(id);}
   return;
  }
+ if(screen==Screen::Settings&&settingsList>=0){
+  if(down&&(k==2||k==3)){
+   int count=settingsChoices(settingsList),delta=k==2?-1:1;
+   focused=settingsItem+(focused-settingsItem+count+delta)%count;
+   hovered=pointerPress=keyPress=-1;renderRequested=true;
+  }
+  if(down&&!repeat&&(k==5||k==0))closeSettingsList();
+  return;
+ }
  if(!down||repeat)return;
  hovered=pointerPress=keyPress=-1;
  if(k==5){if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
@@ -295,10 +344,8 @@ static void inputKey(int k,bool down,bool repeat){
  int count=screen==Screen::Settings?settingsBack+1:screen==Screen::Title?titleButtons:screen==Screen::Over?2:3;
  if(screen==Screen::Upgrade||screen==Screen::Paused)count=4;
  if(screen==Screen::Workshop)count=StockCount+1;
- if(screen==Screen::Settings&&focused==0&&(k==0||k==1)){
-  accent=(accent+(k==0?accentCount-1:1))%accentCount;
-  resetHit();
-  savePrefs();
+ if(screen==Screen::Settings&&settingsChoices(focused)&&(k==0||k==1)){
+  openSettingsList(focused);
   return;
  }
  if(screen==Screen::Selfie&&(k==0||k==1)){
@@ -324,7 +371,7 @@ static void pointer(int phase,float nx,float ny,bool finger){
  if(phase!=1||target!=hovered)renderRequested=true;
  if(phase==0){
   audioWake();keyPress=-1;pointerPress=hovered=target;
-  if(target>=0){focused=target;anchor=p;return;}
+  if(target>=0){if(target!=settingsDismiss)focused=target;anchor=p;return;}
   if(screen==Screen::Play){dragging=true;anchor=p;stick={};}
  }else if(phase==1){
   hovered=target;
@@ -699,7 +746,7 @@ static void drawIndexedUi(int buffer,int count){
 }
 #include "upgrade_icons.hpp"
 static void button(int id,float x,float y,float w,const char* name,bool primary=false){
- const bool active=id==(hovered>=0?hovered:focused);
+ const bool active=id==(hovered>=0?hovered:focused)||(screen==Screen::Settings&&id==settingsList);
  const bool pressed=id==keyPress||(id==pointerPress&&id==hovered);
  const bool selector=(screen==Screen::Title&&id==0&&savedRun.empty())||(screen==Screen::Replace&&id==2);
  buttons.push_back({x,y,w,26,id});
@@ -720,8 +767,10 @@ static void button(int id,float x,float y,float w,const char* name,bool primary=
  if(selector){
   for(int i=0;i<starters();i++)rect(x+w-33+i*4,y+(i==starting?8:11),2,i==starting?7:4,textInk);
  }
- if(active||primary||selector){
-  float cx=x+w-12+(pressed?1:0);
+ float cx=x+w-12+(pressed?1:0);
+ if(screen==Screen::Settings&&settingsChoices(id)){
+  tri(ui,{cx-3,y+10,0},{cx+3,y+10,0},{cx,y+14,0},1,textInk);
+ }else if(active||primary||selector){
   rect(cx-3,y+11,6,1.5f,textInk);
   for(int i=0;i<3;i++){rect(cx+i,y+8.5f+i,1.5f,1.5f,textInk);rect(cx+i,y+13.5f-i,1.5f,1.5f,textInk);}
  }
@@ -792,6 +841,38 @@ static void title(){
 }
 #include "viewfinder.hpp"
 #include "workshop.hpp"
+static void settingsDropdown(float x,float anchor,float width){
+ int count=settingsChoices(settingsList),selected=settingsValue(settingsList);
+ constexpr float row=21.f;
+ float height=row*count+4.f;
+ float y=anchor+28;
+ if(y+height>uh-7)y=anchor-height-2;
+ y=std::clamp(y,7.f,uh-height-7.f);
+ rect(x+2,y+2,width,height,black);
+ rect(x,y,width,height,black);
+ rect(x+1,y+1,width-2,height-2,paper);
+ buttons.clear();
+ for(int i=0;i<count;i++){
+  int id=settingsItem+i;
+  float at=y+2+row*i;
+  bool active=id==(hovered>=0?hovered:focused);
+  if(active)rect(x+2,at,width-4,row,black);
+  int ink=active?paper:black;
+  char pixels[12];
+  const char* text="";
+  switch(settingsList){
+  case 0:text=accents[i].name;break;
+  case 2:snprintf(pixels,sizeof pixels,"%d PX",ditherCells[i]);text=pixels;break;
+  case 5:text=i?"UNCAPPED":"SYNC";break;
+  case 6:text=i?"WINDOWED":"BORDERLESS FULLSCREEN";break;
+  }
+  if(i==selected)rect(x+8,at+8,5,5,red);
+  label(x+20,at+6,text,1,ink);
+  if(!active&&i+1<count)rect(x+8,at+row-.5f,width-16,.5f,black);
+  buttons.push_back({x+2,at,width-4,row,id});
+ }
+ buttons.push_back({0,0,uw,uh,settingsDismiss});
+}
 static void panel(){
  float ph=screen==Screen::Paused?177.f:screen==Screen::Settings?71.f+settingsStep*settingsBack:screen==Screen::Workshop?248.f:screen==Screen::Upgrade?191.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
  rect(x-3,y-3,w+6,ph+6,red);rect(x-1,y-1,w+2,ph+2,black);rect(x,y,w,ph,paper);
@@ -815,6 +896,7 @@ static void panel(){
   option(6,borderless?"DISPLAY / BORDERLESS FULLSCREEN":"DISPLAY / WINDOWED");
 #endif
   option(settingsBack,"BACK");
+  if(settingsList>=0)settingsDropdown(x+10,y+37+settingsStep*settingsList,w-20);
  }else if(screen==Screen::Promotion||screen==Screen::Upgrade){
   const char* titles[]={"IRON TEMPER","HEARTWOOD","LODESTONE"};
   const char* details[]={"+1 DAMAGE TO EVERY WEAPON","+2 MAX HEALTH","PULL DROPS FROM FARTHER AWAY"};
