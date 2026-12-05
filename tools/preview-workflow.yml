@@ -42,15 +42,10 @@ jobs:
       - name: Publish screenshots and video together
         shell: bash
         run: |
-          # Keep media off main and keep the last good set if a capture fails.
-          printf '%s\n' "$GITHUB_SHA" > media/source-revision.txt
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          export GIT_INDEX_FILE="$RUNNER_TEMP/preview-index"
-          git --work-tree="$PWD/media" add -f -- menu.png iron-king.png promotion.png demo.mp4 source-revision.txt
-          tree=$(git write-tree)
-          commit=$(git commit-tree "$tree" -m "Capture gameplay from $GITHUB_SHA")
-          previous=$(git ls-remote origin refs/heads/previews | cut -f1)
-          head=$(git ls-remote origin refs/heads/main | cut -f1)
-          if [[ "$head" != "$GITHUB_SHA" ]]; then exit 0; fi
-          git push --force-with-lease="refs/heads/previews:$previous" origin "$commit:refs/heads/previews"
+          git add -- media/menu.png media/iron-king.png media/promotion.png media/demo.mp4
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Refresh gameplay from $GITHUB_SHA"
+          if [[ "$(git ls-remote origin refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]]; then exit 0; fi
+          git push origin HEAD:main
