@@ -1,9 +1,12 @@
 // North is fixed on the feed. A soft clearance envelope shortens the boom
 // before a blind corner, including obstacles just to the side of the sightline.
 struct CeilingRig {
- vec2 body{},from{},to{};vec3 aim{};float stride=1,gait=0;
- vec2 reachOrigin{},previousRook{};
- float legDistance=0,legPresence=0;
+ static constexpr float maxSpeed=7.25f,acceleration=24.f,braking=29.f,radius=.29f;
+ static constexpr float legSpacing=2.2f;
+ vec2 body{},velocity{};
+ vec3 aim{};
+ vec2 reachOrigin{};
+ float legDistance=0,legPresence=0,gait=0;
  unsigned reachGeneration=0;
  float reachLength=0;
  float reach(){
@@ -22,39 +25,73 @@ struct CeilingRig {
   reachGeneration=dungeon.generation;reachOrigin=origin;reachLength=limit;
   return limit;
  }
+ static bool clear(vec2 from,vec2 to){
+  return dungeon.clear(from.x,from.y,to.x,to.y,radius);
+ }
+ vec2 perch(vec2 rook,float boom)const{
+  vec2 behind=rook+vec2(0,boom);
+  return clear(rook,behind)?behind:rook;
+ }
+ vec2 crawlTarget(vec2 rook,vec2 desired)const{
+  if(clear(body,desired))return desired;
+  if(clear(body,rook))return rook;
+  // Follow the same floor flow field as the pieces. Ceiling barriers share
+  // its walls, so a clear doorway is also a crawlable ceiling passage.
+  vec2 waypoint=dungeon.next(body.x,body.y);
+  if(!clear(body,waypoint)){
+   auto cell=Dungeon::cell(body.x,body.y);
+   return {Dungeon::center(cell.x),Dungeon::center(cell.z)};
+  }
+  for(int i=0;i<3;++i){
+   vec2 next=dungeon.next(waypoint.x,waypoint.y);
+   if(next==waypoint||!clear(body,next))break;
+   waypoint=next;
+  }
+  return waypoint;
+ }
  void reset(){
-  body={g.x,g.z+reach()};
-  if(!dungeon.clear(g.x,g.z,body.x,body.y,.29f))body.y=g.z;
-  previousRook={g.x,g.z};legDistance=legPresence=0;
-  from=to=body;stride=1;gait=0;aim={g.x,.69f,g.z-.24f};
+  const vec2 rook(g.x,g.z);
+  body=perch(rook,reach());velocity={};
+  legDistance=legPresence=gait=0;
+  aim={g.x,.69f,g.z-.24f};
  }
  void step(float dt,bool steady=false){
   const vec2 rook(g.x,g.z);
-  float travel=glm::distance(rook,previousRook);
-  previousRook=rook;
-  legDistance+=travel;
-  legPresence=glm::mix(legPresence,travel>.002f?1.f:0.f,1.f-expf(-dt*12.f));
-  float boom=reach();vec2 goal(g.x,g.z+boom);
-  bool room=boom>1.65f&&dungeon.fits(g.x,g.z,.62f);
-  float drift=room?.78f:.18f;
-  if(stride>=1&&glm::distance(goal,body)>(room?.82f:.43f)){from=body;to=goal;stride=0;}
-  if(stride<1){stride=std::min(1.f,stride+dt*(room?2.45f:4.15f));body=glm::mix(from,to,smooth(0,1,stride));}
-  body.x=glm::clamp(body.x,g.x-drift,g.x+drift);
-  body.y=glm::clamp(body.y,g.z-(room?.32f:0.f),g.z+boom);
-  // Keep the eye on the rook's side of any wall, even mid-stride.
-  if(!dungeon.clear(g.x,g.z,body.x,body.y,.29f)){
-   body.x=g.x;
-   if(!dungeon.clear(g.x,g.z,body.x,body.y,.29f))body.y=g.z;
-   from=body;stride=1;
+  float boom=reach();
+  const vec2 target=crawlTarget(rook,perch(rook,boom)),to=target-body;
+  float distance=glm::length(to);
+  // Ease down near the perch instead of stepping past it at full speed.
+  float speed=std::min(maxSpeed,distance*6.8f);
+  vec2 desiredVelocity=distance>.025f?to*(speed/distance):vec2(0);
+  vec2 change=desiredVelocity-velocity;
+  float changeLength=glm::length(change);
+  float limit=(glm::dot(change,velocity)<0?braking:acceleration)*dt;
+  if(changeLength>limit)change*=limit/changeLength;
+  velocity+=change;
+  float pace=glm::length(velocity);
+  if(pace>maxSpeed)velocity*=maxSpeed/pace;
+  vec2 old=body,end=body+velocity*dt;
+  if(clear(body,end))body=end;
+  else{
+   vec2 across(end.x,body.y);
+   if(clear(body,across))body=across;else velocity.x=0;
+   vec2 along(body.x,end.y);
+   if(clear(body,along))body=along;else velocity.y=0;
   }
-  gait=!steady&&stride<1?sinf(Pi*stride)*sinf(stride*Pi*4):0;
-  aim=glm::mix(aim,vec3(g.x,.71f,g.z-.28f),1-expf(-dt*(room?5.7f:15.f)));
+  float travel=glm::distance(old,body);
+  legDistance+=travel;
+  float moving=std::min(travel/(2.2f*dt),1.f);
+  legPresence=glm::mix(legPresence,moving,1.f-expf(-dt*12.f));
+  gait=steady?0:legPresence*sinf(legDistance*6.f);
+  bool room=boom>1.65f&&dungeon.fits(g.x,g.z,.62f);
+  aim=glm::mix(aim,vec3(g.x,.71f,g.z-.28f),1-expf(-dt*(room?9.f:15.f)));
   aim.x=glm::clamp(aim.x,g.x-(room?.46f:.12f),g.x+(room?.46f:.12f));
   aim.z=glm::clamp(aim.z,g.z-(room?.66f:.40f),g.z+(room?.17f:-.13f));
  }
- vec3 lens()const{return {body.x,3.8f+.018f*gait,body.y};}
+ unsigned footfalls()const{return unsigned((legDistance+.44f)/legSpacing);}
+ vec3 lens()const{return {body.x,3.8f+.008f*gait,body.y};}
  mat4 matrix(float aspect)const{
   return glm::perspective(glm::radians(aspect<1?79.f:65.f),aspect,.055f,70.f)*
-   glm::lookAt(lens(),aim,vec3(.007f*gait,0,-1));
+   glm::lookAt(lens(),aim,vec3(0,0,-1));
  }
 };

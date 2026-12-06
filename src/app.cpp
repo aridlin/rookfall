@@ -745,7 +745,11 @@ static void tickFrame(float elapsed){
    emitBurst(BurstKind::Dust,units[i].x,.075f,units[i].z);
    if(sound)playClip(Landing,.39f);landWait=.12f;
   }
+  const unsigned previousFootfall=rig.footfalls();
   rig.step(step,accessibilityMode);worldUploadNeeded=true;
+  const unsigned footfall=rig.footfalls();
+  if(sound&&footfall!=previousFootfall)
+   playClip(footfall%2?CeilingTing:CeilingTingAlt,.11f*(.68f+.32f*rig.legPresence));
   if(g.mode==6){checkpoint();irisCut(openArbiter,.16f);break;}
   if(g.mode==5){show(Screen::Promotion);checkpoint();}
   if(g.mode==7){
@@ -1648,7 +1652,7 @@ static void lootGuideHud(){
 }
 static void spiderInFrame(){
  if(accessibilityMode||screen!=Screen::Play||rig.legPresence<.01f)return;
- constexpr float stepSpacing=13.2f,swingDistance=2.8f;
+ constexpr float stepSpacing=6*CeilingRig::legSpacing,swingDistance=CeilingRig::legSpacing;
  float phase=std::fmod(rig.legDistance,stepSpacing);
  if(phase>swingDistance)return;
  float swing=sinf(Pi*phase/swingDistance)*rig.legPresence;
@@ -1656,8 +1660,9 @@ static void spiderInFrame(){
  bool left=int(rig.legDistance/stepSpacing)%2==0;
  auto mirror=[&](vec2 v){return vec2(left?v.x:uw-v.x,v.y);};
  float retract=(1-swing)*30.f;
- vec2 root=mirror({-11-retract,88}),knee=mirror({17-retract,54+5*swing});
- vec2 foot=mirror({11-retract,36+3*swing});
+ float sweep=(phase/swingDistance-.5f)*swing*12.f;
+ vec2 root=mirror({-11-retract,88}),knee=mirror({20-retract,54+5*swing});
+ vec2 foot=mirror({12-retract+sweep,36+3*swing});
  auto link=[&](vec2 a,vec2 b,float startWidth,float endWidth){
   vec2 normal=glm::normalize(vec2(a.y-b.y,b.x-a.x));
   quad(ui,vec3(a+normal*startWidth,0),vec3(a-normal*startWidth,0),

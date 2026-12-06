@@ -7,7 +7,7 @@ enum Clip { HammerHit, ChairHit, CardThrow, Landing, Hurt, Wood, Bass, Tine, Ree
  Shutter=FirstNote+12, BoardMove, BoardReply, BoardMate, RepairPickup, SealPickup, IrisSlide,
  HammerDrive, ChairClang, CardCut, CardStick, CastleCue, AwardCue, RivetShotCue, RivetHitCue, DraftSlamCue, DraftCardCue, RoyalCardCue, DraftLockCue,
  CastleCheckCue, RookDamageCue, RookGuardCue, BossArriveCue, BossBreakCue,
- MintCashCue, RoomFindCue, TrialWinCue, SpoolImpactCue, MenuOpenCue, ClipCount };
+ MintCashCue, RoomFindCue, TrialWinCue, SpoolImpactCue, MenuOpenCue, CeilingTing, CeilingTingAlt, ClipCount };
 static std::vector<float> clips[ClipCount];
 static constexpr int cueSamples(float milliseconds){
  return int(milliseconds*audioSampleRate/1000.f+.5f);
@@ -154,4 +154,17 @@ static void decodeRecordings(){
  layer(SpoolImpactCue,ChairHit,3,56,1.52f,.59f);
  layer(MenuOpenCue,CardThrow,0,52,.84f,.51f);
  layer(MenuOpenCue,Reel,5,68,1.25f,.53f);
+ // Use two very short contacts from the recorded mechanical latch and
+ // soften the strike with a little of the higher chip-tap resonance.
+ layer(CeilingTing,Reel,0,55,1.44f,.67f);
+ layer(CeilingTing,Tine,3,81,1.37f,.32f);
+ layer(CeilingTingAlt,Reel,0,53,1.60f,.64f);
+ layer(CeilingTingAlt,Tine,3,77,1.51f,.30f);
+ for(int id:{CeilingTing,CeilingTingAlt}){
+  float low=0;
+  for(float& sample:clips[id]){
+   low+=(sample-low)*.105f;
+   sample-=low*.78f;
+  }
+ }
 }
