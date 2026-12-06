@@ -39,7 +39,6 @@ static void openTrackAssets(AAssetManager* manager){
  if(!manager)return;
  for(int i=1;i<=soundtrackCount;i++){
   std::filesystem::path asset=i==lineTrack?"music-line.ogg":soundtracks[i].file;
-  asset.replace_extension(".ogg");
   trackAssets[i]=AAssetManager_open(manager,asset.c_str(),AASSET_MODE_BUFFER);
   if(trackAssets[i]){
    trackBytes[i]={static_cast<const unsigned char*>(AAsset_getBuffer(trackAssets[i])),

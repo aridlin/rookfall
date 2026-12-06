@@ -47,7 +47,7 @@ The ceiling camera also carries a **selfie stick**. Press C during a run or choo
 
 Level 3 Throwing Cards and Marked Cards unlock **Bank Shot**. The first wall rebound marks a card with an accent corner. It hits harder and can hit a piece it already passed through.
 
-Choose lo-fi, The Rush, breakcore, jazz, or Off under Music in Settings. Breakcore is the default. Selecting a track plays it immediately so you can audition it. The standalone downloads include all five tracks for offline play. Native builds use Ogg Vorbis for their bundled tracks. The browser loads just the selected MP3. To use a personal MP3 for the Adventure Line, open **Settings → Music → Import Line Music** on Windows, Android, or in the browser. On Linux choose **Open Line Music Folder** and put the file there as `adventurelinemusic.mp3`. Replacing an imported track on Linux or Android takes effect after a restart. The line track loops while the route is active, even with regular music set to Off. Master Audio still mutes the game. [Track credits and licenses](public/CREDITS.txt)
+Choose lo-fi, The Rush, breakcore, jazz, or Off under Music in Settings. Breakcore is the default. Selecting a track plays it immediately so you can audition it. The standalone downloads include all five tracks for offline play. The four soundtrack choices use 24 kb/s Ogg Opus. The browser loads just the selected track and uses MP3 on browsers without Ogg Opus support. To use a personal MP3 for the Adventure Line, open **Settings → Music → Import Line Music** on Windows, Android, or in the browser. On Linux choose **Open Line Music Folder** and put the file there as `adventurelinemusic.mp3`. Replacing an imported track on Linux or Android takes effect after a restart. The line track loops while the route is active, even with regular music set to Off. Master Audio still mutes the game. [Track credits and licenses](public/CREDITS.txt)
 
 The browser checks for a new build while on the title screen. Standalone desktop builds check for signed updates at launch and replace the executable for the next launch when its folder is writable. Linux updates use system curl and OpenSSL. Set `ROOKFALL_DISABLE_UPDATES=1` to skip desktop update checks. Android checks at launch and offers the APK download for installation through Android.
 
@@ -59,10 +59,12 @@ The game uses C++17 and a three-tone GPU renderer. The dungeon, directional ches
 
 | Target | Build |
 | --- | --- |
-| Linux | Install SDL2 and OpenGL ES 3 development files, a C++ compiler, and pkg-config. Run `./build.sh native`, then `./rookfall`. |
+| Linux | Install SDL2 and OpenGL ES 3 development files, CMake, C and C++ compilers, and pkg-config. Run `./build.sh native`, then `./rookfall`. |
 | Browser | Activate Emscripten 7.0.0, run `./build.sh web`, then `python3 -m http.server --directory public`. |
 | Windows x64 | On Linux with MinGW-w64, CMake, and Python 3, set `SDL2_SOURCE` to the extracted SDL2 2.32.10 source and run `ports/windows/build.sh` to reproduce the standalone EXE. You can also set `SDL2_MINGW` to a prebuilt x64 SDL2 development tree. |
-| Android | On Linux, set `ANDROID_HOME`, `ANDROID_NDK_HOME`, `APK_KEYSTORE`, `APK_KEY_ALIAS`, and `APK_STORE_PASS`. Run `ports/android/build.sh` with a JDK, SDK 35, build-tools 35.0.0, and NDK r27. |
+| Android | On Linux, set `ANDROID_HOME`, `ANDROID_NDK_HOME`, `APK_KEYSTORE`, `APK_KEY_ALIAS`, and `APK_STORE_PASS`. Run `ports/android/build.sh` with CMake, a JDK, SDK 35, build-tools 35.0.0, and NDK r27.
+
+Native builds fetch checksum-pinned Opus, opusfile and libogg source archives on first build. For an offline build, point `ROOK_AUDIO_ARCHIVES` to the absolute path of a directory containing `opus-1.5.2.tar.gz`, `opusfile-0.12.tar.gz` and `libogg-1.3.5.tar.gz`. |
 
 The Linux download embeds SDL and uses glibc 2.29 or newer and the system's OpenGL ES driver. Make it executable after downloading with `chmod +x Rookfall-Linux-x64`, then run `./Rookfall-Linux-x64`. To reproduce the standalone build, set `SDL2_SOURCE` to the extracted SDL2 2.32.10 source and run `ports/linux/build-standalone.sh` with CMake, Python 3, and the Linux display, audio, and GLES development headers. Use `--version` to identify a desktop build and `--licenses` to read its bundled third-party notices.
 
@@ -82,4 +84,4 @@ If Emscripten or Chromium lives outside your shell path, set `git config rookfal
 
 On Apache, the versioned preview can use [the compression config](tools/apache-compression.conf) as its `.htaccess`. Provide `rook-runtime.js.gz` and `rook-runtime.wasm.gz` alongside the original files. The browser loads the ordinary runtime URLs with either encoding.
 
-The sound effects use recorded CC0 samples embedded as 32 kHz mono IMA ADPCM. The four CC0 soundtrack choices use stereo MP3. [Recording credits](public/CREDITS.txt) · [Sample bank recipe](tools/bake-recordings.py) · [Roboto Condensed font license](FONT-LICENSE.txt) · [GLM license](include/glm/LICENSE)
+The sound effects use recorded CC0 samples embedded as 32 kHz mono IMA ADPCM. The four CC0 soundtrack choices use 24 kb/s Opus. [Recording credits](public/CREDITS.txt) · [Sample bank recipe](tools/bake-recordings.py) · [Roboto Condensed font license](FONT-LICENSE.txt) · [GLM license](include/glm/LICENSE)

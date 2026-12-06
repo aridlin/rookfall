@@ -54,7 +54,9 @@ EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume),{
   }else player.volume=volume;
   player.rookfallVolume=volume;
  }
- const source=file==='@line'?(Module.lineMusicUrl||'music-line.mp3'):file;
+ let source=file==='@line'?(Module.lineMusicUrl||'music-line.mp3'):file;
+ if(file.endsWith('.ogg')&&!player.canPlayType('audio/ogg; codecs="opus"'))
+  source=file.replace(/\.ogg$/,'.mp3');
  if(source!==Module.trackFile){
   Module.trackFile=source;
   player.pause();
