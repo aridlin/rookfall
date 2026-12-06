@@ -87,7 +87,7 @@ Castle and Guard show their recharge as bars and as separate rings around the ro
 
 The **Arc Lance** runs alongside your other weapons. Its beam prioritizes bosses, elite bishops, and other threats in sight. Moving behind a wall, leaving its range, or castling breaks the current lock. Bridge Coil jumps to a second nearby piece. Hot Focus boosts later pulses.
 
-The **Bomb** is a manual weapon with a wide blast and a nine-second base cooldown. Double-tap Space or press Q on desktop, or double-tap the play area on touch. A single Space press still casts.
+The **Bomb** is a manual weapon with a wide blast and a nine-second base cooldown. It aims for the largest group the blast can reach. Double-tap Space or press Q on desktop, or double-tap the play area on touch. When a Bomb is ready, Space waits up to 300 ms for a second tap before dashing. A second tap throws the Bomb and cancels that dash. Dash starts immediately when the Bomb is recharging.
 
 Piece Duel takes place in a perspective room with dungeon walls and doors.
 

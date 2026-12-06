@@ -235,17 +235,64 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
 }
 static float bombPeriod(){return 9.f-.55f*std::max(0,ranks[Bomb]-1);}
 static float bombReach(){return 4.0f+.18f*ranks[Bomb];}
+static constexpr float bombThrowRange=3.25f;
+static vec2 aimBomb(vec2 start,vec2 fallback){
+ const float radius=bombReach(),radiusSquared=radius*radius;
+ const float searchRadius=bombThrowRange+radius;
+ std::array<vec2,N> targets;
+ int count=0;
+ for(const auto& unit:units){
+  if(unit.hp<=0)continue;
+  const vec2 position(unit.x,unit.z),gap=position-start;
+  if(glm::dot(gap,gap)<searchRadius*searchRadius)targets[count++]=position;
+ }
+ if(!count)return fallback;
+
+ vec2 best=fallback;
+ int bestHits=0;
+ float bestSpread=0;
+ auto consider=[&](vec2 landing){
+  if(!dungeon.clear(start.x,start.y,landing.x,landing.y,.10f))return;
+  int hits=0;
+  float spread=0;
+  for(int i=0;i<count;++i){
+   const vec2 target=targets[i],gap=target-landing;
+   const float squared=glm::dot(gap,gap);
+   if(squared>=radiusSquared||!dungeon.clear(landing.x,landing.y,target.x,target.y,.045f))continue;
+   ++hits;
+   spread+=squared;
+  }
+  if(hits>bestHits||(hits==bestHits&&spread<bestSpread-.001f)){
+   best=landing;bestHits=hits;bestSpread=spread;
+  }
+ };
+ consider(fallback);
+ for(int i=0;i<count;++i){
+  const vec2 gap=targets[i]-start;
+  const float distance=glm::length(gap);
+  consider(start+gap*(bombThrowRange/std::max(bombThrowRange,distance)));
+ }
+ // Sample between individual pieces so the throw can center on a whole pack.
+ constexpr float diagonal=.70710678f;
+ constexpr vec2 directions[]={{1,0},{diagonal,diagonal},{0,1},{-diagonal,diagonal},
+                              {-1,0},{-diagonal,-diagonal},{0,-1},{diagonal,-diagonal}};
+ for(const vec2 direction:directions){
+  consider(start+direction*(bombThrowRange*.5f));
+  consider(start+direction*bombThrowRange);
+ }
+ return best;
+}
 static bool throwBomb(vec2 motion){
  if(!ranks[Bomb]||g.mode!=1||g.hp<=0||bomb.cooldown>0)return false;
  const vec2 start(g.x,g.z);
  const vec2 aim=glm::dot(motion,motion)>.012f?glm::normalize(motion):travelDirection;
  vec2 end=start;
  for(int i=1;i<=20;++i){
-  auto next=start+aim*(3.25f*i/20);
+  auto next=start+aim*(bombThrowRange*i/20);
   if(!dungeon.clear(start.x,start.y,next.x,next.y,.10f))break;
   end=next;
  }
- bomb={start,end,0,bombPeriod()};
+ bomb={start,aimBomb(start,end),0,bombPeriod()};
  return true;
 }
 static void stepBomb(float dt){

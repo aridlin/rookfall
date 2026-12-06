@@ -165,9 +165,27 @@ static void toggleGraph(){
 struct Button{float x,y,w,h;int id;};
 static std::vector<Button> buttons;
 static int hovered=-1, pointerPress=-1, keyPress=-1;
-static float lastBombTap=-10,lastBombSpace=-10,lastPartnerBombSpace=-10;
+enum class DashTap { Wait, Dash, Throw };
+struct BombDashTap {
+ float remaining=0;
+ DashTap press(bool bombReady){
+  if(remaining>0){remaining=0;return bombReady?DashTap::Throw:DashTap::Dash;}
+  if(!bombReady)return DashTap::Dash;
+  remaining=.30f;
+  return DashTap::Wait;
+ }
+ bool advance(float dt){
+  if(remaining<=0)return false;
+  remaining-=dt;
+  if(remaining>.0001f)return false;
+  remaining=0;
+  return true;
+ }
+};
+static BombDashTap bombDashTap,partnerBombDashTap;
+static float lastBombTap=-10;
 static vec2 lastBombTapAt{};
-static void clearInput(){lastBombTap=lastBombSpace=lastPartnerBombSpace=-10;renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};stick={};mouseAim={};dragging=false;roomLocalTouch={};roomLocalDirections={};}
+static void clearInput(){lastBombTap=-10;bombDashTap=partnerBombDashTap={};renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};stick={};mouseAim={};dragging=false;roomLocalTouch={};roomLocalDirections={};}
 static void refreshSoundtrack(bool focusedWindow=true){
  bool playing=screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Upgrade||
               screen==Screen::Promotion||(screen==Screen::Settings&&previewSoundtrack);
@@ -799,10 +817,8 @@ static void invoke(int id){
  }
 }
 #include "debug_console.hpp"
-static bool doubleBombPress(float& previous,bool ready){
- const bool doublePress=ready&&screenAge-previous<=.30f;
- previous=doublePress?-10.f:screenAge;
- return doublePress;
+static vec2 playMovement(){
+ return stick+vec2(float(keys[1])-keys[0],float(keys[3])-keys[2]);
 }
 static void inputKey(int k,bool down,bool repeat){
  if(debugConsoleOpen)return;
@@ -846,17 +862,19 @@ static void inputKey(int k,bool down,bool repeat){
   if(k<4)keys[k]=down;
   if(coopActive&&k>=13&&k<=16)partnerKeys[k-13]=down;
   if(coopActive&&k==17&&down&&!repeat){
-   if(doubleBombPress(lastPartnerBombSpace,guestBuild.ranks[Bomb]&&guestBuild.bomb.cooldown<=0)){
+   const auto action=networkCoop?DashTap::Dash:partnerBombDashTap.press(guestBuild.ranks[Bomb]&&guestBuild.bomb.cooldown<=0);
+   if(action==DashTap::Throw){
     GuestFighter fighter;
     if(throwBomb(partnerMove)&&sound)playClip(CardCut,.47f);
-   }else partnerDash=true;
+   }else if(action==DashTap::Dash)partnerDash=true;
   }
   if(k==4&&down&&!repeat){
-   if(doubleBombPress(lastBombSpace,ranks[Bomb]&&bomb.cooldown<=0))invoke(75);
-   else castle({float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y});
+   const auto action=networkCoop?DashTap::Dash:bombDashTap.press(ranks[Bomb]&&bomb.cooldown<=0);
+   if(action==DashTap::Throw)invoke(75);
+   else if(action==DashTap::Dash)castle(playMovement());
   }
   if(k==5&&down&&!repeat)pauseRun();
-  if(k==18&&down&&!repeat)invoke(75);
+  if(k==18&&down&&!repeat){if(!networkCoop)bombDashTap={};invoke(75);}
   if(k==12&&down&&!repeat&&g.hp>0)invoke(nearTrial()?2:nearDiscovery()>=0?4:3);
   return;
  }
@@ -1076,6 +1094,10 @@ static void tickFrame(float elapsed){
  }
  if(screen==Screen::Puzzle){if(checkerThrow.active)advanceCheckerThrow(dt);else advanceArbiter(dt);return;}
  if(screen!=Screen::Play)return;
+ if(!networkCoop){
+  if(bombDashTap.advance(dt))castle(playMovement());
+  if(coopActive&&partnerBombDashTap.advance(dt))partnerDash=true;
+ }
  pickedPulse=std::max(0.f,pickedPulse-dt);
  castleReadyPulse=std::max(0.f,castleReadyPulse-dt);
  float oldLandmarkNotice=landmarkNoticeTime;

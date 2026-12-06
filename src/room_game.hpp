@@ -10,7 +10,7 @@ static bool roomSecondTick=false;
 static void resetRoomPresentation(){
  resetRoomMotion();
  roomReplay.clear();roomFrameActions.clear();roomReplayClock=0;roomSecondTick=false;
- roomPartnerVisualReady=false;roomLocalTouch={};roomLocalDirections={};
+ roomPartnerVisualReady=false;roomLocalTouch={};roomLocalDirections={};bombDashTap={};
  roomDraftDeferred=false;displayedDraftRevision=-1;roomDraftAge=0;
  roomSettingsView=Screen::Play;roomSettingsFocus=0;roomSettingsList=-1;
 }
@@ -138,12 +138,15 @@ static void updateRoomView(float elapsed){
   const int current=onlineDrafts[onlineSeat].revision;
   if(displayedDraftRevision!=current){
    displayedDraftRevision=current;roomDraftDeferred=false;roomDraftAge=0;
-   roomLocalDirections={};roomLocalTouch={};localCastlePress=false;
+   roomLocalDirections={};roomLocalTouch={};localCastlePress=false;bombDashTap={};
    selectBanish=false;focused=0;
    if(!roomSettingsOpen())pointerPress=keyPress=-1;
   }
   roomDraftAge+=dt;
  }
+ if(networkCoop&&screen==Screen::Play&&!roomDraftVisible()&&!roomSettingsOpen()){
+  if(bombDashTap.advance(dt))requestRoomCastle();
+ }else bombDashTap={};
  updateRemoteRook(dt);
  updateLocalMovement(dt);
  if(networkCoop&&screen==Screen::Play){
@@ -155,7 +158,7 @@ static void updateRoomView(float elapsed){
  }
 }
 static void roomFocusLost(){
- roomLocalDirections={};roomLocalTouch={};localCastlePress=false;lastBombSpace=-10;dragging=false;pointerPress=-1;mouseAim={};
+ roomLocalDirections={};roomLocalTouch={};localCastlePress=false;bombDashTap={};dragging=false;pointerPress=-1;mouseAim={};
  if(onlineMatch())sendRoomInput(4,0,0);
 }
 static void toggleRoomSettings(){
@@ -191,12 +194,13 @@ static void platformGameKey(int k,int down,int repeat){
   if(k==4){
    if(down&&!repeat){
     bool ready=onlineSeat==1?guestBuild.ranks[Bomb]&&guestBuild.bomb.cooldown<=0:ranks[Bomb]&&bomb.cooldown<=0;
-    if(doubleBombPress(lastBombSpace,ready))invoke(75);
-    else localCastlePress=true;
+    const auto action=bombDashTap.press(ready);
+    if(action==DashTap::Throw)invoke(75);
+    else if(action==DashTap::Dash)requestRoomCastle();
    }
    return;
   }
-  if(k==18){if(down&&!repeat)invoke(75);return;}
+  if(k==18){if(down&&!repeat){bombDashTap={};invoke(75);}return;}
  }
  if(coopChoiceScreen()&&k!=5&&k!=9){
   if(onlineRoyalReady())inputKey(k,down,repeat);
