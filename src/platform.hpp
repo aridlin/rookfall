@@ -625,7 +625,8 @@ int main(int argc,char** argv){
  }
  SDL_SetMainReady();
  SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR,"0");
- if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO|SDL_INIT_GAMECONTROLLER)<0){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
+ if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO)<0){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
+ const bool controllerAvailable=SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER)==0;
  loadDesktopPrefs();
 #ifdef _WIN32
  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_CORE);
@@ -673,7 +674,7 @@ int main(int argc,char** argv){
    if(gamepad&&SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(gamepad))==id)return;
   for(auto& gamepad:gamepads)if(!gamepad){gamepad=SDL_GameControllerOpen(device);return;}
  };
- for(int device=0;device<SDL_NumJoysticks();++device)connectPad(device);
+ if(controllerAvailable)for(int device=0;device<SDL_NumJoysticks();++device)connectPad(device);
  while(running){
   if(wait<0)SDL_WaitEvent(nullptr);
   else if(wait>0)SDL_WaitEventTimeout(nullptr,wait);

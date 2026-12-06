@@ -11,7 +11,7 @@ if [ -z "${SDL2_MINGW:-}" ]; then
         -DCMAKE_RC_COMPILER=x86_64-w64-mingw32-windres \
         -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST=OFF \
         -DSDL_RENDER=OFF -DSDL_RENDER_D3D=OFF -DSDL_VULKAN=OFF -DSDL_DISKAUDIO=OFF \
-        -DSDL_JOYSTICK=OFF -DSDL_HAPTIC=OFF -DSDL_HIDAPI=OFF -DSDL_SENSOR=OFF
+        -DSDL_JOYSTICK=ON -DSDL_HAPTIC=OFF -DSDL_HIDAPI=ON -DSDL_SENSOR=OFF
     cmake --build build/windows/sdl-build --parallel "${BUILD_JOBS:-2}"
     cmake --install build/windows/sdl-build
 fi
