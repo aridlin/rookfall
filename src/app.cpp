@@ -29,13 +29,15 @@ static constexpr int titleButtons=4;
 static constexpr int titleButtons=5;
 #endif
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-static constexpr int settingsBack=7,settingsStep=27;
+static constexpr int settingsBack=8,settingsStep=24;
 static bool frameSync=true,borderless=true;
 #else
-static constexpr int settingsBack=5,settingsStep=29;
+static constexpr int settingsBack=6,settingsStep=29;
 #endif
 static Screen screen=Screen::Title,settingsParent=Screen::Title;
 static int settingsList=-1;
+static constexpr int accessibilitySetting=settingsBack-1;
+static bool accessibilityMode=false;
 static constexpr int settingsItem=32,settingsDismiss=63;
 static Screen selfieParent=Screen::Play;
 static int selfiePose=0;
@@ -86,9 +88,9 @@ static size_t uiIndexedThrough=0;
 static unsigned drawnGeneration=0;
 static GLuint prog,mapProgram,dungeonProgram,buffers[6],vertexArrays[6],uiElements[2];
 static bool graphUploadNeeded=true,renderRequested=true,worldUploadNeeded=true;
-static int activeAccent=-1,activeDither=-1;
+static int activeAccent=-1,activeDither=-1,activeAccessibility=-1;
 static GLint uEye,uVP,uAccent,uDither;
-static GLint mapVP,mapAccent,mapDither,dungeonVP,dungeonAccent,dungeonDither,cardInstanced;
+static GLint mapVP,mapAccent,mapDither,dungeonVP,dungeonAccent,dungeonDither,dungeonAccessibility,cardInstanced;
 static GLuint cardVao[2],cardVertices,cardData[2];
 static int cardCount[2],cardFirst[2];
 static std::array<glm::vec4,P> cardOffsets[2];
@@ -255,6 +257,7 @@ static void castle(vec2 direction){
  if(unlockAward(FirstCastle))checkpoint();
 }
 static int settingsChoices(int id){
+ if(id==accessibilitySetting)return 2;
  if(id==0)return accentCount;
  if(id==2)return std::size(ditherCells);
  if(id==4)return soundtrackCount+1;
@@ -264,6 +267,7 @@ static int settingsChoices(int id){
  return 0;
 }
 static int settingsValue(int id){
+ if(id==accessibilitySetting)return accessibilityMode;
  if(id==0)return accent;
  if(id==2)return ditherIndex;
  if(id==4)return soundtrack;
@@ -296,6 +300,7 @@ static void chooseSettingsValue(int choice){
  if(id==5)frameSync=choice==0;
  if(id==6){borderless=choice==0;return;}
 #endif
+ if(id==accessibilitySetting){accessibilityMode=choice!=0;resetHit();worldUploadNeeded=true;}
  if(id==0){accent=choice;resetHit();}
  if(id==2){ditherIndex=choice;resetHit();}
  savePrefs();
@@ -682,7 +687,7 @@ static void tickFrame(float elapsed){
    emitBurst(BurstKind::Dust,units[i].x,.075f,units[i].z);
    if(sound)playClip(Landing,.39f);landWait=.12f;
   }
-  rig.step(step);worldUploadNeeded=true;
+  rig.step(step,accessibilityMode);worldUploadNeeded=true;
   if(g.mode==6){checkpoint();irisCut(openArbiter,.16f);break;}
   if(g.mode==5){show(Screen::Promotion);checkpoint();}
   if(g.mode==7){
@@ -764,7 +769,7 @@ static void createMap(){
 #include "impact.hpp"
 static void initGame(){
  if(clips[0].empty())decodeRecordings();
- drawnGeneration=0;activeAccent=activeDither=-1;
+ drawnGeneration=0;activeAccent=activeDither=activeAccessibility=-1;
  prog=glCreateProgram();
  glAttachShader(prog,compile(GL_VERTEX_SHADER,vert));glAttachShader(prog,compile(GL_FRAGMENT_SHADER,frag));
  glLinkProgram(prog);GLint linked=0;glGetProgramiv(prog,GL_LINK_STATUS,&linked);
@@ -794,6 +799,7 @@ static void initGame(){
  dungeonVP=glGetUniformLocation(dungeonProgram,"vp");
  dungeonAccent=glGetUniformLocation(dungeonProgram,"accent");
  dungeonDither=glGetUniformLocation(dungeonProgram,"inverseDitherCell");
+ dungeonAccessibility=glGetUniformLocation(dungeonProgram,"accessibleDungeon");
  GLuint tex;
  glGenVertexArrays(6,vertexArrays);glGenBuffers(6,buffers);glGenBuffers(2,uiElements);
  graphUploadNeeded=renderRequested=worldUploadNeeded=true;
@@ -830,12 +836,13 @@ static void drawMesh(int buffer,const Mesh& m,bool upload=true){
  glDrawArrays(GL_TRIANGLES,0,m.size());
 }
 static void usePalette(){
- if(activeAccent==accent&&activeDither==ditherIndex)return;
- activeAccent=accent;activeDither=ditherIndex;
+ if(activeAccent==accent&&activeDither==ditherIndex&&activeAccessibility==accessibilityMode)return;
+ activeAccent=accent;activeDither=ditherIndex;activeAccessibility=accessibilityMode;
  unsigned color=accents[accent].rgb;
  float red=((color>>16)&255)/255.f,green=((color>>8)&255)/255.f,blue=(color&255)/255.f;
  float cell=1.f/ditherCells[ditherIndex];
  glUseProgram(dungeonProgram);
+ glUniform1i(dungeonAccessibility,accessibilityMode);
  glUniform1f(dungeonDither,cell);glUniform3f(dungeonAccent,red,green,blue);
  glUseProgram(mapProgram);
  glUniform1f(mapDither,cell);glUniform3f(mapAccent,red,green,blue);
@@ -965,7 +972,7 @@ static void worldActors(const mat4& vp){
   rider+=vec3(-heading.x*.25f,.31f,-heading.y*.25f);
  }
  piece(actorSprites,rider,eye,ridingScooter()?scooter.yaw:g.heading,2,PieceSize::Rook,-.12f*load,
-       court.hurt>.48f?21:14,fractureStage(g.hp,float(court.maxHP())));
+       !accessibilityMode&&court.hurt>.48f?21:14,fractureStage(g.hp,float(court.maxHP())));
  rookOutline.assign(actorSprites.end()-6,actorSprites.end());for(auto &v:rookOutline)v.kind=20;
  if(ranks[Pomeranian]){
   vec3 companion(dog.position.x,.012f,dog.position.y);
@@ -1144,15 +1151,16 @@ static void button(int id,float x,float y,float w,const char* name,bool primary=
  const bool active=id==(hovered>=0?hovered:focused)||(screen==Screen::Settings&&id==settingsList);
  const bool pressed=id==keyPress||(id==pointerPress&&id==hovered);
  const bool selector=(screen==Screen::Title&&id==0&&savedRun.empty())||(screen==Screen::Replace&&id==2);
- buttons.push_back({x,y,w,26,id});
+ float height=screen==Screen::Settings?std::min(settingsStep,26):26;
+ buttons.push_back({x,y,w,height,id});
  // The ink underneath stays put as the printed face moves into it.
- rect(x+2,y+3,w-2,23,black);
+ rect(x+2,y+3,w-2,height-3,black);
  float lift=pressed?3.f:active?0.f:1.f;
  x+=lift*.5f;y+=lift;w-=2;
- rect(x,y,w,23,black);
+ rect(x,y,w,height-3,black);
  int face=primary?(pressed?black:red):active?black:paper;
  int textInk=face==paper?black:paper;
- rect(x+1,y+1,w-2,21,face);
+ rect(x+1,y+1,w-2,height-5,face);
  if(active)rect(x+3,y+5,2,13,primary?paper:red);
  if(selector){
   constexpr int weapons[]={Hammer,Chair,Cards,SteelSpool};
@@ -1300,7 +1308,8 @@ static void settingsDropdown(float x,float anchor,float width){
   int ink=active?paper:black;
   char pixels[12];
   const char* text="";
-  switch(settingsList){
+  if(settingsList==accessibilitySetting)text=i?"ON":"OFF";
+  else switch(settingsList){
   case 0:text=accents[i].name;break;
   case 2:snprintf(pixels,sizeof pixels,"%d PX",ditherCells[i]);text=pixels;break;
   case 4:
@@ -1435,6 +1444,7 @@ static void panel(){
   option(5,frameSync?"FRAME RATE / SYNC":"FRAME RATE / UNCAPPED");
   option(6,borderless?"DISPLAY / BORDERLESS":"DISPLAY / WINDOWED");
 #endif
+  option(accessibilitySetting,accessibilityMode?"ACCESSIBILITY / ON":"ACCESSIBILITY / OFF");
   option(settingsBack,"BACK");
   if(settingsList>=0)settingsDropdown(x+10,y+37+settingsStep*settingsList,w-20);
  }else if(screen==Screen::Promotion||screen==Screen::Upgrade){
@@ -1569,7 +1579,7 @@ static void hud(){
    rect(8+i*cell,29,std::max(.4f,cell-1),1.2f,red);
  }
  if(court.hurt>0){
-  float life=court.hurt/.74f,edge=1+4*life;
+  float life=court.hurt/.74f,edge=accessibilityMode?1.5f:1+4*life;
   rect(0,0,uw,edge,red);rect(0,uh-edge,uw,edge,red);rect(0,0,edge,uh,red);rect(uw-edge,0,edge,uh,red);
   vec2 bearing(court.bearingX,court.bearingZ);
   if(life>.62f){
@@ -1768,8 +1778,9 @@ static void hud(){
 static void render(){
  perf.calls=perf.triangles=0;
  glViewport(0,0,fw,fh);usePalette();
- bool cachedHit=screen==Screen::Play&&reuseImpact();
- if(!cachedHit&&screen==Screen::Play)beginImpactCapture();
+ bool useHitFrame=screen==Screen::Play&&!accessibilityMode;
+ bool cachedHit=useHitFrame&&reuseImpact();
+ if(!cachedHit&&useHitFrame)beginImpactCapture();
  if(!cachedHit){
   glClearColor(1,1,1,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  }
@@ -1801,7 +1812,7 @@ static void render(){
    glDepthMask(GL_TRUE);glDepthFunc(GL_LESS);
    worldUploadNeeded=false;
   }
-  if(screen==Screen::Play)impact(vp);
+  if(useHitFrame)impact(vp);
   if(screen!=Screen::Victory)hud();
  }else if(screen==Screen::Title)title();else if(screen==Screen::Intro)openingTape();else if(screen!=Screen::Workshop)mast();
  if(screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Selfie&&screen!=Screen::Puzzle)panel();

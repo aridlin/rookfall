@@ -26,7 +26,7 @@ struct CeilingRig {
   if(!dungeon.clear(g.x,g.z,body.x,body.y,.29f))body.y=g.z;
   from=to=body;stride=1;gait=0;aim={g.x,.69f,g.z-.24f};
  }
- void step(float dt){
+ void step(float dt,bool steady=false){
   float boom=reach();vec2 goal(g.x,g.z+boom);
   bool room=boom>1.65f&&dungeon.fits(g.x,g.z,.62f);
   float drift=room?.78f:.18f;
@@ -40,7 +40,7 @@ struct CeilingRig {
    if(!dungeon.clear(g.x,g.z,body.x,body.y,.29f))body.y=g.z;
    from=body;stride=1;
   }
-  gait=stride<1?sinf(Pi*stride)*sinf(stride*Pi*4):0;
+  gait=!steady&&stride<1?sinf(Pi*stride)*sinf(stride*Pi*4):0;
   aim=glm::mix(aim,vec3(g.x,.71f,g.z-.28f),1-expf(-dt*(room?5.7f:15.f)));
   aim.x=glm::clamp(aim.x,g.x-(room?.46f:.12f),g.x+(room?.46f:.12f));
   aim.z=glm::clamp(aim.z,g.z-(room?.66f:.40f),g.z+(room?.17f:-.13f));

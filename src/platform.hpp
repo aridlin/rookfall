@@ -116,7 +116,7 @@ static bool lineMusicAvailable(){return true;}
 static void chooseLineMusic(){webLineMusic(1,lineMusicLimit);}
 EM_JS(int,readPref,(int n),{try{return Number(localStorage.getItem('rookfall.cpp.'+n)?? (n===1?1:n===5?-1:0))|0;}catch(e){return n===1?1:n===5?-1:0;}});
 EM_JS(void,writePref,(int n,int value),{try{localStorage.setItem('rookfall.cpp.'+n,value);}catch(e){}});
-void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);}
+void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);writePref(6,accessibilityMode);}
 EM_JS(int,slotLength,(),{
  try{
   let hex=localStorage.getItem('rookfall.run.1')||"";
@@ -254,7 +254,7 @@ int main(){
  emscripten_webgl_make_context_current(webContext);
  emscripten_set_webglcontextlost_callback("#canvas",nullptr,false,loseWebContext);
  emscripten_set_webglcontextrestored_callback("#canvas",nullptr,false,restoreWebContext);
- accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;soundtrack=loadSoundtrack(readPref(5));int di=readPref(3);if(di>=1&&di<=6)ditherIndex=di-1;
+ accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;soundtrack=loadSoundtrack(readPref(5));accessibilityMode=readPref(6)!=0;int di=readPref(3);if(di>=1&&di<=6)ditherIndex=di-1;
  touch=EM_ASM_INT({return navigator.maxTouchPoints>0;});initGame();loadSlot();bindInput();webLineMusic(0,lineMusicLimit);fw=0;
  emscripten_request_animation_frame_loop(frameWeb,nullptr);return 0;
 }
@@ -410,7 +410,7 @@ static void chooseLineMusic(){
 #endif
 void savePrefs(){
  if(FILE* f=fopen(prefs().c_str(),"w")){
-  fprintf(f,"%d %d %d %d %d %d %d %d\n",accent,sound,best,ditherIndex,perf.enabled,soundtrack,frameSync,borderless);
+  fprintf(f,"%d %d %d %d %d %d %d %d %d\n",accent,sound,best,ditherIndex,perf.enabled,soundtrack,frameSync,borderless,accessibilityMode);
   fclose(f);
  }
 }
@@ -440,10 +440,10 @@ static void printLaunchInfo(const char* body){
 }
 static void loadDesktopPrefs(){
  if(FILE* f=fopen(prefs().c_str(),"r")){
-  int a,s,b,d=1,graph=0,m=defaultSoundtrack,sync=1,full=1;
-  if(fscanf(f,"%d%d%d%d%d%d%d%d",&a,&s,&b,&d,&graph,&m,&sync,&full)>=3){
+  int a,s,b,d=1,graph=0,m=defaultSoundtrack,sync=1,full=1,access=0;
+  if(fscanf(f,"%d%d%d%d%d%d%d%d%d",&a,&s,&b,&d,&graph,&m,&sync,&full,&access)>=3){
    accent=std::clamp(a,0,accentCount-1);sound=s!=0;best=b;ditherIndex=std::clamp(d,0,5);
-   perf.enabled=graph!=0;soundtrack=loadSoundtrack(m);frameSync=sync!=0;borderless=full!=0;
+   perf.enabled=graph!=0;soundtrack=loadSoundtrack(m);frameSync=sync!=0;borderless=full!=0;accessibilityMode=access!=0;
   }
   fclose(f);
  }

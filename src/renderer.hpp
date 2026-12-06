@@ -211,6 +211,9 @@ precision highp float;precision highp int;
 uniform float inverseDitherCell;uniform sampler2D sprites;uniform sampler2D fractureMask;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
 out vec4 outColor;
 uniform vec3 accent;uniform vec3 eye;uniform mat4 vp;flat in float unit;flat in int surfaceCrack;
+#ifdef DUNGEON_ONLY
+uniform bool accessibleDungeon;
+#endif
 float ditherThreshold(){
   // Pixel centers are half-integers. A reciprocal preserves cell boundaries.
   ivec2 cell=ivec2(gl_FragCoord.xy*inverseDitherCell)&3;
@@ -289,6 +292,18 @@ void main(){
   if(kind==13)shade=1.94;
   if(kind==15)shade=cellId;
   if(kind==10){if(ditherThreshold()>cellId)discard;shade=0.;}
+#endif
+#ifdef DUNGEON_ONLY
+  if(accessibleDungeon){
+    if(kind==12){
+      float gray=mix(.47,.68,grayInk(shade<1.6?.31:.62).r);
+      outColor=vec4(vec3(gray),1.);return;
+    }
+    if(kind==11){
+      float wall=shade<=0.?0.:mix(.68,.91,grayInk(shade*.5).r);
+      outColor=vec4(vec3(wall),1.);return;
+    }
+  }
 #endif
   outColor=vec4(grayInk(shade*.5),1.);
 }
