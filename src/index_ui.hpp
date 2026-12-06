@@ -29,9 +29,9 @@ static void fieldIndex(){
   int id=indexPage*indexRows+row;
   const char* name=nullptr;
   const char* detail=nullptr;
-  if(indexTab==0&&id<UpgradeCount){
+  if(indexTab==0&&id<UpgradeCount-2){
    name=catalog[id].title;detail=catalog[id].detail;
-  }else if(indexTab==1&&id<CounterRatchet+ScooterItem){
+  }else if(indexTab==1&&id<CounterRatchet+int(std::size(counterOffers))){
    if(id<CounterRatchet){name=relics[id].name;detail=relics[id].detail;}
    else{name=counterOffers[id-CounterRatchet].name;detail=counterOffers[id-CounterRatchet].detail;}
   }else if(indexTab==2&&id<int(std::size(fieldNotes))){

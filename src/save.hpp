@@ -161,7 +161,8 @@ static bool unpack(const Bytes& data,bool apply){
  }
  if(!apply)return true;
  dungeon.generate(s.courtState.seed);banishedUpgrades=savedBans;
- g=s.run;marks=s.version>=12?int(savedMarks):int(std::min(float(markLimit),g.kills+4.f*(s.courtState.floor-1)));callPomeranian();resetBursts();scooter=savedScooter;rivetShot={};runDifficulty=int(campaign[0]);runWon=campaign[1]!=0;runFinalFloor=int(campaign[2]);static_cast<CourtState&>(court)=s.courtState;mint=savedMint;carriedRelics=savedRelics;trial=savedTrial;discoveries=savedDiscoveries;placeMint();placeTrial();placeDiscoveries();placeLandmarks(savedLandmarks);
+ banishedUpgrades.reset(Kukirin);banishedUpgrades.reset(Pomeranian);
+ g=s.run;marks=s.version>=12?int(savedMarks):int(std::min(float(markLimit),g.kills+4.f*(s.courtState.floor-1)));callPomeranian();resetBursts();scooter={savedScooter.yaw,0,0};scooterContact=false;rivetShot={};runDifficulty=int(campaign[0]);runWon=campaign[1]!=0;runFinalFloor=int(campaign[2]);static_cast<CourtState&>(court)=s.courtState;mint=savedMint;carriedRelics=savedRelics;trial=savedTrial;discoveries=savedDiscoveries;placeMint();placeTrial();placeDiscoveries();placeLandmarks(savedLandmarks);
  std::copy(s.enemies,s.enemies+N,units);std::copy(s.cards,s.cards+P,shots);
  std::copy(s.rank,s.rank+legacyUpgradeCount,ranks);std::copy(std::begin(extras.ranks),std::end(extras.ranks),ranks+legacyUpgradeCount);std::copy(extraRanks.begin(),extraRanks.end(),ranks+QuickCastle);std::copy(s.hand,s.hand+3,offers);
  std::copy(s.previous,s.previous+3,previousOffers);rng=s.random;spawnCount=s.spawned;
@@ -177,6 +178,9 @@ static bool unpack(const Bytes& data,bool apply){
   for(int id:weaponUpgradeIds)if(id!=RivetGun&&id!=equipped&&(weakest<0||rankOf(id)<rankOf(weakest)))weakest=id;
   if(weakest<3)g.levels[weakest]=0;else {ranks[SteelSpool]=0;spool={};}
  }
- if(g.mode==2&&std::any_of(offers,offers+3,[](int id){return id>=0&&(!canEquipUpgrade(id)||!compatibleUpgrade(id)||banishedUpgrades[id]);}))draft();
+ if(g.mode==2){
+  if(std::any_of(offers,offers+3,[](int id){return id>=0&&(!canEquipUpgrade(id)||!compatibleUpgrade(id)||banishedUpgrades[id]);}))draft();
+  else for(int slot=0;slot<3;++slot)if(counterExclusive(offers[slot]))draft(slot);
+ }
  dungeon.updateFlow(g.x,g.z);return true;
 }

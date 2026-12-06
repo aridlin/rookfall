@@ -94,7 +94,7 @@ static void addUnit(){
 #include "discoveries.hpp"
 #include "landmarks.hpp"
 extern "C" {
-void start(int weapon,unsigned seed,int difficulty=0){runWon=false;marks=0;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};dog={};g={};rivetShot={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
+void start(int weapon,unsigned seed,int difficulty=0){runWon=false;marks=0;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};scooterContact=false;dog={};g={};rivetShot={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
  court=Court{};court.seed=seed;drops.clear();dungeon.generate(seed);mint={};trial={};discoveries={};placeMint();placeTrial();placeDiscoveries();placeLandmarks();spawnCount=0;guardTimer=0;echoAt=-1;
  std::fill(ranks,ranks+UpgradeCount,0);std::fill(previousOffers,previousOffers+3,-1);std::fill(offers,offers+3,-1);
  recoil=0;g.hp=6;g.z=0;g.goal=3;g.level=1;g.mode=1;g.phase=5;
@@ -106,16 +106,14 @@ void start(int weapon,unsigned seed,int difficulty=0){runWon=false;marks=0;runDi
 void pick(int slot){
  if(g.mode!=2||slot<0||slot>=3||offers[slot]<0)return;
  int id=offers[slot];
- if(!canEquipUpgrade(id)||!compatibleUpgrade(id))return;
+ if(counterExclusive(id)||!canEquipUpgrade(id)||!compatibleUpgrade(id))return;
  if(id<3)g.levels[id]++;else if(id!=Recovery)ranks[id]++;
  g.level++;g.xp-=g.goal;g.goal+=2;
- if(id==Kukirin)mountScooter();
- if(id==Pomeranian)callPomeranian();
  if(id==Recovery)g.hp=std::min(g.hp+2,float(court.maxHP()));
  g.mode=1;
 }
 static void advanceFloor(){
- resetCastle();resetBursts();scooter.wallTime=0;++court.floor;court.captures=court.seals=court.issued=court.beat=0;
+ resetCastle();resetBursts();scooterContact=false;++court.floor;court.captures=court.seals=court.issued=court.beat=0;
  court.summoned=court.defeated=false;court.warning=court.strike=court.hurt=court.block=0;
  court.arrival=1.5f;court.target.clear();drops.clear();
  court.seed=court.seed*1664525u+1013904223u;dungeon.generate(court.seed);

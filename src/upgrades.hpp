@@ -59,6 +59,7 @@ static int competingUpgrade(int id){
  }
  return -1;
 }
+static bool counterExclusive(int id){return id==Kukirin||id==Pomeranian;}
 static bool ridingScooter(){return ranks[Kukirin]>0;}
 static bool compatibleUpgrade(int id){
  if(ridingScooter()&&(id==QuickCastle||id==Counterplay))return false;
@@ -78,7 +79,7 @@ static const char* detailOf(int id){
 static void draft(int replace=-1){
  int pool[UpgradeCount],n=0;
  for(int id=0;id<UpgradeCount;id++){
-  if(id==Kukirin||id==Pomeranian||banishedUpgrades[id])continue;
+  if(counterExclusive(id)||banishedUpgrades[id])continue;
   if(replace>=0&&std::find(offers,offers+3,id)!=offers+3)continue;
   const auto& opt=catalog[id];
   if(id==SteelSpool&&!spoolUnlocked&&!ranks[SteelSpool])continue;
@@ -109,9 +110,6 @@ static void draft(int replace=-1){
   std::move(first+1,pool+n,first);
   --n;
  }
- // Offer the optional ride early and on later drafts without crowding the regular Royal pool.
- if(replace<0&&int(g.level)%5==3&&!ridingScooter()&&!banishedUpgrades[Kukirin])offers[2]=Kukirin;
- if(replace<0&&int(g.level)%5==2&&!ranks[Pomeranian]&&!banishedUpgrades[Pomeranian])offers[2]=Pomeranian;
  if(std::all_of(offers,offers+3,[](int id){return id<0;}))offers[0]=Recovery;
  std::copy(offers,offers+3,previousOffers);
 }

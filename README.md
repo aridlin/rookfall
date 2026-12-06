@@ -19,13 +19,13 @@ A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile che
 
 [![The expanded workshop](media/workshop-gear.png)](media/demo.mp4) · [Achievement log](media/achievements.png) · [Adventure Line](media/adventure-line.png) · [Pomeranian fetching a seal](media/pomeranian.png) · [KuKirin](media/kukirin.png)
 
-[Relic Counter](media/relic-counter.png) · [Accessibility mode](media/accessibility.png) · [Hallway camera](media/hallway-camera.png) · [Workshop in portrait](media/workshop-portrait.png)
+[Relic Counter](media/relic-counter.png) · [Accessibility mode](media/accessibility.png) · [Hallway camera](media/hallway-camera.png) · [Spider leg in frame](media/spider-feed.png) · [Workshop in portrait](media/workshop-portrait.png)
 
 The Git hook records the staged game when its source, assets, or capture tools change and commits the new media alongside the update. Each revision of this README shows its own screenshots.
 
 ## Play
 
-Move with WASD, the arrow keys, or a touch drag. A fresh movement input follows the camera view, and holding it keeps the same heading as the spider repositions. Attacks fire automatically. Pick up shards to draft upgrades. Every ten captures can leave a repair cross if none is already waiting. Walk over a cross to recover one health, or draft Patch Kit to make each cross restore more. Press Escape or tap the pause icon to pause or save and quit. Continue resumes a run on the same device and browser or app installation.
+Move with WASD, the arrow keys, or a touch drag. A fresh movement input follows the camera view, and holding it keeps the same heading as the spider repositions. The spider holds its viewing side through short obstructions and sweeps around corners when it needs a clearer angle. Attacks fire automatically. Pick up shards to draft upgrades. Every ten captures can leave a repair cross if none is already waiting. Walk over a cross to recover one health, or draft Patch Kit to make each cross restore more. Press Escape or tap the pause icon to pause or save and quit. Continue resumes a run on the same device and browser or app installation.
 
 On desktop and Android, **Quit** on the main menu closes the game.
 
@@ -35,9 +35,7 @@ Press Space to **castle** in your movement direction and slip through a strike. 
 
 A seal or crown that has been on the floor for 30 seconds gains a direction arrow. At 60 seconds, an accent line shows a route through open rooms and hallways. Taking a crown offers three rotating **Royal Relics**. Choose one to carry through the rest of the run.
 
-The **KuKirin** upgrade appears while drafting at level 3 and every five levels after that. Taking it replaces Castle with a fast ride for the rest of the run. Hold a direction to steer. Release the controls to keep rolling along your current heading. The scooter needs room to turn and steers off walls if it catches one head-on.
-
-**Kiko**, a Pomeranian, can join from the level 2 draft and every five levels after that. Kiko fetches nearby XP shards and dropped seals.
+Buy **KuKirin** or **Kiko** at the Relic Counter. KuKirin replaces Castle with a fast ride. Hold a direction to turn the scooter, and let go to keep the current heading. If a wall stops it, steer away to get moving again. Kiko fetches nearby XP shards and dropped seals.
 
 Captures, collected seals, and crowns earn **Marks** during the run. The **Relic Counter** opens after every fourth floor if you continue. Inspect 3D relics at the counter and spend Marks on effects like point-blank bonus damage, health from seals, or a recoil burst when you take a hit. Unowned KuKirin and Kiko are also available. Marks stay with the run and Brass stays with the Workshop.
 

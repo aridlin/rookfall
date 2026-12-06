@@ -50,7 +50,7 @@ static constexpr FieldNote fieldNotes[]={
  {"ACCESSIBILITY","GRAY DITHER AND A STEADIER CAMERA ARE AVAILABLE IN SETTINGS."}
 };
 static int indexPages(){
- int entries=indexTab==0?int(UpgradeCount):indexTab==1?int(CounterRatchet)+int(ScooterItem):int(std::size(fieldNotes));
+ int entries=indexTab==0?int(UpgradeCount)-2:indexTab==1?int(CounterRatchet)+int(std::size(counterOffers)):int(std::size(fieldNotes));
  return (entries+indexRows-1)/indexRows;
 }
 static int settingsList=-1;
@@ -1568,8 +1568,7 @@ static void panel(){
    if(!touch){char digit[]={char('1'+i),0};label(cardX+w-18,faceY+20,digit,.64f,black);}
    int competing=royal?-1:competingUpgrade(id);
    fitLabel(cardX+37,faceY+4,stampX-cardX-41,s,.91f,black);
-   fitLabel(cardX+37,faceY+(competing<0&&(royal||id!=Kukirin)?19:14),w-59,royal?relics[id].detail:detailOf(id),.74f,black);
-   if(!royal&&id==Kukirin)label(cardX+37,faceY+23,"STEER TO TURN / NO BRAKES",.60f,red);
+   fitLabel(cardX+37,faceY+(competing<0?19:14),w-59,royal?relics[id].detail:detailOf(id),.74f,black);
    if(competing>=0){
     snprintf(s,sizeof s,"LOCKS %s",catalog[competing].title);
     label(cardX+37,faceY+23,s,.60f,red);
@@ -1656,7 +1655,31 @@ static void lootGuideHud(){
   label(x+116,y+3,"TM",.43f,paper);
  }
 }
+static void spiderInFrame(){
+ if(accessibilityMode||screen!=Screen::Play||rig.legPresence<.01f)return;
+ constexpr float stepSpacing=13.2f,swingDistance=2.8f;
+ float phase=std::fmod(rig.legDistance,stepSpacing);
+ if(phase>swingDistance)return;
+ float swing=sinf(Pi*phase/swingDistance)*rig.legPresence;
+ if(swing<.10f)return;
+ bool left=int(rig.legDistance/stepSpacing)%2==0;
+ auto mirror=[&](vec2 v){return vec2(left?v.x:uw-v.x,v.y);};
+ float retract=(1-swing)*30.f;
+ vec2 root=mirror({-11-retract,88}),knee=mirror({17-retract,54+5*swing});
+ vec2 foot=mirror({11-retract,36+3*swing});
+ auto link=[&](vec2 a,vec2 b,float startWidth,float endWidth){
+  vec2 normal=glm::normalize(vec2(a.y-b.y,b.x-a.x));
+  quad(ui,vec3(a+normal*startWidth,0),vec3(a-normal*startWidth,0),
+          vec3(b-normal*endWidth,0),vec3(b+normal*endWidth,0),1,black);
+  quad(ui,vec3(a+normal*startWidth*.53f,0),vec3(a,0),
+          vec3(b,0),vec3(b+normal*endWidth*.53f,0),.48f,8);
+ };
+ link(root,knee,4.0f,3.2f);link(knee,foot,3.2f,1.35f);
+ rect(knee.x-2,knee.y-2,4,4,paper);
+ rect(foot.x-1.6f,foot.y-1.6f,3.2f,3.2f,red);
+}
 static void hud(){
+ spiderInFrame();
  float bottom=uh-uh*bottomInsetPx/fh;
  rect(7,7,75,14,black);rect(11,11,5,5,red);label(20,11,"CAM 01",1,paper);
  char balance[20];snprintf(balance,sizeof balance,"%d MARKS",marks);
