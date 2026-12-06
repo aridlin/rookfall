@@ -11,6 +11,8 @@ A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile che
   <img src="media/draft.png" alt="Illustrated upgrade choices showing their rarity" width="49%">
 </p>
 
+[Four side-room discoveries](media/exploration.png)
+
 [![The Arbiter's chess board, shown in a recorded match](media/arbiter.png)](media/arbiter.mp4)
 
 [![The soundtrack dropdown in the game's Settings](media/soundtrack.png)](media/demo.mp4)
