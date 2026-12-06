@@ -22,34 +22,53 @@ static float selfieBearing(){
  return angle;
 }
 
-static void selfieHousing(Mesh& m,const mat4& body){
- auto casing=[&](vec3 p,vec3 size,float ink){b(m,body,p,size,1,ink);};
- // The rain hood overhangs the long enamel shell, with a folded lip either side.
- casing({0,0,-.08f},{.70f,.47f,1.31f},7);
- casing({0,.028f,-.076f},{.713f,.345f,1.21f},5);
- for(float side:{-1.f,1.f}){
-  casing({side*.359f,.02f,-.662f},{.018f,.35f,.036f},7);
-  casing({side*.359f,-.122f,-.07f},{.018f,.028f,1.18f},7);
- }
- casing({0,.276f,-.008f},{.82f,.15f,1.69f},7);
- casing({0,.335f,-.008f},{.79f,.065f,1.66f},5);
- for(float side:{-1.f,1.f}){
-  casing({side*.391f,.252f,.018f},{.06f,.15f,1.61f},5);
-  casing({side*.422f,.197f,.018f},{.012f,.026f,1.61f},7);
-  casing({side*.429f,.272f,-.58f},{.012f,.085f,.13f},6);
-  for(int j=0;j<4;++j)casing({side*.361f,.07f,-.47f+j*.094f},{.018f,.105f,.034f},7);
-  casing({side*.361f,-.054f,-.33f},{.019f,.035f,.43f},6);
- }
- casing({0,0,.585f},{.64f,.41f,.09f},7);
- auto barrel=[&](float a,float z,float r,float R,int ink){
-  limb(m,body,{0,-.018f,a},{0,-.018f,z},r,R,1,ink,18);
+static void selfieShell(Mesh& mesh,const mat4& body,float y,float a,float z,
+                        float width,float height,float bevel,int ink){
+ const vec2 outline[]={
+  {-width+bevel,-height},{width-bevel,-height},{width,-height+bevel},{width,height-bevel},
+  {width-bevel,height},{-width+bevel,height},{-width,height-bevel},{-width,-height+bevel}
  };
- barrel(.59f,.675f,.204f,.209f,5);barrel(.675f,.716f,.192f,.183f,7);
- barrel(.716f,.721f,.139f,.139f,6);barrel(.721f,.726f,.088f,.088f,7);
- limb(m,body,{-.048f,.031f,.727f},{-.048f,.031f,.732f},.027f,.027f,1,5,8);
- casing({.245f,.09f,.637f},{.055f,.029f,.014f},6);
- casing({0,-.285f,-.15f},{.37f,.16f,.56f},7);
- casing({0,-.376f,-.15f},{.28f,.045f,.46f},6);
+ constexpr float tones[]={.23f,.36f,.81f,.67f,1.f,.82f,.62f,.34f};
+ auto vertex=[&](vec2 p,float depth){return worldAt(body,{p.x,p.y+y,depth});};
+ for(int i=0;i<8;++i){
+  auto u=outline[i],v=outline[(i+1)%8];
+  quad(mesh,vertex(u,a),vertex(v,a),vertex(v,z),vertex(u,z),tones[i],ink);
+  tri(mesh,vertex(vec2(0),a),vertex(v,a),vertex(u,a),.42f,ink);
+  tri(mesh,vertex(vec2(0),z),vertex(u,z),vertex(v,z),.64f,ink);
+ }
+}
+
+static void selfieHousing(Mesh& m,const mat4& body){
+ auto shell=[&](float y,float a,float z,float w,float h,float bevel,int ink){
+  selfieShell(m,body,y,a,z,w,h,bevel,ink);
+ };
+ auto plate=[&](vec3 at,vec3 size,float tone,int ink){b(m,body,at,size,tone,ink);};
+ // Dark end caps and chamfers frame the exposed enamel, like the hammer's collar.
+ shell(0,-.745f,.625f,.35f,.235f,.077f,7);
+ shell(.018f,-.656f,.534f,.359f,.202f,.075f,8);
+ shell(0,.587f,.644f,.326f,.208f,.069f,8);
+ shell(.255f,-.849f,.827f,.425f,.088f,.061f,7);
+ shell(.276f,-.797f,.759f,.431f,.061f,.037f,8);
+ shell(.254f,.763f,.831f,.376f,.067f,.037f,8);
+ for(float side:{-1.f,1.f}){
+  plate({side*.361f,-.079f,-.20f},{.021f,.043f,.70f},1,7);
+  plate({side*.374f,-.080f,.025f},{.014f,.020f,.22f},1,6);
+  for(int j=0;j<4;++j)
+   plate({side*.362f,.049f,-.49f+j*.094f},{.022f,.091f,.035f},1,7);
+  plate({side*.432f,.279f,-.658f},{.011f,.052f,.085f},1,6);
+ }
+ auto barrel=[&](float a,float z,float r,float R,float tone,int ink){
+  limb(m,body,{0,-.018f,a},{0,-.018f,z},r,R,tone,ink,10);
+ };
+ barrel(.626f,.667f,.214f,.217f,1,7);
+ barrel(.667f,.731f,.205f,.171f,.69f,8);
+ barrel(.731f,.744f,.171f,.169f,1,7);
+ barrel(.744f,.751f,.132f,.132f,1,6);
+ barrel(.751f,.757f,.104f,.104f,1,7);
+ limb(m,body,{-.037f,.024f,.758f},{-.037f,.024f,.761f},.023f,.023f,1,5,5);
+ plate({.247f,.080f,.646f},{.057f,.032f,.018f},1,6);
+ shell(-.281f,-.424f,.142f,.181f,.090f,.048f,8);
+ shell(-.372f,-.39f,.112f,.135f,.021f,.019f,6);
 }
 
 static void selfieJoint(Mesh& m,vec3 p,float r){
@@ -121,10 +140,9 @@ static void selfieStick(Mesh& m,vec3 grip,vec3 eye,bool onStick){
  }
  if(onStick)return; // The taking lens sees the subject side of its stick.
  box(m,mount+vec3(-.05f,.07f,0),{.17f,.19f,.12f},.15f,7);
- box(m,eye+vec3(0,0,.13f),{.42f,.27f,.17f},.1f,7);
- box(m,eye+vec3(0,.016f,.038f),{.39f,.20f,.018f},1,5);
- tube(m,eye+vec3(0,0,.055f),eye,.076f,.079f,12,.1f,7);
- tube(m,eye,eye-vec3(0,0,.009f),.044f,.044f,12,1,6);
+ mat4 camera=glm::translate(mat4(1),eye+vec3(0,0,.274f));
+ camera=glm::rotate(camera,Pi,vec3(0,1,0));
+ selfieHousing(m,glm::scale(camera,vec3(.36f)));
 }
 
 static void drawSelfieScene(float age,int pose){
