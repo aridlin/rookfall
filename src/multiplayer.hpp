@@ -19,26 +19,49 @@ struct MatchInput {
 static std::array<MatchInput,2> matchInputs;
 static float matchAccumulator=0;
 
-struct DuelRole {const char* name;const char* attack;float speed,wind,reach,spread,recovery;int damage;};
+enum DuelRoleId { DuelSentry, DuelBishop, DuelPin, DuelHopper, DuelPawn, DuelKing };
+struct DuelRole {const char* name;const char* attack;int kind,damage;float speed,wait;};
 static constexpr DuelRole duelRoles[]={
- {"ROOK","FILE RAM",3.9f,.24f,2.7f,.44f,.60f,2},
- {"BISHOP","PINNING LINE",3.7f,.31f,4.2f,.23f,.69f,2},
- {"KNIGHT","LANDING KICK",4.4f,.22f,2.3f,.78f,.51f,1},
- {"PAWN","FORK JAB",4.8f,.14f,1.4f,.67f,.33f,1},
- {"QUEEN","ROYAL LANCE",3.9f,.38f,3.8f,.43f,.64f,2},
- {"KING","CROWN SWEEP",3.4f,.31f,1.6f,1.6f,.68f,2}
+ {"SENTRY","STRAIGHT RAM",2,2,3.8f,3.8f},
+ {"BISHOP","DIAGONAL DASH",1,1,4.0f,2.8f},
+ {"PIN BISHOP","PINNING SHOT",1,2,3.7f,3.1f},
+ {"HOPPER","LEAP AND LAND",3,2,4.1f,3.4f},
+ {"PAWN","CLOSE-RANGE BUMP",0,1,4.8f,.55f},
+ {"IRON KING","MARK AND STRIKE",4,2,3.35f,2.9f}
 };
+static bool duelRush(int role){return role==DuelSentry||role==DuelBishop||role==DuelHopper;}
+static float duelWind(int role){
+ if(role==DuelPawn)return .12f;
+ if(role==DuelKing)return 1.04f;
+ return enemyWind(duelRoles[role].kind,role==DuelPin,false);
+}
+static float duelStrike(int role){
+ if(role==DuelPawn)return .12f;
+ if(role==DuelKing)return .26f;
+ return enemyBurst(duelRoles[role].kind,role==DuelPin,false);
+}
+static float duelReach(int role){
+ Unit unit{};unit.kind=float(duelRoles[role].kind);
+ if(role==DuelPin)return pinRange(unit);
+ if(role==DuelPawn)return .89f;
+ return chargeRange(unit);
+}
+static constexpr vec2 duelLimit(4.75f,2.62f);
 struct DuelPlayer {
- vec2 position{},facing{},attackDirection{};
+ vec2 position{},facing{},attackDirection{},origin{},target{};
  int role=0,hp=5,rounds=0;
- float attack=0,cooldown=0,dash=0,dashCooldown=0,hit=0;
- bool ready=false;
+ float wind=0,strike=0,cooldown=0,dash=0,dashCooldown=0,hit=0,recover=0;
+ bool ready=false,connected=false,diagonal=false;
 };
+static bool duelKingMark(vec2 tile,bool diagonal){
+ return glm::length(tile)<=1.5f&&(diagonal?std::abs(tile.x)==std::abs(tile.y):tile.x==0||tile.y==0);
+}
 struct DuelMatch {
  std::array<DuelPlayer,2> players;
  float time=45,between=0;
  int winner=-1;
  bool running=false;
+
  void newRound(){
   for(int side=0;side<2;++side){
    auto& actor=players[side];
@@ -47,8 +70,20 @@ struct DuelMatch {
    actor.role=role;actor.rounds=rounds;
    actor.position={side?3.f:-3.f,0};
    actor.facing={side?-1.f:1.f,0};
+   actor.diagonal=true;
   }
   running=true;time=45;between=0;
+ }
+ static void startAttack(DuelPlayer& actor,vec2 rival){
+  const auto& role=duelRoles[actor.role];
+  actor.origin=actor.position;
+  actor.attackDirection=duelRush(actor.role)?enemyChargeDirection(role.kind,actor.facing):actor.facing;
+  float reach=duelReach(actor.role);
+  if(duelRush(actor.role))reach=std::min(reach,enemyRushSpeed(role.kind,false)*duelStrike(actor.role));
+  actor.target=glm::clamp(actor.origin+actor.attackDirection*reach,-duelLimit,duelLimit);
+  if(actor.role==DuelKing){actor.target=glm::round(rival);actor.diagonal=!actor.diagonal;}
+  actor.connected=false;
+  actor.wind=duelWind(actor.role);actor.cooldown=role.wait;
  }
  void step(float dt){
   if(winner>=0)return;
@@ -62,45 +97,67 @@ struct DuelMatch {
    return;
   }
   if(between>0){between-=dt;if(between<=0)newRound();return;}
-  std::array<bool,2> release{};
+  std::array<vec2,2> previous;
+  std::array<bool,2> active{},landing{};
   for(int side=0;side<2;++side){
    auto& actor=players[side];const auto& input=matchInputs[side];const auto& role=duelRoles[actor.role];
+   previous[side]=actor.position;
    actor.cooldown=std::max(0.f,actor.cooldown-dt);actor.dashCooldown=std::max(0.f,actor.dashCooldown-dt);
-   actor.hit=std::max(0.f,actor.hit-dt);
+   actor.hit=std::max(0.f,actor.hit-dt);actor.recover=std::max(0.f,actor.recover-dt);
    vec2 movement=input.movement();
-   if(movement!=vec2(0)){movement=glm::normalize(movement);if(actor.attack==0&&actor.dash==0)actor.facing=movement;}
-   if(input.hit(MatchSecondary)&&actor.dashCooldown==0&&actor.attack==0){
+   bool available=actor.wind<=0&&actor.strike<=0&&actor.recover<=0;
+   if(movement!=vec2(0)){
+    movement=glm::normalize(movement);
+    if(available&&actor.dash<=0)actor.facing=movement;
+   }
+   if(available&&input.hit(MatchSecondary)&&actor.dashCooldown<=0){
     actor.dash=.15f;actor.dashCooldown=1.f;
    }
-   if(input.hit(MatchPrimary)&&actor.cooldown==0&&actor.dash==0){
-    actor.attack=role.wind;actor.cooldown=role.wind+role.recovery;actor.attackDirection=actor.facing;
-    if(actor.role==0){
-     vec2 facing=actor.facing;
-     actor.attackDirection=std::abs(facing.x)>std::abs(facing.y)?vec2(facing.x<0?-1:1,0):vec2(0,facing.y<0?-1:1);
-    }
-    if(actor.role==1){
-     constexpr float diag=.7071068f;
-     actor.attackDirection={actor.facing.x<0?-diag:diag,actor.facing.y<0?-diag:diag};
-    }
+   if(available&&input.hit(MatchPrimary)&&actor.cooldown<=0&&actor.dash<=0){
+    startAttack(actor,players[1-side].position);available=false;
    }
-   if(actor.attack>0){
-    actor.attack=std::max(0.f,actor.attack-dt);
-    release[side]=actor.attack==0;
+   if(actor.wind>0){
+    actor.wind=std::max(0.f,actor.wind-dt);
+    if(actor.wind==0)actor.strike=duelStrike(actor.role);
    }
-   vec2 velocity=actor.dash>0?actor.facing*11.f:movement*role.speed*(actor.attack>0?.29f:1.f);
-   actor.position=glm::clamp(actor.position+velocity*dt,vec2(-4.75f,-2.62f),vec2(4.75f,2.62f));
+   if(actor.strike>0){
+    active[side]=true;
+    actor.strike=std::max(0.f,actor.strike-dt);
+    landing[side]=actor.strike==0;
+    if(duelRush(actor.role)){
+     float percent=1-actor.strike/duelStrike(actor.role);
+     actor.position=glm::mix(actor.origin,actor.target,percent);
+     if(landing[side]&&actor.role==DuelSentry)actor.recover=.54f;
+    }
+   }else if(available){
+    vec2 velocity=actor.dash>0?actor.facing*11.f:movement*role.speed;
+    actor.position=glm::clamp(actor.position+velocity*dt,-duelLimit,duelLimit);
+   }
    actor.dash=std::max(0.f,actor.dash-dt);
   }
+
   for(int side=0;side<2;++side){
-   if(!release[side])continue;
-   const auto& actor=players[side];auto& rival=players[1-side];
-   const auto& role=duelRoles[actor.role];
-   vec2 delta=rival.position-actor.position;
-   float along=glm::dot(delta,actor.attackDirection);
-   float across=std::abs(delta.x*actor.attackDirection.y-delta.y*actor.attackDirection.x);
-   bool hit=actor.role==5?glm::length(delta)<=role.reach:along>=-.15f&&along<=role.reach&&across<=role.spread;
-   if(rival.dash<=0&&hit){
-    rival.hp=std::max(0,rival.hp-role.damage);rival.hit=.29f;
+   auto& actor=players[side];auto& rival=players[1-side];
+   if(!active[side]||actor.connected||rival.dash>0)continue;
+   bool struck=false;
+   if(actor.role==DuelKing){
+    struck=duelKingMark(glm::round(rival.position)-actor.target,actor.diagonal);
+   }else if(actor.role==DuelHopper){
+    struck=landing[side]&&glm::distance(actor.position,rival.position)<.70f;
+   }else if(duelRush(actor.role)){
+    vec2 traveled=actor.position-previous[side],toRival=rival.position-previous[side];
+    float length=glm::dot(traveled,traveled);
+    float at=length>.00001f?std::clamp(glm::dot(toRival,traveled)/length,0.f,1.f):0.f;
+    struck=glm::length(toRival-traveled*at)<.59f;
+   }else{
+    vec2 delta=rival.position-actor.origin;
+    float along=glm::dot(delta,actor.attackDirection);
+    float across=std::abs(delta.x*actor.attackDirection.y-delta.y*actor.attackDirection.x);
+    Unit pin{};pin.kind=1;
+    struck=along>=-.10f&&along<=duelReach(actor.role)&&across<=(actor.role==DuelPin?pinWidth(pin):.55f);
+   }
+   if(struck){
+    rival.hp=std::max(0,rival.hp-duelRoles[actor.role].damage);rival.hit=.29f;actor.connected=true;
    }
   }
   time=std::max(0.f,time-dt);

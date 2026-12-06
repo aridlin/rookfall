@@ -1,7 +1,7 @@
 #pragma once
 #include "chess_puzzle.hpp"
 
-static constexpr int arbiterRounds=3,arbiterHintButton=64,arbiterExitButton=65;
+static constexpr int arbiterRounds=3,arbiterHintButton=64,arbiterExitButton=65,arbiterThrowModeButton=66,arbiterThrowButton=67;
 static constexpr chessPuzzle::Puzzle arbiterPuzzles[]={
  {"k7/8/2R5/8/K7/8/8/1R6",1},
  {"8/8/8/4QN2/8/3k2p1/8/3K4",1},
@@ -25,6 +25,16 @@ struct ArbiterBoard {
  float wait=0,boardAge=0,markAge=0,moveAge=1,hintNotice=0;
 };
 static ArbiterBoard arbiter;
+struct CheckerThrow {
+ bool active=false,hit=false;
+ float age=0,flight=-1;
+};
+static CheckerThrow checkerThrow;
+static constexpr float checkerThrowDuration=.48f,checkerAim=.73f,checkerWindow=.082f;
+static float checkerNeedle(){
+ float phase=std::fmod(checkerThrow.age*1.12f,2.f);
+ return phase<=1.f?phase:2-phase;
+}
 
 static void resetArbiter(){
  constexpr unsigned size=sizeof arbiterPuzzles/sizeof arbiterPuzzles[0]/2;
@@ -38,7 +48,7 @@ static void resetArbiter(){
  }
 }
 static void openArbiter(){
- resetArbiter();
+ resetArbiter();checkerThrow={};
  show(Screen::Puzzle);
  if(sound)playClip(IrisSlide,.64f);
 }
@@ -46,7 +56,8 @@ static void winArbiter(){
  auto& judge=units[kingSlot];judge.hp=0;judge.dead=0;
  court.defeated=true;
  g.kills++;g.score+=1500*court.floor;
- unlockAward(PuzzleMate);unlockAward(RoyalCapture);
+ if(!checkerThrow.active)unlockAward(PuzzleMate);
+ checkerThrow={};unlockAward(RoyalCapture);
  leaveDrop(Loot::Crown,g.x,g.z);
  g.inv=std::max(g.inv,1.5f);g.mode=1;
  flashAge=10;runIris=false;
@@ -81,11 +92,55 @@ static void advanceArbiter(float dt){
  }
 }
 static void leaveArbiter(){
+ if(coopActive){leaveCoop();return;}
+ if(sandboxRun){leaveSandbox();return;}
  checkpoint(true);
  if(!saveError)show(Screen::Title,1);
 }
+static void changeCheckerMode(){
+ if(checkerThrow.flight>=0)return;
+ bool open=!checkerThrow.active;
+ checkerThrow={};checkerThrow.active=open;
+ if(open)clearInput();
+ renderRequested=true;
+}
+static void throwChecker(){
+ if(checkerThrow.flight>=0)return;
+ checkerThrow.hit=std::abs(checkerNeedle()-checkerAim)<=checkerWindow;
+ checkerThrow.flight=0;
+ if(sound)playClip(CardCut,.68f);
+}
+static void failCheckerThrow(){
+ g.mode=3;
+ checkerThrow={};
+ if(!sandboxRun&&!coopActive){recordRunResult(RunResult::Defeat);saveProgress({},true);}
+ show(Screen::Over);
+}
+static void advanceCheckerThrow(float dt){
+ checkerThrow.age+=dt;
+ if(checkerThrow.flight<0)return;
+ float before=checkerThrow.flight;
+ checkerThrow.flight+=dt;
+ if(before<checkerThrowDuration&&checkerThrow.flight>=checkerThrowDuration){
+  if(sound)playClip(checkerThrow.hit?BoardMate:RookDamageCue,.76f);
+  if(!checkerThrow.hit){
+   g.hp=std::max(0.f,g.hp-1.f);++court.hits;court.lastLoss=1;
+   if(g.hp>0)checkpoint(true);
+  }
+ }
+ if(checkerThrow.flight<checkerThrowDuration+.27f)return;
+ if(checkerThrow.hit){irisCut(winArbiter,.16f);return;}
+ if(g.hp<=0.f){irisCut(failCheckerThrow,.085f);return;}
+ checkerThrow.flight=-1;
+}
 static void arbiterPress(int square){
  auto& a=arbiter;
+ if(checkerThrow.active){
+  if(square==arbiterThrowModeButton)changeCheckerMode();
+  else if(square==arbiterThrowButton)throwChecker();
+  return;
+ }
+ if(square==arbiterThrowModeButton){if(a.turn==ArbiterTurn::White)changeCheckerMode();return;}
  if(square==arbiterExitButton){leaveArbiter();return;}
  if(a.turn!=ArbiterTurn::White)return;
  if(square==arbiterHintButton){
@@ -122,6 +177,12 @@ static void arbiterPress(int square){
 }
 static void arbiterKey(int key){
  auto& a=arbiter;
+ if(checkerThrow.active){
+  if(key==4)throwChecker();
+  if(key==5||key==12)changeCheckerMode();
+  return;
+ }
+ if(key==12){arbiterPress(arbiterThrowModeButton);return;}
  if(key==4)arbiterPress(a.cursor);
  else if(key==5){if(a.selected>=0)a.selected=-1;else leaveArbiter();}
  else if(key==11)arbiterPress(arbiterHintButton);

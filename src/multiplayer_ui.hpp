@@ -25,20 +25,57 @@ static void duelStage(float x,float y,float w,float h){
   vec3 center(position.x,.022f,position.y);
   int ink=side?6:7;
   ring(flat,center,.52f,.06f,0,2*Pi,1,ink);
-  const auto& role=duelRoles[player.role];
-  if(player.attack>0){
-   vec3 path(player.attackDirection.x,0,player.attackDirection.y),sideways(-path.z,0,path.x);
-   vec3 base=center+vec3(0,.012f,0),end=base+path*role.reach;
-   if(player.role==5)ring(flat,base,role.reach,.08f,0,2*Pi,1,6);
-   else{
-    quad(flat,base-sideways*role.spread,base+sideways*role.spread,
-         end+sideways*role.spread,end-sideways*role.spread,.35f,10);
-    ring(flat,end,.20f+.15f*player.attack/role.wind,.05f,0,2*Pi,1,6);
+  if(player.wind>0||player.strike>0){
+   const bool active=player.strike>0;
+   vec3 base(player.origin.x,.030f,player.origin.y),end(player.target.x,.030f,player.target.y);
+   vec3 aim(player.attackDirection.x,0,player.attackDirection.y),across(-aim.z,0,aim.x);
+   if(player.role==DuelKing){
+    for(int z=-1;z<=1;++z)for(int col=-1;col<=1;++col){
+     if(!duelKingMark({float(col),float(z)},player.diagonal))continue;
+     vec3 tile=end+vec3(float(col),0,float(z));
+     if(std::abs(tile.x)>4.f||std::abs(tile.z)>2.f)continue;
+     box(flat,tile,{.94f,.012f,.94f},active?1.f:.29f,active?6:10);
+     if(!active)ring(flat,tile+vec3(0,.01f,0),.24f,.027f,0,2*Pi,1,6);
+    }
+   }else if(player.role==DuelHopper){
+    ring(flat,end,.56f,active?.085f:.04f,0,2*Pi,1,6);
+   }else{
+    if(player.role==DuelPin){
+     float width=active?.18f:.037f;
+     int segments=active?1:12;
+     for(int i=0;i<segments;++i){
+      vec3 a=glm::mix(base,end,float(i)/segments),b=glm::mix(base,end,(i+(active?1.f:.61f))/segments);
+      quad(flat,a-across*width,a+across*width,b+across*width,b-across*width,1,6);
+     }
+    }else if(player.role==DuelPawn){
+     ring(flat,base,.86f,.046f,atan2f(aim.z,aim.x)-.58f,1.16f,1,6);
+    }else{
+     float width=player.role==DuelSentry?.31f:.10f;
+     for(int i=1;i<=6;++i){
+      vec3 mark=glm::mix(base,end,float(i)/7);
+      tri(flat,mark+aim*.15f,mark-across*width-aim*.10f,mark+across*width-aim*.10f,1,6);
+     }
+    }
    }
   }
-  if(player.role==2&&player.attack>0)center.y+=.57f*sinf(Pi*player.attack/role.wind);
-  constexpr int model[]={2,1,3,0,4,5};
-  matchPiece(flat,center,model[player.role],side,atan2f(facing.x,facing.y),1.25f,player.hit>0);
+  if(player.role==DuelHopper&&player.strike>0){
+   float t=duelStrike(player.role)-player.strike;
+   center.y+=std::max(0.f,2.65f*t-5.5f*t*t);
+  }
+  if(player.wind>0||player.strike>0)facing=player.attackDirection;
+  constexpr int model[]={2,1,1,3,0,5};
+  if(player.role==DuelKing){
+   static const Mesh king=makeIronKing();
+   auto pose=glm::rotate(glm::translate(mat4(1),center),atan2f(facing.x,facing.y),vec3(0,1,0));
+   pose=glm::scale(pose,vec3(.83f));
+   appendPosedWeapon(flat,king,pose);
+  }else{
+   if(player.role==DuelSentry){
+    Unit frame{};frame.kind=2;frame.hp=1;frame.heading=atan2f(facing.x,facing.y);
+    enemyTell(flat,frame,center);
+   }
+   matchPiece(flat,center,model[player.role],side,atan2f(facing.x,facing.y),1.25f,player.hit>0);
+  }
  }
  drawMatchScene(vp,flat,x,y,w,h);
 }
@@ -56,9 +93,13 @@ static void duelScreen(){
   float at=side?x+w*.53f:x;
   snprintf(line,sizeof line,"P%d / %s",side+1,role.name);fitLabel(at,y+h+9,w*.46f,line,1.1f,side?red:black);
   if(!duel.running)fitLabel(at,y+h+27,w*.46f,player.ready?"READY":role.attack,.83f,black);
-  else for(int i=0;i<5;++i){
-   rect(at+i*12,y+h+25,10,5,black);
-   rect(at+i*12+.7f,y+h+25.7f,8.6f,3.6f,i<player.hp?red:paper);
+  else{
+   for(int i=0;i<5;++i){
+    rect(at+i*12,y+h+25,10,5,black);
+    rect(at+i*12+.7f,y+h+25.7f,8.6f,3.6f,i<player.hp?red:paper);
+   }
+   rect(at,y+h+34,58,2,black);
+   rect(at,y+h+34,58*(1-player.cooldown/role.wait),2,red);
   }
  }
  if(touch){

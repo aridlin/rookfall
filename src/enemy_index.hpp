@@ -5,11 +5,11 @@ enum EnemyLesson { PawnLesson, BishopLesson, PinLesson, SentryLesson, HopperLess
 struct EnemyEntry { const char* name;const char* lesson;float tell,attack;int tile; };
 static constexpr EnemyEntry enemyEntries[]={
  {"PAWN","CLOSE CONTACT HURTS. BACK OUT OF REACH.",.52f,.42f,0},
- {"BISHOP","DASHES DIAGONALLY AFTER MARKING ITS LINE.",.48f,.36f,1},
- {"PIN BISHOP / ELITE","HOLDS ITS AIM. STEP OFF THE LINE BEFORE IT FIRES.",.96f,.17f,1},
- {"SENTRY","RAMS IN A STRAIGHT FILE. HIT IT WHILE IT RECOVERS.",.72f,.45f,2},
- {"HOPPER","JUMPS TO THE MARKED RING. MOVE BEFORE IT LANDS.",.54f,.48f,3},
- {"ELITE SENTRY","LONGER RAM. STEP SIDEWAYS AND PUNISH THE RECOVERY.",.86f,.50f,2},
+ {"BISHOP","DASHES DIAGONALLY AFTER MARKING ITS LINE.",enemyWind(1,false,false),enemyBurst(1,false,false),1},
+ {"PIN BISHOP / ELITE","HOLDS ITS AIM. STEP OFF THE LINE BEFORE IT FIRES.",enemyWind(1,true,true),enemyBurst(1,true,true),1},
+ {"SENTRY","RAMS IN A STRAIGHT FILE. HIT IT WHILE IT RECOVERS.",enemyWind(2,false,false),enemyBurst(2,false,false),2},
+ {"HOPPER","JUMPS TO THE MARKED RING. MOVE BEFORE IT LANDS.",enemyWind(3,false,false),enemyBurst(3,false,false),3},
+ {"ELITE SENTRY","LONGER RAM. STEP SIDEWAYS AND PUNISH THE RECOVERY.",enemyWind(2,false,true),enemyBurst(2,false,true),2},
  {"IRON KING","ALTERNATES STRAIGHT AND DIAGONAL MARKS. LEAVE THE RED TILES.",1.04f,.26f,-1},
  {"GLASS REGENT","CUTS A ROW OR SLIDES ALONG IT. DODGE ACROSS THE LINE.",.92f,.36f,-1},
  {"THE ARBITER","SOLVE THE BOARD. ASKING FOR A HINT COSTS HEALTH.",.90f,.46f,-1},

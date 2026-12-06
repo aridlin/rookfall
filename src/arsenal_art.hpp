@@ -1,7 +1,90 @@
 #pragma once
-static Mesh makeSpoolModel(int finish=0){
+
+static Mesh makeChairModel(int style){
+ Mesh model;
+ const mat4 pose(1);
+ if(style==1){
+  // An open wrestling chair with a rounded back and crossed tubular feet.
+  for(float side:{-.30f,.30f}){
+   limb(model,pose,{.13f,side,-.55f},{1.35f,side,.24f},.043f,.043f,.77f,8,7);
+   limb(model,pose,{.22f,side,.48f},{1.19f,side,-.52f},.035f,.035f,.25f,8,7);
+   limb(model,pose,{1.27f,side,.28f},{1.50f,side,.39f},.043f,.034f,.78f,8,7);
+   limb(model,pose,{1.50f,side,.39f},{1.55f,side*.73f,.61f},.034f,.034f,.78f,8,7);
+  }
+  tube(model,{1.55f,-.22f,.61f},{1.55f,.22f,.61f},.035f,.035f,7,.80f,8);
+  tube(model,{.29f,-.30f,.38f},{.29f,.30f,.38f},.035f,.035f,7,.35f,8);
+  box(model,{.83f,0,-.08f},{.091f,.55f,.49f},.31f,8);
+  box(model,{.882f,0,-.08f},{.016f,.41f,.39f},1,6);
+ }else if(style==2){
+  // Four heavy legs, two armrests and a crenellated high back.
+  for(float side:{-.30f,.30f}){
+   box(model,{.43f,side,-.38f},{.76f,.094f,.10f},.29f,8);
+   box(model,{.56f,side,.26f},{1.00f,.105f,.105f},.37f,8);
+   box(model,{1.14f,side,.02f},{.11f,.11f,.55f},.77f,8);
+   box(model,{1.31f,side,.25f},{.23f,.096f,.17f},.34f,8);
+  }
+  box(model,{.86f,0,-.03f},{.15f,.64f,.65f},.35f,8);
+  box(model,{.949f,0,-.06f},{.052f,.46f,.48f},1,6);
+  box(model,{1.28f,0,.273f},{.58f,.60f,.135f},.66f,8);
+  box(model,{1.29f,0,.197f},{.33f,.41f,.023f},.31f,8);
+  for(float tooth:{-.25f,0.f,.25f})box(model,{1.63f,tooth,.273f},{.20f,.125f,.151f},.87f,8);
+ }else{
+  for(float side:{-.28f,.28f}){
+   limb(model,pose,{.12f,side,-.58f},{1.37f,side,.24f},.036f,.036f,.18,8);
+   limb(model,pose,{.27f,side,.42f},{.93f,side,-.55f},.032f,.032f,.24,8);
+  }
+  box(model,{.79f,0,-.12f},{.086f,.64f,.57f},.49f,8);
+  box(model,{1.27f,0,.24f},{.32f,.64f,.085f},.79f,8);
+ }
+ return model;
+}
+static void chair(Mesh& mesh,const mat4& pose,int style){
+ static const auto models=[]{
+  std::array<Mesh,weaponStyleCount> all;
+  for(int style=0;style<weaponStyleCount;++style)all[style]=makeChairModel(style);
+  return all;
+ }();
+ appendPosedWeapon(mesh,models[style],pose);
+}
+
+static Mesh makeSpoolModel(int style){
  Mesh mesh;
  auto band=[&](float a,float b,float r,float R,int ink){tube(mesh,{0,a,0},{0,b,0},r,R,12,1,ink);};
+ if(style==1){
+  // Open flywheel flanges leave real holes between the spokes.
+  band(-.16f,.16f,.081f,.081f,7);
+  const auto& circle=unitCircle(14);
+  for(float side:{-1.f,1.f}){
+   const float bottom=side*.09f,top=side*.156f;
+   for(int i=0;i<14;++i){
+    const auto& a=circle[i];const auto& b=circle[i+1];
+    const auto point=[](const CirclePoint& at,float r,float y){return vec3(at.x*r,y,at.y*r);};
+    quad(mesh,point(a,.248f,bottom),point(b,.248f,bottom),point(b,.248f,top),point(a,.248f,top),.36f,8);
+    quad(mesh,point(a,.326f,bottom),point(b,.326f,bottom),point(b,.326f,top),point(a,.326f,top),.69f,8);
+    quad(mesh,point(a,.248f,top),point(b,.248f,top),point(b,.326f,top),point(a,.326f,top),1,6);
+    quad(mesh,point(a,.248f,bottom),point(b,.248f,bottom),point(b,.326f,bottom),point(a,.326f,bottom),.28f,8);
+   }
+   for(int i=0;i<5;++i){
+    auto pose=glm::rotate(mat4(1),2*Pi*i/5,vec3(0,1,0));
+    box(mesh,{.17f,side*.12f,0},{.23f,.06f,.055f},.83f,8,pose);
+   }
+  }
+  return mesh;
+ }
+ if(style==2){
+  // Thick hex flanges and six raised clamps give this reel a tool-like silhouette.
+  band(-.11f,.11f,.115f,.115f,7);
+  for(float side:{-1.f,1.f}){
+   tube(mesh,{0,side*.075f,0},{0,side*.15f,0},.238f,.329f,6,.47f,8);
+   tube(mesh,{0,side*.15f,0},{0,side*.183f,0},.329f,.299f,6,.71f,8);
+   tube(mesh,{0,side*.184f,0},{0,side*.225f,0},.103f,.085f,6,1,6);
+   for(int i=0;i<6;++i){
+    mat4 brace=glm::rotate(mat4(1),i*2*Pi/6,vec3(0,1,0));
+    box(mesh,{.267f,side*.184f,0},{.160f,.075f,.085f},.31f,8,brace);
+   }
+  }
+  return mesh;
+ }
  band(-.06f,.06f,.105f,.105f,7); // axle visible between the two flared cheeks
  for(float side:{-1.f,1.f}){
   band(side*.035f,side*.11f,.16f,.31f,7);
@@ -14,7 +97,6 @@ static Mesh makeSpoolModel(int finish=0){
        {.215f*cosf(a+.58f),y,.215f*sinf(a+.58f)},1,7);
   }
  }
- finishWeapon(mesh,0,finish);
  return mesh;
 }
 static void drawSpool(Mesh& m){
@@ -40,15 +122,48 @@ static void drawSpool(Mesh& m){
  pose=glm::rotate(pose,1.04f+.21f*sinf(9.f*phase),vec3(0,0,1));
  float spin=phase<spoolReturn?phase:2*spoolReturn-phase;
  pose=glm::rotate(pose,spin*23,vec3(0,1,0));
- for(auto v:model){v.p=worldAt(pose,v.p);m.push_back(v);}
+ appendPosedWeapon(m,model,pose);
 }
 
-static vec3 drawRivetTool(Mesh& m,vec3 grip,vec3 direction,int finish){
- size_t first=m.size();
- vec3 tip=grip+direction*.80f;
- tube(m,grip,tip,.123f,.083f,8,.64f,8);
- tube(m,tip-direction*.16f,tip+direction*.055f,.106f,.096f,8,.17f,8);
- tube(m,grip+direction*.18f,grip+direction*.30f,.13f,.12f,8,1,6);
- finishWeapon(m,first,finish);
- return tip;
+static Mesh makeRivetTool(int style){
+ Mesh model;
+ auto barrel=[&](float a,float b,float r,float R,int sides,float tone,int ink){
+  tube(model,{a,0,0},{b,0,0},r,R,sides,tone,ink);
+ };
+ if(style==1){
+  barrel(-.11f,.74f,.098f,.067f,8,.52f,8);
+  barrel(.71f,.855f,.108f,.093f,8,.68f,8);
+  barrel(-.13f,.073f,.171f,.141f,8,.36f,8);
+  for(int i=0;i<5;++i){
+   float at=.13f+.112f*i;
+   barrel(at,at+.052f,.148f,.148f,10,.88f,i%2?7:6);
+  }
+  for(float side:{-.14f,.14f})box(model,{.40f,-.073f,side},{.55f,.036f,.036f},.65f,8);
+  box(model,{-.01f,-.129f,0},{.15f,.26f,.13f},.24f,8);
+ }else if(style==2){
+  barrel(.05f,.82f,.089f,.060f,8,.46f,8);
+  box(model,{.16f,0,0},{.43f,.29f,.39f},.45f,8);
+  box(model,{.06f,-.18f,0},{.18f,.28f,.14f},.23f,8);
+  for(float side:{-.153f,.153f}){
+   box(model,{.49f,0,side},{.36f,.25f,.11f},.72f,8);
+   box(model,{.71f,0,side},{.24f,.174f,.075f},.32f,8);
+   box(model,{.833f,0,side},{.019f,.148f,.075f},1,6);
+  }
+  box(model,{-.105f,.064f,0},{.16f,.145f,.22f},.68f,8);
+ }else{
+  barrel(0,.80f,.123f,.083f,8,.64f,8);
+  barrel(.64f,.855f,.106f,.096f,8,.17f,8);
+  barrel(.18f,.30f,.13f,.12f,8,1,6);
+ }
+ return model;
+}
+static vec3 drawRivetTool(Mesh& mesh,vec3 grip,vec3 direction,int style){
+ static const auto models=[]{
+  std::array<Mesh,weaponStyleCount> all;
+  for(int style=0;style<weaponStyleCount;++style)all[style]=makeRivetTool(style);
+  return all;
+ }();
+ auto pose=glm::rotate(glm::translate(mat4(1),grip),atan2f(-direction.z,direction.x),vec3(0,1,0));
+ appendPosedWeapon(mesh,models[style],pose);
+ return grip+direction*.80f;
 }

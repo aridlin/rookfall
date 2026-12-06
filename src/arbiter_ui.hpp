@@ -71,6 +71,75 @@ static void chessBorder(float x,float y,float w,float h,float stroke,int ink){
  rect(x,y,stroke,h,ink);rect(x+w-stroke,y,stroke,h,ink);
 }
 
+static void checkerThrowPreview(float x,float y,float width,float height){
+ Mesh mesh;
+ const vec3 camera(.6f,2.2f,6.5f);
+ float half=1.30f;
+ mat4 vp=glm::ortho(-half*width/height,half*width/height,-half,half,.1f,20.f)*
+  glm::lookAt(camera,vec3(0,.39f,.20f),vec3(0,1,0));
+ float flight=checkerThrow.flight;
+ float at=std::clamp(flight/checkerThrowDuration,0.f,1.f);
+ float recoil=checkerThrow.hit?smooth(checkerThrowDuration,checkerThrowDuration+.14f,flight):0.f;
+ vec3 offset(-.18f*recoil,-.12f*recoil,-.25f*recoil);
+ box(mesh,offset+vec3(0,.75f,-.21f),{1.7f,.91f,.86f},.69f,8);
+ box(mesh,offset+vec3(0,1.21f,.09f),{1.96f,.20f,1.40f},.91f,8);
+ box(mesh,offset+vec3(0,1.20f,.801f),{1.78f,.075f,.024f},1,7);
+ for(float side:{-.64f,.64f}){
+  box(mesh,offset+vec3(side,.65f,.235f),{.10f,.26f,.043f},.18f,8);
+  box(mesh,offset+vec3(side*.61f,.22f,-.31f),{.27f,.25f,.31f},.30f,8);
+ }
+ vec3 socket=offset+vec3(0,.75f,.25f);
+ tube(mesh,socket,socket+vec3(0,0,.33f),.43f,.39f,18,.20f,8);
+ tube(mesh,socket+vec3(0,0,.32f),socket+vec3(0,0,.38f),.37f,.33f,18,1,6);
+ tube(mesh,socket+vec3(0,0,.37f),socket+vec3(0,0,.47f),.28f,.22f,16,1,7);
+ box(mesh,offset+vec3(-.09f,.84f,.726f),{.094f,.074f,.020f},1,5);
+ const vec3 grip(1.18f,.02f,1.68f);
+ vec3 target=checkerThrow.hit?offset+vec3(0,.75f,.78f):vec3(-.93f,.64f,.96f);
+ vec3 checker=glm::mix(grip,target,at)+vec3(0,.62f*4.f*at*(1.f-at),0);
+ if(flight>checkerThrowDuration&&!checkerThrow.hit){
+  float fall=std::min(.28f,flight-checkerThrowDuration);
+  checker+=vec3(-2.f*fall,-9.f*fall*fall,0);
+ }
+ if(flight<0){
+  // The rook holds the checker in a little steel grabber below the feed.
+  tube(mesh,grip+vec3(.21f,-.32f,.11f),grip+vec3(.065f,-.049f,.015f),.083f,.071f,8,.29f,8);
+  for(float side:{-.13f,.13f})tube(mesh,grip+vec3(side,-.076f,0),grip+vec3(side*.82f,.02f,0),.035f,.030f,6,.68f,8);
+ }
+ vec3 axis=glm::normalize(vec3(.29f,sinf(at*Pi*4.f),cosf(at*Pi*4.f)));
+ tube(mesh,checker-axis*.033f,checker+axis*.033f,.169f,.153f,14,1,6);
+ tube(mesh,checker+axis*.033f,checker+axis*.039f,.117f,.113f,14,.2f,8);
+ glViewport(int(x*fw/uw),int((uh-y-height)*fh/uh),int(width*fw/uw),int(height*fh/uh));
+ glEnable(GL_DEPTH_TEST);
+ useFlatInk(vp);drawMesh(1,mesh);
+ glDisable(GL_DEPTH_TEST);glViewport(0,0,fw,fh);
+}
+
+static void checkerThrowScene(){
+ float width=std::min(243.f,uw-27),x=(uw-width)*.5f,y=(uh-220)*.5f;
+ checkerThrowPreview(x+10,y+38,width-20,94);
+ chessBorder(x-2,y-2,width+4,224,1.5f,black);
+ rect(x,y,width,38,paper);rect(x,y+132,width,88,paper);
+ rect(x,y+38,10,94,paper);rect(x+width-10,y+38,10,94,paper);
+ label(x+11,y+12,"CHESS DUMBASS",1.58f,black);
+ chessBorder(x+10,y+38,width-20,94,1,black);
+ float bx=x+11,by=y+151,bw=width-22;
+ rect(bx,by,bw,13,black);rect(bx+1,by+1,bw-2,11,paper);
+ rect(bx+(checkerAim-checkerWindow)*bw,by+1,2*checkerWindow*bw,11,red);
+ if(checkerThrow.flight<0){
+  rect(bx+checkerNeedle()*(bw-4),by-3,4,19,black);
+ }else{
+  const bool eye=checkerThrow.hit&&checkerThrow.flight>=checkerThrowDuration;
+  const char* status=checkerThrow.flight<checkerThrowDuration?"CHECKER AWAY":eye?"DIRECT HIT":"MISSED / -1 HP";
+  label(bx+4,by-13,status,.74f,red);
+ }
+ char health[20];snprintf(health,sizeof health,"HP %d",int(g.hp));
+ label(x+width-30,y+138,health,.71f,black);
+ float half=(width-25)*.5f;
+ button(arbiterThrowButton,x+10,y+179,half,"THROW",true);
+ button(arbiterThrowModeButton,x+14+half,y+179,half,"CHESS BOARD");
+ if(checkerThrow.flight<0)fitLabel(x+12,y+208,width-24,touch?"TAP THROW IN THE RED":"SPACE IN THE RED",.74f,black);
+}
+
 static void arbiterScene(){
  float bottom=uh-uh*bottomInsetPx/fh;
  bool wide=uw>365.f;
@@ -142,11 +211,13 @@ static void arbiterScene(){
  float buttonY=wide?statusY+37:statusY+20;
  if(wide){
   button(arbiterHintButton,infoX,buttonY,infoW,"HINT / -1 HP");
-  button(arbiterExitButton,infoX,buttonY+31,infoW,"SAVE AND QUIT");
+  button(arbiterThrowModeButton,infoX,buttonY+29,infoW,"DUMBASS MODE");
+  button(arbiterExitButton,infoX,buttonY+58,infoW,"SAVE AND QUIT");
  }else{
-  float half=(infoW-4)*.5f;
-  button(arbiterHintButton,infoX,buttonY,half,"HINT / -1 HP");
-  button(arbiterExitButton,infoX+half+4,buttonY,half,"SAVE AND QUIT");
+  float third=(infoW-6)/3;
+  button(arbiterHintButton,infoX,buttonY,third,"HINT / -1 HP");
+  button(arbiterThrowModeButton,infoX+third+3,buttonY,third,"DUMBASS MODE");
+  button(arbiterExitButton,infoX+2*(third+3),buttonY,third,"SAVE AND QUIT");
  }
  if(saveError)label(infoX,statusY+16,"SAVE FAILED",.63f,red);
 }

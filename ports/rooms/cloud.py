@@ -94,3 +94,29 @@ def cloud(data, directory):
             atomic_write(path, record)
             return {"revision": record["revision"]}
         raise CloudError(HTTPStatus.BAD_REQUEST)
+
+
+def cloud_wire(body, directory):
+    lines = body.splitlines()
+    if not lines:
+        raise CloudError(HTTPStatus.BAD_REQUEST)
+    fields = lines[0].split()
+    if not fields:
+        raise CloudError(HTTPStatus.BAD_REQUEST)
+    action = fields[0]
+    if action == "C" and len(fields) == 1 or action == "U" and len(fields) == 3:
+        if len(lines) != 3:
+            raise CloudError(HTTPStatus.BAD_REQUEST)
+        prefs = [None if item == "-" else item for item in lines[2].split()]
+        data = {"op": "create" if action == "C" else "upload", "snapshot": {"save": lines[1], "prefs": prefs}}
+        if action == "U":
+            data.update(token=fields[1], revision=int(fields[2]))
+        result = cloud(data, directory)
+        return (f"{result['token']} " if action == "C" else "") + str(result["revision"])
+    if action == "R" and len(fields) == 2 and len(lines) == 1:
+        result = cloud({"op": "load", "token": fields[1]}, directory)
+        snapshot = result["snapshot"]
+        return f"{result['revision']}\n{snapshot['save']}\n" + " ".join(
+            value if value is not None else "-" for value in snapshot["prefs"]
+        )
+    raise CloudError(HTTPStatus.BAD_REQUEST)

@@ -17,7 +17,8 @@ static void requestQuit(){ANativeActivity_finish(activity->activity);}
 static std::filesystem::path mobilePath(const char* name){return std::filesystem::path(activity->activity->internalDataPath)/name;}
 static std::filesystem::path slotPath(){return mobilePath("run.rf");}
 unsigned runSeed(){return unsigned(std::chrono::steady_clock::now().time_since_epoch().count());}
-void savePrefs(){std::ofstream f(mobilePath("settings"));f<<accent<<' '<<sound<<' '<<best<<' '<<ditherIndex<<' '<<perf.enabled<<' '<<soundtrack<<' '<<accessibilityMode<<' '<<learnedCues<<' '<<darkMode<<' '<<rookStyle<<' '<<weaponStylesPacked<<' '<<mouseLook;}
+void savePrefs(){std::ofstream f(mobilePath("settings"));f<<accent<<' '<<sound<<' '<<best<<' '<<ditherIndex<<' '<<perf.enabled<<' '<<soundtrack<<' '<<accessibilityMode<<' '<<learnedCues<<' '<<darkMode<<' '<<rookStyle<<' '<<weaponStylesPacked<<' '<<mouseLook;nativeCloudChanged();}
+#include "cloud_native.hpp"
 static AAsset* trackAssets[soundtrackCount+1]{};
 static MusicBytes trackBytes[soundtrackCount+1]{};
 static MusicBytes musicBytes(int track){
@@ -130,7 +131,7 @@ static bool attachWindow(){
  initGame();eglSwapInterval(display,1);return true;
 }
 static void mobilePause(){
- fingerId=-1;cancelSandboxChord();clearInput();pauseRun();refreshSoundtrack(false);checkpoint();suspendAudio();
+ fingerId=-1;cancelSandboxChord();if(onlineMatch())sendRoomInput(4,0,0);else{clearInput();pauseRun();}refreshSoundtrack(false);checkpoint();suspendAudio();
 }
 static float systemBottom(){
  JavaVM* vm=activity->activity->vm;JNIEnv* env=nullptr;
@@ -192,25 +193,30 @@ static int32_t androidInput(android_app*,AInputEvent* e){
   return 1;
  }
  if(AInputEvent_getType(e)==AINPUT_EVENT_TYPE_KEY&&AKeyEvent_getKeyCode(e)==AKEYCODE_BACK){
-  if(AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_UP){if(screen==Screen::Title)requestQuit();else inputKey(5,true,false);}
+  if(AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_UP){if(screen==Screen::Title)requestQuit();else platformGameKey(5,true,false);}
   return 1;
  }
  if(AInputEvent_getType(e)==AINPUT_EVENT_TYPE_KEY){
   int key=AKeyEvent_getKeyCode(e);
+  if(screen==Screen::Rooms&&enteringCode&&AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN&&AKeyEvent_getRepeatCount(e)==0){
+   if(key>=AKEYCODE_0&&key<=AKEYCODE_9){invoke(10+key-AKEYCODE_0);return 1;}
+   if(key==AKEYCODE_DEL){invoke(20);return 1;}
+   if(key==AKEYCODE_ENTER){invoke(21);return 1;}
+  }
   char chord=key==AKEYCODE_GRAVE?'`':key>=AKEYCODE_A&&key<=AKEYCODE_Z?char('a'+key-AKEYCODE_A):0;
   return sandboxChordKey(chord,AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN,AKeyEvent_getRepeatCount(e)!=0);
  }
  if(AInputEvent_getType(e)!=AINPUT_EVENT_TYPE_MOTION)return 0;
  int action=AMotionEvent_getAction(e),type=action&AMOTION_EVENT_ACTION_MASK;
- if(type==AMOTION_EVENT_ACTION_CANCEL){fingerId=-1;pointer(3,0,0,true);return 1;}
+ if(type==AMOTION_EVENT_ACTION_CANCEL){fingerId=-1;platformPointer(3,0,0,true);return 1;}
  size_t idx=(action&AMOTION_EVENT_ACTION_POINTER_INDEX_MASK)>>AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
  if(type==AMOTION_EVENT_ACTION_MOVE){for(idx=0;idx<AMotionEvent_getPointerCount(e);idx++)if(AMotionEvent_getPointerId(e,idx)==fingerId)break;}
  if(idx>=AMotionEvent_getPointerCount(e))return 1;
  int id=AMotionEvent_getPointerId(e,idx),phase=1;
- if(type==AMOTION_EVENT_ACTION_DOWN||type==AMOTION_EVENT_ACTION_POINTER_DOWN){if(fingerId>=0){if(AMotionEvent_getPointerCount(e)==2)pointer(4,0,0,true);return 1;}fingerId=id;phase=0;}
+ if(type==AMOTION_EVENT_ACTION_DOWN||type==AMOTION_EVENT_ACTION_POINTER_DOWN){if(fingerId>=0){if(AMotionEvent_getPointerCount(e)==2)platformPointer(4,0,0,true);return 1;}fingerId=id;phase=0;}
  else if(type==AMOTION_EVENT_ACTION_UP||type==AMOTION_EVENT_ACTION_POINTER_UP)phase=2;
  if(id!=fingerId)return 1;
- pointer(phase,AMotionEvent_getX(e,idx)/fw,AMotionEvent_getY(e,idx)/fh,true);if(phase==2)fingerId=-1;return 1;
+ platformPointer(phase,AMotionEvent_getX(e,idx)/fw,AMotionEvent_getY(e,idx)/fh,true);if(phase==2)fingerId=-1;return 1;
 }
 void android_main(android_app* app){
  activity=app;app->onAppCmd=command;app->onInputEvent=androidInput;
@@ -223,7 +229,7 @@ void android_main(android_app* app){
   if(prefs>>dark)darkMode=dark!=0;
   if(prefs>>rook>>weaponLook)loadCosmetics(rook,weaponLook);
   if(prefs>>mouse)mouseLook=mouse!=0;}
- loadSlot();
+ loadSlot();loadCloudLink();
  using Clock=std::chrono::steady_clock;auto last=Clock::now();
  int wait=0;
  while(!app->destroyRequested){
@@ -236,8 +242,10 @@ void android_main(android_app* app){
   EGLint w,h;eglQuerySurface(display,surface,EGL_WIDTH,&w);eglQuerySurface(display,surface,EGL_HEIGHT,&h);resizeGame(w,h);
   auto now=Clock::now();
   float elapsed=timeout!=0&&preceding!=screen?0:std::chrono::duration<float>(now-last).count();
+  pumpNativeServices(elapsed);
   bool presented=runFrame(elapsed);last=now;
   wait=eventWait(presented);
+  if(nativeServicesActive()&&wait<0)wait=35;
   int audioWait=waitForAudioTail();
   if(audioWait>=0&&(wait<0||audioWait<wait))wait=audioWait;
   if(presented&&!eglSwapBuffers(display,surface)){mobilePause();releaseWindow();}
@@ -248,4 +256,5 @@ void android_main(android_app* app){
   if(trackAssets[i])AAsset_close(trackAssets[i]);
   trackAssets[i]=nullptr;trackBytes[i]={};
  }
+ nativeServicesShutdown();
 }

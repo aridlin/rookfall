@@ -127,43 +127,68 @@ mat4 hammerPose(vec3 p,float t){
     tool=glm::scale(tool,vec3(appear));
     return tool;
 }
-// Preserve the model's light, dark and accent surfaces. Each finish gives
-// those materials a different ink instead of changing attack geometry.
-static void finishWeapon(Mesh& mesh,size_t first,int finish){
- if(finish==0)return;
- for(size_t i=first;i<mesh.size();++i){
-  auto& v=mesh[i];
-  const bool accent=v.kind==1||v.kind==6;
-  bool light=v.kind==5||((v.kind==8||v.kind==2)&&v.tone>=.48f);
-  if(finish==1){
-   v.kind=accent?5:light?6:8;
-   if(v.kind==8)v.tone=.14f+.26f*v.tone;
-  }else if(finish==2){
-   v.kind=accent?6:light?5:8;
-   if(v.kind==8)v.tone=.38f+.46f*v.tone;
-  }else{
-   v.kind=accent?6:light?7:8;
-   if(v.kind==8)v.tone=.76f-.38f*v.tone;
-  }
+static constexpr int weaponStyleCount=3;
+static void appendPosedWeapon(Mesh& mesh,const Mesh& model,const mat4& pose){
+ for(auto vertex:model){
+  vertex.p=worldAt(pose,vertex.p);mesh.push_back(vertex);
  }
 }
-static void hammerTool(Mesh&m,const mat4& tool,int finish){
-    size_t first=m.size();
-    auto axial=[&](float x,float a,float b,float ra,float rb,float tone,int ink){
-      limb(m,tool,{x,0,a},{x,0,b},ra,rb,tone,ink,14);
+
+static Mesh makeHammerTool(int style){
+    Mesh model;
+    const mat4 tool(1);
+    auto axial=[&](float x,float a,float b,float ra,float rb,float tone,float ink,int sides=14){
+      limb(model,tool,{x,0,a},{x,0,b},ra,rb,tone,ink,sides);
     };
-    limb(m,tool,{-.19f,0,0},{1.37f,0,0},.065f,.085f,.06f,8,10);
-    for(int j=0;j<6;j++){float x=-.16f+.065f*j;
-      limb(m,tool,{x,0,0},{x+.045f,0,0},.084f,.084f,.42f,8,10);}
-    axial(1.38f,-.42f,.34f,.20f,.22f,.34f,8);
-    axial(1.38f,-.52f,-.42f,.28f,.22f,.29f,0);
-    axial(1.38f,-.57f,-.52f,.28f,.28f,.83f,1);
-    axial(1.38f,.34f,.49f,.12f,.10f,.27f,0);
-    axial(1.38f,.49f,.56f,.17f,.17f,.8f,2);
-    for(float z:{-.29f,-.18f,.18f})axial(1.38f,z,z+.034f,.215f,.215f,.2f,0);
-    for(int j=0;j<12;j++){auto hose=[](float u){return vec3(.24f+u*.92f,-.04f-.23f*sinf(Pi*u),.025f);};
-      limb(m,tool,hose(j/12.f),hose((j+1)/12.f),.027f,.027f,.2f,0,5);}
-    finishWeapon(m,first,finish);
+    limb(model,tool,{-.19f,0,0},{1.37f,0,0},.065f,.085f,.06f,8,10);
+    for(int j=0;j<6;j++){
+      float x=-.16f+.065f*j;
+      limb(model,tool,{x,0,0},{x+.045f,0,0},.084f,.084f,.42f,8,10);
+    }
+    if(style==1){
+      // A twin-post press drives a wide, stepped steel shoe.
+      box(model,{1.27f,0,.24f},{.58f,.39f,.20f},.80f,8);
+      for(float offset:{-.20f,.20f}){
+       axial(1.27f+offset,-.39f,.29f,.081f,.081f,.56f,8,8);
+       axial(1.27f+offset,-.41f,-.21f,.112f,.112f,.77f,8,8);
+      }
+      box(model,{1.38f,0,-.44f},{.54f,.43f,.15f},.28f,8);
+      box(model,{1.38f,0,-.535f},{.64f,.50f,.075f},.88f,8);
+      box(model,{1.38f,0,-.578f},{.48f,.33f,.018f},1,6);
+      box(model,{1.23f,0,.38f},{.35f,.31f,.13f},.35f,8);
+    }else if(style==2){
+      // The flared bell and its exposed ribs make the striking end readable at a glance.
+      axial(1.38f,-.51f,-.19f,.32f,.14f,.72f,8,12);
+      axial(1.38f,-.575f,-.51f,.31f,.32f,1,6,12);
+      axial(1.38f,-.19f,.31f,.14f,.19f,.40f,8,10);
+      axial(1.38f,.31f,.47f,.19f,.13f,.64f,8,8);
+      axial(1.38f,.47f,.54f,.13f,.07f,.27f,8,8);
+      for(int rib=0;rib<6;++rib){
+       float angle=rib*2*Pi/6;
+       vec3 radial(cosf(angle),sinf(angle),0);
+       tube(model,vec3(1.38f,0,-.21f)+radial*.14f,vec3(1.38f,0,-.52f)+radial*.324f,.022f,.023f,5,1,7);
+      }
+    }else{
+      axial(1.38f,-.42f,.34f,.20f,.22f,.34f,8);
+      axial(1.38f,-.52f,-.42f,.28f,.22f,.29f,0);
+      axial(1.38f,-.57f,-.52f,.28f,.28f,.83f,1);
+      axial(1.38f,.34f,.49f,.12f,.10f,.27f,0);
+      axial(1.38f,.49f,.56f,.17f,.17f,.8f,2);
+      for(float z:{-.29f,-.18f,.18f})axial(1.38f,z,z+.034f,.215f,.215f,.2f,0);
+    }
+    for(int j=0;j<12;j++){
+      auto hose=[](float u){return vec3(.24f+u*.92f,-.04f-.23f*sinf(Pi*u),.025f);};
+      limb(model,tool,hose(j/12.f),hose((j+1)/12.f),.027f,.027f,.2f,0,5);
+    }
+    return model;
+}
+static void hammerTool(Mesh& mesh,const mat4& pose,int style){
+ static const auto models=[]{
+  std::array<Mesh,weaponStyleCount> all;
+  for(int style=0;style<weaponStyleCount;++style)all[style]=makeHammerTool(style);
+  return all;
+ }();
+ appendPosedWeapon(mesh,models[style],pose);
 }
 void drawHammer(Mesh&m,vec3 p,float t,int finish=0){
     if(t<4.34f || t>=6.17f)return;

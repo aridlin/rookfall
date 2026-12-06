@@ -22,6 +22,57 @@ public final class RookfallActivity extends NativeActivity {
     private static final int LINE_MUSIC_LIMIT = 12 * 1024 * 1024;
     private File pending;
 
+    public String serviceAddress() {
+        String address = getIntent().getStringExtra("rookfall_server");
+        return address == null ? "" : address;
+    }
+
+    public String servicePost(String address, String data) {
+        java.net.HttpURLConnection connection = null;
+        try {
+            java.net.URL endpoint = new java.net.URL(address);
+            if (!endpoint.getProtocol().equals("https")) return "";
+            connection = (java.net.HttpURLConnection) endpoint.openConnection();
+            connection.setInstanceFollowRedirects(false);
+            connection.setConnectTimeout(3000);
+            connection.setReadTimeout(4300);
+            connection.setRequestMethod("POST");
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type", "text/plain");
+            byte[] body = data.getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+            connection.setFixedLengthStreamingMode(body.length);
+            try (OutputStream out = connection.getOutputStream()) { out.write(body); }
+            int code = connection.getResponseCode();
+            if (code != 200) return code + "\n";
+            try (InputStream input = connection.getInputStream();
+                 java.io.ByteArrayOutputStream output = new java.io.ByteArrayOutputStream()) {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = input.read(buffer)) != -1) {
+                    if (output.size() + count > 150000) return "";
+                    output.write(buffer, 0, count);
+                }
+                return code + "\n" + output.toString("US-ASCII");
+            }
+        } catch (IOException | RuntimeException error) {
+            return "";
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    public String serviceClipboard(String value) {
+        android.content.ClipboardManager clipboard = getSystemService(android.content.ClipboardManager.class);
+        if (clipboard == null) return "";
+        if (!value.isEmpty()) {
+            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Rookfall recovery key", value));
+            return "OK";
+        }
+        android.content.ClipData clip = clipboard.getPrimaryClip();
+        if (clip == null || clip.getItemCount() == 0) return "";
+        return clip.getItemAt(0).coerceToText(this).toString();
+    }
+
     // Called on the native game thread after the shutter has rendered a clean frame.
     public synchronized int savePhoto(String name, byte[] png) {
         if (Build.VERSION.SDK_INT >= 29) {

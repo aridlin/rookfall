@@ -18,7 +18,7 @@ struct Profile {
 };
 static Profile profile;
 static constexpr uint32_t sandboxEarned=1u<<29;
-enum Stock { YoYoStock, BaseStock, CastleStock, CoilStock, SolesStock, SpringStock, KitStock, BreakerStock, VanguardKit, PressKit, QuartermasterKit, PinKit, RamKit, GambitKit, KikoStock, StockCount };
+enum Stock { YoYoStock, BaseStock, CastleStock, CoilStock, SolesStock, SpringStock, KitStock, BreakerStock, VanguardKit, PressKit, QuartermasterKit, PinKit, RamKit, GambitKit, KikoStock, BrassRatingStock, StockCount };
 struct StockItem { const char* name; const char* detail; int cost,icon; };
 static constexpr StockItem stockItems[]={
  {"STEEL YO-YO","UNLOCKS THE RETURNING WEAPON",18,SteelSpool},
@@ -35,7 +35,8 @@ static constexpr StockItem stockItems[]={
  {"PIN KIT","MARKED CARDS OR RETURN SPRING",28,Piercing},
  {"RAM KIT","START WITH COUNTERPLAY",54,Counterplay},
  {"GAMBIT KIT","EARLY DRAFT / -2 STARTING HP",42,Overclock},
- {"KIKO™","BRING KIKO™ ON EVERY NEW RUN",70,Pomeranian}
+ {"KIKO™","BRING KIKO™ ON EVERY NEW RUN",70,Pomeranian},
+ {"BRASS RATING","SHOWS UPGRADE FIT IN DRAFTS",36,MintDies}
 };
 static constexpr uint32_t legacyProfileMagic=0x31504652, profileMagic=0x34504652;
 static constexpr uint32_t profileWithAwards=0x32504652, profileWithDifficulty=0x33504652;

@@ -1,5 +1,6 @@
 #include "renderer.hpp"
 #include "simulation.hpp"
+#include "upgrade_fit.hpp"
 #include "multiplayer.hpp"
 #include "rooms.hpp"
 #include "camera.hpp"
@@ -24,6 +25,9 @@ static bool lineMusicAvailable();
 static void chooseLineMusic();
 #include "soundtrack.hpp"
 void savePrefs();
+#ifndef __EMSCRIPTEN__
+static void nativeCloudChanged();
+#endif
 extern "C" unsigned runSeed();
 enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty,Intro,Counter,Index,Skins,Sandbox,Multiplayer,Duel,CheckerBattle,Rooms,Cloud};
 #ifdef __EMSCRIPTEN__
@@ -32,12 +36,12 @@ static constexpr int titleButtons=4;
 static constexpr int titleButtons=5;
 #endif
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
-static constexpr int settingsBack=10,settingsStep=20;
+static constexpr int settingsBack=11,settingsStep=18;
 static bool frameSync=true,borderless=true;
 #elif defined(__EMSCRIPTEN__)
 static constexpr int settingsBack=9,settingsStep=21;
 #else
-static constexpr int settingsBack=8,settingsStep=24;
+static constexpr int settingsBack=9,settingsStep=21;
 #endif
 static constexpr int titleIndex=titleButtons,titleDifficulty=titleIndex+1,titleSandbox=titleDifficulty+1,titleMultiplayer=titleSandbox+1;
 static Screen screen=Screen::Title,settingsParent=Screen::Title,indexParent=Screen::Title;
@@ -58,9 +62,7 @@ static int indexPages();
 static int settingsList=-1;
 static constexpr int cloudSetting=supportsRooms?settingsBack-1:-1;
 static constexpr int mouseLookSetting=settingsBack-1-int(supportsRooms),darkSetting=mouseLookSetting-1,accessibilitySetting=darkSetting-1;
-#ifdef __EMSCRIPTEN__
 extern "C" void cloudAction(int action);
-#endif
 static int cloudStatus=0,cloudConfirm=0;
 static bool cloudLinked=false,cloudBackup=false;
 static bool accessibilityMode=false,darkMode=false,mouseLook=false;
@@ -190,6 +192,9 @@ static bool storeProfile(Profile next,const Bytes& run){
 #endif
  if(saveError)return false;
  loadedRecord=std::move(record);profile=next;
+#ifndef __EMSCRIPTEN__
+ nativeCloudChanged();
+#endif
  spoolUnlocked=ownedStock(YoYoStock);
  return true;
 }
@@ -204,7 +209,7 @@ static bool buyStock(int id){
 static void recordProgress(Profile next,Bytes run,bool immediate=false){
 #ifdef _WIN32
  if(!immediate&&submitSave(loadedRecord,encodeProfile(next,run))){
-  profile=next;savedRun=std::move(run);return;
+  profile=next;savedRun=std::move(run);nativeCloudChanged();return;
  }
 #endif
  if(!storeProfile(next,run))profile=next;
@@ -235,10 +240,12 @@ static void checkpoint(bool immediate=false){
  saveProgress(captureRun(),immediate);saveClock=0;
 }
 static void irisCut(void (*cut)(),float duration);
+static void leaveCoop();
+static void leaveSandbox();
 #include "arbiter.hpp"
 static void resumeRun(){
  if(!unpack(savedRun,true))return;
- dodgeLesson={};rig.reset();flashAge=10;landWait=saveClock=0;
+ dodgeLesson={};upgradeFit={};rig.reset();flashAge=10;landWait=saveClock=0;
  hpPulse=xpPulse=sealPulse=0;
  if(g.mode==6)openArbiter();
  else if(g.mode==7)show(Screen::Victory,1);
@@ -263,7 +270,7 @@ static void beginRun(){
   return;
  }
  cardCueWait=pickedPulse=castleReadyPulse=0;
- dodgeLesson={};start(starting,onlineMatch()?onlineSeed:runSeed(),selectedDifficulty);
+ dodgeLesson={};upgradeFit={};start(starting,onlineMatch()?onlineSeed:runSeed(),selectedDifficulty);
  if(!onlineMatch())applyStartingStock();
  if(!sandboxRun&&!coopActive){
   Profile next=profile;next.claimed=0;
@@ -273,9 +280,7 @@ static void beginRun(){
  flashAge=10;landWait=saveClock=0;runIris=true;rig.reset();show(Screen::Play);
 }
 static void leaveCoop(){
-#ifdef __EMSCRIPTEN__
  if(onlineMatch()){closeRoom();return;}
-#endif
  coopActive=false;show(Screen::Multiplayer);
 }
 static void leaveSandbox(){sandboxRun=false;sandboxInvincible=false;show(Screen::Title,1);}
@@ -361,7 +366,6 @@ static void chooseSettingsValue(int choice){
  savePrefs();
 }
 static void invoke(int id){
-#ifdef __EMSCRIPTEN__
  if(onlineMatch()&&!applyingOnlineFrame){
   if(onlineSeat==1&&screen==Screen::Play&&id==1){
    sendRoomInput(1,17,1);sendRoomInput(1,17,0);return;
@@ -379,7 +383,6 @@ static void invoke(int id){
   if(onlineSeat==0||screen==Screen::CheckerBattle)sendRoomInput(2,id,0);
   return;
  }
-#endif
  audioWake();
  if(saveError&&(screen==Screen::Over||screen==Screen::Title))storeProfile(profile,savedRun);
  if(sound&&!draftScreen()&&screen!=Screen::Play&&screen!=Screen::Workshop&&screen!=Screen::Selfie)playClip(DraftCardCue,.34f);
@@ -446,7 +449,6 @@ static void invoke(int id){
   if(id==4&&supportsRooms)enterRoomMenu();
   break;
  case Screen::Rooms:
-#ifdef __EMSCRIPTEN__
   if(id==4){closeRoom();show(Screen::Multiplayer,4);break;}
   if(roomStatus==RoomOpening||roomStatus==RoomWaiting||roomStatus==RoomConnecting)break;
   if(id>=0&&id<3){enteringCode=false;roomStatus=RoomOpening;createRoom(id);break;}
@@ -454,7 +456,6 @@ static void invoke(int id){
   if(id>=10&&id<=19&&joinDigits<6){joinCode=10*joinCode+(id-10);++joinDigits;}
   if(id==20&&joinDigits>0){joinCode/=10;--joinDigits;}
   if(id==21&&joinDigits==6){roomStatus=RoomConnecting;joinRoom(joinCode);}
-#endif
   break;
  case Screen::Duel:
   if(id==0)show(Screen::Multiplayer,1);
@@ -500,8 +501,7 @@ static void invoke(int id){
   break;
  case Screen::Replace:if(id==0)beginRun();else if(id==1)show(Screen::Title,1);else cycleStarter(1);break;
  case Screen::Cloud:
-#ifdef __EMSCRIPTEN__
-  if(id==5){cloudConfirm=0;show(Screen::Settings,cloudSetting);break;}
+  if(id==5){if(cloudStatus!=1){cloudConfirm=0;show(Screen::Settings,cloudSetting);}break;}
   if(id==4||id==7){
    if(cloudConfirm!=id){cloudConfirm=id;focused=id;break;}
    cloudConfirm=0;cloudAction(id==4?5:7);break;
@@ -509,12 +509,9 @@ static void invoke(int id){
   cloudConfirm=0;
   if(id>=0&&id<4)cloudAction(id+1);
   if(id==6)cloudAction(6);
-#endif
   break;
  case Screen::Settings:
-#ifdef __EMSCRIPTEN__
   if(id==cloudSetting){cloudConfirm=0;show(Screen::Cloud);cloudAction(0);break;}
-#endif
   if(settingsList>=0){
    if(id==settingsDismiss)closeSettingsList();
    else chooseSettingsValue(id-settingsItem);
@@ -806,9 +803,7 @@ static void pointer(int phase,float nx,float ny,bool finger){
  touch|=finger;
  if(phase==4){
   if(screen==Screen::Play&&dragging){
-#ifdef __EMSCRIPTEN__
    if(onlineMatch()&&onlineSeat==1){sendRoomInput(1,17,1);sendRoomInput(1,17,0);return;}
-#endif
    if(onlineMatch())invoke(1);else castle(stick);
   }
   return;
@@ -914,7 +909,7 @@ static void tickFrame(float elapsed){
   }
   return;
  }
- if(screen==Screen::Puzzle){advanceArbiter(dt);return;}
+ if(screen==Screen::Puzzle){if(checkerThrow.active)advanceCheckerThrow(dt);else advanceArbiter(dt);return;}
  if(screen!=Screen::Play)return;
  pickedPulse=std::max(0.f,pickedPulse-dt);
  castleReadyPulse=std::max(0.f,castleReadyPulse-dt);
@@ -934,13 +929,20 @@ static void tickFrame(float elapsed){
   int oldMintBrass=mint.brass,strokes=mint.strokes;float oldMintWarning=mint.warning;
   int hits=court.hits,blocked=court.blocked,earned=runBrass(),beat=court.beat,seals=court.seals;
   bool hadVictory=court.defeated,trialActive=trial.phase==TrialPhase::Running;
-  int health=int(g.hp),xp=int(g.xp);
+  int health=int(g.hp),xp=int(g.xp),kills=int(g.kills);
   unsigned bumps=scooterBumps,shotBefore=rivetShot.serial,elites=eliteCaptures,reelHits=spoolStrikes,cardHits=cardStrikes,checks=castleChecks;bool hadBoss=court.summoned;
   bool castleWasCharging=castleCooldown>0.f;
   if(coopActive)partnerMove=partnerStick+vec2(float(partnerKeys[1])-partnerKeys[0],float(partnerKeys[3])-partnerKeys[2]);
   if(sandboxRun&&sandboxInvincible)g.inv=std::max(g.inv,.1f);
   ageBursts(step);
   tick(step,float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y);
+  int lost=court.hits!=hits?court.lastLoss:0;
+  int nearby=0;
+  if(ownedStock(BrassRatingStock))for(const auto& unit:units){
+   float dx=unit.x-g.x,dz=unit.z-g.z;
+   nearby+=unit.hp>0&&dx*dx+dz*dz<16.f;
+  }
+  upgradeFit.observe(step,lost,std::max(0,int(g.hp)-health+lost),nearby,std::max(0,int(g.kills)-kills));
   stepLessons(seals);
   if(castleWasCharging&&castleCooldown==0.f)castleReadyPulse=.47f;
   if(g.hp>health){hpGain=int(g.hp)-health;hpPulse=.68f;if(sound)playClip(RepairPickup,.61f);}
@@ -1216,16 +1218,6 @@ static void drawDungeonMap(const mat4& vp,bool inside){
  drawMesh(0,mapMesh);
  if(inside)glDisable(GL_CULL_FACE);
 }
-static void chair(Mesh&m,mat4 pose,int finish=0){
- size_t first=m.size();
- for(float side:{-.28f,.28f}){
-  limb(m,pose,{.12f,side,-.58f},{1.37f,side,.24f},.036f,.036f,.18,8);
-  limb(m,pose,{.27f,side,.42f},{.93f,side,-.55f},.032f,.032f,.24,8);
- }
- b(m,pose,{.79f,0,-.12f},{.086f,.64f,.57f},.49f,8);
- b(m,pose,{1.27f,0,.24f},{.32f,.64f,.085f},.79f,8);
- finishWeapon(m,first,finish);
-}
 #include "court_art.hpp"
 #include "arsenal_art.hpp"
 #include "mint_art.hpp"
@@ -1240,17 +1232,41 @@ static void drawTrial(Mesh& m){
  b(m,frame,{0,.070f,0},{.21f,.028f,.88f},1,7);
  b(m,frame,{0,.074f,0},{.63f,.030f,.18f},1,7);
 }
-static Mesh makeCardModel(bool bankedCard,int finish=0){
- Mesh model;
- box(model,{0,0,0},{.31f,.032f,.45f},.05f,8);
- box(model,{0,.018f,0},{.26f,.01f,.39f},1,5);
- box(model,{0,.027f,0},{.09f,.012f,.09f},1,6);
- finishWeapon(model,0,finish);
- if(finish>0)for(float side:{-1.f,1.f}){
-  float x=side*.095f,z=side*.145f;
-  box(model,{x,.031f,z},{.045f,.004f,.055f},1,finish==1?7:6);
+template<size_t Count>
+static void cardBlank(Mesh& mesh,const std::array<vec2,Count>& outline,vec2 center,float low,float top,int ink){
+ for(size_t i=0;i<Count;++i){
+  auto a=outline[i],b=outline[(i+1)%Count];
+  quad(mesh,{a.x,low,a.y},{b.x,low,b.y},{b.x,top,b.y},{a.x,top,a.y},.28f,8);
+  tri(mesh,{center.x,top,center.y},{a.x,top,a.y},{b.x,top,b.y},1,ink);
+  tri(mesh,{center.x,low,center.y},{b.x,low,b.y},{a.x,low,a.y},1,7);
  }
- if(bankedCard)tri(model,{-.127f,.032f,.19f},{.127f,.032f,.19f},{.127f,.032f,-.04f},1,6);
+}
+static Mesh makeCardModel(bool bankedCard,int style=0){
+ Mesh model;
+ if(style==1){
+  constexpr std::array<vec2,8> razor={vec2(0,-.294f),{.118f,-.175f},{.177f,-.018f},{.121f,.175f},
+   {0,.294f},{-.121f,.175f},{-.177f,-.018f},{-.118f,-.175f}};
+  cardBlank(model,razor,{},-.018f,.018f,7);
+  auto inset=razor;for(auto& point:inset)point*=.78f;
+  cardBlank(model,inset,{},.019f,.027f,5);
+  quad(model,{-.048f,.031f,0},{0,.031f,-.102f},{.048f,.031f,0},{0,.031f,.102f},1,bankedCard?6:7);
+ }else if(style==2){
+  // Two offset blades are riveted to a spine. The two open ends read during a throw.
+  for(float side:{-1.f,1.f}){
+   const vec2 center(side*.103f,side*.02f);
+   std::array<vec2,5> blade={vec2(-.075f,-.18f),{.070f,-.18f},{.079f,.157f},{.025f,.252f},{-.070f,.16f}};
+   for(auto& point:blade)point=center+vec2(point.x,point.y+side*.22f*point.x);
+   cardBlank(model,blade,center,-.019f,.025f,side>0?5:7);
+   box(model,{center.x,.029f,center.y+.09f},{.075f,.012f,.070f},1,bankedCard?6:side>0?7:5);
+  }
+  box(model,{0,.006f,-.08f},{.25f,.046f,.075f},.63f,8);
+  box(model,{0,.034f,-.08f},{.068f,.011f,.039f},1,6);
+ }else{
+  box(model,{0,0,0},{.31f,.032f,.45f},.05f,8);
+  box(model,{0,.018f,0},{.26f,.01f,.39f},1,5);
+  box(model,{0,.027f,0},{.09f,.012f,.09f},1,6);
+  if(bankedCard)tri(model,{-.127f,.032f,.19f},{.127f,.032f,.19f},{.127f,.032f,-.04f},1,6);
+ }
  return model;
 }
 static void initCards(){
@@ -1798,7 +1814,11 @@ static void panel(){
    "CLOUD HAS A NEWER SAVE","RECOVERY KEY NOT FOUND","CLOUD SERVICE UNAVAILABLE","START A SOLO RUN FIRST","PRIVATE KEY COPIED"};
   fitLabel(x+12,y+43,w-24,cloudStatus?status[cloudStatus]:cloudLinked?"LINKED / AUTOMATIC UPLOADS":"THIS DEVICE ONLY",.88f,red);
   button(0,x+10,y+58,w-20,cloudLinked?"CLOUD SLOT READY":"CREATE CLOUD SAVE");
+  #ifdef __EMSCRIPTEN__
   button(1,x+10,y+88,w-20,"LINK RECOVERY KEY");
+#else
+  button(1,x+10,y+88,w-20,"PASTE RECOVERY KEY");
+#endif
   float half=(w-24)/2;
   if(cloudLinked){
    button(2,x+10,y+118,half,"COPY KEY");
@@ -1947,13 +1967,24 @@ static void panel(){
    float stampX=cardX+w-12-stampWidth;
    rect(stampX,faceY+4,stampWidth,9,rarity==Rarity::Standard?black:red);
    label(stampX+2,faceY+6,tierInk,.59f,paper);
-   if(!touch){char digit[]={char('1'+i),0};label(cardX+w-18,faceY+20,digit,.64f,black);}
+   if(!touch&&(royal||!ownedStock(BrassRatingStock)||onlineMatch())){char digit[]={char('1'+i),0};label(cardX+w-18,faceY+20,digit,.64f,black);}
    int competing=royal?-1:competingUpgrade(id);
+   bool rated=!royal&&ownedStock(BrassRatingStock)&&!onlineMatch();
+   float detailWidth=w-(rated?86:59);
    fitLabel(cardX+37,faceY+4,stampX-cardX-41,s,.91f,black);
-   fitLabel(cardX+37,faceY+(competing<0?19:14),w-59,royal?relics[id].detail:detailOf(id),.74f,black);
+   fitLabel(cardX+37,faceY+(competing<0?19:14),detailWidth,royal?relics[id].detail:detailOf(id),.74f,black);
    if(competing>=0){
     snprintf(s,sizeof s,"LOCKS %s",catalog[competing].title);
-    label(cardX+37,faceY+23,s,.60f,red);
+    fitLabel(cardX+37,faceY+23,detailWidth,s,.60f,red);
+   }
+   if(rated){
+    int rating=brassRating(id);
+    float tag=cardX+w-53;
+    rect(tag,faceY+16,41,12,black);
+    rect(tag+1,faceY+17,39,10,rating==4?red:paper);
+    if(rating<4)quad(ui,{tag+27,faceY+17,0},{tag+39,faceY+17,0},{tag+39,faceY+27,0},{tag+27,faceY+27,0},1.f-.20f*rating,8);
+    snprintf(s,sizeof s,"BRASS %d",rating);
+    fitLabel(tag+3,faceY+19,27,s,.56f,rating==4?paper:black);
    }
    if(rarity==Rarity::Royal)flashes[flashCount++]={stampX+stampWidth*.5f,faceY+5,cardAge-draftTravel*.77f,i};
   }
@@ -2306,7 +2337,7 @@ static void render(){
  bool inDungeon=screen!=Screen::Cloud&&screen!=Screen::Rooms&&screen!=Screen::Multiplayer&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&(screen!=Screen::Settings||settingsParent==Screen::Paused);
  buttons.clear();clearUi();
  if(screen==Screen::Puzzle){
-  arbiterScene();
+  if(checkerThrow.active)checkerThrowScene();else arbiterScene();
  }else if(screen==Screen::Duel){
   duelScreen();
  }else if(screen==Screen::CheckerBattle){
@@ -2375,7 +2406,7 @@ static bool runFrame(float elapsed){
  float oldScan=onTitle?coverScan():-1.f;
  if(!onlineMatch())tickFrame(elapsed);
  const bool live=brassPartyAge>=0||screen==Screen::Play||screen==Screen::Intro||screen==Screen::Selfie||screen==Screen::Skins||(screen==Screen::Index&&indexTab==3)||competitive(screen)||(screen==Screen::Counter&&!accessibilityMode)||awardRead<awardWrite
-  ||(screen==Screen::Puzzle&&(arbiter.turn!=ArbiterTurn::White||arbiter.markAge>0||arbiter.hintNotice>0||arbiter.moveAge<.21f||arbiter.boardAge<.42f))
+  ||(screen==Screen::Puzzle&&(checkerThrow.active||arbiter.turn!=ArbiterTurn::White||arbiter.markAge>0||arbiter.hintNotice>0||arbiter.moveAge<.21f||arbiter.boardAge<.42f))
   ||(onTitle&&(oldView!=coverView()||oldScan!=coverScan()));
  const bool cardTransition=draftScreen()&&screenAge<.85f;
  if(!live&&!cardTransition&&!renderRequested)return false;
@@ -2410,5 +2441,6 @@ static int eventWait(bool presented){
  return -1;
 }
 #endif
+#include "room_game.hpp"
 #include "controllers.hpp"
 #include "platform.hpp"

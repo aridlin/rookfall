@@ -23,6 +23,22 @@ static float pinWidth(const Unit& unit){return elite(unit)?.42f:.32f;}
 static float chargeRange(const Unit& unit){
  return unit.kind==1?2.45f:unit.kind==2?(elite(unit)?4.f:3.15f):2.68f;
 }
+static vec2 enemyChargeDirection(int kind,vec2 aim){
+ const float x=aim.x>0?1.f:-1.f,z=aim.y>0?1.f:-1.f;
+ const bool horizontal=absf(aim.x)>absf(aim.y);
+ if(kind==1)return {x*.7071f,z*.7071f};
+ if(kind==2)return horizontal?vec2(x,0):vec2(0,z);
+ return {x*(horizontal?.8944f:.4472f),z*(horizontal?.4472f:.8944f)};
+}
+static constexpr float enemyWind(int kind,bool pin,bool reinforced){
+ return pin?(reinforced?.96f:.86f):kind==1?.48f:kind==2?(reinforced?.86f:.72f):.54f;
+}
+static constexpr float enemyBurst(int kind,bool pin,bool reinforced){
+ return pin?.17f:kind==1?.36f:kind==2?(reinforced?.50f:.45f):.48f;
+}
+static constexpr float enemyRushSpeed(int kind,bool reinforced){
+ return kind==1?6.6f:kind==2?(reinforced?8.f:7.f):5.45f;
+}
 static int eliteStartFloor(int tier){return tier>=3?2:4;}
 static unsigned eliteCaptures;
 struct RivetShot {
@@ -427,22 +443,20 @@ extern "C" void tick(float dt,float mx,float mz){
  bool pin=u.kind==1&&u.phase<0;
  if(pin&&u.wait<=0&&u.wind<=0&&u.burst<=0&&sight&&d>1.3f&&d<pinRange(u)){
   // The bishop sights a fixed point, then holds that line for its release.
-  u.ax=dx/d;u.az=dz/d;u.wind=elite(u)?.96f:.86f;u.wait=elite(u)?2.7f:3.1f;
+  u.ax=dx/d;u.az=dz/d;u.wind=enemyWind(1,true,elite(u));u.wait=elite(u)?2.7f:3.1f;
  }else if(!pin&&u.kind!=0&&u.wait<=0&&u.wind<=0&&u.burst<=0&&sight&&d>1.0f&&d<4.4f){
   // Commit the direction at wind-up. A hit can interrupt any charge.
-  float xx=dx>0?1.f:-1.f,zz=dz>0?1.f:-1.f;
-  if(u.kind==1){u.ax=xx*.7071f;u.az=zz*.7071f;}
-  else if(u.kind==2){bool horizontal=absf(dx)>absf(dz);u.ax=horizontal?xx:0;u.az=horizontal?0:zz;}
-  else{u.ax=xx*(absf(dx)>absf(dz)?.8944f:.4472f);u.az=zz*(absf(dx)>absf(dz)?.4472f:.8944f);}
+  vec2 heading=enemyChargeDirection(int(u.kind),{dx,dz});
+  u.ax=heading.x;u.az=heading.y;
   float reach=chargeRange(u);
   if(dungeon.clear(u.x,u.z,u.x+u.ax*reach,u.z+u.az*reach,.3f)){
-   u.wind=u.kind==1?.48f:u.kind==2?(elite(u)?.86f:.72f):.54f;u.vx=u.vz=0;
+   u.wind=enemyWind(int(u.kind),false,elite(u));u.vx=u.vz=0;
   }
   u.wait=u.kind==1?2.8f:u.kind==2?3.8f:3.4f;
  }
  if(u.wind>0){
   u.wind-=dt;u.vx=u.vz=0;
-  if(u.wind<=0){u.burst=pin?.17f:u.kind==1?.36f:u.kind==2?(elite(u)?.50f:.45f):.48f;if(u.kind==3)u.vy=2.65f;}
+  if(u.wind<=0){u.burst=enemyBurst(int(u.kind),pin,elite(u));if(u.kind==3)u.vy=2.65f;}
  }
  if(pin&&u.burst>0){
   u.burst-=dt;u.vx=u.vz=0;
@@ -450,7 +464,7 @@ extern "C" void tick(float dt,float mx,float mz){
   if(along>=0&&along<pinRange(u)&&across<pinWidth(u)&&sight&&(!targetPartner||partner.dash<=0))hurtRook(u.x,u.z,2);
   if(g.mode==3)return;
  }else if(u.burst>0){
-  u.burst-=dt;float ramSpeed=u.kind==1?6.6f:u.kind==2?(elite(u)?8.f:7.f):5.45f;
+  u.burst-=dt;float ramSpeed=enemyRushSpeed(int(u.kind),elite(u));
   u.vx=u.ax*ramSpeed;u.vz=u.az*ramSpeed;
   if(u.kind==2&&u.burst<=0){u.vx=u.vz=0;u.stun=elite(u)?.75f:.54f;u.dust=.52f;}
  }

@@ -3,11 +3,7 @@
 // The browser host orders input on a fixed clock. Both peers run the same
 // simulation and keep rendering native game UI at their own resolution.
 enum RoomStatus { RoomIdle, RoomOpening, RoomWaiting, RoomConnecting, RoomMissing, RoomFailed, RoomEnded };
-#ifdef __EMSCRIPTEN__
 static constexpr bool supportsRooms=true;
-#else
-static constexpr bool supportsRooms=false;
-#endif
 static int onlineSeat=-1,roomCode=0;
 static RoomStatus roomStatus=RoomIdle;
 static unsigned onlineSeed=0;
@@ -15,10 +11,8 @@ static bool applyingOnlineFrame=false,enteringCode=false;
 static int joinCode=0,joinDigits=0,onlineOldStarter=0,onlineOldDifficulty=0;
 static bool onlineOldSpool=false;
 
-#ifdef __EMSCRIPTEN__
 extern "C" void createRoom(int mode);
 extern "C" void joinRoom(int code);
 extern "C" void closeRoom();
 extern "C" void sendRoomInput(int operation,int code,int value);
-#endif
 static bool onlineMatch(){return onlineSeat>=0;}

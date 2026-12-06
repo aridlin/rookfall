@@ -31,4 +31,4 @@ static void updatePad(int slot,unsigned mask,void(*send)(int,int,int)){
   if(key>=0)send(key,down,0);
  }
 }
-static void localPadInput(int key,int down,int repeat){inputKey(key,down,repeat);}
+static void localPadInput(int key,int down,int repeat){platformGameKey(key,down,repeat);}

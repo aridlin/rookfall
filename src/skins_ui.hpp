@@ -29,7 +29,7 @@ static void skinStage(float x,float y,float width,float height){
    low=glm::min(low,vertex.p);high=glm::max(high,vertex.p);
   }
   vec3 center=(low+high)*.5f,size=high-low;
-  float zoom=1.58f/std::max({size.x,size.y,size.z});
+  float zoom=2.02f/std::max({size.x,size.y,size.z});
   mat4 pose=glm::rotate(mat4(1),yaw,vec3(0,1,0));
   if(skinCategory-1==Cards||skinCategory-1==SpoolSlot)pose=glm::rotate(pose,.91f,vec3(1,0,0));
   for(auto& vertex:model)vertex.p=worldAt(pose,(vertex.p-center)*zoom);

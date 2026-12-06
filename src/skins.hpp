@@ -7,11 +7,14 @@ static constexpr Cosmetic rookStyles[]={
  {"OBSIDIAN",-1},{"IVORY",FirstCapture},{"FOUNDRY",FirstMint},
  {"SIGNAL",PuzzleMate},{"REGENT",FinalCrown}
 };
-static constexpr Cosmetic weaponStyles[]={
- {"FACTORY",-1},{"HAZARD",RoyalCapture},{"INLAID",FullArsenal},{"CROWNSTEEL",FinalCrown}
+static constexpr Cosmetic weaponStyles[weaponKinds][weaponStyleCount]={
+ {{"FACTORY",-1},{"PILE PRESS",FirstMint},{"BELL RAM",GateBroken}},
+ {{"FACTORY",-1},{"RINGSIDE",TrialVictory},{"IRON THRONE",RoyalCapture}},
+ {{"FACTORY",-1},{"RAZOR SUIT",PuzzleMate},{"FORKED DECK",FullArsenal}},
+ {{"FACTORY",-1},{"FLYWHEEL",WorkshopFit},{"HEX REEL",EliteCapture}},
+ {{"FACTORY",-1},{"COIL DRIVER",DeepCourt},{"TWIN JAW",FinalCrown}}
 };
-static constexpr int rookStyleCount=std::size(rookStyles),weaponStyleCount=std::size(weaponStyles);
-static_assert(weaponStyleCount==4);
+static constexpr int rookStyleCount=std::size(rookStyles);
 static int rookStyle=0;
 static unsigned weaponStylesPacked=0;
 static int skinCategory=0,skinPreview=0; // Category zero is the rook; the others are the five weapons.
@@ -19,12 +22,12 @@ static bool skinUnlocked(const Cosmetic& style){return style.award<0||unlockedAw
 static int equippedRook(){return skinUnlocked(rookStyles[rookStyle])?rookStyle:0;}
 static int equippedWeapon(int slot){
  int finish=int((weaponStylesPacked>>(slot*2))&3u);
- return skinUnlocked(weaponStyles[finish])?finish:0;
+ return finish<weaponStyleCount&&skinUnlocked(weaponStyles[slot][finish])?finish:0;
 }
 static int rookMaterial(int skin){return skin==0?22:29+skin;}
 static int previewCount(){return skinCategory==0?rookStyleCount:weaponStyleCount;}
 static int equippedPreview(){return skinCategory==0?equippedRook():equippedWeapon(skinCategory-1);}
-static const Cosmetic& previewStyle(){return skinCategory==0?rookStyles[skinPreview]:weaponStyles[skinPreview];}
+static const Cosmetic& previewStyle(){return skinCategory==0?rookStyles[skinPreview]:weaponStyles[skinCategory-1][skinPreview];}
 static bool equipPreview(){
  if(!skinUnlocked(previewStyle())||equippedPreview()==skinPreview)return false;
  if(skinCategory==0)rookStyle=skinPreview;
@@ -36,5 +39,11 @@ static bool equipPreview(){
 }
 static void loadCosmetics(int rook,unsigned weapons){
  rookStyle=std::clamp(rook,0,rookStyleCount-1);
- weaponStylesPacked=weapons&((1u<<(2*weaponKinds))-1);
+ weaponStylesPacked=0;
+ for(int slot=0;slot<weaponKinds;++slot){
+  unsigned shift=slot*2;
+  unsigned previous=(weapons>>shift)&3u;
+  // The retired third finish now points at the second alternate model.
+  weaponStylesPacked|=std::min(previous,unsigned(weaponStyleCount-1))<<shift;
+ }
 }

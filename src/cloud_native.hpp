@@ -1,0 +1,288 @@
+#pragma once
+
+#include "cloud_http.hpp"
+#include <deque>
+
+struct NativeRoom {
+ int seat=-1,code=0,sequence=0;
+ std::string token;
+ std::vector<std::array<int,4>> events;
+ std::deque<std::string> outgoing;
+ std::future<ServiceReply> request;
+ float carried=0;
+ std::chrono::steady_clock::time_point poll{};
+ bool started=false,closing=false;
+};
+static NativeRoom nativeRoom;
+static std::chrono::steady_clock::time_point serviceTime(){return std::chrono::steady_clock::now();}
+
+static void openNativeRoom(int seat,int number){
+ auto& room=nativeRoom;
+ if(room.request.valid()){roomStateChanged(RoomFailed,0);return;}
+ room={};room.seat=seat;
+ room.request=sendService("room-relay",std::string(seat==0?"3 H ":"3 J ")+std::to_string(number));
+}
+extern "C" void createRoom(int mode){openNativeRoom(0,mode);}
+extern "C" void joinRoom(int code){openNativeRoom(1,code);}
+extern "C" void closeRoom(){
+ nativeRoom.closing=true;
+ roomStateChanged(RoomEnded,0);
+}
+extern "C" void sendRoomInput(int operation,int code,int value){
+ auto& room=nativeRoom;
+ if(!room.started||room.closing)return;
+ if(room.seat==1){
+  if(room.outgoing.size()<100)room.outgoing.push_back(std::to_string(operation)+" "+std::to_string(code)+" "+std::to_string(value));
+ }else{
+  if(operation==3||operation==6)room.events.erase(std::remove_if(room.events.begin(),room.events.end(),
+    [operation](const auto& event){return event[0]==0&&event[1]==operation;}),room.events.end());
+  if(room.events.size()<100)room.events.push_back({0,operation,code,value});
+ }
+}
+static bool nativeRoomReply(const ServiceReply& reply){
+ if(reply.status!=200)return false;
+ auto& room=nativeRoom;
+ std::istringstream packet(reply.body);
+ char state=0;int mode=0;unsigned seed=0;
+ if(!(packet>>state>>room.code>>room.token>>mode>>seed)||(state!='P'&&state!='W')||
+    room.token.size()!=32||room.code<100000||room.code>999999||mode<0||mode>2)return false;
+ if(room.closing)return true;
+ if(state=='W'){roomStateChanged(RoomWaiting,room.code);return true;}
+ if(!room.started){room.started=true;startRoomGame(room.seat,mode,seed);}
+ std::string line;
+ std::getline(packet,line);
+ while(std::getline(packet,line)){
+  std::istringstream data(line);
+  char tag=0;int a=0,b=0,c=0,d=0;
+  if(!(data>>tag>>a))return false;
+  if(tag=='A'&&room.seat==0){
+   if(!(data>>b>>c))return false;
+   if(room.events.size()<60)room.events.push_back({1,a,b,c});
+  }else if(tag=='F'&&room.seat==1){
+   if(a!=++room.sequence)return false;
+   while(data>>a){
+    if(!(data>>b>>c>>d))return false;
+    applyRoomAction(a,b,c,d);
+   }
+   tickRoomGame();tickRoomGame();
+  }else return false;
+ }
+ return true;
+}
+static void pumpNativeRoom(float elapsed){
+ auto& room=nativeRoom;
+ if(room.seat<0)return;
+ auto now=serviceTime();
+ if(serviceReady(room.request)){
+  auto reply=room.request.get();
+  if(!nativeRoomReply(reply)&&!room.closing){
+   roomStateChanged(room.started?RoomEnded:reply.status==404||reply.status==409?RoomMissing:RoomFailed,0);
+   room.closing=true;
+  }
+ }
+ if(room.closing){
+  if(room.request.valid())return;
+  if(!room.token.empty()){
+   room.request=sendService("room-relay","3 L "+std::to_string(room.code)+" "+room.token);
+   room.token.clear();room.seat=-1;
+  }else room={};
+  return;
+ }
+ if(room.started&&room.seat==0){
+  constexpr float interval=1.f/30;
+  room.carried=std::min(room.carried+std::clamp(elapsed,0.f,.10f),.30f);
+  while(room.carried>=interval&&room.outgoing.size()<85){
+   room.carried-=interval;
+   auto count=std::min<size_t>(room.events.size(),30);
+   std::string frame=std::to_string(++room.sequence);
+   for(size_t i=0;i<count;++i){
+    for(int value:room.events[i])frame+=' '+std::to_string(value);
+    const auto& event=room.events[i];
+    applyRoomAction(event[0],event[1],event[2],event[3]);
+   }
+   room.events.erase(room.events.begin(),room.events.begin()+count);
+   if(room.closing)return;
+   room.outgoing.push_back(std::move(frame));
+   tickRoomGame();tickRoomGame();
+  }
+ }
+ if(!room.request.valid()&&!room.token.empty()&&now>=room.poll){
+  std::string body="3 P "+std::to_string(room.code)+" "+room.token+" "+std::to_string(room.sequence);
+  for(int n=0;n<60&&!room.outgoing.empty();++n){body+='\n';body+=room.outgoing.front();room.outgoing.pop_front();}
+  room.request=sendService("room-relay",std::move(body));
+  room.poll=now+std::chrono::milliseconds(room.started?42:320);
+ }
+}
+
+static std::filesystem::path cloudFile(const char* name){return slotPath().parent_path()/name;}
+static bool validRecoveryKey(const std::string& key){
+ return key.size()==43&&std::all_of(key.begin(),key.end(),[](char ch){
+  return (ch>='A'&&ch<='Z')||(ch>='a'&&ch<='z')||(ch>='0'&&ch<='9')||ch=='-'||ch=='_';
+ });
+}
+static std::string nativeClipboard(const std::string& value={}){
+#ifdef __ANDROID__
+ return androidServiceCall("serviceClipboard",&value);
+#else
+ if(!value.empty())return SDL_SetClipboardText(value.c_str())==0?"OK":"";
+ char* result=SDL_GetClipboardText();
+ std::string copy=result?result:"";
+ SDL_free(result);return copy;
+#endif
+}
+static std::string saveHex(const Bytes& data){
+ constexpr char digits[]="0123456789abcdef";
+ std::string hex;hex.reserve(data.size()*2);
+ for(unsigned byte:data){hex+=digits[byte>>4];hex+=digits[byte&15];}
+ return hex;
+}
+static bool unpackCloudHex(const std::string& hex,Bytes& bytes){
+ auto digit=[](char ch){return ch>='0'&&ch<='9'?ch-'0':ch>='a'&&ch<='f'?ch-'a'+10:-1;};
+ if(hex.size()<48||hex.size()%2||hex.size()>saveLimit*2)return false;
+ bytes.reserve(hex.size()/2);
+ for(size_t i=0;i<hex.size();i+=2){
+  int a=digit(hex[i]),b=digit(hex[i+1]);if(a<0||b<0)return false;
+  bytes.push_back(static_cast<unsigned char>(a*16+b));
+ }
+ uint32_t size=0,hash=0;
+ std::memcpy(&size,bytes.data()+4,4);std::memcpy(&hash,bytes.data()+8,4);
+ return size==bytes.size()&&hash==digest(bytes);
+}
+static std::string nativeSnapshot(){
+ std::string data=saveHex(readSlot());
+ int fields[]={accent,sound,best,ditherIndex+1,perf.enabled,soundtrack,accessibilityMode,
+  int(learnedCues),darkMode,rookStyle,int(weaponStylesPacked),mouseLook};
+ data+='\n';
+ for(size_t i=0;i<std::size(fields);++i){if(i)data+=' ';data+=std::to_string(fields[i]);}
+ return data;
+}
+static std::string cloudKey,candidateKey;
+static int cloudRevision=0,cloudJob=0;
+static bool cloudNeedsRestore=false,cloudDirty=false,suppressCloudTrack=false;
+static std::future<ServiceReply> cloudRequest;
+static std::chrono::steady_clock::time_point nextCloudUpload{};
+static void nativeCloudChanged(){
+ if(cloudKey.empty()||cloudNeedsRestore||suppressCloudTrack)return;
+ cloudDirty=true;
+}
+static void showCloudStatus(int status){
+ cloudStatus=status;cloudLinked=!cloudKey.empty();
+ std::error_code code;cloudBackup=std::filesystem::is_regular_file(cloudFile("cloud-backup"),code);
+ renderRequested=true;
+}
+static bool saveCloudLink(){
+ auto file=cloudFile("cloud-link");
+ std::error_code code;
+ std::filesystem::create_directories(file.parent_path(),code);
+ if(cloudKey.empty()){std::filesystem::remove(file,code);return !code;}
+ std::string text=cloudKey+" "+std::to_string(cloudRevision)+" "+std::to_string(int(cloudNeedsRestore))+"\n";
+ if(!writeSlotAt(file,readSlotAt(file),Bytes(text.begin(),text.end())))return false;
+#ifndef _WIN32
+ std::filesystem::permissions(file,std::filesystem::perms::owner_read|std::filesystem::perms::owner_write,code);
+#endif
+ return true;
+}
+static void loadCloudLink(){
+ std::ifstream in(cloudFile("cloud-link"));
+ if(!(in>>cloudKey>>cloudRevision>>cloudNeedsRestore)||!validRecoveryKey(cloudKey)){cloudKey.clear();cloudRevision=0;cloudNeedsRestore=false;}
+}
+static bool applyNativeSnapshot(const std::string& snapshot){
+ std::istringstream lines(snapshot);
+ std::string encoded,preferences;
+ if(!std::getline(lines,encoded)||!std::getline(lines,preferences))return false;
+ Bytes record;
+ if(!encoded.empty()&&!unpackCloudHex(encoded,record))return false;
+ std::istringstream prefs(preferences);
+ std::array<int,12> fields={0,1,0,2,0,defaultSoundtrack,0,0,0,0,0,0};
+ for(auto& value:fields){
+  std::string item;if(!(prefs>>item))return false;
+  if(item=="-")continue;
+  try {size_t size=0;int parsed=std::stoi(item,&size);if(size!=item.size())return false;value=parsed;}
+  catch(...){return false;}
+ }
+ auto backup=cloudFile("cloud-backup");
+ auto old=nativeSnapshot();
+ if(!writeSlotAt(backup,readSlotAt(backup),Bytes(old.begin(),old.end()))||!writeSlot(loadedRecord,record))return false;
+ loadSlot();
+ selectedDifficulty=std::min(selectedDifficulty,profile.highestDifficulty);
+ if(starting==SpoolSlot&&!spoolUnlocked)starting=Hammer;
+ accent=std::clamp(fields[0],0,accentCount-1);sound=fields[1]!=0;best=std::max(0,fields[2]);
+ ditherIndex=std::clamp(fields[3],1,6)-1;perf.enabled=fields[4]!=0;soundtrack=loadSoundtrack(fields[5]);
+ accessibilityMode=fields[6]!=0;learnedCues=unsigned(fields[7])&lessonMask;darkMode=fields[8]!=0;
+ loadCosmetics(fields[9],unsigned(fields[10]));mouseLook=fields[11]!=0;
+ suppressCloudTrack=true;savePrefs();suppressCloudTrack=false;
+ resetHit();refreshSoundtrack();return true;
+}
+static void cloudSend(int job,std::string body){
+ cloudJob=job;
+ cloudRequest=sendService("cloud-slot",std::move(body));
+ showCloudStatus(1);
+}
+extern "C" void cloudAction(int action){
+ if(cloudRequest.valid()){showCloudStatus(1);return;}
+ if(action==0){loadCloudLink();showCloudStatus(cloudNeedsRestore?5:0);return;}
+ if(action==1){
+  if(!cloudKey.empty()){showCloudStatus(2);return;}
+  if(readSlot().empty()){showCloudStatus(8);return;}
+  cloudSend(action,"C\n"+nativeSnapshot());
+ }else if(action==2){
+  candidateKey=nativeClipboard();
+  auto a=candidateKey.find_first_not_of(" \r\n\t");
+  if(a==std::string::npos){showCloudStatus(6);return;}
+  candidateKey=candidateKey.substr(a,candidateKey.find_last_not_of(" \r\n\t")-a+1);
+  if(!validRecoveryKey(candidateKey)){showCloudStatus(6);return;}
+  cloudSend(action,"R "+candidateKey);
+ }else if(action==3){
+  showCloudStatus(!cloudKey.empty()&&nativeClipboard(cloudKey)=="OK"?9:7);
+ }else if(action==4){
+  if(cloudKey.empty())return;
+  if(cloudNeedsRestore){showCloudStatus(5);return;}
+  if(readSlot().empty()){showCloudStatus(8);return;}
+  cloudDirty=false;
+  cloudSend(action,"U "+cloudKey+" "+std::to_string(cloudRevision)+"\n"+nativeSnapshot());
+ }else if(action==5&&!cloudKey.empty())cloudSend(action,"R "+cloudKey);
+ else if(action==6){cloudKey.clear();cloudNeedsRestore=cloudDirty=false;showCloudStatus(saveCloudLink()?0:7);}
+ else if(action==7){
+  std::ifstream file(cloudFile("cloud-backup"));std::stringstream body;body<<file.rdbuf();
+  if(!file.eof()&&!file){showCloudStatus(7);return;}
+  if(!applyNativeSnapshot(body.str())){showCloudStatus(7);return;}
+  cloudNeedsRestore=!cloudKey.empty();cloudDirty=false;
+  showCloudStatus(saveCloudLink()?0:7);
+ }
+}
+static void pumpNativeServices(float dt){
+ pumpNativeRoom(dt);
+ if(serviceReady(cloudRequest)){
+  auto reply=cloudRequest.get();
+  if(reply.status!=200){
+   if(reply.status==409){cloudNeedsRestore=true;saveCloudLink();}
+   showCloudStatus(reply.status==404?6:reply.status==409?5:7);
+   nextCloudUpload=serviceTime()+std::chrono::seconds(10);
+   return;
+  }
+  std::istringstream data(reply.body);
+  if(cloudJob==1)data>>cloudKey;
+  int revision=0;
+  if(!(data>>revision)||revision<=0||(cloudJob==1&&!validRecoveryKey(cloudKey))){showCloudStatus(7);return;}
+  if(cloudJob==2){cloudKey=candidateKey;cloudNeedsRestore=true;}
+  if(cloudJob==5){
+   auto split=reply.body.find('\n');
+   if(split==std::string::npos||!applyNativeSnapshot(reply.body.substr(split+1))){showCloudStatus(7);return;}
+   cloudNeedsRestore=cloudDirty=false;
+  }
+  cloudRevision=revision;
+  showCloudStatus(saveCloudLink()?(cloudJob==1?2:cloudJob==2?4:3):7);
+  nextCloudUpload=serviceTime()+std::chrono::seconds(10);
+ }
+ if(cloudDirty&&!cloudRequest.valid()&&serviceTime()>=nextCloudUpload&&!cloudNeedsRestore)cloudAction(4);
+}
+static bool nativeServicesActive(){
+ if(nativeRoom.seat<0&&serviceReady(nativeRoom.request))nativeRoom.request.get();
+ return nativeRoom.seat>=0||nativeRoom.request.valid()||cloudRequest.valid()||cloudDirty;
+}
+static void nativeServicesShutdown(){
+ if(nativeRoom.request.valid())nativeRoom.request.wait();
+ if(!nativeRoom.token.empty())
+  sendService("room-relay","3 L "+std::to_string(nativeRoom.code)+" "+nativeRoom.token).wait();
+ if(cloudRequest.valid())cloudRequest.wait();
+}

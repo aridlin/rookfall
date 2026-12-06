@@ -1,0 +1,119 @@
+"""Authenticated, bounded input relay for browser and native players."""
+
+from collections import deque
+from dataclasses import dataclass, field
+from http import HTTPStatus
+from secrets import randbelow, randbits, token_urlsafe
+from threading import Lock
+from time import monotonic
+
+PROTOCOL = 3
+LOCK = Lock()
+ROOMS = {}
+
+
+class RelayError(Exception):
+    def __init__(self, status):
+        self.status = status
+
+
+@dataclass
+class Room:
+    mode: int
+    seed: int
+    host: str = field(default_factory=lambda: token_urlsafe(24))
+    guest: str = ""
+    created: float = field(default_factory=monotonic)
+    seen: list[float] = field(default_factory=lambda: [monotonic(), monotonic()])
+    frames: deque = field(default_factory=lambda: deque(maxlen=150))
+    inputs: deque = field(default_factory=lambda: deque(maxlen=140))
+
+
+def valid_action(parts):
+    if len(parts) != 3:
+        return False
+    op, code, value = parts
+    if op == 1:
+        return 0 <= code <= 22 and 0 <= value <= 3
+    if op == 2:
+        return 0 <= code < 184 and value == 0
+    if op in (3, 5, 6):
+        return abs(code) <= 100 and abs(value) <= 100
+    return op == 4 and code == value == 0
+
+
+def status(room, code, seat):
+    token = room.host if seat == 0 else room.guest
+    return f"{'P' if room.guest else 'W'} {code} {token} {room.mode} {room.seed}"
+
+
+def relay(body):
+    lines = body.splitlines()
+    if not lines or len(lines) > 85:
+        raise RelayError(HTTPStatus.BAD_REQUEST)
+    head = lines[0].split()
+    if len(head) < 3 or head[0] != str(PROTOCOL):
+        raise RelayError(HTTPStatus.PRECONDITION_FAILED)
+    _, operation, key, *tail = head
+    number = int(key)
+    now = monotonic()
+    with LOCK:
+        for code, room in list(ROOMS.items()):
+            if (room.guest and now - min(room.seen) > 18) or (not room.guest and now - room.created > 180):
+                del ROOMS[code]
+        if operation == "H" and not tail:
+            if not 0 <= number <= 2 or len(ROOMS) >= 300:
+                raise RelayError(HTTPStatus.SERVICE_UNAVAILABLE)
+            code = 100000 + randbelow(900000)
+            while code in ROOMS:
+                code = 100000 + randbelow(900000)
+            room = Room(number, randbits(32))
+            ROOMS[code] = room
+            return status(room, code, 0)
+        room = ROOMS.get(number)
+        if room is None:
+            raise RelayError(HTTPStatus.NOT_FOUND)
+        if operation == "J" and not tail:
+            if room.guest:
+                raise RelayError(HTTPStatus.CONFLICT)
+            room.guest = token_urlsafe(24)
+            room.seen = [now, now]
+            return status(room, number, 1)
+        if not tail or tail[0] not in (room.host, room.guest) or not tail[0]:
+            raise RelayError(HTTPStatus.FORBIDDEN)
+        seat = int(tail[0] == room.guest)
+        room.seen[seat] = now
+        if operation == "L":
+            del ROOMS[number]
+            return "OK"
+        if operation != "P" or len(tail) != 2:
+            raise RelayError(HTTPStatus.BAD_REQUEST)
+        if not room.guest:
+            return status(room, number, seat)
+        sequence = int(tail[1])
+        if seat == 0:
+            previous = room.frames[-1][0] if room.frames else 0
+            staged = []
+            for line in lines[1:]:
+                count, *events = map(int, line.split())
+                if count != previous + 1 or len(events) % 4 or len(events) > 120:
+                    raise RelayError(HTTPStatus.BAD_REQUEST)
+                for i in range(0, len(events), 4):
+                    if events[i] not in (0, 1) or not valid_action(events[i+1:i+4]):
+                        raise RelayError(HTTPStatus.BAD_REQUEST)
+                staged.append((count, line))
+                previous = count
+            room.frames.extend(staged)
+            pending = list(room.inputs)
+            room.inputs.clear()
+            return "\n".join([status(room, number, seat), *("A " + event for event in pending)])
+        if sequence < 0 or (room.frames and sequence < room.frames[0][0] - 1):
+            raise RelayError(HTTPStatus.CONFLICT)
+        events = []
+        for line in lines[1:]:
+            action = tuple(map(int, line.split()))
+            if not valid_action(action):
+                raise RelayError(HTTPStatus.BAD_REQUEST)
+            events.append(line)
+        room.inputs.extend(events)
+        return "\n".join([status(room, number, seat), *("F " + line for index, line in room.frames if index > sequence)])

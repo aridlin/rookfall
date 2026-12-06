@@ -77,7 +77,7 @@ On the title screen, tap the weapon or use Left/Right to cycle the loadout. Use 
 
 ## Appearance and Sandbox
 
-Open **Workshop → Skins** to preview and equip achievement rewards for the rook and each weapon. Settings include **Dark Mode** and **Mouse Look**. Mouse Look pulls the aim toward the cursor while the spider follows its normal ceiling path. It recenters if the rook is about to leave the frame. Pieces have a fifth, near-overhead view.
+Open **Workshop → Skins** to preview the standard rook and factory weapons, plus four locked rook styles and two alternate models per weapon. Each unlock shows the achievement it requires. Settings include **Dark Mode** and **Mouse Look**. Mouse Look pulls the aim toward the cursor while the spider follows its normal ceiling path. It recenters if the rook is about to leave the frame. Pieces have a fifth, near-overhead view.
 
 Beat the final difficulty (+20) to open **Sandbox** from the main menu. Open **Pause → Mod Menu** during a Sandbox run to grant upgrades or relics, add Marks, spawn pieces, skip floors, or toggle invulnerability. Sandbox runs have their own session and preserve your campaign save and progression.
 
@@ -96,12 +96,14 @@ Native builds fetch checksum-pinned Opus, opusfile and libogg source archives on
 
 The Linux download embeds SDL and uses glibc 2.29 or newer and the system's OpenGL ES driver. Make it executable after downloading with `chmod +x Rookfall-Linux-x64`, then run `./Rookfall-Linux-x64`. To reproduce the standalone build, set `SDL2_SOURCE` to the extracted SDL2 2.32.10 source and run `ports/linux/build-standalone.sh` with CMake, Python 3, and the Linux display, audio, and GLES development headers. Use `--version` to identify a desktop build and `--licenses` to read its bundled third-party notices.
 
+Buy **Brass Rating** in the Workshop for 36 Brass to see contextual ratings in solo upgrade drafts. It weighs recent health loss, healing, crowd pressure, and build synergies separately from rarity.
+
 ## Multiplayer preview
 
 - **Dungeon Co-op** gives two players a shared health bar, loot, and level-up decisions. Both can collect drops and fight. Stay together to keep both pieces on the spider's feed. Co-op runs preserve your solo campaign.
-- **Piece Duel** is first to three rounds. Choose from six pieces with different attack patterns, then ready up. Watch the attack markings or dodge during a wind-up.
+- **Piece Duel** is first to three rounds. Choose Pawn, Bishop, Pin Bishop, Sentry, Hopper, or Iron King. Space triggers the dungeon enemy’s own attack. Watch the wind-up, marked path, and recovery.
 - **Checker Siege** has two 3D boards. Build and improve six chess towers, then spend Marks to send Scout, Stack, or Crown checkers through the opposing defenses. Sends also raise recurring income. Choose **Split-screen Checker Siege** to play on one device.
-- The **Enemies** section of the Index animates enemy attacks and shows how to dodge or punish them.
+- The **Enemies** section of the Index opens by default and animates enemy attacks. The Arbiter has a **Dumbass Mode** for timing a checker throw. Misses cost 1 HP.
 
 Use WASD and Space for P1. Use arrow keys and right Shift for P2 in local matches. In Piece Duel or Checker Siege, use Q/Enter for the secondary action, E/L to change piece or tower, and R/O to select checker type. On a standard controller, use the stick or D-pad to move, A for the primary action, B for the secondary action or Back, X to change piece or tower, Y to select checker type, and Start to pause or leave. In an online room, each player can use the P1 controls on their own device.
 
@@ -113,11 +115,13 @@ Build the web runtime with `./build.sh web`, then run:
 python3 ports/rooms/serve.py --cloud-dir /path/to/private/rookfall-saves
 ```
 
-Open `http://127.0.0.1:8765/` in two browser profiles. In **Multiplayer → Online Rooms**, select a mode to get a six-digit code. Enter it in **Join by Code** in the other profile. This preview uses WebRTC and a shared fixed-tick simulation. Room codes work with the web preview. Native builds support local multiplayer and mapped controllers.
+Open `http://127.0.0.1:8765/` in a browser. In **Multiplayer → Online Rooms**, select a mode to get a six-digit code. Enter it in **Join by Code** on the other client. Browser, Linux, Windows, and Android use the same room relay.
 
-For a remote deployment, use an HTTPS reverse proxy and keep the cloud slot directory outside the web root. Set `ROOKFALL_ICE_SERVERS` to an ICE server array with a TURN relay to cover connections where direct WebRTC fails. Keep the backend slot directory on persistent storage. The standalone Python server is intended for development and private testing.
+Desktop builds use the `ROOKFALL_SERVER` environment variable to override the service address. Use `http://127.0.0.1:8765/` for a loopback test. Android uses the `rookfall_server` launch intent extra for an alternate HTTPS address. Linux uses the system libcurl runtime for cloud features.
 
-In browser **Settings → Cloud Save**, create a cloud slot after starting a solo run. Keep the private recovery key to link that slot on another browser. Linked devices upload changes automatically. If two devices change the same slot, the older revision is rejected. Restoring from the cloud first saves a local backup. Keep the server data directory and recovery key to retain access.
+For a remote deployment, use an HTTPS reverse proxy and keep the cloud slot directory on persistent storage outside the web root. The room relay and cloud saves use the same origin. The standalone Python server is intended for development and private testing.
+
+In **Settings → Cloud Save**, create a cloud slot after starting a solo run. Copy the private recovery key to link that slot on another device. Linked devices upload changes automatically. If two devices change the same slot, the older revision is rejected. Restoring from the cloud first saves a local backup. Keep the server data directory and recovery key to retain access.
 
 ## Benchmark on Linux
 

@@ -121,6 +121,7 @@ static bool submitSave(const Bytes& expected,Bytes data){
 static void pollSaveResult(){
  if(!saveQueue)return;
  auto result=saveQueue->takeResult();
+ if(result&&*result)nativeCloudChanged();
  if(result&&saveError!=!*result){saveError=!*result;renderRequested=true;}
 }
 #endif
