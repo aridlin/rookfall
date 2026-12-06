@@ -46,6 +46,7 @@ static void move(float &x,float &z,float dx,float dz,float radius){
  if(dx!=0&&dungeon.fits(x+dx,z,radius))x+=dx;
  if(dz!=0&&dungeon.fits(x,z+dz,radius))z+=dz;
 }
+#include "bursts.hpp"
 #include "court.hpp"
 #include "castle.hpp"
 static int pieceHealth(const Unit& unit,int floor,float clock,int difficulty){
@@ -79,7 +80,7 @@ static void addUnit(){
 #include "discoveries.hpp"
 #include "landmarks.hpp"
 extern "C" {
-void start(int weapon,unsigned seed,int difficulty=0){runWon=false;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();g={};rivetShot={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
+void start(int weapon,unsigned seed,int difficulty=0){runWon=false;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();g={};rivetShot={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
  court=Court{};court.seed=seed;drops.clear();dungeon.generate(seed);mint={};trial={};discoveries={};placeMint();placeTrial();placeDiscoveries();placeLandmarks();spawnCount=0;guardTimer=0;echoAt=-1;
  std::fill(ranks,ranks+UpgradeCount,0);std::fill(previousOffers,previousOffers+3,-1);std::fill(offers,offers+3,-1);
  recoil=0;g.hp=6;g.z=0;g.goal=3;g.level=1;g.mode=1;g.phase=5;
@@ -104,7 +105,7 @@ void promote(int choice){
  else if(id==Heartwood)++court.vitality;
  else if(id==Lodestone)++court.magnet;
  else carriedRelics|=1u<<id;
- resetCastle();++court.floor;court.captures=court.seals=court.issued=court.beat=0;
+ resetCastle();resetBursts();++court.floor;court.captures=court.seals=court.issued=court.beat=0;
  court.summoned=court.defeated=false;court.warning=court.strike=court.hurt=court.block=0;
  court.arrival=1.5f;court.target.clear();drops.clear();
  court.seed=court.seed*1664525u+1013904223u;dungeon.generate(court.seed);
@@ -128,12 +129,15 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
   if(court.floor>=3&&u.stun>0)amount=std::max(1,(amount+1)/2);
   else u.stun=.20f;
   u.hp-=amount;u.dust=.18f;
+  emitBurst(u.hp<=0?BurstKind::Royal:BurstKind::Heavy,u.x,.90f+u.y,u.z,{dx,dz});
   if(u.hp<=0){court.defeated=true;court.warning=court.strike=0;court.target.clear();
    u.dead=1.2f;g.kills++;g.score+=1500*court.floor;leaveDrop(Loot::Crown,u.x,u.z);}
   return;
  }
  if(u.maxHp<=0)u.maxHp=u.hp;
  u.hp-=amount;u.dust=.37f;
+ auto spark=checked?BurstKind::Check:u.hp<=0?BurstKind::Shatter:push>=4.f?BurstKind::Heavy:BurstKind::Steel;
+ emitBurst(spark,u.x,.68f+u.y,u.z,{dx,dz});
  const bool braced=elite(u)&&u.kind==2&&(u.wind>0||u.burst>0)&&!checked&&u.hp>0;
  if(!braced){u.wind=u.burst=0;u.vx=dx*push;u.vz=dz*push;u.stun=.38f+.035f*push;u.vy=lift;u.y=lift>0?.015f:0;}
  if(u.hp<=0){u.dead=1.2f;g.kills++;g.score+=u.kind?150:100;++court.captures;

@@ -5,7 +5,9 @@
 #include <iterator>
 enum Clip { HammerHit, ChairHit, CardThrow, Landing, Hurt, Wood, Bass, Tine, Reel, Stamp, FirstNote,
  Shutter=FirstNote+12, BoardMove, BoardReply, BoardMate, RepairPickup, SealPickup, IrisSlide,
- HammerDrive, ChairClang, CardCut, CardStick, CastleCue, AwardCue, RivetShotCue, RivetHitCue, ClipCount };
+ HammerDrive, ChairClang, CardCut, CardStick, CastleCue, AwardCue, RivetShotCue, RivetHitCue, DraftSlamCue, DraftCardCue, RoyalCardCue, DraftLockCue,
+ CastleCheckCue, RookDamageCue, RookGuardCue, BossArriveCue, BossBreakCue,
+ MintCashCue, RoomFindCue, TrialWinCue, SpoolImpactCue, MenuOpenCue, ClipCount };
 static std::vector<float> clips[ClipCount];
 static constexpr int cueSamples(float milliseconds){
  return int(milliseconds*audioSampleRate/1000.f+.5f);
@@ -91,10 +93,12 @@ static void decodeRecordings(){
  layer(SealPickup,FirstNote+9,17.5f,113.75f,.91f,.38f);
  layer(IrisSlide,Reel,0,68.125f,1.36f,.42f);
  layer(IrisSlide,Wood,36.875f,50,.82f,.42f);
- layer(HammerDrive,HammerHit,0,181,1.f,.82f);
+ layer(HammerDrive,HammerHit,0,159,.94f,.87f);
+ layer(HammerDrive,Bass,0,112,1.06f,.61f);
  layer(HammerDrive,ChairHit,4,66,.85f,.28f);
  layer(HammerDrive,Reel,36,65,1.15f,.23f);
- layer(ChairClang,ChairHit,0,117.5f,1.13f,.64f);
+ layer(ChairClang,ChairHit,0,92,1.19f,.86f);
+ layer(ChairClang,Wood,0,44,1.11f,.36f);
  layer(ChairClang,Reel,5,60,1.20f,.34f);
  layer(CardCut,CardThrow,0,77.5f,1.47f,.67f);
  layer(CardCut,CardThrow,19,46,.93f,.20f);
@@ -109,4 +113,45 @@ static void decodeRecordings(){
  layer(RivetShotCue,Bass,2,54,1.40f,.48f);
  layer(RivetHitCue,ChairHit,0,62,1.20f,.75f);
  layer(RivetHitCue,Wood,0,32,1.55f,.52f);
+ // Keep each transient distinct using cuts of the recorded latches, stamps,
+ // wood, metal and casino chips from the same CC0 sound bank.
+ layer(DraftSlamCue,Bass,0,147,.88f,.95f);
+ layer(DraftSlamCue,HammerHit,1,86,1.02f,.60f);
+ layer(DraftSlamCue,Wood,7,31,1.19f,.60f);
+ layer(DraftSlamCue,Reel,22,78,.92f,.27f);
+ layer(DraftCardCue,CardThrow,0,38,1.35f,.48f);
+ layer(DraftCardCue,Stamp,11,45,1.35f,.81f);
+ layer(RoyalCardCue,DraftCardCue,0,60,.93f,1.f);
+ layer(RoyalCardCue,Tine,7,145,1.17f,.83f);
+ layer(RoyalCardCue,Wood,0,33,.93f,.37f);
+ layer(DraftLockCue,Reel,0,61,1.12f,.64f);
+ layer(DraftLockCue,Wood,0,38,.85f,.68f);
+ layer(DraftLockCue,Tine,27,105,1.24f,.45f);
+ layer(CastleCheckCue,ChairHit,0,100,.87f,.82f);
+ layer(CastleCheckCue,Reel,5,45,1.43f,.50f);
+ layer(CastleCheckCue,Wood,0,38,1.37f,.40f);
+ layer(RookDamageCue,Hurt,0,130,.86f,.86f);
+ layer(RookDamageCue,Bass,0,97,1.08f,.52f);
+ layer(RookDamageCue,Wood,3,44,1.04f,.37f);
+ layer(RookGuardCue,Reel,0,58,1.42f,.57f);
+ layer(RookGuardCue,ChairHit,0,62,1.14f,.58f);
+ layer(BossArriveCue,Bass,0,240,.74f,.85f);
+ layer(BossArriveCue,Reel,28,101,.72f,.66f);
+ layer(BossArriveCue,HammerHit,49,135,.81f,.46f);
+ layer(BossBreakCue,HammerHit,0,134,.94f,.66f);
+ layer(BossBreakCue,ChairHit,12,100,.84f,.72f);
+ layer(BossBreakCue,Tine,47,158,.74f,.56f);
+ layer(MintCashCue,Stamp,0,58,1.34f,.78f);
+ layer(MintCashCue,Tine,6,109,1.36f,.61f);
+ layer(MintCashCue,Tine,36,125,.92f,.53f);
+ layer(RoomFindCue,Reel,0,56,1.10f,.46f);
+ layer(RoomFindCue,CardThrow,10,57,1.15f,.59f);
+ layer(RoomFindCue,Tine,39,103,.90f,.45f);
+ layer(TrialWinCue,Bass,0,134,1.08f,.61f);
+ layer(TrialWinCue,Tine,1,108,1.15f,.73f);
+ layer(TrialWinCue,Tine,46,129,1.53f,.52f);
+ layer(SpoolImpactCue,Reel,0,60,1.39f,.64f);
+ layer(SpoolImpactCue,ChairHit,3,56,1.52f,.59f);
+ layer(MenuOpenCue,CardThrow,0,52,.84f,.51f);
+ layer(MenuOpenCue,Reel,5,68,1.25f,.53f);
 }
