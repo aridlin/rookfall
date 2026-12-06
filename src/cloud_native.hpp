@@ -6,7 +6,10 @@
 struct NativeRoom {
  int seat=-1,code=0,sequence=0;
  std::string token;
- std::vector<std::array<int,4>> events;
+ std::vector<RoomAction> events;
+ std::vector<std::array<int,3>> inputBuffer;
+ int inputSequence=0;
+ std::future<ServiceReply> inputRequest;
  std::deque<std::string> outgoing;
  std::future<ServiceReply> request;
  float carried=0;
@@ -16,11 +19,23 @@ struct NativeRoom {
 static NativeRoom nativeRoom;
 static std::chrono::steady_clock::time_point serviceTime(){return std::chrono::steady_clock::now();}
 
+static void flushGuestInput(){
+ auto& room=nativeRoom;
+ if(room.seat!=1||room.inputRequest.valid()||room.inputBuffer.empty()||room.closing||room.token.empty())return;
+ size_t count=std::min<size_t>(32,room.inputBuffer.size());
+ std::string body="4 I "+std::to_string(room.code)+" "+room.token+" "+std::to_string(++room.inputSequence);
+ for(size_t i=0;i<count;++i){
+  auto& value=room.inputBuffer[i];
+  body+="\n"+std::to_string(value[0])+" "+std::to_string(value[1])+" "+std::to_string(value[2]);
+ }
+ room.inputBuffer.erase(room.inputBuffer.begin(),room.inputBuffer.begin()+count);
+ room.inputRequest=sendService("room-input",std::move(body));
+}
 static void openNativeRoom(int seat,int number){
  auto& room=nativeRoom;
- if(room.request.valid()){roomStateChanged(RoomFailed,0);return;}
+ if(room.request.valid()||room.inputRequest.valid()){roomStateChanged(RoomFailed,0);return;}
  room={};room.seat=seat;
- room.request=sendService("room-relay",std::string(seat==0?"3 H ":"3 J ")+std::to_string(number));
+ room.request=sendService("room-relay",std::string(seat==0?"4 H ":"4 J ")+std::to_string(number));
 }
 extern "C" void createRoom(int mode){openNativeRoom(0,mode);}
 extern "C" void joinRoom(int code){openNativeRoom(1,code);}
@@ -32,7 +47,10 @@ extern "C" void sendRoomInput(int operation,int code,int value){
  auto& room=nativeRoom;
  if(!room.started||room.closing)return;
  if(room.seat==1){
-  if(room.outgoing.size()<100)room.outgoing.push_back(std::to_string(operation)+" "+std::to_string(code)+" "+std::to_string(value));
+  if(operation==5||operation==6)room.inputBuffer.erase(std::remove_if(room.inputBuffer.begin(),room.inputBuffer.end(),
+    [operation](const auto& event){return event[0]==operation;}),room.inputBuffer.end());
+  if(room.inputBuffer.size()<110)room.inputBuffer.push_back({operation,code,value});
+  flushGuestInput();
  }else{
   if(operation==3||operation==6)room.events.erase(std::remove_if(room.events.begin(),room.events.end(),
     [operation](const auto& event){return event[0]==0&&event[1]==operation;}),room.events.end());
@@ -45,7 +63,7 @@ static bool nativeRoomReply(const ServiceReply& reply){
  std::istringstream packet(reply.body);
  char state=0;int mode=0;unsigned seed=0;
  if(!(packet>>state>>room.code>>room.token>>mode>>seed)||(state!='P'&&state!='W')||
-    room.token.size()!=32||room.code<100000||room.code>999999||mode<0||mode>2)return false;
+    room.token.size()!=32||room.code<100000||room.code>999999||mode<0||mode>5)return false;
  if(room.closing)return true;
  if(state=='W'){roomStateChanged(RoomWaiting,room.code);return true;}
  if(!room.started){room.started=true;startRoomGame(room.seat,mode,seed);}
@@ -57,14 +75,15 @@ static bool nativeRoomReply(const ServiceReply& reply){
   if(!(data>>tag>>a))return false;
   if(tag=='A'&&room.seat==0){
    if(!(data>>b>>c))return false;
-   if(room.events.size()<60)room.events.push_back({1,a,b,c});
+   if(room.events.size()<110)room.events.push_back({1,a,b,c});
   }else if(tag=='F'&&room.seat==1){
    if(a!=++room.sequence)return false;
+   std::vector<RoomAction> inputs;
    while(data>>a){
-    if(!(data>>b>>c>>d))return false;
-    applyRoomAction(a,b,c,d);
+    if(!(data>>b>>c>>d)||inputs.size()>=30)return false;
+    inputs.push_back({a,b,c,d});
    }
-   tickRoomGame();tickRoomGame();
+   if(!queueRoomFrame(std::move(inputs)))return false;
   }else return false;
  }
  return true;
@@ -73,17 +92,22 @@ static void pumpNativeRoom(float elapsed){
  auto& room=nativeRoom;
  if(room.seat<0)return;
  auto now=serviceTime();
+ if(serviceReady(room.inputRequest)){
+  auto reply=room.inputRequest.get();
+  if(reply.status!=200&&!room.closing){roomStateChanged(RoomEnded,0);room.closing=true;}
+ }
+ flushGuestInput();
  if(serviceReady(room.request)){
   auto reply=room.request.get();
   if(!nativeRoomReply(reply)&&!room.closing){
-   roomStateChanged(room.started?RoomEnded:reply.status==404||reply.status==409?RoomMissing:RoomFailed,0);
+   roomStateChanged(reply.status==412?RoomVersion:room.started?RoomEnded:reply.status==404||reply.status==409?RoomMissing:RoomFailed,0);
    room.closing=true;
   }
  }
  if(room.closing){
-  if(room.request.valid())return;
+  if(room.request.valid()||room.inputRequest.valid())return;
   if(!room.token.empty()){
-   room.request=sendService("room-relay","3 L "+std::to_string(room.code)+" "+room.token);
+   room.request=sendService("room-relay","4 L "+std::to_string(room.code)+" "+room.token);
    room.token.clear();room.seat=-1;
   }else room={};
   return;
@@ -107,10 +131,10 @@ static void pumpNativeRoom(float elapsed){
   }
  }
  if(!room.request.valid()&&!room.token.empty()&&now>=room.poll){
-  std::string body="3 P "+std::to_string(room.code)+" "+room.token+" "+std::to_string(room.sequence);
+  std::string body="4 P "+std::to_string(room.code)+" "+room.token+" "+std::to_string(room.sequence);
   for(int n=0;n<60&&!room.outgoing.empty();++n){body+='\n';body+=room.outgoing.front();room.outgoing.pop_front();}
   room.request=sendService("room-relay",std::move(body));
-  room.poll=now+std::chrono::milliseconds(room.started?42:320);
+  room.poll=now+std::chrono::milliseconds(room.started?20:300);
  }
 }
 
@@ -150,7 +174,7 @@ static bool unpackCloudHex(const std::string& hex,Bytes& bytes){
 }
 static std::string nativeSnapshot(){
  std::string data=saveHex(readSlot());
- int fields[]={accent,sound,best,ditherIndex+1,perf.enabled,soundtrack,accessibilityMode,
+ int fields[]={accent,sound,best,ditherIndex+1,perf.enabled,soundtrack,accessibilityFlags(),
   int(learnedCues),darkMode,rookStyle,int(weaponStylesPacked),mouseLook};
  data+='\n';
  for(size_t i=0;i<std::size(fields);++i){if(i)data+=' ';data+=std::to_string(fields[i]);}
@@ -208,7 +232,7 @@ static bool applyNativeSnapshot(const std::string& snapshot){
  if(starting==SpoolSlot&&!spoolUnlocked)starting=Hammer;
  accent=std::clamp(fields[0],0,accentCount-1);sound=fields[1]!=0;best=std::max(0,fields[2]);
  ditherIndex=std::clamp(fields[3],1,6)-1;perf.enabled=fields[4]!=0;soundtrack=loadSoundtrack(fields[5]);
- accessibilityMode=fields[6]!=0;learnedCues=unsigned(fields[7])&lessonMask;darkMode=fields[8]!=0;
+ loadAccessibilityFlags(fields[6]);learnedCues=unsigned(fields[7])&lessonMask;darkMode=fields[8]!=0;
  loadCosmetics(fields[9],unsigned(fields[10]));mouseLook=fields[11]!=0;
  suppressCloudTrack=true;savePrefs();suppressCloudTrack=false;
  resetHit();refreshSoundtrack();return true;
@@ -282,7 +306,8 @@ static bool nativeServicesActive(){
 }
 static void nativeServicesShutdown(){
  if(nativeRoom.request.valid())nativeRoom.request.wait();
+ if(nativeRoom.inputRequest.valid())nativeRoom.inputRequest.wait();
  if(!nativeRoom.token.empty())
-  sendService("room-relay","3 L "+std::to_string(nativeRoom.code)+" "+nativeRoom.token).wait();
+  sendService("room-relay","4 L "+std::to_string(nativeRoom.code)+" "+nativeRoom.token).wait();
  if(cloudRequest.valid())cloudRequest.wait();
 }

@@ -13,7 +13,9 @@ static constexpr SoundtrackChoice soundtracks[]={
 };
 static constexpr int soundtrackCount=sizeof soundtracks/sizeof soundtracks[0];
 static constexpr int defaultSoundtrack=3;
-static constexpr int lineTrack=soundtrackCount;
+static constexpr int lineTrack=soundtrackCount,shopTrack=lineTrack+1;
+static constexpr char shopMusicFile[]="music-shop.ogg";
+static constexpr float shopMusicGain=.39f;
 static constexpr char lineMusicFile[]="adventurelinemusic.mp3";
 static constexpr int lineMusicLimit=12*1024*1024;
 static constexpr float soundtrackGain=.52f;

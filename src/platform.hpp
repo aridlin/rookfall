@@ -42,7 +42,7 @@ void playClip(int id,float gain){webClip(id,clips[id].data(),clips[id].size(),au
 EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume),{
  const file=UTF8ToString(filename);
  Module.trackShouldPlay=!!playing;
- const lane=file==='@line'?'line':'regular';
+ const lane=file==='@line'?'line':file==='music-shop.ogg'?'shop':'regular';
  const players=Module.trackPlayers||=(Object.create(null));
  if(Module.trackPlayer&&Module.trackPlayer!==players[lane])Module.trackPlayer.pause();
  if(!file){
@@ -78,7 +78,7 @@ EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume),{
 });
 static void setSoundtrack(int track,bool playing){
  if(playing)webWake();
- webSoundtrack(track==lineTrack?"@line":soundtracks[track].file,playing,soundtrackGain);
+ webSoundtrack(track==lineTrack?"@line":track==shopTrack?shopMusicFile:soundtracks[track].file,playing,track==shopTrack?shopMusicGain:soundtrackGain);
 }
 EM_JS(void,webLineMusic,(int choose,int limit),{
  const apply=file=>{
@@ -117,7 +117,7 @@ static void chooseLineMusic(){webLineMusic(1,lineMusicLimit);}
 EM_JS(int,readPref,(int n),{try{return Number(localStorage.getItem('rookfall.cpp.'+n)?? (n===1?1:n===5?-1:0))|0;}catch(e){return n===1?1:n===5?-1:0;}});
 EM_JS(void,writePref,(int n,int value),{try{localStorage.setItem('rookfall.cpp.'+n,value);}catch(e){}});
 EM_JS(void,cloudPreferencesChanged,(),{globalThis.rookCloud?.changed();});
-void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);writePref(6,accessibilityMode);writePref(7,int(learnedCues));writePref(8,darkMode);writePref(9,rookStyle);writePref(10,int(weaponStylesPacked));writePref(11,mouseLook);cloudPreferencesChanged();}
+void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);writePref(6,accessibilityFlags());writePref(7,int(learnedCues));writePref(8,darkMode);writePref(9,rookStyle);writePref(10,int(weaponStylesPacked));writePref(11,mouseLook);cloudPreferencesChanged();}
 EM_JS(int,slotLength,(),{
  try{
   let hex=localStorage.getItem('rookfall.run.1')||"";
@@ -190,7 +190,7 @@ EMSCRIPTEN_KEEPALIVE void gameResize(double width,double height){webWidth=width;
 EMSCRIPTEN_KEEPALIVE void gameWake(){renderRequested=true;refreshSoundtrack();}
 EMSCRIPTEN_KEEPALIVE void gameBlur(){
  cancelSandboxChord();
- if(onlineMatch())sendRoomInput(4,0,0);
+ if(onlineMatch())roomFocusLost();
  else{clearInput();pauseRun();}
  refreshSoundtrack(false);
 }
@@ -199,6 +199,12 @@ EMSCRIPTEN_KEEPALIVE void gameRoomStatus(int status,int code){roomStateChanged(s
 EMSCRIPTEN_KEEPALIVE void gameRoomStart(int seat,int mode,unsigned seed){startRoomGame(seat,mode,seed);}
 EMSCRIPTEN_KEEPALIVE void gameRoomAction(int seat,int operation,int code,int value){applyRoomAction(seat,operation,code,value);}
 EMSCRIPTEN_KEEPALIVE void gameRoomTick(){tickRoomGame();}
+EMSCRIPTEN_KEEPALIVE void gameRoomBufferAction(int seat,int operation,int code,int value){
+ if(roomFrameActions.size()<30)roomFrameActions.push_back({seat,operation,code,value});
+}
+EMSCRIPTEN_KEEPALIVE int gameRoomBufferFrame(){
+ bool buffered=queueRoomFrame(std::move(roomFrameActions));roomFrameActions.clear();return buffered;
+}
 EMSCRIPTEN_KEEPALIVE float gameValue(int i){
  if(i==18||i==19){
   const Drop* goal=nullptr;float bestDistance=1e6f;
@@ -318,7 +324,7 @@ int main(){
  emscripten_webgl_make_context_current(webContext);
  emscripten_set_webglcontextlost_callback("#canvas",nullptr,false,loseWebContext);
  emscripten_set_webglcontextrestored_callback("#canvas",nullptr,false,restoreWebContext);
- accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;soundtrack=loadSoundtrack(readPref(5));accessibilityMode=readPref(6)!=0;learnedCues=unsigned(readPref(7))&lessonMask;darkMode=readPref(8)!=0;loadCosmetics(readPref(9),unsigned(readPref(10)));mouseLook=readPref(11)!=0;int di=readPref(3);if(di>=1&&di<=6)ditherIndex=di-1;
+ accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;soundtrack=loadSoundtrack(readPref(5));loadAccessibilityFlags(readPref(6));learnedCues=unsigned(readPref(7))&lessonMask;darkMode=readPref(8)!=0;loadCosmetics(readPref(9),unsigned(readPref(10)));mouseLook=readPref(11)!=0;int di=readPref(3);if(di>=1&&di<=6)ditherIndex=di-1;
  touch=EM_ASM_INT({return navigator.maxTouchPoints>0;});initGame();loadSlot();bindInput();webLineMusic(0,lineMusicLimit);fw=0;
  emscripten_request_animation_frame_loop(frameWeb,nullptr);return 0;
 }
@@ -337,10 +343,11 @@ int main(){
 #include <ctime>
 #ifndef ROOK_BENCH
 extern "C" {
-extern const unsigned char rook_music_lofi[],rook_music_rush[],rook_music_breakcore[],rook_music_jazz[],rook_music_line[];
-extern const int rook_music_lofi_size,rook_music_rush_size,rook_music_breakcore_size,rook_music_jazz_size,rook_music_line_size;
+extern const unsigned char rook_music_lofi[],rook_music_rush[],rook_music_breakcore[],rook_music_jazz[],rook_music_line[],rook_music_shop[];
+extern const int rook_music_lofi_size,rook_music_rush_size,rook_music_breakcore_size,rook_music_jazz_size,rook_music_line_size,rook_music_shop_size;
 }
 static MusicBytes musicBytes(int track){
+ if(track==shopTrack)return {rook_music_shop,rook_music_shop_size};
  if(track==lineTrack){
   const auto imported=lineMusicBytes();
   return imported.data?imported:MusicBytes{rook_music_line,rook_music_line_size};
@@ -474,7 +481,7 @@ static void chooseLineMusic(){
 #endif
 void savePrefs(){
  if(FILE* f=fopen(prefs().c_str(),"w")){
-  fprintf(f,"%d %d %d %d %d %d %d %d %d %u %d %d %u %d\n",accent,sound,best,ditherIndex,perf.enabled,soundtrack,frameSync,borderless,accessibilityMode,learnedCues,darkMode,rookStyle,weaponStylesPacked,mouseLook);
+  fprintf(f,"%d %d %d %d %d %d %d %d %d %u %d %d %u %d\n",accent,sound,best,ditherIndex,perf.enabled,soundtrack,frameSync,borderless,accessibilityFlags(),learnedCues,darkMode,rookStyle,weaponStylesPacked,mouseLook);
   fclose(f);nativeCloudChanged();
  }
 }
@@ -510,7 +517,7 @@ static void loadDesktopPrefs(){
   int dark=0,rook=0,mouse=0;
   if(fscanf(f,"%d%d%d%d%d%d%d%d%d%u%d%d%u%d",&a,&s,&b,&d,&graph,&m,&sync,&full,&access,&lessons,&dark,&rook,&weaponLook,&mouse)>=3){
    accent=std::clamp(a,0,accentCount-1);sound=s!=0;best=b;ditherIndex=std::clamp(d,0,5);
-   perf.enabled=graph!=0;soundtrack=loadSoundtrack(m);frameSync=sync!=0;borderless=full!=0;accessibilityMode=access!=0;learnedCues=lessons&lessonMask;
+   perf.enabled=graph!=0;soundtrack=loadSoundtrack(m);frameSync=sync!=0;borderless=full!=0;loadAccessibilityFlags(access);learnedCues=lessons&lessonMask;
    darkMode=dark!=0;loadCosmetics(rook,weaponLook);mouseLook=mouse!=0;
   }
   fclose(f);
@@ -630,7 +637,7 @@ int main(int argc,char** argv){
     renderRequested=true;
     if(e.window.event==SDL_WINDOWEVENT_DISPLAY_CHANGED)interval=presentInterval();
     if(e.window.event==SDL_WINDOWEVENT_LEAVE)mouseAim={};
-    if(e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){fingers.clear();hasPrimaryFinger=false;cancelSandboxChord();if(onlineMatch())sendRoomInput(4,0,0);else{clearInput();pauseRun();}refreshSoundtrack(false);}
+    if(e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){fingers.clear();hasPrimaryFinger=false;cancelSandboxChord();if(onlineMatch())roomFocusLost();else{clearInput();pauseRun();}refreshSoundtrack(false);}
     if(e.window.event==SDL_WINDOWEVENT_FOCUS_GAINED){loadLineMusic(lineMusicPath());refreshSoundtrack();}
    }
    if(e.type==SDL_KEYDOWN||e.type==SDL_KEYUP){

@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Apache/PHP adapter for the same wire format as the development service.
 // Install in a versioned directory under public_html/rookfall and route
 // room-relay, cloud-slot, and cloud-save to this file.
-const PROTOCOL = 3;
+const PROTOCOL = 4;
 const ROOM_LIMIT = 24576;
 const CLOUD_LIMIT = 143360;
 
@@ -33,8 +33,9 @@ function state(string $path, callable $change, bool $readOnly = false) {
     if ($lock === false || !flock($lock, $readOnly ? LOCK_SH : LOCK_EX)) reject(503);
     try {
         $current = is_file($path) ? json_decode(file_get_contents($path), true, 32, JSON_THROW_ON_ERROR) : [];
+        $previous = $current;
         $result = $change($current);
-        if (!$readOnly) {
+        if (!$readOnly && $current !== $previous) {
             $temporary = tempnam(dirname($path), '.rook-');
             if ($temporary === false) reject(503);
             try {
@@ -100,19 +101,20 @@ function relay(string $root, string $body): string {
     $lines = preg_split('/\r?\n/', rtrim($body, "\r\n"));
     if (!$lines || count($lines) > 85) reject(400);
     $head = fields(array_shift($lines));
-    if (count($head) < 3 || $head[0] !== (string)PROTOCOL) reject(412);
+    if (count($head) < 3 || !in_array($head[0],['3',(string)PROTOCOL],true)) reject(412);
+    $version = (int)$head[0];
     $operation = $head[1];
     $number = integer($head[2]);
     $now = time();
     if ($operation === 'H') {
-        if (count($head) !== 3 || $lines || $number < 0 || $number > 2) reject(400);
+        if (count($head) !== 3 || $lines || $number < 0 || $number > ($version===3?2:5)) reject(400);
         rate($root, 'rooms', 16, 45);
         for ($attempt = 0; $attempt < 8; ++$attempt) {
             $code = random_int(100000, 999999);
-            $result = state(roomPath($root, $code), function (array &$rooms) use ($code, $number, $now): string {
+            $result = state(roomPath($root, $code), function (array &$rooms) use ($code, $number, $now, $version): string {
                 pruneRooms($rooms, $now);
                 if (isset($rooms[$code]) || count($rooms) >= 12) return '';
-                $room = ['mode'=>$number, 'seed'=>random_int(0,4294967295), 'host'=>token(24),
+                $room = ['protocol'=>$version,'mode'=>$number, 'seed'=>random_int(0,4294967295), 'host'=>token(24),
                     'guest'=>'', 'created'=>$now, 'seen'=>[$now,$now], 'frames'=>[], 'inputs'=>[]];
                 $rooms[$code] = $room;
                 return replyRoom($room, $code, 0);
@@ -123,10 +125,11 @@ function relay(string $root, string $body): string {
     }
     if ($number < 100000 || $number > 999999) reject(404);
     if ($operation === 'J' && count($head) === 3 && !$lines) rate($root, 'rooms', 16, 45);
-    return state(roomPath($root, $number), function (array &$rooms) use ($operation, $head, $number, $lines, $now): string {
+    return state(roomPath($root, $number), function (array &$rooms) use ($operation, $head, $number, $lines, $now, $version): string {
         pruneRooms($rooms, $now);
         if (!isset($rooms[$number])) reject(404);
         $room =& $rooms[$number];
+        if (($room['protocol'] ?? 3) !== $version) reject(412);
         if ($operation === 'J' && count($head) === 3 && !$lines) {
             if ($room['guest'] !== '') reject(409);
             $room['guest'] = token(24);
@@ -138,6 +141,20 @@ function relay(string $root, string $body): string {
         if (hash_equals($room['host'], $access)) $seat = 0;
         elseif ($room['guest'] !== '' && hash_equals($room['guest'], $access)) $seat = 1;
         else reject(403);
+        if ($operation === 'I' && $version===4 && $seat===1 && count($head)===5) {
+            $batch=integer($head[4]);
+            $previous=$room['inputSeq'] ?? 0;
+            if ($batch<=$previous) return 'OK';
+            if ($batch!==$previous+1 || !$lines || count($lines)>32) reject(400);
+            foreach ($lines as $line) {
+                if (!validAction(array_map('integer',fields($line)))) reject(400);
+                $room['inputs'][]=$line;
+            }
+            if (count($room['inputs'])>140) reject(429);
+            $room['inputSeq']=$batch;
+            $room['seen'][1]=$now;
+            return 'OK';
+        }
         if ($operation === 'L' && count($head) === 4 && !$lines) {
             unset($rooms[$number]);
             return 'OK';
@@ -248,16 +265,16 @@ header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 header('Content-Type: '.($json ? 'application/json' : 'text/plain; charset=us-ascii'));
 try {
-    if (!in_array($route,['room-relay','cloud-save','cloud-slot'],true)) reject(404);
+    if (!in_array($route,['room-relay','room-input','cloud-save','cloud-slot'],true)) reject(404);
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {header('Allow: POST');reject(405);}
     if ($json && strtolower(trim(explode(';',$_SERVER['CONTENT_TYPE'] ?? '')[0])) !== 'application/json') reject(415);
-    $limit = $route === 'room-relay' ? ROOM_LIMIT : CLOUD_LIMIT;
+    $limit = in_array($route,['room-relay','room-input'],true) ? ROOM_LIMIT : CLOUD_LIMIT;
     $body = file_get_contents('php://input',false,null,0,$limit+1);
     if (!$body || strlen($body)>$limit) reject(413);
     umask(0077);
     $root = getenv('ROOKFALL_DATA_DIR') ?: dirname(__DIR__,3) . '/.rookfall-service-v3';
     if (!is_dir($root) && !mkdir($root,0700,true) && !is_dir($root)) reject(503);
-    if ($route === 'room-relay') echo relay($root,$body);
+    if ($route === 'room-relay' || $route === 'room-input') echo relay($root,$body);
     elseif ($route === 'cloud-slot') echo cloudWire($root,$body);
     else {
         $request = json_decode($body,true,16,JSON_THROW_ON_ERROR);

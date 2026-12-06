@@ -116,7 +116,7 @@ public:
   if(!playing){playing=true;fade=0;}
   const float step=float(sourceRate)/rate;
   for(int i=0;i<frames;i++){
-   float gain=soundtrackGain*float(std::min(fade,256u))/256.f;
+   float gain=(track==shopTrack?shopMusicGain:soundtrackGain)*float(std::min(fade,256u))/256.f;
    if(fade<256)++fade;
    out[2*i]+=(current.left+(next.left-current.left)*fraction)*gain;
    out[2*i+1]+=(current.right+(next.right-current.right)*fraction)*gain;
@@ -128,15 +128,16 @@ public:
 // Keep decoded lookahead and the resampler cursor with each source. Switching
 // or pausing never consumes samples from the inactive voice.
 class MusicStream {
- MusicVoice regular,line;
+ MusicVoice regular,line,shop;
 public:
- void reset(){regular.reset();line.reset();}
+ void reset(){regular.reset();line.reset();shop.reset();}
  void replaceLine(){line.reset();}
  void mix(float* out,int frames,int rate){
   const int wanted=musicRequest.load(std::memory_order_relaxed);
-  if(wanted<=0){regular.pause();line.pause();}
-  else if(wanted==lineTrack){regular.pause();line.mix(out,frames,rate,wanted);}
-  else {line.pause();regular.mix(out,frames,rate,wanted);}
+  if(wanted<=0){regular.pause();line.pause();shop.pause();}
+  else if(wanted==lineTrack){regular.pause();shop.pause();line.mix(out,frames,rate,wanted);}
+  else if(wanted==shopTrack){regular.pause();line.pause();shop.mix(out,frames,rate,wanted);}
+  else {line.pause();shop.pause();regular.mix(out,frames,rate,wanted);}
  }
 };
 static MusicStream musicStream;

@@ -7,7 +7,7 @@ from secrets import randbelow, randbits, token_urlsafe
 from threading import Lock
 from time import monotonic
 
-PROTOCOL = 3
+PROTOCOL = 4
 LOCK = Lock()
 ROOMS = {}
 
@@ -21,6 +21,8 @@ class RelayError(Exception):
 class Room:
     mode: int
     seed: int
+    protocol: int = 4
+    input_seq: int = 0
     host: str = field(default_factory=lambda: token_urlsafe(24))
     guest: str = ""
     created: float = field(default_factory=monotonic)
@@ -52,9 +54,10 @@ def relay(body):
     if not lines or len(lines) > 85:
         raise RelayError(HTTPStatus.BAD_REQUEST)
     head = lines[0].split()
-    if len(head) < 3 or head[0] != str(PROTOCOL):
+    if len(head) < 3 or head[0] not in ("3", str(PROTOCOL)):
         raise RelayError(HTTPStatus.PRECONDITION_FAILED)
-    _, operation, key, *tail = head
+    version, operation, key, *tail = head
+    version = int(version)
     number = int(key)
     now = monotonic()
     with LOCK:
@@ -62,17 +65,19 @@ def relay(body):
             if (room.guest and now - min(room.seen) > 18) or (not room.guest and now - room.created > 180):
                 del ROOMS[code]
         if operation == "H" and not tail:
-            if not 0 <= number <= 2 or len(ROOMS) >= 300:
+            if not 0 <= number <= (2 if version==3 else 5) or len(ROOMS) >= 300:
                 raise RelayError(HTTPStatus.SERVICE_UNAVAILABLE)
             code = 100000 + randbelow(900000)
             while code in ROOMS:
                 code = 100000 + randbelow(900000)
-            room = Room(number, randbits(32))
+            room = Room(number, randbits(32), version)
             ROOMS[code] = room
             return status(room, code, 0)
         room = ROOMS.get(number)
         if room is None:
             raise RelayError(HTTPStatus.NOT_FOUND)
+        if room.protocol != version:
+            raise RelayError(HTTPStatus.PRECONDITION_FAILED)
         if operation == "J" and not tail:
             if room.guest:
                 raise RelayError(HTTPStatus.CONFLICT)
@@ -83,6 +88,20 @@ def relay(body):
             raise RelayError(HTTPStatus.FORBIDDEN)
         seat = int(tail[0] == room.guest)
         room.seen[seat] = now
+        if operation == "I" and version == 4 and seat == 1 and len(tail) == 2:
+            batch = int(tail[1])
+            if batch <= room.input_seq:
+                return "OK"
+            if batch != room.input_seq + 1 or not 1 <= len(lines) - 1 <= 32:
+                raise RelayError(HTTPStatus.BAD_REQUEST)
+            actions = lines[1:]
+            if not all(valid_action(tuple(map(int, line.split()))) for line in actions):
+                raise RelayError(HTTPStatus.BAD_REQUEST)
+            if len(room.inputs) + len(actions) > 140:
+                raise RelayError(HTTPStatus.TOO_MANY_REQUESTS)
+            room.inputs.extend(actions)
+            room.input_seq = batch
+            return "OK"
         if operation == "L":
             del ROOMS[number]
             return "OK"

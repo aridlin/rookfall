@@ -130,8 +130,9 @@ static ServiceReply nativePost(const std::string& url,const std::string& data){
   void (*release)(void*)=nullptr;
   ~Connection(){if(value)release(value);}
  };
- static Connection relay,cloud;
- auto& handle=url.size()>=10&&url.compare(url.size()-10,10,"room-relay")==0?relay:cloud;
+ static Connection relay,control,cloud;
+ const auto suffix=url.substr(url.find_last_of('/')+1);
+ auto& handle=suffix=="room-relay"?relay:suffix=="room-input"?control:cloud;
  std::lock_guard<std::mutex> guard(handle.mutex);
  if(!handle.value){handle.value=curl.init();handle.release=curl.release;}
  if(!handle.value)return {};

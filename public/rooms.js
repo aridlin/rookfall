@@ -1,12 +1,12 @@
 (() => {
-  const opening = 1, waiting = 2, connecting = 3, missing = 4, failure = 5, ended = 6;
-  const protocol = 3;
+  const opening = 1, waiting = 2, connecting = 3, missing = 4, failure = 5, ended = 6, update = 7;
+  const protocol = 4, frameMs = 1000 / 30;
   let match = null;
 
   function status(state, code = 0) { Module._gameRoomStatus(state, code); }
 
-  function post(message, options = {}) {
-    return fetch(new URL("room-relay", location.href), {
+  function post(message, options = {}, endpoint = "room-relay") {
+    return fetch(new URL(endpoint, location.href), {
       method: "POST", headers: {"Content-Type": "text/plain"}, body: protocol + " " + message, ...options,
     }).then(response => {
       if (!response.ok) throw Object.assign(new Error("Room request failed"), {status: response.status});
@@ -23,6 +23,10 @@
     status(state);
   }
 
+  function roomError(room, error) {
+    close(room,error.status===412?update:room.started?ended:error.status===404||error.status===409?missing:failure);
+  }
+
   function apply(room, reply) {
     if (match !== room) return;
     const [head, ...lines] = reply.trim().split("\n");
@@ -34,67 +38,90 @@
     if (kind === "W") { status(waiting, room.code); return; }
     if (!room.started) {
       room.started = true;
+      room.clock = performance.now();
       Module._gameRoomStart(room.seat, +mode, +seed);
     }
     for (const line of lines) {
       const [tag, ...values] = line.split(" ");
       const data = values.map(Number);
-      if (tag === "A" && room.seat === 0 && data.length === 3 && room.events.length < 60) room.events.push([1, ...data]);
+      if (tag === "A" && room.seat === 0 && data.length === 3 && room.events.length < 110) room.events.push([1, ...data]);
       if (tag === "F" && room.seat === 1) {
         const [sequence, ...events] = data;
         if (sequence !== ++room.frames || events.length % 4) throw new Error("Missing match frame");
-        for (let i = 0; i < events.length; i += 4) Module._gameRoomAction(...events.slice(i, i + 4));
-        Module._gameRoomTick();
-        Module._gameRoomTick();
+        for (let i = 0; i < events.length; i += 4) Module._gameRoomBufferAction(...events.slice(i, i + 4));
+        if (!Module._gameRoomBufferFrame()) throw new Error("Replay backlog exceeded");
       }
     }
   }
 
-  async function poll(room, message) {
-    try {
-      apply(room, await post(message, {signal: room.abort.signal}));
-      if (match !== room) return;
-      room.timer = setTimeout(() => {
-        let data = room.send.splice(0, 60).join("\n");
-        poll(room, `P ${room.code} ${room.token} ${room.frames}` + (data ? "\n" + data : ""));
-      }, room.started ? 34 : 320);
-    } catch (error) {
-      close(room, room.started ? ended : error.status === 404 || error.status === 409 ? missing : failure);
-    }
-  }
-
-  function open(seat, number) {
-    if (match) close(match, ended);
-    const room = {seat, abort: new AbortController(), frames: 0, events: [], send: [], carry: 0, started: false};
-    match = room;
-    status(seat === 0 ? opening : connecting, seat === 0 ? 0 : number);
-    poll(room, (seat === 0 ? "H " : "J ") + number);
-  }
-
-  function input(op, key, value) {
-    const room = match;
-    if (!room?.started) return;
-    if (room.seat === 1) {
-      if (room.send.length < 100) room.send.push(`${op} ${key} ${value}`);
-    } else {
-      if (op === 3 || op === 6) room.events = room.events.filter(item => item[0] !== 0 || item[1] !== op);
-      if (room.events.length < 100) room.events.push([0, op, key, value]);
-    }
-  }
-
-  function pump(elapsed) {
-    const room = match;
-    if (!room?.started || room.seat !== 0) return;
-    room.carry += Math.max(0, Math.min(elapsed, .10));
-    const interval = 1 / 30;
-    while (room.carry >= interval && room.send.length < 85) {
-      room.carry -= interval;
+  function advanceHost(room, now) {
+    if (!room?.started || room.seat !== 0 || match !== room) return;
+    room.carry = Math.min(280, room.carry + Math.max(0, Math.min(now - room.clock, 220)));
+    room.clock = now;
+    while (room.carry >= frameMs && room.send.length < 90 && match === room) {
+      room.carry -= frameMs;
       const batch = room.events.splice(0, 30);
       room.send.push([++room.frames, ...batch.flat()].join(" "));
       for (const event of batch) Module._gameRoomAction(...event);
       Module._gameRoomTick(); Module._gameRoomTick();
     }
   }
+
+  async function poll(room, message) {
+    const start = performance.now();
+    try {
+      apply(room, await post(message, {signal: room.abort.signal}));
+      if (match !== room) return;
+      const delay = room.started ? Math.max(0,21-(performance.now()-start)) : 300;
+      room.timer = setTimeout(() => {
+        advanceHost(room,performance.now());
+        if (match !== room) return;
+        const data = room.send.splice(0, 55).join("\n");
+        poll(room, `P ${room.code} ${room.token} ${room.frames}` + (data ? "\n" + data : ""));
+      }, delay);
+    } catch (error) {
+      roomError(room,error);
+    }
+  }
+
+  function open(seat, number) {
+    if (match) close(match, ended);
+    const room = {seat, abort: new AbortController(), frames: 0, events: [], send: [], inputs: [],
+      sending: false, inputSeq: 0, carry: 0, started: false};
+    match = room;
+    status(seat === 0 ? opening : connecting, seat === 0 ? 0 : number);
+    poll(room, (seat === 0 ? "H " : "J ") + number);
+  }
+
+  async function sendGuest(room) {
+    if (room.sending || !room.inputs.length || match !== room) return;
+    room.sending = true;
+    const pending = room.inputs.splice(0,32).map(item=>item.join(" ")).join("\n");
+    const message = `I ${room.code} ${room.token} ${++room.inputSeq}\n${pending}`;
+    try {
+      await post(message,{signal:room.abort.signal},"room-input");
+    } catch(error) {
+      roomError(room,error);
+    } finally {
+      room.sending = false;
+      if (match === room && room.inputs.length) setTimeout(()=>sendGuest(room),0);
+    }
+  }
+
+  function input(op, key, value) {
+    const room = match;
+    if (!room?.started) return;
+    if (room.seat === 1) {
+      if (op === 5 || op === 6) room.inputs = room.inputs.filter(item=>item[0]!==op);
+      if (room.inputs.length < 100) room.inputs.push([op,key,value]);
+      sendGuest(room);
+    } else {
+      if (op === 3 || op === 6) room.events = room.events.filter(item => item[0] !== 0 || item[1] !== op);
+      if (room.events.length < 120) room.events.push([0, op, key, value]);
+    }
+  }
+
+  function pump() {advanceHost(match,performance.now());}
 
   const leave = () => close(match, ended);
   window.addEventListener("pagehide", leave);

@@ -49,6 +49,7 @@ static void resetArbiter(){
 }
 static void openArbiter(){
  resetArbiter();checkerThrow={};
+ checkerThrow.active=onlineMatch()?onlineDumbassMode:dumbassMode;
  show(Screen::Puzzle);
  if(sound)playClip(IrisSlide,.64f);
 }
@@ -140,7 +141,6 @@ static void arbiterPress(int square){
   else if(square==arbiterThrowButton)throwChecker();
   return;
  }
- if(square==arbiterThrowModeButton){if(a.turn==ArbiterTurn::White)changeCheckerMode();return;}
  if(square==arbiterExitButton){leaveArbiter();return;}
  if(a.turn!=ArbiterTurn::White)return;
  if(square==arbiterHintButton){
@@ -179,10 +179,9 @@ static void arbiterKey(int key){
  auto& a=arbiter;
  if(checkerThrow.active){
   if(key==4)throwChecker();
-  if(key==5||key==12)changeCheckerMode();
+  if(key==5)changeCheckerMode();
   return;
  }
- if(key==12){arbiterPress(arbiterThrowModeButton);return;}
  if(key==4)arbiterPress(a.cursor);
  else if(key==5){if(a.selected>=0)a.selected=-1;else leaveArbiter();}
  else if(key==11)arbiterPress(arbiterHintButton);

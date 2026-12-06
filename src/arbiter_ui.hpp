@@ -211,13 +211,11 @@ static void arbiterScene(){
  float buttonY=wide?statusY+37:statusY+20;
  if(wide){
   button(arbiterHintButton,infoX,buttonY,infoW,"HINT / -1 HP");
-  button(arbiterThrowModeButton,infoX,buttonY+29,infoW,"DUMBASS MODE");
-  button(arbiterExitButton,infoX,buttonY+58,infoW,"SAVE AND QUIT");
+  button(arbiterExitButton,infoX,buttonY+31,infoW,"SAVE AND QUIT");
  }else{
-  float third=(infoW-6)/3;
-  button(arbiterHintButton,infoX,buttonY,third,"HINT / -1 HP");
-  button(arbiterThrowModeButton,infoX+third+3,buttonY,third,"DUMBASS MODE");
-  button(arbiterExitButton,infoX+2*(third+3),buttonY,third,"SAVE AND QUIT");
+  float half=(infoW-4)*.5f;
+  button(arbiterHintButton,infoX,buttonY,half,"HINT / -1 HP");
+  button(arbiterExitButton,infoX+half+4,buttonY,half,"SAVE AND QUIT");
  }
  if(saveError)label(infoX,statusY+16,"SAVE FAILED",.63f,red);
 }

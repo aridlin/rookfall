@@ -54,21 +54,21 @@ class Handler(SimpleHTTPRequestHandler):
                 pass
 
     def do_POST(self):
-        wire = self.path in ("/room-relay", "/cloud-slot")
+        wire = self.path in ("/room-relay", "/room-input", "/cloud-slot")
         if not wire and self.path != "/cloud-save":
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            ceiling = 24 * 1024 if self.path == "/room-relay" else CLOUD_MAX_BODY
+            ceiling = 24 * 1024 if self.path in ("/room-relay", "/room-input") else CLOUD_MAX_BODY
             if not 0 < length <= ceiling:
                 self.close_connection = True
                 raise RelayError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
             raw = self.rfile.read(length)
             address = self.client_address[0]
-            if self.path == "/room-relay":
+            if self.path in ("/room-relay", "/room-input"):
                 data = raw.decode("ascii")
-                if data.startswith(("3 H ", "3 J ")):
+                if data.startswith(("3 H ", "3 J ", "4 H ", "4 J ")):
                     rate_limit(address, "room", 16, 45)
                 result = relay(data)
             elif wire:

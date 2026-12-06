@@ -69,7 +69,7 @@ The ceiling camera also carries a **selfie stick**. Press C during a run or choo
 
 Level 3 Throwing Cards and Marked Cards unlock **Bank Shot**. The first wall rebound marks a card with an accent corner. It hits harder and can hit a piece it already passed through.
 
-Choose lo-fi, The Rush, breakcore, jazz, or Off under Music in Settings. Breakcore is the default. Selecting a track plays it immediately so you can audition it. The standalone downloads include all five tracks for offline play. The four soundtrack choices use 24 kb/s Ogg Opus. The browser loads just the selected track and uses MP3 on browsers without Ogg Opus support. To use a personal MP3 for the Adventure Line, open **Settings → Music → Import Line Music** on Windows, Android, or in the browser. On Linux choose **Open Line Music Folder** and put the file there as `adventurelinemusic.mp3`. Replacing an imported track on Linux or Android takes effect after a restart. The line track loops while the route is active, even with regular music set to Off. The regular soundtrack and Adventure Line cue resume from their own playback positions when the game switches between them. Master Audio still mutes the game. [Track credits and licenses](public/CREDITS.txt)
+Choose lo-fi, The Rush, breakcore, jazz, or Off under Music in Settings. Breakcore is the default. Selecting a track plays it immediately so you can audition it. The standalone downloads include the soundtrack, shop music, and Adventure Line cue for offline play. The Workshop and Relic Counter share a looping CC0 shop theme encoded at 12 kb/s Opus. The four soundtrack choices use 24 kb/s Ogg Opus. The browser loads just the selected track and uses MP3 on browsers without Ogg Opus support. To use a personal MP3 for the Adventure Line, open **Settings → Music → Import Line Music** on Windows, Android, or in the browser. On Linux choose **Open Line Music Folder** and put the file there as `adventurelinemusic.mp3`. Replacing an imported track on Linux or Android takes effect after a restart. The line track loops while the route is active, even with regular music set to Off. The regular soundtrack and Adventure Line cue resume from their own playback positions when the game switches between them. Master Audio still mutes the game. [Track credits and licenses](public/CREDITS.txt)
 
 The browser checks for a new build while on the title screen. Standalone desktop builds check for signed updates at launch and replace the executable for the next launch when its folder is writable. Linux updates use system curl and OpenSSL. Set `ROOKFALL_DISABLE_UPDATES=1` to skip desktop update checks. Android checks at launch and offers the APK download for installation through Android.
 
@@ -77,7 +77,7 @@ On the title screen, tap the weapon or use Left/Right to cycle the loadout. Use 
 
 ## Appearance and Sandbox
 
-Open **Workshop → Skins** to preview the standard rook and factory weapons, plus four locked rook styles and two alternate models per weapon. Each unlock shows the achievement it requires. Settings include **Dark Mode** and **Mouse Look**. Mouse Look pulls the aim toward the cursor while the spider follows its normal ceiling path. It recenters if the rook is about to leave the frame. Pieces have a fifth, near-overhead view.
+Open **Workshop → Skins** to preview the standard rook and factory weapons, plus four locked rook styles and two alternate models per weapon. Kiko™ has three unlockable coats. Each unlock shows the achievement it requires. Settings include **Dark Mode** and **Mouse Look**. Mouse Look pulls the aim toward the cursor while the spider follows its normal ceiling path. It recenters if the rook is about to leave the frame. Pieces have a fifth, near-overhead view.
 
 Beat the final difficulty (+20) to open **Sandbox** from the main menu. Open **Pause → Mod Menu** during a Sandbox run to grant upgrades or relics, add Marks, spawn pieces, skip floors, or toggle invulnerability. Sandbox runs have their own session and preserve your campaign save and progression.
 
@@ -103,7 +103,7 @@ Buy **Brass Rating** in the Workshop for 36 Brass to see contextual ratings in s
 - **Dungeon Co-op** gives two players a shared health bar, loot, and level-up decisions. Both can collect drops and fight. Stay together to keep both pieces on the spider's feed. Co-op runs preserve your solo campaign.
 - **Piece Duel** is first to three rounds. Choose Pawn, Bishop, Pin Bishop, Sentry, Hopper, or Iron King. Space triggers the dungeon enemy’s own attack. Watch the wind-up, marked path, and recovery.
 - **Checker Siege** has two 3D boards. Build and improve six chess towers, then spend Marks to send Scout, Stack, or Crown checkers through the opposing defenses. Sends also raise recurring income. Choose **Split-screen Checker Siege** to play on one device.
-- The **Enemies** section of the Index opens by default and animates enemy attacks. The Arbiter has a **Dumbass Mode** for timing a checker throw. Misses cost 1 HP.
+- The **Enemies** section of the Index opens by default and animates enemy attacks. **Settings → Accessibility → Chess Dumbass Mode** starts the Arbiter encounter with a timed checker throw. Misses cost 1 HP. Online co-op uses the host’s setting.
 
 Use WASD and Space for P1. Use arrow keys and right Shift for P2 in local matches. In Piece Duel or Checker Siege, use Q/Enter for the secondary action, E/L to change piece or tower, and R/O to select checker type. On a standard controller, use the stick or D-pad to move, A for the primary action, B for the secondary action or Back, X to change piece or tower, Y to select checker type, and Start to pause or leave. In an online room, each player can use the P1 controls on their own device.
 
@@ -115,7 +115,7 @@ Build the web runtime with `./build.sh web`, then run:
 python3 ports/rooms/serve.py --cloud-dir /path/to/private/rookfall-saves
 ```
 
-Open `http://127.0.0.1:8765/` in a browser. In **Multiplayer → Online Rooms**, select a mode to get a six-digit code. Enter it in **Join by Code** on the other client. Browser, Linux, Windows, and Android use the same room relay. The downloads use the public Rookfall service by default.
+Open `http://127.0.0.1:8765/` in a browser. In **Multiplayer → Online Rooms**, select a mode to get a six-digit code. Enter it in **Join by Code** on the other client. Browser, Linux, Windows, and Android use the same room relay. The downloads use the public Rookfall service by default. Install the same release on both devices before joining a room.
 
 Desktop builds use the `ROOKFALL_SERVER` environment variable to override the service address. Use `http://127.0.0.1:8765/` for a loopback test. Android uses the `rookfall_server` launch intent extra for an alternate HTTPS address. Linux uses the system libcurl runtime for cloud features.
 

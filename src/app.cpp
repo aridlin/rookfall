@@ -25,11 +25,12 @@ static bool lineMusicAvailable();
 static void chooseLineMusic();
 #include "soundtrack.hpp"
 void savePrefs();
+static void animateRoomGuest(float elapsed);
 #ifndef __EMSCRIPTEN__
 static void nativeCloudChanged();
 #endif
 extern "C" unsigned runSeed();
-enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty,Intro,Counter,Index,Skins,Sandbox,Multiplayer,Duel,CheckerBattle,Rooms,Cloud};
+enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty,Intro,Counter,Index,Skins,Sandbox,Multiplayer,Duel,CheckerBattle,Rooms,Cloud,Accessibility};
 #ifdef __EMSCRIPTEN__
 static constexpr int titleButtons=4;
 #else
@@ -65,7 +66,10 @@ static constexpr int mouseLookSetting=settingsBack-1-int(supportsRooms),darkSett
 extern "C" void cloudAction(int action);
 static int cloudStatus=0,cloudConfirm=0;
 static bool cloudLinked=false,cloudBackup=false;
-static bool accessibilityMode=false,darkMode=false,mouseLook=false;
+static bool accessibilityMode=false,darkMode=false,mouseLook=false,dumbassMode=false;
+static int accessibilityFlags(){return int(accessibilityMode)|(int(dumbassMode)<<1);}
+static void loadAccessibilityFlags(int flags){accessibilityMode=(flags&1)!=0;dumbassMode=(flags&2)!=0;}
+static constexpr std::array<int,12> roomKeypad={11,12,13,14,15,16,17,18,19,20,10,21};
 static vec2 mouseAim{};
 static float paperClear(){return darkMode?.075f:1.f;}
 static bool sandboxRun=false;
@@ -140,12 +144,15 @@ static void toggleGraph(){
 struct Button{float x,y,w,h;int id;};
 static std::vector<Button> buttons;
 static int hovered=-1, pointerPress=-1, keyPress=-1;
-static void clearInput(){renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};stick={};mouseAim={};dragging=false;}
+static void clearInput(){renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};stick={};mouseAim={};dragging=false;roomLocalTouch={};roomLocalDirections={};}
 static void refreshSoundtrack(bool focusedWindow=true){
  bool playing=screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Upgrade||
               screen==Screen::Promotion||(screen==Screen::Settings&&previewSoundtrack);
  bool lineScreen=screen==Screen::Play||screen==Screen::Paused;
- int track=lineScreen&&lineMusicActive&&lineMusicAvailable()?lineTrack:soundtrack;
+ bool shop=soundtrack>0&&(screen==Screen::Counter||screen==Screen::Workshop||screen==Screen::Skins||
+     screen==Screen::Awards||screen==Screen::RunLog);
+ playing|=shop;
+ int track=shop?shopTrack:lineScreen&&lineMusicActive&&lineMusicAvailable()?lineTrack:soundtrack;
  setSoundtrack(track,focusedWindow&&sound&&playing&&track>0);
 }
 static void show(Screen next,int focus=0){
@@ -313,7 +320,7 @@ static void castle(vec2 direction){
  if(unlockAward(FirstCastle))checkpoint();
 }
 static int settingsChoices(int id){
- if(id==accessibilitySetting||id==darkSetting||id==mouseLookSetting)return 2;
+ if(id==darkSetting||id==mouseLookSetting)return 2;
  if(id==0)return accentCount;
  if(id==2)return std::size(ditherCells);
  if(id==4)return soundtrackCount+1;
@@ -323,7 +330,6 @@ static int settingsChoices(int id){
  return 0;
 }
 static int settingsValue(int id){
- if(id==accessibilitySetting)return accessibilityMode;
  if(id==darkSetting)return darkMode;
  if(id==mouseLookSetting)return mouseLook;
  if(id==0)return accent;
@@ -358,7 +364,6 @@ static void chooseSettingsValue(int choice){
  if(id==5)frameSync=choice==0;
  if(id==6){borderless=choice==0;return;}
 #endif
- if(id==accessibilitySetting){accessibilityMode=choice!=0;resetHit();worldUploadNeeded=true;}
  if(id==darkSetting){darkMode=choice!=0;resetHit();}
  if(id==mouseLookSetting){mouseLook=choice!=0;mouseAim={};rig.lookPull={};}
  if(id==0){accent=choice;resetHit();}
@@ -407,7 +412,7 @@ static void invoke(int id){
   break;
  case Screen::Skins:
   if(id==0||id==1){
-   skinCategory=(skinCategory+(id==0?weaponKinds:1))%(weaponKinds+1);
+   skinCategory=(skinCategory+(id==0?skinCategoryCount-1:1))%skinCategoryCount;
    skinPreview=equippedPreview();
   }
   if(id==2||id==3)skinPreview=(skinPreview+previewCount()+(id==2?-1:1))%previewCount();
@@ -451,8 +456,8 @@ static void invoke(int id){
  case Screen::Rooms:
   if(id==4){closeRoom();show(Screen::Multiplayer,4);break;}
   if(roomStatus==RoomOpening||roomStatus==RoomWaiting||roomStatus==RoomConnecting)break;
-  if(id>=0&&id<3){enteringCode=false;roomStatus=RoomOpening;createRoom(id);break;}
-  if(id==3){enteringCode=true;joinDigits=joinCode=0;roomStatus=RoomIdle;focused=10;break;}
+  if(id>=0&&id<3){enteringCode=false;roomStatus=RoomOpening;createRoom(id+(dumbassMode?3:0));break;}
+  if(id==3){enteringCode=true;joinDigits=joinCode=0;roomStatus=RoomIdle;focused=roomKeypad[0];break;}
   if(id>=10&&id<=19&&joinDigits<6){joinCode=10*joinCode+(id-10);++joinDigits;}
   if(id==20&&joinDigits>0){joinCode/=10;--joinDigits;}
   if(id==21&&joinDigits==6){roomStatus=RoomConnecting;joinRoom(joinCode);}
@@ -510,7 +515,13 @@ static void invoke(int id){
   if(id>=0&&id<4)cloudAction(id+1);
   if(id==6)cloudAction(6);
   break;
+ case Screen::Accessibility:
+  if(id==0){accessibilityMode=!accessibilityMode;resetHit();worldUploadNeeded=true;savePrefs();}
+  if(id==1){dumbassMode=!dumbassMode;savePrefs();}
+  if(id==2)show(Screen::Settings,accessibilitySetting);
+  break;
  case Screen::Settings:
+  if(id==accessibilitySetting){show(Screen::Accessibility);break;}
   if(id==cloudSetting){cloudConfirm=0;show(Screen::Cloud);cloudAction(0);break;}
   if(settingsList>=0){
    if(id==settingsDismiss)closeSettingsList();
@@ -728,7 +739,7 @@ static void inputKey(int k,bool down,bool repeat){
  }
  if(!down||repeat)return;
  hovered=pointerPress=keyPress=-1;
- if(k==5){if(screen==Screen::Multiplayer){invoke(3);return;}if(screen==Screen::Rooms){invoke(4);return;}if(screen==Screen::Cloud){invoke(5);return;}if(screen==Screen::Sandbox){invoke(5);return;}if(screen==Screen::Skins){invoke(5);return;}if(screen==Screen::Index){invoke(4);return;}if(screen==Screen::Counter){invoke(7);return;}if(screen==Screen::Intro){invoke(1);return;}if(screen==Screen::Difficulty){invoke(2);return;}if(screen==Screen::Upgrade&&selectBanish){selectBanish=false;return;}if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Awards||screen==Screen::Loadout||screen==Screen::RunLog){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
+ if(k==5){if(screen==Screen::Multiplayer){invoke(3);return;}if(screen==Screen::Rooms){invoke(4);return;}if(screen==Screen::Cloud){invoke(5);return;}if(screen==Screen::Accessibility){invoke(2);return;}if(screen==Screen::Sandbox){invoke(5);return;}if(screen==Screen::Skins){invoke(5);return;}if(screen==Screen::Index){invoke(4);return;}if(screen==Screen::Counter){invoke(7);return;}if(screen==Screen::Intro){invoke(1);return;}if(screen==Screen::Difficulty){invoke(2);return;}if(screen==Screen::Upgrade&&selectBanish){selectBanish=false;return;}if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Awards||screen==Screen::Loadout||screen==Screen::RunLog){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
  if(k>=6&&k<9){if(screen==Screen::Upgrade||screen==Screen::Promotion)invoke(k-6);else if(screen==Screen::Title)starting=k-6;return;}
  int count=screen==Screen::Settings?settingsBack+1:screen==Screen::Title?titleMultiplayer+1:(screen==Screen::Over||screen==Screen::Victory)?2:3;
  if(screen==Screen::Upgrade)count=banishesLeft()>0?5:4;
@@ -737,7 +748,11 @@ static void inputKey(int k,bool down,bool repeat){
  if(screen==Screen::Rooms){
   if(roomStatus==RoomOpening||roomStatus==RoomWaiting||roomStatus==RoomConnecting){focused=4;return;}
   if(enteringCode){
-   if(k<4)focused=10+(std::max(focused,10)-10+(k==0||k==2?11:1))%12;
+   auto key=std::find(roomKeypad.begin(),roomKeypad.end(),focused);
+   int pos=key==roomKeypad.end()?0:int(key-roomKeypad.begin());
+   if(k==0||k==1)pos=pos/3*3+(pos%3+(k==0?2:1))%3;
+   if(k==2||k==3)pos=(pos+(k==2?9:3))%12;
+   focused=roomKeypad[pos];
    return;
   }
   count=5;
@@ -1359,7 +1374,8 @@ static void worldActors(const mat4& vp){
        !accessibilityMode&&court.hurt>.48f?21:rookMaterial(equippedRook()),fractureStage(g.hp,float(court.maxHP())));
  rookOutline.assign(actorSprites.end()-6,actorSprites.end());for(auto &v:rookOutline)v.kind=20;
  if(coopActive){
-  vec3 ally(partner.position.x,.012f,partner.position.y);
+  vec2 shown=onlineSeat==1&&roomPartnerVisualReady&&screen==Screen::Play?roomPartnerVisual:partner.position;
+  vec3 ally(shown.x,.012f,shown.y);
   contact(m,ally,.42f);
   ring(m,ally+vec3(0,.026f,0),.44f,.039f,0,2*Pi,1,6);
   piece(actorSprites,ally,eye,atan2f(partner.facing.x,partner.facing.y),1,PieceSize::Rook,partner.dash>0?-.19f:0.f,19);
@@ -1375,7 +1391,7 @@ static void worldActors(const mat4& vp){
    contact(m,companion,.37f);
    float trot=std::min(dog.speed/4.f,1.f);
    float hop=.075f*trot*std::abs(sinf(dog.stride));
-   piece(actorSprites,companion+vec3(0,hop,0),eye,dog.yaw,4,PieceSize::Pawn,.11f*trot*cosf(dog.stride));
+   piece(actorSprites,companion+vec3(0,hop,0),eye,dog.yaw,4,PieceSize::Pawn,.11f*trot*cosf(dog.stride),kikoMaterial(equippedKiko()));
    if(dog.fetchFlash>0){
     float age=1.f-dog.fetchFlash/.24f;
     ring(m,companion+vec3(0,.026f,0),.24f+.46f*age,.024f,(1-age)*Pi,(1+age)*Pi,1,6);
@@ -1792,7 +1808,7 @@ static void draftSparks(float x,float y,float age,int seed){
  }
 }
 static void panel(){
- float ph=screen==Screen::Cloud?242.f:screen==Screen::Rooms?242.f:screen==Screen::Multiplayer?253.f:screen==Screen::Sandbox?205.f:screen==Screen::Paused?(sandboxRun?218.f:192.f):screen==Screen::Loadout?(ranks[Kukirin]||ranks[Pomeranian]?218.f:180.f):screen==Screen::Difficulty?215.f:screen==Screen::Settings?65.f+settingsStep*settingsBack:(screen==Screen::Workshop||screen==Screen::Awards||screen==Screen::RunLog)?248.f:screen==Screen::Upgrade?218.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
+ float ph=screen==Screen::Accessibility?156.f:screen==Screen::Cloud?242.f:screen==Screen::Rooms?242.f:screen==Screen::Multiplayer?253.f:screen==Screen::Sandbox?205.f:screen==Screen::Paused?(sandboxRun?218.f:192.f):screen==Screen::Loadout?(ranks[Kukirin]||ranks[Pomeranian]?218.f:180.f):screen==Screen::Difficulty?215.f:screen==Screen::Settings?65.f+settingsStep*settingsBack:(screen==Screen::Workshop||screen==Screen::Awards||screen==Screen::RunLog)?248.f:screen==Screen::Upgrade?218.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
  if(draftScreen()){
   float approach=std::min(1.f,screenAge/draftImpact);
   float settle=std::clamp((screenAge-draftImpact)/.16f,0.f,1.f);
@@ -1806,10 +1822,14 @@ static void panel(){
   }
  }
  rect(x-3,y-3,w+6,ph+6,red);rect(x-1,y-1,w+2,ph+2,black);rect(x,y,w,ph,paper);
- const char* title=screen==Screen::Cloud?"CLOUD SAVE":screen==Screen::Rooms?"ONLINE ROOMS":screen==Screen::Multiplayer?"MULTIPLAYER":screen==Screen::Sandbox?"SANDBOX":screen==Screen::Workshop?"WORKSHOP":screen==Screen::Awards?"ACHIEVEMENTS":screen==Screen::RunLog?"RUN LOG":screen==Screen::Difficulty?"ASCENSION":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"ROYAL RELICS":screen==Screen::Upgrade?"UPGRADE":screen==Screen::Paused?"PAUSED":screen==Screen::Loadout?"LOADOUT":screen==Screen::Victory?"VICTORY":"RUN OVER";
+ const char* title=screen==Screen::Accessibility?"ACCESSIBILITY":screen==Screen::Cloud?"CLOUD SAVE":screen==Screen::Rooms?"ONLINE ROOMS":screen==Screen::Multiplayer?"MULTIPLAYER":screen==Screen::Sandbox?"SANDBOX":screen==Screen::Workshop?"WORKSHOP":screen==Screen::Awards?"ACHIEVEMENTS":screen==Screen::RunLog?"RUN LOG":screen==Screen::Difficulty?"ASCENSION":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"ROYAL RELICS":screen==Screen::Upgrade?"UPGRADE":screen==Screen::Paused?"PAUSED":screen==Screen::Loadout?"LOADOUT":screen==Screen::Victory?"VICTORY":"RUN OVER";
  label(x+10,y+11,title,2.4f,black);rect(x+10,y+34,w-20,1,black);
  char s[64];
- if(screen==Screen::Cloud){
+ if(screen==Screen::Accessibility){
+  button(0,x+10,y+44,w-20,accessibilityMode?"SOFT DITHER AND STEADY CAMERA / ON":"SOFT DITHER AND STEADY CAMERA / OFF");
+  button(1,x+10,y+77,w-20,dumbassMode?"CHESS DUMBASS MODE / ON":"CHESS DUMBASS MODE / OFF");
+  button(2,x+10,y+116,w-20,"BACK");
+ }else if(screen==Screen::Cloud){
   const char* status[]={"","WORKING","CLOUD SLOT READY","UPLOADED","KEY LINKED / RESTORE TO USE IT",
    "CLOUD HAS A NEWER SAVE","RECOVERY KEY NOT FOUND","CLOUD SERVICE UNAVAILABLE","START A SOLO RUN FIRST","PRIVATE KEY COPIED"};
   fitLabel(x+12,y+43,w-24,cloudStatus?status[cloudStatus]:cloudLinked?"LINKED / AUTOMATIC UPLOADS":"THIS DEVICE ONLY",.88f,red);
@@ -1842,8 +1862,9 @@ static void panel(){
    label(x+12,y+47,digits,1.42f,black);
    float tile=(w-26)/3;
    for(int i=0;i<12;++i){
-    char key[8];if(i<10)snprintf(key,sizeof key,"%d",i);else snprintf(key,sizeof key,i==10?"DEL":"JOIN");
-    button(i+10,x+10+(i%3)*(tile+3),y+68+30*(i/3),tile,key,i==11&&joinDigits==6);
+    int id=roomKeypad[i];
+    char key[8];if(id<20)snprintf(key,sizeof key,"%d",id-10);else snprintf(key,sizeof key,id==20?"DEL":"JOIN");
+    button(id,x+10+(i%3)*(tile+3),y+68+30*(i/3),tile,key,id==21&&joinDigits==6);
    }
   }else{
    button(0,x+10,y+43,w-20,"HOST CO-OP",true);
@@ -1852,7 +1873,7 @@ static void panel(){
    button(3,x+10,y+133,w-20,"JOIN BY CODE");
   }
   const char* message=roomStatus==RoomMissing?"ROOM CODE EXPIRED OR IN USE":
-   roomStatus==RoomFailed?"COULD NOT CONNECT":roomStatus==RoomEnded?"CONNECTION ENDED":nullptr;
+   roomStatus==RoomFailed?"COULD NOT CONNECT":roomStatus==RoomEnded?"CONNECTION ENDED":roomStatus==RoomVersion?"BOTH PLAYERS MUST UPDATE":nullptr;
   if(message)fitLabel(x+12,y+191,w-24,message,.86f,red);
   button(4,x+10,y+207,w-20,waiting?"CANCEL":"BACK");
  }else if(screen==Screen::Multiplayer){
@@ -1932,7 +1953,7 @@ static void panel(){
   option(5,frameSync?"FRAME RATE / SYNC":"FRAME RATE / UNCAPPED");
   option(6,borderless?"DISPLAY / BORDERLESS":"DISPLAY / WINDOWED");
 #endif
-  option(accessibilitySetting,accessibilityMode?"ACCESSIBILITY / ON":"ACCESSIBILITY / OFF");
+  option(accessibilitySetting,"ACCESSIBILITY");
   option(darkSetting,darkMode?"DARK MODE / ON":"DARK MODE / OFF");
   option(mouseLookSetting,mouseLook?"MOUSE LOOK / ON":"MOUSE LOOK / OFF");
   if(supportsRooms)option(cloudSetting,"CLOUD SAVE");
@@ -2334,7 +2355,7 @@ static void render(){
  if(!cachedHit){
   float fill=paperClear();glClearColor(fill,fill,fill,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  }
- bool inDungeon=screen!=Screen::Cloud&&screen!=Screen::Rooms&&screen!=Screen::Multiplayer&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&(screen!=Screen::Settings||settingsParent==Screen::Paused);
+ bool inDungeon=screen!=Screen::Cloud&&screen!=Screen::Rooms&&screen!=Screen::Multiplayer&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&((screen!=Screen::Settings&&screen!=Screen::Accessibility)||settingsParent==Screen::Paused);
  buttons.clear();clearUi();
  if(screen==Screen::Puzzle){
   if(checkerThrow.active)checkerThrowScene();else arbiterScene();
@@ -2405,6 +2426,7 @@ static bool runFrame(float elapsed){
  int oldView=onTitle?coverView():0;
  float oldScan=onTitle?coverScan():-1.f;
  if(!onlineMatch())tickFrame(elapsed);
+ else if(onlineSeat==1)animateRoomGuest(elapsed);
  const bool live=brassPartyAge>=0||screen==Screen::Play||screen==Screen::Intro||screen==Screen::Selfie||screen==Screen::Skins||(screen==Screen::Index&&indexTab==3)||competitive(screen)||(screen==Screen::Counter&&!accessibilityMode)||awardRead<awardWrite
   ||(screen==Screen::Puzzle&&(checkerThrow.active||arbiter.turn!=ArbiterTurn::White||arbiter.markAge>0||arbiter.hintNotice>0||arbiter.moveAge<.21f||arbiter.boardAge<.42f))
   ||(onTitle&&(oldView!=coverView()||oldScan!=coverScan()));

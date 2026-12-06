@@ -343,6 +343,17 @@ void main(){
         if(h>20.&&h<49.&&abs(lateral)<1.9)paint=.96;
       }
     }
+    if(kind>=35&&kind<=37&&tone>.03){
+      float pigment=floor(tone*255.+.5);
+      bool rump=pigment==124.,ruff=pigment==247.,fur=pigment==255.||pigment==178.;
+      if(kind==35){if(rump){dyed=true;paint=.99;}else if(fur)paint=pigment==255.?.99:.86;}
+      if(kind==36){if(fur)paint=pigment==255.?.28:.12;else if(rump)paint=.66;else if(ruff)paint=.93;}
+      if(kind==37){
+        if(rump||ruff){dyed=true;paint=.98;}
+        else if(fur)paint=pigment==255.?.86:.64;
+        else if(pigment==165.)paint=.21;
+      }
+    }
     outColor=vec4(dyed?accent:grayInk(paint),1);return;
   }
 #endif

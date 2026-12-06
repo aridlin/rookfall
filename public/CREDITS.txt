@@ -27,3 +27,6 @@ The standalone decoders are Opus, opusfile and libogg (BSD-style), stb_vorbis (M
 https://opus-codec.org/license/
 https://github.com/nothings/stb
 https://github.com/lieff/minimp3
+
+Shop soundtrack: “Buy Something! (Radio Edit)” by Cleyton Kauffman, CC0 1.0.
+https://opengameart.org/content/shop-theme
