@@ -1,0 +1,53 @@
+#pragma once
+
+enum LandmarkKind { RepairBench, DeadLetters, ObservationCell, KnockBell, RejectedRook, LandmarkCount };
+struct Landmark {
+ LandmarkKind kind;
+ vec2 center;
+};
+static std::array<Landmark,4> landmarks{};
+static uint8_t usedLandmarks=0;
+static constexpr uint8_t landmarkMask=(1u<<landmarks.size())-1;
+static int landmarkNotice=-1;
+static float landmarkNoticeTime=0;
+static constexpr const char* landmarkNames[]={
+ "REPAIR WORKSHOP","DEAD LETTER OFFICE","OBSERVATION CELL","NIGHT BELL","REJECTED ROOK"
+};
+
+static void placeLandmarks(uint8_t used=0){
+ constexpr int rooms[]={0,2,6,8};
+ std::array<LandmarkKind,LandmarkCount> deck={RepairBench,DeadLetters,ObservationCell,KnockBell,RejectedRook};
+ unsigned seed=court.seed^0x9e3779b9u;
+ for(unsigned i=deck.size()-1;i>0;--i){
+  seed=seed*1664525u+1013904223u;
+  std::swap(deck[i],deck[(seed>>16)%(i+1)]);
+ }
+ for(unsigned i=0;i<landmarks.size();++i){
+  auto tile=dungeon.rooms[rooms[i]].center;
+  landmarks[i]={deck[i],{Dungeon::center(tile.x),Dungeon::center(tile.z)}};
+ }
+ usedLandmarks=used;landmarkNotice=-1;landmarkNoticeTime=0;
+}
+static bool landmarkUsed(unsigned index){return (usedLandmarks&(1u<<index))!=0;}
+static int landmarkAt(float radius){
+ vec2 player(g.x,g.z);
+ for(unsigned i=0;i<landmarks.size();++i){
+  vec2 offset=player-landmarks[i].center;
+  if(glm::dot(offset,offset)<=radius*radius&&dungeon.clear(g.x,g.z,landmarks[i].center.x,landmarks[i].center.y,.08f))return int(i);
+ }
+ return -1;
+}
+static int letterXp(){return 2+std::min(court.floor/2,4);}
+static int useLandmark(){
+ if(g.mode!=1)return -1;
+ int index=landmarkAt(1.48f);
+ if(index<0||landmarkUsed(index))return -1;
+ const auto kind=landmarks[index].kind;
+ if(kind==RepairBench){
+  if(g.hp>=court.maxHP())return -1;
+  g.hp=std::min(float(court.maxHP()),g.hp+2.f);
+ }else if(kind==DeadLetters)g.xp+=letterXp();
+ usedLandmarks|=1u<<index;
+ landmarkNotice=index;landmarkNoticeTime=3.25f;
+ return index;
+}

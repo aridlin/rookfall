@@ -76,9 +76,10 @@ static void addUnit(){
 }
 #include "mint.hpp"
 #include "trial.hpp"
+#include "landmarks.hpp"
 extern "C" {
 void start(int weapon,unsigned seed,int difficulty=0){runWon=false;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();g={};rivetShot={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
- court=Court{};court.seed=seed;drops.clear();dungeon.generate(seed);mint={};trial={};placeMint();placeTrial();spawnCount=0;guardTimer=0;echoAt=-1;
+ court=Court{};court.seed=seed;drops.clear();dungeon.generate(seed);mint={};trial={};placeMint();placeTrial();placeLandmarks();spawnCount=0;guardTimer=0;echoAt=-1;
  std::fill(ranks,ranks+UpgradeCount,0);std::fill(previousOffers,previousOffers+3,-1);std::fill(offers,offers+3,-1);
  recoil=0;g.hp=6;g.z=0;g.goal=3;g.level=1;g.mode=1;g.phase=5;
  spool={};g.weapon=weapon>=0&&weapon<weaponKinds&&(weapon!=SpoolSlot||spoolUnlocked)?weapon:Hammer;
@@ -106,7 +107,7 @@ void promote(int choice){
  court.summoned=court.defeated=false;court.warning=court.strike=court.hurt=court.block=0;
  court.arrival=1.5f;court.target.clear();drops.clear();
  court.seed=court.seed*1664525u+1013904223u;dungeon.generate(court.seed);
- int mintBrass=mint.brass;mint={};mint.brass=mintBrass;trial={};placeMint();placeTrial();
+ int mintBrass=mint.brass;mint={};mint.brass=mintBrass;trial={};placeMint();placeTrial();placeLandmarks();
  for(auto &u:units)u={};for(auto &s:shots)s={};
  spool={};rivetShot={};g.x=g.z=0;g.inv=1.3f;g.freeze=0;g.phase=5;g.mode=1;
  g.hp=std::min(float(court.maxHP()),g.hp+(hasRelic(AmberVial)?3:1));guardTimer=recoil=0;echoAt=-1;spawn=.9f;

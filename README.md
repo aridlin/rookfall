@@ -37,6 +37,8 @@ A run has three weapon slots. Each weapon has a fork in its upgrades. For exampl
 
 Each floor has a **Brass Mint**, marked on the minimap. Hold the pressure plate for five seconds to mint four brass. When one half is marked, move to the other before the die falls. Leaving the plate winds it back.
 
+The first new run opens with a skippable CCTV tape. Explore the outer chambers to find a repair workshop, a dead letter office, and other oddities. Press E or tap the on-screen prompt to inspect or use a find.
+
 Starting on floor two, look for a **Trial** plate in a side chamber. Press E or tap the prompt to stake one health. Capture the marked number of pieces before the timer expires to earn an upgrade draft.
 
 On floor three, **the Arbiter** challenges you to three chess positions. Play White and find checkmate in one or two moves. Tap a piece and its destination or use the arrow keys and Enter. Press H or tap Hint for help. Completed rounds are saved.

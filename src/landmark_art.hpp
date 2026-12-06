@@ -1,0 +1,91 @@
+#pragma once
+
+// Low relief on the far side leaves a clear route through each chamber.
+static void bakeLandmarks(Mesh& mesh){
+ for(const auto& site:landmarks){
+  const vec3 center(site.center.x,0,site.center.y);
+  auto block=[&](float x,float y,float z,float w,float h,float d,int ink){
+   box(mesh,center+vec3(x,y,z),{w,h,d},.52f,ink);
+  };
+  auto turned=[&](float x,float y,float z,float w,float h,float d,int ink,float angle){
+   auto model=glm::rotate(glm::translate(mat4(1),center+vec3(x,y,z)),angle,{0,1,0});
+   b(mesh,model,{0,0,0},{w,h,d},.55f,ink);
+  };
+  auto lathe=[&](float x,float z,float low,float high,float root,float tip,int ink){
+   tube(mesh,center+vec3(x,low,z),center+vec3(x,high,z),root,tip,8,.52f,ink);
+  };
+  // Each room has a distinct floor print and a black plate at its center.
+  if(site.kind==RepairBench){
+   block(0,.01f,-.5f,3.55f,.015f,1.9f,7);
+   block(0,.026f,-.5f,3.36f,.012f,1.73f,5);
+   for(float x:{-1.42f,1.42f})block(x,.04f,-.5f,.10f,.014f,1.55f,6);
+   block(0,.52f,-1.23f,2.85f,.17f,.68f,7);
+   block(0,.63f,-1.19f,2.74f,.06f,.62f,5);
+   for(float x:{-1.15f,1.15f})block(x,.27f,-1.28f,.22f,.50f,.54f,8);
+   for(float x:{-.92f,-.24f,.46f}){
+    lathe(x,-1.22f,.66f,.75f,.25f,.19f,7);
+    lathe(x,-1.22f,.75f,1.02f,.14f,.10f,5);
+    lathe(x,-1.22f,1.02f,1.08f,.18f,.18f,6);
+    for(float side:{-.12f,.12f})block(x+side,1.13f,-1.22f,.08f,.11f,.24f,7);
+   }
+   turned(.98f,.69f,-1.17f,.38f,.06f,.16f,8,.18f);
+   block(0,.135f,-.22f,.51f,.08f,.43f,7);
+   block(0,.183f,-.22f,.29f,.015f,.064f,6);
+   block(0,.183f,-.22f,.064f,.015f,.29f,6);
+  }else if(site.kind==DeadLetters){
+   for(int i=0;i<5;++i){
+    float x=(i-2)*.58f;
+    block(x,.48f,-1.35f,.48f,.88f,.54f,7);
+    for(float y:{.33f,.60f,.84f}){
+     block(x,y,-1.064f,.39f,.17f,.035f,5);
+     block(x,y+.025f,-1.039f,.18f,.035f,.022f,i==3?6:7);
+    }
+   }
+   block(0,.06f,-.34f,1.14f,.10f,.62f,7);
+   for(int i=0;i<7;++i)turned((i%3-1)*.31f,.13f+.009f*i,-.37f+(i/3)*.10f,.34f,.018f,.44f,i%3?5:6,.22f*(i-3));
+   for(float x:{-.83f,.78f,1.34f})turned(x,.027f,.18f,.30f,.019f,.42f,8,x*.46f);
+  }else if(site.kind==ObservationCell){
+   block(0,.017f,-1.35f,2.8f,.025f,1.55f,7);
+   block(0,.035f,-1.37f,2.60f,.014f,1.34f,5);
+   block(0,.50f,-1.94f,2.67f,.98f,.12f,7);
+   block(0,.91f,-1.12f,2.75f,.09f,.09f,7);
+   block(0,.10f,-1.12f,2.75f,.11f,.12f,7);
+   for(int i=-5;i<=5;++i)block(i*.24f,.50f,-1.12f,.058f,.81f,.08f,7);
+   for(float x:{-1.33f,1.33f})block(x,.50f,-1.54f,.10f,1.f,.82f,7);
+   for(int i=-4;i<=4;++i)turned(i*.29f,.044f,-.51f,.11f,.018f,.43f,6,.63f);
+   block(1.34f,1.06f,-1.12f,.18f,.14f,.18f,8);
+   block(1.34f,1.08f,-1.01f,.095f,.07f,.03f,6);
+  }else if(site.kind==KnockBell){
+   for(float x:{-1.18f,1.18f}){
+    block(x,.065f,-1.15f,.46f,.10f,.66f,7);
+    block(x,.55f,-1.15f,.125f,1.04f,.16f,7);
+   }
+   block(0,1.08f,-1.15f,2.58f,.14f,.20f,7);
+   block(0,1.01f,-1.15f,.16f,.19f,.15f,6);
+   lathe(0,-1.15f,.49f,.65f,.46f,.29f,8);
+   lathe(0,-1.15f,.65f,.95f,.29f,.18f,8);
+   lathe(0,-1.15f,.48f,.55f,.47f,.46f,6);
+   lathe(0,-1.15f,.39f,.49f,.10f,.062f,7);
+   block(0,.099f,-.62f,.055f,.16f,.06f,7);
+   block(0,.21f,-.62f,.26f,.11f,.14f,6);
+   for(float x:{-.72f,.72f})turned(x,.029f,-.46f,.10f,.018f,.65f,6,x*.92f);
+  }else if(site.kind==RejectedRook){
+   block(0,.106f,-1.18f,2.2f,.19f,1.43f,7);
+   block(0,.216f,-1.18f,2.08f,.04f,1.32f,5);
+   auto frame=glm::rotate(glm::translate(mat4(1),center+vec3(-.25f,.58f,-1.20f)),.31f,{0,1,0});
+   frame=glm::rotate(frame,Pi*.5f,{0,0,1});
+   auto band=[&](float low,float high,float a,float c,int ink){
+    limb(mesh,frame,{0,low,0},{0,high,0},a,c,.52f,ink,8);
+   };
+   band(-.65f,-.52f,.37f,.37f,7);
+   band(-.52f,-.42f,.36f,.26f,5);
+   band(-.42f,.09f,.25f,.16f,8);
+   band(.09f,.29f,.17f,.33f,5);
+   band(.29f,.36f,.33f,.33f,6);
+   for(float x:{-.20f,.20f})for(float z:{-.17f,.17f})
+    b(mesh,frame,{x,.43f,z},{.17f,.16f,.16f},1,5);
+   for(float x:{-.97f,.92f})turned(x,.05f,-.22f,.135f,.035f,.77f,6,x*.15f);
+   block(.2f,.08f,-.29f,.32f,.11f,.10f,7);
+  }
+ }
+}

@@ -7,7 +7,7 @@
 // the simulation layout or seeded dungeon algorithm changes.
 constexpr int legacyUpgradeCount=11;
 struct RunSave {
- uint32_t version=8,bytes=0,checksum=0;
+ uint32_t version=9,bytes=0,checksum=0;
  Run run{};CourtState courtState{};
  Unit enemies[N]{};Shot cards[P]{};
  int rank[legacyUpgradeCount]{},hand[3]{},previous[3]{};
@@ -45,7 +45,7 @@ static Bytes captureRun(){
  s.lootCount=drops.size();s.tileCount=court.target.size();
  RunExtras extras{};
  std::copy(ranks+legacyUpgradeCount,ranks+QuickCastle,extras.ranks);extras.cooldown=cool[3];extras.castleRecovery=castleCooldown;extras.spool=spool;
- s.bytes=sizeof(s)+sizeof(Drop)*s.lootCount+sizeof(Dungeon::Cell)*s.tileCount+sizeof(extras)+sizeof(MintState)+sizeof(RankExtension)+sizeof(carriedRelics)+3*sizeof(uint32_t)+sizeof(float)+sizeof(uint64_t)+sizeof(TrialState);
+ s.bytes=sizeof(s)+sizeof(Drop)*s.lootCount+sizeof(Dungeon::Cell)*s.tileCount+sizeof(extras)+sizeof(MintState)+sizeof(RankExtension)+sizeof(carriedRelics)+3*sizeof(uint32_t)+sizeof(float)+sizeof(uint64_t)+sizeof(TrialState)+sizeof(usedLandmarks);
  Bytes data(s.bytes);std::memcpy(data.data(),&s,sizeof s);
  auto* end=data.data()+sizeof s;
  if(s.lootCount)std::memcpy(end,drops.data(),s.lootCount*sizeof(Drop));
@@ -60,17 +60,18 @@ static Bytes captureRun(){
  std::memcpy(extension,&cool[RivetSlot],sizeof(float));extension+=sizeof(float);
  const uint64_t banned=banishedUpgrades.to_ullong();
  std::memcpy(extension,&banned,sizeof banned);extension+=sizeof banned;
- std::memcpy(extension,&trial,sizeof trial);
+ std::memcpy(extension,&trial,sizeof trial);extension+=sizeof trial;
+ *extension=usedLandmarks;
  s.checksum=digest(data);std::memcpy(data.data(),&s,sizeof s);return data;
 }
 static bool unpack(const Bytes& data,bool apply){
  static_assert(std::is_trivially_copyable<RunSave>::value);
  if(data.size()<sizeof(RunSave)||data.size()>saveLimit)return false;
  RunSave s;std::memcpy(&s,data.data(),sizeof s);
- if((s.version<1||s.version>8)||s.bytes!=data.size()||s.checksum!=digest(data)||s.lootCount>128||s.tileCount>16)return false;
+ if((s.version<1||s.version>9)||s.bytes!=data.size()||s.checksum!=digest(data)||s.lootCount>128||s.tileCount>16)return false;
  size_t prefix=sizeof(s)+s.lootCount*sizeof(Drop)+s.tileCount*sizeof(Dungeon::Cell);
  const size_t rankBytes=s.version>=7?sizeof(RankExtension):s.version==6?v6RankBytes:s.version>=4?oldRankBytes:0;
- if(prefix+(s.version>=2?sizeof(RunExtras):0)+(s.version>=3?sizeof(MintState):0)+rankBytes+(s.version>=5?sizeof(carriedRelics):0)+(s.version>=7?3*sizeof(uint32_t)+sizeof(float)+sizeof(uint64_t)+sizeof(TrialState):s.version==6?2*sizeof(uint32_t)+sizeof(float):0)!=s.bytes)return false;
+ if(prefix+(s.version>=2?sizeof(RunExtras):0)+(s.version>=3?sizeof(MintState):0)+rankBytes+(s.version>=5?sizeof(carriedRelics):0)+(s.version>=7?3*sizeof(uint32_t)+sizeof(float)+sizeof(uint64_t)+sizeof(TrialState):s.version==6?2*sizeof(uint32_t)+sizeof(float):0)+(s.version>=9?sizeof(usedLandmarks):0)!=s.bytes)return false;
  RunExtras extras{};
  if(s.version>=2)std::memcpy(&extras,data.data()+prefix,sizeof extras);
  MintState savedMint{};
@@ -95,6 +96,7 @@ static bool unpack(const Bytes& data,bool apply){
  float rivetCooldown=0;
  uint64_t banned=0;
  TrialState savedTrial{};
+ uint8_t savedLandmarks=0;
  if(s.version>=6){
   const size_t campaignBytes=s.version>=7?sizeof campaign:2*sizeof(uint32_t);
   const auto* at=data.data()+prefix+sizeof extras+sizeof savedMint+rankBytes+sizeof savedRelics;
@@ -105,9 +107,10 @@ static bool unpack(const Bytes& data,bool apply){
    at+=campaignBytes+sizeof rivetCooldown;
    std::memcpy(&banned,at,sizeof banned);
    std::memcpy(&savedTrial,at+sizeof banned,sizeof savedTrial);
+   if(s.version>=9)savedLandmarks=at[sizeof banned+sizeof savedTrial];
   }
  }
- if(campaign[0]>maximumDifficulty||campaign[1]>1)return false;
+ if(campaign[0]>maximumDifficulty||campaign[1]>1||(savedLandmarks&~landmarkMask))return false;
  if(savedTrial.phase>TrialPhase::Expired||!(savedTrial.time>=0&&savedTrial.time<=trialDuration)||
     savedTrial.captures<0||savedTrial.captures>s.courtState.captures)return false;
  const std::bitset<64> savedBans(banned);
@@ -140,7 +143,7 @@ static bool unpack(const Bytes& data,bool apply){
  }
  if(!apply)return true;
  dungeon.generate(s.courtState.seed);banishedUpgrades=savedBans;
- g=s.run;rivetShot={};runDifficulty=int(campaign[0]);runWon=campaign[1]!=0;runFinalFloor=int(campaign[2]);static_cast<CourtState&>(court)=s.courtState;mint=savedMint;carriedRelics=savedRelics;trial=savedTrial;placeMint();placeTrial();
+ g=s.run;rivetShot={};runDifficulty=int(campaign[0]);runWon=campaign[1]!=0;runFinalFloor=int(campaign[2]);static_cast<CourtState&>(court)=s.courtState;mint=savedMint;carriedRelics=savedRelics;trial=savedTrial;placeMint();placeTrial();placeLandmarks(savedLandmarks);
  std::copy(s.enemies,s.enemies+N,units);std::copy(s.cards,s.cards+P,shots);
  std::copy(s.rank,s.rank+legacyUpgradeCount,ranks);std::copy(std::begin(extras.ranks),std::end(extras.ranks),ranks+legacyUpgradeCount);std::copy(extraRanks.begin(),extraRanks.end(),ranks+QuickCastle);std::copy(s.hand,s.hand+3,offers);
  std::copy(s.previous,s.previous+3,previousOffers);rng=s.random;spawnCount=s.spawned;
