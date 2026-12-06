@@ -9,6 +9,24 @@ static bool runWon=false;
 enum class Loot { Shard, Repair, Seal, Crown };
 struct Drop { Loot type; float x,z,age; int value; };
 static std::vector<Drop> drops;
+// The item age already follows play time and is stored with each drop.
+static constexpr float guideArrowDelay=30.f, guideLineDelay=60.f;
+static const Drop* overdueObjective(){
+ const Drop* best=nullptr;
+ int bestDistance=0,bestPriority=-1;
+ for(const auto& drop:drops){
+  if(drop.age<guideArrowDelay||(drop.type!=Loot::Seal&&drop.type!=Loot::Crown))continue;
+  auto at=Dungeon::cell(drop.x,drop.z);
+  if(!dungeon.open(at.x,at.z))continue;
+  int distance=dungeon.distance[Dungeon::index(at.x,at.z)];
+  if(distance<0)continue;
+  int priority=(drop.type==Loot::Crown?2:0)+int(drop.age>=guideLineDelay);
+  if(priority>bestPriority||(priority==bestPriority&&distance<bestDistance)){
+   best=&drop;bestPriority=priority;bestDistance=distance;
+  }
+ }
+ return best;
+}
 constexpr int kingSlot=N-1;
 struct CourtState {
  int floor=1,captures=0,seals=0,issued=0,kingHealth=0,beat=0,hits=0,blocked=0;

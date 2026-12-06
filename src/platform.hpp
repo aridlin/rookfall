@@ -42,10 +42,17 @@ void playClip(int id,float gain){webClip(id,clips[id].data(),clips[id].size(),au
 EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume),{
  const file=UTF8ToString(filename);
  Module.trackShouldPlay=!!playing;
- let player=Module.trackPlayer;
+ const lane=file==='@line'?'line':'regular';
+ const players=Module.trackPlayers||=(Object.create(null));
+ if(Module.trackPlayer&&Module.trackPlayer!==players[lane])Module.trackPlayer.pause();
+ if(!file){
+  Module.trackPlayer?.pause();
+  return;
+ }
+ let player=players[lane];
  if(!player&&!playing)return;
  if(!player){
-  player=Module.trackPlayer=new Audio();
+  player=players[lane]=new Audio();
   player.loop=true;player.preload="none";
   if(Module.audio){
    const gain=Module.audio.createGain();gain.gain.value=volume;
@@ -54,11 +61,12 @@ EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume),{
   }else player.volume=volume;
   player.rookfallVolume=volume;
  }
- let source=file==='@line'?(Module.lineMusicUrl||'music-line.mp3'):file;
+ Module.trackPlayer=player;
+ let source=lane==='line'?(Module.lineMusicUrl||'music-line.mp3'):file;
  if(file.endsWith('.ogg')&&!player.canPlayType('audio/ogg; codecs="opus"'))
   source=file.slice(0,-4)+'.mp3';
- if(source!==Module.trackFile){
-  Module.trackFile=source;
+ if(source!==player.rookfallFile){
+  player.rookfallFile=source;
   player.pause();
   if(source){
    const base=document.querySelector('script[src$="rook-runtime.js"]').src;
@@ -270,7 +278,10 @@ extern const unsigned char rook_music_lofi[],rook_music_rush[],rook_music_breakc
 extern const int rook_music_lofi_size,rook_music_rush_size,rook_music_breakcore_size,rook_music_jazz_size,rook_music_line_size;
 }
 static MusicBytes musicBytes(int track){
- if(track==lineTrack)return privateLineMusic.empty()?MusicBytes{rook_music_line,rook_music_line_size}:lineMusicBytes();
+ if(track==lineTrack){
+  const auto imported=lineMusicBytes();
+  return imported.data?imported:MusicBytes{rook_music_line,rook_music_line_size};
+ }
  const MusicBytes sources[]={
   {},{rook_music_lofi,rook_music_lofi_size},{rook_music_rush,rook_music_rush_size},
   {rook_music_breakcore,rook_music_breakcore_size},{rook_music_jazz,rook_music_jazz_size},
@@ -379,8 +390,9 @@ static void chooseLineMusic(){
   return;
  }
  if(device)SDL_LockAudioDevice(device);
- musicStream.reset();
+ musicStream.replaceLine();
  privateLineMusic=std::move(data);
+ privateLineReady.store(true,std::memory_order_release);
  if(device)SDL_UnlockAudioDevice(device);
  renderRequested=true;
 }

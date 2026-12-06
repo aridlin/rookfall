@@ -20,7 +20,13 @@ unsigned runSeed(){return unsigned(std::chrono::steady_clock::now().time_since_e
 void savePrefs(){std::ofstream f(mobilePath("settings"));f<<accent<<' '<<sound<<' '<<best<<' '<<ditherIndex<<' '<<perf.enabled<<' '<<soundtrack;}
 static AAsset* trackAssets[soundtrackCount+1]{};
 static MusicBytes trackBytes[soundtrackCount+1]{};
-static MusicBytes musicBytes(int track){return track==lineTrack&&!privateLineMusic.empty()?lineMusicBytes():trackBytes[track];}
+static MusicBytes musicBytes(int track){
+ if(track==lineTrack){
+  const auto imported=lineMusicBytes();
+  if(imported.data)return imported;
+ }
+ return trackBytes[track];
+}
 static void chooseLineMusic(){
  JavaVM* vm=activity->activity->vm;JNIEnv* env=nullptr;
  bool attached=vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6)!=JNI_OK;

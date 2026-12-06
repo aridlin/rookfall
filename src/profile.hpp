@@ -54,13 +54,13 @@ static void applyStartingStock(){
  case VanguardKit:ranks[Plating]=1;break;
  case PressKit:ranks[MintDies]=1;break;
  case QuartermasterKit:carriedRelics|=1u<<LongStep;break;
- case PinKit:if(starting==Cards)ranks[Piercing]=1;else ranks[Spring]=std::max(ranks[Spring],1);break;
+ case PinKit:if(g.weapon==Cards)ranks[Piercing]=1;else ranks[Spring]=std::max(ranks[Spring],1);break;
  case RamKit:ranks[Counterplay]=1;break;
  case GambitKit:g.xp=g.goal-1;g.hp-=2;break;
  }
 
 }
-static int runBrass(){return mint.brass+(runWon?finalFloorBrass:0);}
+static int runBrass(){return mint.brass+discoveries.brass+(runWon?finalFloorBrass:0);}
 static Profile bankBrass(Profile balance,int earned){
  balance.brass=std::min(brassLimit,balance.brass+std::max(0,earned-balance.claimed));
  balance.claimed=std::max(earned,balance.claimed);

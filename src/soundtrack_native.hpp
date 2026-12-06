@@ -14,6 +14,7 @@ struct MusicBytes {const unsigned char* data;int size;};
 static MusicBytes musicBytes(int track);
 // The buffer's address stays stable for the lifetime of the audio callback.
 static std::vector<unsigned char> privateLineMusic;
+static std::atomic<bool> privateLineReady{false};
 static bool lineMusicAvailable(){return true;}
 static std::vector<unsigned char> readLineMusic(const std::filesystem::path& path){
  std::ifstream input(path,std::ios::binary|std::ios::ate);
@@ -29,21 +30,27 @@ static std::vector<unsigned char> readLineMusic(const std::filesystem::path& pat
  return data;
 }
 static void loadLineMusic(const std::filesystem::path& path){
- if(privateLineMusic.empty())privateLineMusic=readLineMusic(path);
+ if(privateLineMusic.empty()){
+  privateLineMusic=readLineMusic(path);
+  if(!privateLineMusic.empty())privateLineReady.store(true,std::memory_order_release);
+ }
 }
-static MusicBytes lineMusicBytes(){return {privateLineMusic.data(),int(privateLineMusic.size())};}
+static MusicBytes lineMusicBytes(){
+ if(!privateLineReady.load(std::memory_order_acquire))return {};
+ return {privateLineMusic.data(),int(privateLineMusic.size())};
+}
 
 // Only the callback owns the decoder and its current position. The main thread
 // publishes one word with the selection and whether the transport is playing.
 static std::atomic<int> musicRequest{0};
 static bool soundtrackPlaying(){return musicRequest.load(std::memory_order_relaxed)>0;}
 
-class MusicStream {
+class MusicVoice {
  struct Frame{float left=0,right=0;};
  mp3dec_t decoder{};
  OggOpusFile* opus=nullptr;
  stb_vorbis* vorbis=nullptr;
- MusicBytes source{};
+ MusicBytes source{},loaded{};
  int track=0,offset=0,count=0,index=0,sourceRate=audioSampleRate,channels=2;
  bool playing=false;
  unsigned fade=0;
@@ -79,21 +86,18 @@ class MusicStream {
  }
 
 public:
- ~MusicStream(){reset();}
+ ~MusicVoice(){reset();}
+ void pause(){playing=false;}
  void reset(){
   if(opus){op_free(opus);opus=nullptr;}
   if(vorbis){stb_vorbis_close(vorbis);vorbis=nullptr;}
-  source={};track=0;playing=false;
+  source=loaded={};track=0;playing=false;
  }
- void mix(float* out,int frames,int rate){
-  int wanted=musicRequest.load(std::memory_order_relaxed);
-  if(wanted<=0){
-   if(wanted==0&&track!=0)reset();
-   playing=false;return;
-  }
-  if(wanted!=track){
+ void mix(float* out,int frames,int rate,int wanted){
+  const auto bytes=musicBytes(wanted);
+  if(wanted!=track||bytes.data!=loaded.data||bytes.size!=loaded.size){
    reset();
-   track=wanted;source=musicBytes(track);
+   track=wanted;source=loaded=bytes;
    offset=count=index=0;
    if(track!=lineTrack){
     if(source.data&&source.size>0)opus=op_open_memory(source.data,source.size,nullptr);
@@ -119,6 +123,20 @@ public:
    fraction+=step;
    while(fraction>=1.f){current=next;next=pull();fraction-=1.f;}
   }
+ }
+};
+// Keep decoded lookahead and the resampler cursor with each source. Switching
+// or pausing never consumes samples from the inactive voice.
+class MusicStream {
+ MusicVoice regular,line;
+public:
+ void reset(){regular.reset();line.reset();}
+ void replaceLine(){line.reset();}
+ void mix(float* out,int frames,int rate){
+  const int wanted=musicRequest.load(std::memory_order_relaxed);
+  if(wanted<=0){regular.pause();line.pause();}
+  else if(wanted==lineTrack){regular.pause();line.mix(out,frames,rate,wanted);}
+  else {line.pause();regular.mix(out,frames,rate,wanted);}
  }
 };
 static MusicStream musicStream;
