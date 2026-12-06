@@ -248,6 +248,10 @@ int main(){
 #else
 #define SDL_MAIN_HANDLED
 #include <SDL2/SDL.h>
+#ifdef _WIN32
+#include <SDL2/SDL_syswm.h>
+#include <shobjidl.h>
+#endif
 #include "file_slot.hpp"
 #include "photo_desktop.hpp"
 #include "soundtrack_native.hpp"
@@ -379,6 +383,22 @@ static void loadDesktopPrefs(){
   fclose(f);
  }
 }
+#ifdef _WIN32
+static void markTaskbarFullscreen(SDL_Window* win,bool fullscreen){
+ SDL_SysWMinfo info{};
+ SDL_VERSION(&info.version);
+ if(!SDL_GetWindowWMInfo(win,&info)||info.subsystem!=SDL_SYSWM_WINDOWS)return;
+ HRESULT apartment=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
+ if(FAILED(apartment)&&apartment!=RPC_E_CHANGED_MODE)return;
+ ITaskbarList2* taskbar=nullptr;
+ if(SUCCEEDED(CoCreateInstance(CLSID_TaskbarList,nullptr,CLSCTX_INPROC_SERVER,
+                               IID_PPV_ARGS(&taskbar)))){
+  if(SUCCEEDED(taskbar->HrInit()))taskbar->MarkFullscreenWindow(info.info.win.window,fullscreen?TRUE:FALSE);
+  taskbar->Release();
+ }
+ if(SUCCEEDED(apartment))CoUninitialize();
+}
+#endif
 static void setDesktopMode(SDL_Window* win,bool fillMonitor,const SDL_Rect& windowed){
  int display=std::max(0,SDL_GetWindowDisplayIndex(win));
  SDL_SetWindowBordered(win,fillMonitor?SDL_FALSE:SDL_TRUE);
@@ -391,10 +411,6 @@ static void setDesktopMode(SDL_Window* win,bool fillMonitor,const SDL_Rect& wind
    SDL_MaximizeWindow(win);
    return;
   }
-#ifdef _WIN32
-  // Keep the bottom edge inside the monitor so fullscreen detection does not promote the window.
-  --bounds.h;
-#endif
   SDL_SetWindowPosition(win,bounds.x,bounds.y);
   SDL_SetWindowSize(win,bounds.w,bounds.h);
   SDL_SetWindowResizable(win,SDL_FALSE);
@@ -409,6 +425,10 @@ static void setDesktopMode(SDL_Window* win,bool fillMonitor,const SDL_Rect& wind
   SDL_SetWindowSize(win,width,height);
   SDL_SetWindowPosition(win,windowed.x,windowed.y);
  }
+#ifdef _WIN32
+ // Let the shell manage the taskbar without asking SDL to change the display mode.
+ markTaskbarFullscreen(win,fillMonitor);
+#endif
 }
 int main(int argc,char** argv){
  if(argc==2&&std::strcmp(argv[1],"--version")==0){printLaunchInfo("Rookfall " ROOKFALL_VERSION "\n");return 0;}
