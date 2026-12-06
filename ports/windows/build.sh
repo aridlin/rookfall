@@ -21,5 +21,5 @@ x86_64-w64-mingw32-windres -Ibuild/windows ports/windows/icon.rc -O coff -o buil
 x86_64-w64-mingw32-g++ -std=c++17 -O2 -s -mwindows -DROOK_EMBED_NOTICES \
     -Iinclude -Ibuild/windows -I"$SDL2_MINGW/include" src/app.cpp build/windows/icon.o build/windows/soundtrack.S \
     -static "$SDL2_MINGW/lib/libSDL2.a" -ldinput8 -ldxguid -ldxerr8 -luser32 -lgdi32 \
-    -lwinmm -limm32 -lole32 -loleaut32 -lshell32 -lsetupapi -lversion -luuid -lwinhttp -lbcrypt \
+    -lwinmm -limm32 -lole32 -loleaut32 -lshell32 -lcomdlg32 -lsetupapi -lversion -luuid -lwinhttp -lbcrypt \
     -o build/windows/Rookfall.exe

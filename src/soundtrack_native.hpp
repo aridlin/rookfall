@@ -11,18 +11,21 @@ static MusicBytes musicBytes(int track);
 // The buffer's address stays stable for the lifetime of the audio callback.
 static std::vector<unsigned char> privateLineMusic;
 static bool lineMusicAvailable(){return !privateLineMusic.empty();}
-static void loadLineMusic(const std::filesystem::path& path){
- if(lineMusicAvailable())return;
+static std::vector<unsigned char> readLineMusic(const std::filesystem::path& path){
  std::ifstream input(path,std::ios::binary|std::ios::ate);
  auto length=input.tellg();
- if(length<=0||length>lineMusicLimit)return;
+ if(length<=0||length>lineMusicLimit)return {};
  std::vector<unsigned char> data(static_cast<size_t>(length));
  input.seekg(0);
- if(!input.read(reinterpret_cast<char*>(data.data()),data.size()))return;
+ if(!input.read(reinterpret_cast<char*>(data.data()),data.size()))return {};
  mp3dec_t decoder{};mp3dec_init(&decoder);
  mp3dec_frame_info_t info{};
  float samples[MINIMP3_MAX_SAMPLES_PER_FRAME];
- if(mp3dec_decode_frame(&decoder,data.data(),int(data.size()),samples,&info)>0)privateLineMusic=std::move(data);
+ if(mp3dec_decode_frame(&decoder,data.data(),int(data.size()),samples,&info)<=0)return {};
+ return data;
+}
+static void loadLineMusic(const std::filesystem::path& path){
+ if(!lineMusicAvailable())privateLineMusic=readLineMusic(path);
 }
 static MusicBytes lineMusicBytes(){return {privateLineMusic.data(),int(privateLineMusic.size())};}
 

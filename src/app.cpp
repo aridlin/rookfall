@@ -100,7 +100,7 @@ static void refreshSoundtrack(bool focusedWindow=true){
  bool playing=screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Upgrade||
               screen==Screen::Promotion||(screen==Screen::Settings&&previewSoundtrack);
  bool lineScreen=screen==Screen::Play||screen==Screen::Paused;
- int track=lineScreen&&lineMusicActive&&soundtrack>0&&lineMusicAvailable()?lineTrack:soundtrack;
+ int track=lineScreen&&lineMusicActive&&lineMusicAvailable()?lineTrack:soundtrack;
  setSoundtrack(track,focusedWindow&&sound&&playing&&track>0);
 }
 static void show(Screen next,int focus=0){
@@ -961,11 +961,13 @@ static void settingsDropdown(float x,float anchor,float width){
   case 0:text=accents[i].name;break;
   case 2:snprintf(pixels,sizeof pixels,"%d PX",ditherCells[i]);text=pixels;break;
   case 4:
-#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
-   text=i==soundtrackCount?"IMPORT LINE MUSIC":soundtracks[i].title;break;
+   if(i<soundtrackCount){text=soundtracks[i].title;break;}
+#if defined(_WIN32) || defined(__EMSCRIPTEN__) || defined(__ANDROID__)
+   text=lineMusicAvailable()?"REPLACE LINE MUSIC / READY":"IMPORT LINE MUSIC";
 #else
-   text=i==soundtrackCount?"OPEN LINE MUSIC FOLDER":soundtracks[i].title;break;
+   text=lineMusicAvailable()?"LINE MUSIC READY / FOLDER":"OPEN LINE MUSIC FOLDER";
 #endif
+   break;
   case 5:text=i?"UNCAPPED":"SYNC";break;
   case 6:text=i?"WINDOWED":"BORDERLESS FULLSCREEN";break;
   }

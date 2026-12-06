@@ -33,10 +33,15 @@ EM_JS(void,webClip,(int id,const float* samples,int length,int sampleRate,float 
  node.onended=()=>{node.disconnect();volume.disconnect();};
  node.start();
 });
-void audioWake(){webWake();}
+EM_JS(void,retryWebMusicAfterInput,(),{
+ const player=Module.trackPlayer;
+ if(Module.trackShouldPlay&&player?.paused)player.play().catch(()=>{});
+});
+void audioWake(){webWake();retryWebMusicAfterInput();}
 void playClip(int id,float gain){webClip(id,clips[id].data(),clips[id].size(),audioSampleRate,gain);}
 EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume),{
  const file=UTF8ToString(filename);
+ Module.trackShouldPlay=!!playing;
  let player=Module.trackPlayer;
  if(!player&&!playing)return;
  if(!player){
@@ -251,6 +256,7 @@ int main(){
 #ifdef _WIN32
 #include <SDL2/SDL_syswm.h>
 #include <shobjidl.h>
+#include <commdlg.h>
 #endif
 #include "file_slot.hpp"
 #include "photo_desktop.hpp"
@@ -332,6 +338,50 @@ static std::filesystem::path slotPath(){auto f=prefs();if(f.empty())return {};re
 static std::filesystem::path lineMusicPath(){
  auto file=slotPath();return file.empty()?file:file.parent_path()/lineMusicFile;
 }
+#ifdef _WIN32
+static HWND desktopWindowHandle(SDL_Window* win){
+ SDL_SysWMinfo info{};
+ SDL_VERSION(&info.version);
+ if(!win||!SDL_GetWindowWMInfo(win,&info)||info.subsystem!=SDL_SYSWM_WINDOWS)return nullptr;
+ return info.info.win.window;
+}
+static void chooseLineMusic(){
+ auto* window=SDL_GetKeyboardFocus();
+ wchar_t name[32768]{};
+ OPENFILENAMEW dialog{};
+ dialog.lStructSize=sizeof(dialog);dialog.hwndOwner=desktopWindowHandle(window);
+ dialog.lpstrFilter=L"MP3 files\0*.mp3\0\0";
+ dialog.lpstrFile=name;dialog.nMaxFile=static_cast<DWORD>(std::size(name));
+ dialog.lpstrTitle=L"Import Adventure Line Music";
+ dialog.Flags=OFN_EXPLORER|OFN_FILEMUSTEXIST|OFN_PATHMUSTEXIST|OFN_NOCHANGEDIR;
+ if(!GetOpenFileNameW(&dialog))return;
+ auto data=readLineMusic(std::filesystem::path(name));
+ if(data.empty()){
+  SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Line music","Choose a valid MP3 under 12 MiB.",window);
+  return;
+ }
+ auto target=lineMusicPath();
+ bool saved=false;
+ if(!target.empty()){
+  auto temp=target;
+  temp+=L".import-"+std::to_wstring(GetCurrentProcessId())+L".tmp";
+  std::ofstream out(temp,std::ios::binary|std::ios::trunc);
+  out.write(reinterpret_cast<const char*>(data.data()),data.size());
+  out.close();
+  saved=out&&MoveFileExW(temp.c_str(),target.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH);
+  if(!saved)DeleteFileW(temp.c_str());
+ }
+ if(!saved){
+  SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Line music","Could not save the selected MP3.",window);
+  return;
+ }
+ if(device)SDL_LockAudioDevice(device);
+ musicStream={};
+ privateLineMusic=std::move(data);
+ if(device)SDL_UnlockAudioDevice(device);
+ renderRequested=true;
+}
+#else
 static void chooseLineMusic(){
  auto folder=lineMusicPath().parent_path().generic_u8string();
  if(folder.empty())return;
@@ -343,6 +393,7 @@ static void chooseLineMusic(){
  }
  SDL_OpenURL(url.c_str());
 }
+#endif
 void savePrefs(){
  if(FILE* f=fopen(prefs().c_str(),"w")){
   fprintf(f,"%d %d %d %d %d %d %d %d\n",accent,sound,best,ditherIndex,perf.enabled,soundtrack,frameSync,borderless);
@@ -385,15 +436,14 @@ static void loadDesktopPrefs(){
 }
 #ifdef _WIN32
 static void markTaskbarFullscreen(SDL_Window* win,bool fullscreen){
- SDL_SysWMinfo info{};
- SDL_VERSION(&info.version);
- if(!SDL_GetWindowWMInfo(win,&info)||info.subsystem!=SDL_SYSWM_WINDOWS)return;
+ HWND hwnd=desktopWindowHandle(win);
+ if(!hwnd)return;
  HRESULT apartment=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
  if(FAILED(apartment)&&apartment!=RPC_E_CHANGED_MODE)return;
  ITaskbarList2* taskbar=nullptr;
  if(SUCCEEDED(CoCreateInstance(CLSID_TaskbarList,nullptr,CLSCTX_INPROC_SERVER,
                                IID_PPV_ARGS(&taskbar)))){
-  if(SUCCEEDED(taskbar->HrInit()))taskbar->MarkFullscreenWindow(info.info.win.window,fullscreen?TRUE:FALSE);
+  if(SUCCEEDED(taskbar->HrInit()))taskbar->MarkFullscreenWindow(hwnd,fullscreen?TRUE:FALSE);
   taskbar->Release();
  }
  if(SUCCEEDED(apartment))CoUninitialize();
