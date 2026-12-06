@@ -23,6 +23,7 @@ static int relicOffer(unsigned seed,int slot){
  for(unsigned offset=0;offset<RelicCount;++offset){
   int id=int((start+offset)%RelicCount);
   if(id>=ClockSpring&&hasRelic(Relic(id)))continue;
+  if(ridingScooter()&&(id==LongStep||id==RedThread))continue;
   if(slot--==0)return id;
  }
  return IronSigil;

@@ -21,9 +21,10 @@
 using glm::vec2;
 using glm::vec3;
 using glm::mat4;
-static constexpr int tileSize=112,views=16,tiers=4;
+static constexpr int tileSize=112,views=16,tiers=4,atlasActors=5,atlasColumns=18,atlasRows=18;
+static_assert(atlasColumns*atlasRows>=atlasActors*tiers*views);
 struct SpriteBounds { unsigned char left=tileSize-1,top=tileSize-1,right=0,bottom=0; };
-static std::array<SpriteBounds,4*views*tiers> spriteBounds{};
+static std::array<SpriteBounds,atlasActors*views*tiers> spriteBounds{};
 // Chess pieces only use three scales. Store the scale selector next to the
 // atlas coordinates so regular vertices don't carry another float.
 enum class PieceSize:unsigned char { Flat, Pawn, Opponent, Rook };
@@ -240,11 +241,11 @@ void main(){
 #ifndef OPAQUE_MAP
   gl_FragDepth=gl_FragCoord.z;
   if(kind==14||kind>=16){
-    float sprite=mod(cellId,256.);
-    vec2 tile=vec2(mod(sprite,16.),floor(sprite/16.));
-    vec4 texel=texture(sprites,(tile+clamp(uv,.001,.999))/vec2(16,16));
+    float sprite=mod(cellId,512.);
+    vec2 tile=vec2(mod(sprite,18.),floor(sprite/18.));
+    vec4 texel=texture(sprites,(tile+clamp(uv,.001,.999))/vec2(18,18));
     if(texel.r<.5/255.)discard;
-    float tone=fractured(texel.r,texel.b,int(cellId)>>8);
+    float tone=fractured(texel.r,texel.b,int(cellId)>>9);
     bool dyed=tone>253.5/255.&&tone<254.5/255.;
     vec3 surface=pos+normalize(eye-pos)*(texel.g*128.-32.)*unit;
     vec4 projected=vp*vec4(surface,1.);
@@ -311,7 +312,7 @@ void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,PieceSize size,float ti
   vec3 across=tileSize*scale*right,rise=tileSize*scale*up;
   left+=across*u0+rise*(1.f-v1);
   across*=u1-u0;rise*=v1-v0;
-  quad(m,left,left+across,left+across+rise,left+rise,tile+256*fracture,state);
+  quad(m,left,left+across,left+across+rise,left+rise,tile+512*fracture,state);
   const vec2 uv[6]={{u0,v1},{u1,v1},{u1,v0},{u0,v1},{u1,v0},{u0,v0}};
   for(int j=0;j<6;j++){m[m.size()-6+j].setSpriteCorner(uv[j]);m[m.size()-6+j].variant=static_cast<unsigned char>(size);}
 

@@ -1,6 +1,6 @@
 #pragma once
 #include <bitset>
-enum Upgrade { Hammer, Chair, Cards, Boots, Spring, Plating, Aftershock, WideSweep, SplitDeck, Piercing, Recovery, SteelSpool, LongString, RatchetReturn, QuickCastle, MintDies, PatchKit, FieldCoil, Grounding, CrownBreaker, PileDriver, Counterweight, StraightFlush, ShortReel, RivetGun, BoredBarrel, PneumaticBolt, Counterplay, Overclock, UpgradeCount };
+enum Upgrade { Hammer, Chair, Cards, Boots, Spring, Plating, Aftershock, WideSweep, SplitDeck, Piercing, Recovery, SteelSpool, LongString, RatchetReturn, QuickCastle, MintDies, PatchKit, FieldCoil, Grounding, CrownBreaker, PileDriver, Counterweight, StraightFlush, ShortReel, RivetGun, BoredBarrel, PneumaticBolt, Counterplay, Overclock, Kukirin, Pomeranian, UpgradeCount };
 enum class Rarity { Standard, Rare, Royal };
 struct UpgradeInfo {
  const char* title;
@@ -32,7 +32,9 @@ static constexpr UpgradeInfo catalog[]={
  {"BORED BARREL","PIERCE UP TO THREE TARGETS",1,RivetGun,Rarity::Rare},
  {"PNEUMATIC BOLT","HARDER, LONGER SHOT / SLOWER RELOAD",1,RivetGun,Rarity::Rare},
  {"COUNTERPLAY","CASTLE CHECKS READY WEAPONS",1,QuickCastle,Rarity::Royal},
- {"OVERCLOCK","ATTACK FASTER / SLOWER CASTLE",1,Spring,Rarity::Royal}
+ {"OVERCLOCK","ATTACK FASTER / SLOWER CASTLE",1,Spring,Rarity::Royal},
+ {"KUKIRIN","ALWAYS ROLLING / REPLACES CASTLE",1,-1,Rarity::Royal},
+ {"POMERANIAN","FETCHES XP AND DROPPED SEALS",1,-1,Rarity::Rare}
 };
 // Starter slots stay compact; upgrade IDs are stable across save versions.
 static constexpr int SpoolSlot=3,RivetSlot=4,weaponKinds=5;
@@ -57,12 +59,16 @@ static int competingUpgrade(int id){
  }
  return -1;
 }
+static bool ridingScooter(){return ranks[Kukirin]>0;}
 static bool compatibleUpgrade(int id){
+ if(ridingScooter()&&(id==QuickCastle||id==Counterplay))return false;
  int competing=competingUpgrade(id);
  return competing<0||rankOf(competing)==0;
 }
 static bool bankShotUnlocked(){return rankOf(Cards)>=3&&rankOf(Piercing)>=1;}
 static const char* detailOf(int id){
+ if(id==Boots&&ridingScooter())return "RIDE 6 PERCENT FASTER";
+ if(id==Overclock&&ridingScooter())return "ATTACK FASTER";
  if(id==Piercing&&!bankShotUnlocked())return "PIERCE +1 / BANK SHOT AT CARDS 3";
  if(id==Cards&&rankOf(Cards)>=2&&!bankShotUnlocked())return "BANK SHOT / CARDS 3 + MARKED CARDS";
  if(id<3&&rankOf(id)>0)return id==Cards?"FASTER VOLLEYS / MORE DAMAGE":"FASTER SWINGS / MORE REACH";
@@ -72,7 +78,7 @@ static const char* detailOf(int id){
 static void draft(int replace=-1){
  int pool[UpgradeCount],n=0;
  for(int id=0;id<UpgradeCount;id++){
-  if(banishedUpgrades[id])continue;
+  if(id==Kukirin||id==Pomeranian||banishedUpgrades[id])continue;
   if(replace>=0&&std::find(offers,offers+3,id)!=offers+3)continue;
   const auto& opt=catalog[id];
   if(id==SteelSpool&&!spoolUnlocked&&!ranks[SteelSpool])continue;
@@ -103,6 +109,9 @@ static void draft(int replace=-1){
   std::move(first+1,pool+n,first);
   --n;
  }
+ // Offer the optional ride early and on later drafts without crowding the regular Royal pool.
+ if(replace<0&&int(g.level)%5==3&&!ridingScooter()&&!banishedUpgrades[Kukirin])offers[2]=Kukirin;
+ if(replace<0&&int(g.level)%5==2&&!ranks[Pomeranian]&&!banishedUpgrades[Pomeranian])offers[2]=Pomeranian;
  if(std::all_of(offers,offers+3,[](int id){return id<0;}))offers[0]=Recovery;
  std::copy(offers,offers+3,previousOffers);
 }

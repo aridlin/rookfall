@@ -40,6 +40,10 @@ static void upgradeIcon(int id,float x,float y,float scale,int ink){
  case BoredBarrel: stroke({2,8},{14,8},1.6f);block(4,5,2,6);block(8,5,2,6);block(12,5,2,6);break;
  case PneumaticBolt: block(2,7,9,3);stroke({10,4},{14,8},2);stroke({14,8},{10,12},2);break;
  case Counterplay: stroke({3,9},{7,13},2);stroke({7,13},{14,4},2);block(2,4,5,2);break;
+ case Pomeranian: block(5,11,6,3);block(5,5,6,2);block(3,7,10,5);
+  stroke({4,8},{4,3},2);stroke({12,8},{12,3},2);break;
+ case Kukirin: block(2,12,3,3);block(11,12,3,3);block(3,10,9,2);
+  stroke({11,11},{12,3},1.7f);block(9,2,5,2);break;
  case Overclock: stroke({3,12},{6,5},2);stroke({6,5},{9,12},2);stroke({9,12},{13,3},2);break;
  default: block(3,6,10,4);break;
  }

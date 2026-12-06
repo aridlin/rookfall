@@ -49,6 +49,8 @@ static void move(float &x,float &z,float dx,float dz,float radius){
 #include "bursts.hpp"
 #include "court.hpp"
 #include "castle.hpp"
+#include "scooter.hpp"
+#include "pomeranian.hpp"
 static int pieceHealth(const Unit& unit,int floor,float clock,int difficulty){
  int base=elite(unit)?6:unit.kind==2?4:unit.kind?2:1;
  return base+floor/2+int(clock/120)+difficulty/2;
@@ -80,7 +82,7 @@ static void addUnit(){
 #include "discoveries.hpp"
 #include "landmarks.hpp"
 extern "C" {
-void start(int weapon,unsigned seed,int difficulty=0){runWon=false;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();g={};rivetShot={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
+void start(int weapon,unsigned seed,int difficulty=0){runWon=false;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};dog={};g={};rivetShot={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
  court=Court{};court.seed=seed;drops.clear();dungeon.generate(seed);mint={};trial={};discoveries={};placeMint();placeTrial();placeDiscoveries();placeLandmarks();spawnCount=0;guardTimer=0;echoAt=-1;
  std::fill(ranks,ranks+UpgradeCount,0);std::fill(previousOffers,previousOffers+3,-1);std::fill(offers,offers+3,-1);
  recoil=0;g.hp=6;g.z=0;g.goal=3;g.level=1;g.mode=1;g.phase=5;
@@ -95,6 +97,8 @@ void pick(int slot){
  if(!canEquipUpgrade(id)||!compatibleUpgrade(id))return;
  if(id<3)g.levels[id]++;else if(id!=Recovery)ranks[id]++;
  g.level++;g.xp-=g.goal;g.goal+=2;
+ if(id==Kukirin)mountScooter();
+ if(id==Pomeranian)callPomeranian();
  if(id==Recovery)g.hp=std::min(g.hp+2,float(court.maxHP()));
  g.mode=1;
 }
@@ -105,13 +109,13 @@ void promote(int choice){
  else if(id==Heartwood)++court.vitality;
  else if(id==Lodestone)++court.magnet;
  else carriedRelics|=1u<<id;
- resetCastle();resetBursts();++court.floor;court.captures=court.seals=court.issued=court.beat=0;
+ resetCastle();resetBursts();scooter.wallTime=0;++court.floor;court.captures=court.seals=court.issued=court.beat=0;
  court.summoned=court.defeated=false;court.warning=court.strike=court.hurt=court.block=0;
  court.arrival=1.5f;court.target.clear();drops.clear();
  court.seed=court.seed*1664525u+1013904223u;dungeon.generate(court.seed);
  int mintBrass=mint.brass;mint={};mint.brass=mintBrass;trial={};discoveries.opened=0;placeMint();placeTrial();placeDiscoveries();placeLandmarks();
  for(auto &u:units)u={};for(auto &s:shots)s={};
- spool={};rivetShot={};g.x=g.z=0;g.inv=1.3f;g.freeze=0;g.phase=5;g.mode=1;
+ spool={};rivetShot={};g.x=g.z=0;callPomeranian();g.inv=1.3f;g.freeze=0;g.phase=5;g.mode=1;
  g.hp=std::min(float(court.maxHP()),g.hp+(hasRelic(AmberVial)?3:1));guardTimer=recoil=0;echoAt=-1;spawn=.9f;
  for(float &v:cool)v=0;for(int i=0;i<4;i++)addUnit();
 }
@@ -273,11 +277,15 @@ extern "C" void tick(float dt,float mx,float mz){
   float pace=clamp(1.26f-g.clock*.009f-(court.floor-1)*.12f,.39f,1.26f);
   spawn=pace*(court.summoned?1.35f:1.f)*(pressure?.70f:1.f)/(1.f+.045f*runDifficulty);
  }
- vec2 beforeCastle(g.x,g.z);bool castling=castleTime>0;
- stepCastle(dt,mx,mz);
- if(castling)checkCharge(beforeCastle);
- float mag=sqrtf_(mx*mx+mz*mz);if(mag>0){move(g.x,g.z,mx*3.1f*(1+.12f*ranks[Boots])*dt/mag,mz*3.1f*(1+.12f*ranks[Boots])*dt/mag,.35f);if(g.phase>.6f)g.heading=atan2f(mx,mz);}
+ if(ridingScooter())stepScooter(dt,mx,mz);
+ else{
+  vec2 beforeCastle(g.x,g.z);bool castling=castleTime>0;
+  stepCastle(dt,mx,mz);
+  if(castling)checkCharge(beforeCastle);
+  float mag=sqrtf_(mx*mx+mz*mz);if(mag>0){move(g.x,g.z,mx*3.1f*(1+.12f*ranks[Boots])*dt/mag,mz*3.1f*(1+.12f*ranks[Boots])*dt/mag,.35f);if(g.phase>.6f)g.heading=atan2f(mx,mz);}
+ }
  dungeon.updateFlow(g.x,g.z);gather(dt);if(g.mode!=1)return;
+ stepPomeranian(dt);if(g.mode!=1)return;
  stepMint(dt);if(g.mode!=1)return;
  float nearest=100,ax=0,az=-1;g.inv=clamp(g.inv-dt,0,2);
  for(int i=0;i<N;i++){auto &u=units[i];u.dust=clamp(u.dust-dt,0,1);if(u.hp<=0&&u.dead<=0)continue;

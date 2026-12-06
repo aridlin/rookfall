@@ -3,9 +3,54 @@ struct Section {float r,h;};
 struct AtlasMesh {
  std::vector<vec3> points;
  std::vector<uint16_t> triangles;
+ std::vector<unsigned char> inks;
  size_t latheEnd=0;
 };
+static AtlasMesh pomeranianMesh(){
+ AtlasMesh atlas;
+ constexpr unsigned char fur=0,ruff=247,shade=165,ink=5,accent=254;
+ auto face=[&](uint16_t a,uint16_t b,uint16_t c,unsigned char pigment){
+  atlas.triangles.insert(atlas.triangles.end(),{a,b,c});
+  atlas.inks.push_back(pigment);
+ };
+ auto ellipsoid=[&](vec3 at,vec3 size,unsigned char pigment,int segments=12,int rows=6){
+  const auto& circle=unitCircle(segments);
+  uint16_t start=uint16_t(atlas.points.size());
+  for(int row=0;row<=rows;++row){
+   float angle=Pi*row/rows;
+   for(int j=0;j<segments;++j)
+    atlas.points.push_back(at+size*vec3(sinf(angle)*circle[j].x,cosf(angle),sinf(angle)*circle[j].y));
+  }
+  for(int row=0;row<rows;++row)for(int j=0;j<segments;++j){
+   uint16_t a=start+row*segments+j,b=start+row*segments+(j+1)%segments;
+   face(a,b,a+segments,pigment);face(b,b+segments,a+segments,pigment);
+  }
+ };
+ // Short legs beneath the ruff, wedge muzzle, small upright ears and
+ // a plume that curls forward over the back are distinct from any angle.
+ for(float sign:{-1.f,1.f}){
+  ellipsoid({sign*8,6,9},{4.3f,6,4.7f},shade,8,4);
+  ellipsoid({sign*8,6,-13},{4.4f,6,4.9f},fur,8,4);
+ }
+ ellipsoid({0,15,-5},{13,11,21},fur);
+ ellipsoid({0,21,10},{15,15,12},ruff,10,5);
+ ellipsoid({0,28,11},{11.7f,6,10.5f},accent);
+ ellipsoid({0,33,15},{13,10,11},fur);
+ for(float side:{-1.f,1.f}){
+  uint16_t a=uint16_t(atlas.points.size());
+  atlas.points.insert(atlas.points.end(),{{side*3,37,19},{side*12,36,17},{side*8,37,10},{side*9,49,13}});
+  face(a,a+1,a+3,shade);face(a+1,a+2,a+3,fur);face(a+2,a,a+3,fur);
+  ellipsoid({side*7.7f,34.8f,23.1f},{2.1f,2.4f,2.15f},ink,8,4);
+ }
+ ellipsoid({0,28.5f,24},{7,4.8f,6.6f},ruff);
+ ellipsoid({0,29.3f,29.5f},{3.6f,2.45f,2.25f},ink,8,4);
+ ellipsoid({1,24,-23},{7.4f,11,8.2f},fur,10,5);
+ ellipsoid({2,33,-19},{8.5f,8,10},ruff,10,5);
+ ellipsoid({4,34,-10},{7.2f,6,8.4f},fur,10,5);
+ return atlas;
+}
 static AtlasMesh pieceMesh(int type){
+    if(type==4)return pomeranianMesh();
     Mesh m;
     std::vector<Section> profile={{0,0},{25,0},{26,3},{25,7},{21,8},{21,11},{17,13}};
     for(int j=1;j<=16;j++){float t=j/16.f,u=1-t;
@@ -76,13 +121,13 @@ static std::array<unsigned char,tileSize*tileSize> makeFractureMask(){
  return mask;
 }
 static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned char,tileSize*tileSize>& fracture){
-    int width=tileSize*views,height=tileSize*tiers*4;
+    int width=tileSize*atlasColumns,height=tileSize*atlasRows;
     // Red holds the intact ink, green the depth, and blue the first damage
     // stage that reveals each fissure. All stages share the same texel grid.
     std::vector<unsigned char> result(width*height*3);
     std::vector<float> depth(tileSize*tileSize);
     std::vector<unsigned char> tone(tileSize*tileSize);
-    for(int type=0;type<4;type++){
+    for(int type=0;type<atlasActors;type++){
       AtlasMesh mesh=pieceMesh(type);
       std::vector<vec2> projected(mesh.points.size());
       for(int tier=0;tier<tiers;tier++)for(int view=0;view<views;view++){
@@ -125,9 +170,14 @@ static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned c
             if(type==1 && p.y>62 && p.z>1 && std::abs(p.x-(p.y-66)*.46f)<1.5f)ink=1;
             if(type==3 && p.y>61 && p.y<65 && p.z>7 && p.z<12)ink=1;
             bool accent=type==2 && p.y>55&&p.y<61;
-            tone[id]=accent?254:ink;
+            if(!mesh.inks.empty()){
+              unsigned char pigment=mesh.inks[i/3];
+              tone[id]=pigment?pigment:(dot(p,right)<-5?178:255);
+            }else tone[id]=accent?254:ink;
           }
         }
+        const int tile=(type*tiers+tier)*views+view;
+        const int origin=tileSize*((tile/atlasColumns)*width+tile%atlasColumns);
         SpriteBounds bounds;
         for(int y=1;y<tileSize-1;y++){
           for(int x=1;x<tileSize-1;x++){
@@ -137,14 +187,14 @@ static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned c
             bounds.right=std::max(bounds.right,static_cast<unsigned char>(x+2));
             bounds.bottom=std::max(bounds.bottom,static_cast<unsigned char>(y+2));
             bool line=false;for(int off:{-1,1,-tileSize,tileSize})if(depth[id]-depth[id+off]>4)line=true;
-            int dest=3*((tileSize*(type*tiers+tier)+y)*width+tileSize*view+x);
+            int dest=3*(origin+y*width+x);
             unsigned char intact=line?1:tone[id];
             result[dest]=intact;
             result[dest+1]=static_cast<unsigned char>(glm::clamp((depth[id]+32.f)*255.f/128.f,0.f,255.f));
-            result[dest+2]=line?0:fracture[id];
+            result[dest+2]=line||type==4?0:fracture[id];
           }
         }
-        spriteBounds[(type*tiers+tier)*views+view]=bounds;
+        spriteBounds[tile]=bounds;
       }
     }
     return result;

@@ -629,7 +629,7 @@ static void tickFrame(float elapsed){
   int hits=court.hits,blocked=court.blocked,earned=runBrass(),beat=court.beat,seals=court.seals;
   bool hadVictory=court.defeated,trialActive=trial.phase==TrialPhase::Running;
   int health=int(g.hp),xp=int(g.xp);
-  unsigned shotBefore=rivetShot.serial,elites=eliteCaptures,reelHits=spoolStrikes,cardHits=cardStrikes,checks=castleChecks;bool hadBoss=court.summoned;
+  unsigned bumps=scooterBumps,shotBefore=rivetShot.serial,elites=eliteCaptures,reelHits=spoolStrikes,cardHits=cardStrikes,checks=castleChecks;bool hadBoss=court.summoned;
   bool castleWasCharging=castleCooldown>0.f;
   ageBursts(step);
   tick(step,float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y);
@@ -667,6 +667,7 @@ static void tickFrame(float elapsed){
   if(sound&&beat!=court.beat)playClip(Bass,.55f);
   if(sound&&hits!=court.hits)playClip(RookDamageCue,.76f);
   if(sound&&blocked!=court.blocked)playClip(RookGuardCue,.65f);
+  if(sound&&bumps!=scooterBumps)playClip(SpoolImpactCue,.43f);
   flashAge+=step;landWait-=step;
   if(sound&&rivetShot.serial!=shotBefore){
    playClip(RivetShotCue,.78f);
@@ -814,7 +815,7 @@ static void initGame(){
  glUseProgram(prog);glUniform1i(glGetUniformLocation(prog,"fractureMask"),3);
  glActiveTexture(GL_TEXTURE0);
  glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);auto atlas=generateChessAtlas(fractures);
- glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,tileSize*views,tileSize*tiers*4,0,GL_RGB,GL_UNSIGNED_BYTE,atlas.data());
+ glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,tileSize*atlasColumns,tileSize*atlasRows,0,GL_RGB,GL_UNSIGNED_BYTE,atlas.data());
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
  initCards();initImpact();glDisable(GL_DITHER);actorsMesh.reserve(20000);ui.reserve(21000);
 }
@@ -922,6 +923,7 @@ static void drawCards(bool upload){
 }
 #include "loot_guide.hpp"
 #include "burst_art.hpp"
+#include "scooter_art.hpp"
 static void worldActors(const mat4& vp){
  auto &m=actorsMesh;m.clear();actorSprites.clear();vec3 eye=rig.lens(),p(g.x,0,g.z);
  float phase=g.phase,load=g.serial>0&&phase<.23f?sinf(Pi*phase/.23f):0;
@@ -956,8 +958,28 @@ static void worldActors(const mat4& vp){
    tri(m,tip-side*.045f,tip+side*.045f,tip-dir*(.25f+tail*(i==0?1.1f:.68f)),1,i==0?6:7);
   }
  }
- piece(actorSprites,p,eye,g.heading,2,PieceSize::Rook,-.12f*load,court.hurt>.48f?21:14,fractureStage(g.hp,float(court.maxHP())));
+ vec3 rider=p;
+ if(ridingScooter()){
+  drawScooter(m,p);
+  vec2 heading=scooterDirection(scooter.yaw);
+  rider+=vec3(-heading.x*.25f,.31f,-heading.y*.25f);
+ }
+ piece(actorSprites,rider,eye,ridingScooter()?scooter.yaw:g.heading,2,PieceSize::Rook,-.12f*load,
+       court.hurt>.48f?21:14,fractureStage(g.hp,float(court.maxHP())));
  rookOutline.assign(actorSprites.end()-6,actorSprites.end());for(auto &v:rookOutline)v.kind=20;
+ if(ranks[Pomeranian]){
+  vec3 companion(dog.position.x,.012f,dog.position.y);
+  if(view.containsSphere(companion,.95f)){
+   contact(m,companion,.37f);
+   float trot=std::min(dog.speed/4.f,1.f);
+   float hop=.075f*trot*std::abs(sinf(dog.stride));
+   piece(actorSprites,companion+vec3(0,hop,0),eye,dog.yaw,4,PieceSize::Pawn,.11f*trot*cosf(dog.stride));
+   if(dog.fetchFlash>0){
+    float age=1.f-dog.fetchFlash/.24f;
+    ring(m,companion+vec3(0,.026f,0),.24f+.46f*age,.024f,(1-age)*Pi,(1+age)*Pi,1,6);
+   }
+  }
+ }
  if((ranks[Plating]||hasRelic(QuietBell))&&guardTimer<=0)ring(m,p+vec3(0,.026f,0),.63f,.032f,0,2*Pi,1,6);
  if(echoAt>=0)ring(m,{echoX,.026f,echoZ},1.6f-3.1f*echoAt,.045f,0,2*Pi,1,6);
  for(int i=0;i<N;i++){
@@ -1447,7 +1469,8 @@ static void panel(){
    if(!touch){char digit[]={char('1'+i),0};label(cardX+w-18,faceY+20,digit,.64f,black);}
    int competing=royal?-1:competingUpgrade(id);
    label(cardX+37,faceY+4,s,.91f,black);
-   label(cardX+37,faceY+(competing<0?19:14),royal?relics[id].detail:detailOf(id),.74f,black);
+   label(cardX+37,faceY+(competing<0&&(royal||id!=Kukirin)?19:14),royal?relics[id].detail:detailOf(id),.74f,black);
+   if(!royal&&id==Kukirin)label(cardX+37,faceY+23,"STEER TO TURN / NO BRAKES",.60f,red);
    if(competing>=0){
     snprintf(s,sizeof s,"LOCKS %s",catalog[competing].title);
     label(cardX+37,faceY+23,s,.60f,red);
@@ -1688,6 +1711,9 @@ static void hud(){
  if(screen==Screen::Play){
   buttons.push_back({uw-32,0,32,31,0});
   float cx=touch?uw-56:8,cy=touch?bottom-67:bottom-26;
+  if(ridingScooter()){
+   rect(cx,cy,48,17,black);label(cx+4,cy+4,"KUKIRIN",.86f,paper);rect(cx,cy+14,48,3,red);
+  }else{
   rect(cx,cy,45,17,black);label(cx+4,cy+4,"CASTLE",.86f,paper);
   float ready=1.f-castleCooldown/castlePeriod();
   rect(cx,cy+14,45*glm::clamp(ready,0.f,1.f),3,red);
@@ -1696,6 +1722,7 @@ static void hud(){
    rect(cx-ring,cy-2,2.1f,21,red);rect(cx+45+ring,cy-2,2.1f,21,red);
   }
   if(touch)buttons.push_back({cx-3,cy-5,51,27,1});
+  }
  }
  for(float side:{0.f,1.f}){float x=side?uw-9:8;
   rect(x-(side?8:0),bottom-8,9,1,black);rect(x,bottom-15,1,8,black);}
