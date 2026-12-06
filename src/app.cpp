@@ -1164,7 +1164,7 @@ static void settingsDropdown(float x,float anchor,float width){
 #endif
    break;
   case 5:text=i?"UNCAPPED":"SYNC";break;
-  case 6:text=i?"WINDOWED":"BORDERLESS FULLSCREEN";break;
+  case 6:text=i?"WINDOWED":"BORDERLESS";break;
   }
   if(i==selected)rect(x+8,at+8,5,5,red);
   label(x+20,at+6,text,1,ink);
@@ -1234,7 +1234,7 @@ static void panel(){
   snprintf(s,sizeof s,"MUSIC / %s",soundtracks[soundtrack].label);option(4,s);
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
   option(5,frameSync?"FRAME RATE / SYNC":"FRAME RATE / UNCAPPED");
-  option(6,borderless?"DISPLAY / BORDERLESS FULLSCREEN":"DISPLAY / WINDOWED");
+  option(6,borderless?"DISPLAY / BORDERLESS":"DISPLAY / WINDOWED");
 #endif
   option(settingsBack,"BACK");
   if(settingsList>=0)settingsDropdown(x+10,y+37+settingsStep*settingsList,w-20);

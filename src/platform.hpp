@@ -265,7 +265,6 @@ int main(){
 #include <SDL2/SDL.h>
 #ifdef _WIN32
 #include <SDL2/SDL_syswm.h>
-#include <shobjidl.h>
 #include <commdlg.h>
 #endif
 #include "file_slot.hpp"
@@ -449,35 +448,22 @@ static void loadDesktopPrefs(){
   fclose(f);
  }
 }
-#ifdef _WIN32
-static void markTaskbarFullscreen(SDL_Window* win,bool fullscreen){
- HWND hwnd=desktopWindowHandle(win);
- if(!hwnd)return;
- HRESULT apartment=CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED);
- if(FAILED(apartment)&&apartment!=RPC_E_CHANGED_MODE)return;
- ITaskbarList2* taskbar=nullptr;
- if(SUCCEEDED(CoCreateInstance(CLSID_TaskbarList,nullptr,CLSCTX_INPROC_SERVER,
-                               IID_PPV_ARGS(&taskbar)))){
-  if(SUCCEEDED(taskbar->HrInit()))taskbar->MarkFullscreenWindow(hwnd,fullscreen?TRUE:FALSE);
-  taskbar->Release();
- }
- if(SUCCEEDED(apartment))CoUninitialize();
-}
-#endif
-static void setDesktopMode(SDL_Window* win,bool fillMonitor,const SDL_Rect& windowed){
+static void setDesktopMode(SDL_Window* win,bool borderlessMode,const SDL_Rect& windowed){
  int display=std::max(0,SDL_GetWindowDisplayIndex(win));
- SDL_SetWindowBordered(win,fillMonitor?SDL_FALSE:SDL_TRUE);
+ SDL_SetWindowBordered(win,borderlessMode?SDL_FALSE:SDL_TRUE);
  SDL_SetWindowResizable(win,SDL_TRUE);
- if(fillMonitor){
-  // Keep the window in the compositor's normal presentation path.
+ if(borderlessMode){
   const char* driver=SDL_GetCurrentVideoDriver();
   SDL_Rect bounds{};
-  if((driver&&std::strcmp(driver,"wayland")==0)||SDL_GetDisplayBounds(display,&bounds)!=0){
+  if((driver&&std::strcmp(driver,"wayland")==0)||SDL_GetDisplayUsableBounds(display,&bounds)!=0){
    SDL_MaximizeWindow(win);
    return;
   }
-  SDL_SetWindowPosition(win,bounds.x,bounds.y);
-  SDL_SetWindowSize(win,bounds.w,bounds.h);
+  if(SDL_GetWindowFlags(win)&SDL_WINDOW_MAXIMIZED)SDL_RestoreWindow(win);
+  // Keep panels clear, and avoid a monitor-sized client when panels auto-hide.
+  constexpr int inset=1;
+  SDL_SetWindowSize(win,std::max(1,bounds.w-2*inset),std::max(1,bounds.h-2*inset));
+  SDL_SetWindowPosition(win,bounds.x+inset,bounds.y+inset);
   SDL_SetWindowResizable(win,SDL_FALSE);
  }else{
   if(SDL_GetWindowFlags(win)&SDL_WINDOW_MAXIMIZED)SDL_RestoreWindow(win);
@@ -490,10 +476,6 @@ static void setDesktopMode(SDL_Window* win,bool fillMonitor,const SDL_Rect& wind
   SDL_SetWindowSize(win,width,height);
   SDL_SetWindowPosition(win,windowed.x,windowed.y);
  }
-#ifdef _WIN32
- // Let the shell manage the taskbar without asking SDL to change the display mode.
- markTaskbarFullscreen(win,fillMonitor);
-#endif
 }
 int main(int argc,char** argv){
  if(argc==2&&std::strcmp(argv[1],"--version")==0){printLaunchInfo("Rookfall " ROOKFALL_VERSION "\n");return 0;}
@@ -507,6 +489,7 @@ int main(int argc,char** argv){
   fputs("version,gap_ms,input_ms,sim_ms,draw_ms,present_ms,save_ms,draws,triangles\n",frameLog);
  }
  SDL_SetMainReady();
+ SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR,"0");
  if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO)<0){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
  loadDesktopPrefs();
 #ifdef _WIN32
