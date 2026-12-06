@@ -12,10 +12,10 @@ add_custom_command(OUTPUT "${notices}"
     DEPENDS "${repo}/tools/embed-notices.py" "${repo}/public/CREDITS.txt"
             "${repo}/FONT-LICENSE.txt" "${repo}/include/glm/LICENSE"
             "${repo}/third_party/SDL2-LICENSE.txt" "${repo}/ports/android/AndroidManifest.xml"
-            "${repo}/third_party/minimp3-LICENSE.txt"
+            "${repo}/third_party/minimp3-LICENSE.txt" "${repo}/third_party/stb_vorbis-LICENSE.txt"
     VERBATIM)
 set(soundtrack "${CMAKE_CURRENT_BINARY_DIR}/soundtrack.S")
-file(GLOB tracks "${repo}/public/music-*.mp3")
+file(GLOB tracks "${repo}/public/music-*.ogg")
 add_custom_command(OUTPUT "${soundtrack}"
     COMMAND Python3::Interpreter "${repo}/tools/embed-soundtrack.py" "${soundtrack}"
     DEPENDS "${repo}/tools/embed-soundtrack.py" ${tracks}

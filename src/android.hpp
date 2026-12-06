@@ -38,7 +38,9 @@ static void chooseLineMusic(){
 static void openTrackAssets(AAssetManager* manager){
  if(!manager)return;
  for(int i=1;i<=soundtrackCount;i++){
-  trackAssets[i]=AAssetManager_open(manager,i==lineTrack?"music-line.mp3":soundtracks[i].file,AASSET_MODE_BUFFER);
+  std::filesystem::path asset=i==lineTrack?"music-line.ogg":soundtracks[i].file;
+  asset.replace_extension(".ogg");
+  trackAssets[i]=AAssetManager_open(manager,asset.c_str(),AASSET_MODE_BUFFER);
   if(trackAssets[i]){
    trackBytes[i]={static_cast<const unsigned char*>(AAsset_getBuffer(trackAssets[i])),
                   int(AAsset_getLength(trackAssets[i]))};
@@ -205,7 +207,7 @@ void android_main(android_app* app){
   if(presented&&!eglSwapBuffers(display,surface)){mobilePause();releaseWindow();}
  }
  mobilePause();releaseWindow();
- musicStream={};
+ musicStream.reset();
  for(int i=1;i<=soundtrackCount;i++){
   if(trackAssets[i])AAsset_close(trackAssets[i]);
   trackAssets[i]=nullptr;trackBytes[i]={};

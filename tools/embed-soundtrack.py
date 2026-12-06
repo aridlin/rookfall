@@ -1,4 +1,4 @@
-"""Assemble the four compressed tracks directly into each desktop executable."""
+"""Assemble the compressed tracks directly into each desktop executable."""
 from pathlib import Path
 import json
 import sys
@@ -13,7 +13,7 @@ lines = [
     "#endif",
 ]
 for name in ("lofi", "rush", "breakcore", "jazz", "line"):
-    path = json.dumps(str(repo / "public" / f"music-{name}.mp3"), ensure_ascii=False)
+    path = json.dumps(str(repo / "public" / f"music-{name}.ogg"), ensure_ascii=False)
     label = f"rook_music_{name}"
     lines.extend([
         ".balign 16",

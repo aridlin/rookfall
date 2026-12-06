@@ -1,5 +1,6 @@
 #pragma once
-enum Upgrade { Hammer, Chair, Cards, Boots, Spring, Plating, Aftershock, WideSweep, SplitDeck, Piercing, Recovery, SteelSpool, LongString, RatchetReturn, QuickCastle, MintDies, PatchKit, FieldCoil, Grounding, CrownBreaker, PileDriver, Counterweight, StraightFlush, ShortReel, RivetGun, BoredBarrel, PneumaticBolt, UpgradeCount };
+#include <bitset>
+enum Upgrade { Hammer, Chair, Cards, Boots, Spring, Plating, Aftershock, WideSweep, SplitDeck, Piercing, Recovery, SteelSpool, LongString, RatchetReturn, QuickCastle, MintDies, PatchKit, FieldCoil, Grounding, CrownBreaker, PileDriver, Counterweight, StraightFlush, ShortReel, RivetGun, BoredBarrel, PneumaticBolt, Counterplay, Overclock, UpgradeCount };
 enum class Rarity { Standard, Rare, Royal };
 struct UpgradeInfo {
  const char* title;
@@ -29,12 +30,18 @@ static constexpr UpgradeInfo catalog[]={
  {"SHORT REEL","SHORT THROW / HARD RETURN",1,SteelSpool,Rarity::Rare},
  {"RIVET GUN","WIND UP AND FIRE A STRAIGHT SHOT",4,-1},
  {"BORED BARREL","PIERCE UP TO THREE TARGETS",1,RivetGun,Rarity::Rare},
- {"PNEUMATIC BOLT","LONG SHOT / HARD FIRST HIT",1,RivetGun,Rarity::Rare}
+ {"PNEUMATIC BOLT","LONG SHOT / HARD FIRST HIT",1,RivetGun,Rarity::Rare},
+ {"COUNTERPLAY","CASTLE CHECKS READY WEAPONS",1,QuickCastle,Rarity::Royal},
+ {"OVERCLOCK","ATTACK FASTER / SLOWER CASTLE",1,Spring,Rarity::Royal}
 };
 // Starter slots stay compact; upgrade IDs are stable across save versions.
 static constexpr int SpoolSlot=3,RivetSlot=4,weaponKinds=5;
 static bool spoolUnlocked=false;
 static int offers[3], previousOffers[3],ranks[UpgradeCount];
+static constexpr int banishesPerRun=3;
+static_assert(UpgradeCount<64);
+static std::bitset<64> banishedUpgrades;
+static int banishesLeft(){return banishesPerRun-int(banishedUpgrades.count());}
 static int rankOf(int id){return id<3?int(g.levels[id]):ranks[id];}
 static constexpr int weaponSlotLimit=3;
 static constexpr int weaponUpgradeIds[]={Hammer,Chair,Cards,SteelSpool,RivetGun};
@@ -42,13 +49,17 @@ static bool canEquipUpgrade(int id){
  if(std::find(std::begin(weaponUpgradeIds),std::end(weaponUpgradeIds),id)==std::end(weaponUpgradeIds)||rankOf(id)>0)return true;
  return std::count_if(std::begin(weaponUpgradeIds),std::end(weaponUpgradeIds),[](int weapon){return rankOf(weapon)>0;})<weaponSlotLimit;
 }
-static bool compatibleUpgrade(int id){
- constexpr int forks[][2]={{Aftershock,PileDriver},{WideSweep,Counterweight},{SplitDeck,StraightFlush},{LongString,ShortReel},{BoredBarrel,PneumaticBolt}};
+static int competingUpgrade(int id){
+ constexpr int forks[][2]={{Aftershock,PileDriver},{WideSweep,Counterweight},{SplitDeck,StraightFlush},{LongString,ShortReel},{BoredBarrel,PneumaticBolt},{Counterplay,Overclock}};
  for(const auto& fork:forks){
-  if(id==fork[0])return rankOf(fork[1])==0;
-  if(id==fork[1])return rankOf(fork[0])==0;
+  if(id==fork[0])return fork[1];
+  if(id==fork[1])return fork[0];
  }
- return true;
+ return -1;
+}
+static bool compatibleUpgrade(int id){
+ int competing=competingUpgrade(id);
+ return competing<0||rankOf(competing)==0;
 }
 static bool bankShotUnlocked(){return rankOf(Cards)>=3&&rankOf(Piercing)>=1;}
 static const char* detailOf(int id){
@@ -58,9 +69,11 @@ static const char* detailOf(int id){
  if(id==SteelSpool&&rankOf(id)>0)return "FASTER THROWS / HARDER HITS";
  return catalog[id].detail;
 }
-static void draft(){
+static void draft(int replace=-1){
  int pool[UpgradeCount],n=0;
  for(int id=0;id<UpgradeCount;id++){
+  if(banishedUpgrades[id])continue;
+  if(replace>=0&&std::find(offers,offers+3,id)!=offers+3)continue;
   const auto& opt=catalog[id];
   if(id==SteelSpool&&!spoolUnlocked&&!ranks[SteelSpool])continue;
   if(id==Recovery){if(g.hp<=3)pool[n++]=id;continue;}
@@ -72,6 +85,7 @@ static void draft(){
  auto fresh=[](int id){return std::find(previousOffers,previousOffers+3,id)==previousOffers+3;};
  std::stable_partition(pool,pool+n,fresh);
  for(int i=0;i<3;i++){
+  if(replace>=0&&i!=replace)continue;
   offers[i]=-1;
   if(!n)continue;
   const float roll=random01();
@@ -89,6 +103,6 @@ static void draft(){
   std::move(first+1,pool+n,first);
   --n;
  }
- if(offers[0]<0)offers[0]=Recovery;
+ if(std::all_of(offers,offers+3,[](int id){return id<0;}))offers[0]=Recovery;
  std::copy(offers,offers+3,previousOffers);
 }

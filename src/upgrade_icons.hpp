@@ -32,6 +32,15 @@ static void upgradeIcon(int id,float x,float y,float scale,int ink){
  case Grounding: block(7,2,2,7);block(3,8,10,2);block(5,11,6,1);block(7,13,2,1);break;
  case CrownBreaker: block(2,11,12,2);stroke({2,10},{2,4},2);stroke({2,4},{5,7},1.5f);
   stroke({5,7},{8,3},1.5f);stroke({8,3},{11,7},1.5f);stroke({11,7},{14,4},1.5f);stroke({14,4},{14,10},2);break;
+ case PileDriver: block(6,2,4,8);block(3,9,10,2);block(1,13,14,2);break;
+ case Counterweight: block(2,7,12,2);block(7,3,2,10);block(2,9,4,4);block(11,5,3,2);break;
+ case StraightFlush: block(4,2,8,2);block(4,12,8,2);block(4,4,1,8);block(11,4,1,8);block(7,6,2,4);break;
+ case ShortReel: block(3,4,4,8);block(9,4,4,8);block(6,7,4,2);break;
+ case RivetGun: block(2,5,10,5);block(11,6,4,2);block(4,10,4,4);break;
+ case BoredBarrel: stroke({2,8},{14,8},1.6f);block(4,5,2,6);block(8,5,2,6);block(12,5,2,6);break;
+ case PneumaticBolt: block(2,7,9,3);stroke({10,4},{14,8},2);stroke({14,8},{10,12},2);break;
+ case Counterplay: stroke({3,9},{7,13},2);stroke({7,13},{14,4},2);block(2,4,5,2);break;
+ case Overclock: stroke({3,12},{6,5},2);stroke({6,5},{9,12},2);stroke({9,12},{13,3},2);break;
  default: block(3,6,10,4);break;
  }
 }

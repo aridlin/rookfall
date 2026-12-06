@@ -43,9 +43,10 @@ static void addUnit(){
  u.wait=.4f+random01();
 }
 #include "mint.hpp"
+#include "trial.hpp"
 extern "C" {
-void start(int weapon,unsigned seed){runWon=false;runDifficulty=0;carriedRelics=0;resetCastle();g={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
- court=Court{};court.seed=seed;drops.clear();dungeon.generate(seed);mint={};placeMint();spawnCount=0;guardTimer=0;echoAt=-1;
+void start(int weapon,unsigned seed,int difficulty=0){runWon=false;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();g={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
+ court=Court{};court.seed=seed;drops.clear();dungeon.generate(seed);mint={};trial={};placeMint();placeTrial();spawnCount=0;guardTimer=0;echoAt=-1;
  std::fill(ranks,ranks+UpgradeCount,0);std::fill(previousOffers,previousOffers+3,-1);std::fill(offers,offers+3,-1);
  recoil=0;g.hp=6;g.z=0;g.goal=3;g.level=1;g.mode=1;g.phase=5;
  spool={};g.weapon=weapon>=0&&weapon<weaponKinds&&(weapon!=SpoolSlot||spoolUnlocked)?weapon:Hammer;
@@ -73,7 +74,7 @@ void promote(int choice){
  court.summoned=court.defeated=false;court.warning=court.strike=court.hurt=court.block=0;
  court.arrival=1.5f;court.target.clear();drops.clear();
  court.seed=court.seed*1664525u+1013904223u;dungeon.generate(court.seed);
- int mintBrass=mint.brass;mint={};mint.brass=mintBrass;placeMint();
+ int mintBrass=mint.brass;mint={};mint.brass=mintBrass;trial={};placeMint();placeTrial();
  for(auto &u:units)u={};for(auto &s:shots)s={};
  spool={};g.x=g.z=0;g.inv=1.3f;g.freeze=0;g.phase=5;g.mode=1;
  g.hp=std::min(float(court.maxHP()),g.hp+(hasRelic(AmberVial)?3:1));guardTimer=recoil=0;echoAt=-1;spawn=.9f;
@@ -100,7 +101,7 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift){
  u.wind=u.burst=0;u.hp-=amount;u.vx=dx*push;u.vz=dz*push;u.stun=.38f+.035f*push;u.crack=1;u.vy=lift;u.y=lift>0?.015f:0;u.dust=.37f;
  if(u.hp<=0){u.dead=1.2f;g.kills++;g.score+=u.kind?150:100;++court.captures;
   leaveDrop(Loot::Shard,u.x,u.z,u.kind?2:1);
-  if(court.captures%std::min(6,2+court.floor)==0&&court.issued<court.quota()){leaveDrop(Loot::Seal,u.x,u.z);++court.issued;}
+  if(court.issued<court.quota()&&court.captures>=(court.issued+1)*court.capturesPerSeal()){leaveDrop(Loot::Seal,u.x,u.z);++court.issued;}
   if(court.captures%10==0)leaveDrop(Loot::Repair,u.x,u.z);}
 }
 // A castle aimed into a telegraphed attack checks the first piece in its path.
@@ -123,6 +124,7 @@ static void checkCharge(vec2 before){
   if(hasRelic(RedThread))g.xp+=2;
   damage(*first,1,dir.x,dir.y,5.4f,1.35f);
   castleCooldown=std::min(castleCooldown,castlePeriod()*.5f);
+  if(ranks[Counterplay])for(float& wait:cool)wait=std::min(wait,0.f);
  }
 }
 #include "arsenal.hpp"
@@ -260,7 +262,7 @@ extern "C" void tick(float dt,float mx,float mz){
  float previous=g.phase;g.phase+=dt;
  for(float &v:cool)v-=dt;
  if(g.weapon==SpoolSlot&&g.serial>0&&previous<spoolCatch)stepSpool(previous,g.phase);
- if(g.phase>.67f){
+ if(g.phase>(ranks[Overclock]&&g.weapon!=SpoolSlot?.55f:.67f)){
   int best=-1;
   for(int w=0;w<weaponKinds;w++){
    int lv=weaponRank(w);
@@ -270,7 +272,7 @@ extern "C" void tick(float dt,float mx,float mz){
   if(best>=0){
    attack(best,ax,az);
    constexpr float periods[]={1.62f,1.20f,1.f,1.52f,1.78f};
-   cool[best]=clamp((periods[best]-.095f*weaponRank(best)-.14f*ranks[Spring])*(hasRelic(ClockSpring)?.82f:1.f),.45f,2);
+   cool[best]=clamp((periods[best]-.095f*weaponRank(best)-.14f*ranks[Spring])*(hasRelic(ClockSpring)?.82f:1.f)*(ranks[Overclock]?.83f:1.f),.45f,2);
   }
  }
  if(previous<.23f&&g.phase>=.23f&&g.weapon<2){
@@ -281,5 +283,6 @@ extern "C" void tick(float dt,float mx,float mz){
  if(hit){if(!w&&ranks[Aftershock]){echoAt=.38f;echoX=g.x+g.dirX*1.65f;echoZ=g.z+g.dirZ*1.65f;if(!dungeon.fits(echoX,echoZ,.04f)){echoX=g.x;echoZ=g.z;}}recoil=w?.85f:2.9f;g.swing++;g.freeze=w?.035f:.085f;}}
  if(g.weapon==RivetSlot&&g.serial>0&&previous<rivetFireTime&&g.phase>=rivetFireTime)fireRivet();
  stepCards(dt);
+ stepTrial(dt);
  if(g.xp>=g.goal&&g.freeze<=0){draft();g.mode=2;}
 }

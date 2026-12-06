@@ -14,7 +14,7 @@ static constexpr RelicInfo relics[]={
  {"RED THREAD","+2 XP WHEN CASTLING CHECKS A FOE",Piercing},
  {"AMBER VIAL","HEAL 3 HP BETWEEN FLOORS",PatchKit}
 };
-static constexpr uint32_t relicMask=(1u<<RelicCount)-(1u<<ClockSpring);
+static constexpr uint32_t relicMask=(1u<<RelicCount)-1;
 static uint32_t carriedRelics=0;
 static bool hasRelic(Relic id){return (carriedRelics&(1u<<id))!=0;}
 static int relicOffer(unsigned seed,int slot){

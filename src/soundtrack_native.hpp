@@ -5,6 +5,9 @@
 #define MINIMP3_IMPLEMENTATION
 #include "../third_party/minimp3.h"
 #undef MINIMP3_IMPLEMENTATION
+#define STB_VORBIS_NO_STDIO
+#define STB_VORBIS_NO_PUSHDATA_API
+#include "../third_party/stb_vorbis.c"
 
 struct MusicBytes {const unsigned char* data;int size;};
 static MusicBytes musicBytes(int track);
@@ -37,6 +40,7 @@ static bool soundtrackPlaying(){return musicRequest.load(std::memory_order_relax
 class MusicStream {
  struct Frame{float left=0,right=0;};
  mp3dec_t decoder{};
+ stb_vorbis* vorbis=nullptr;
  MusicBytes source{};
  int track=0,offset=0,count=0,index=0,sourceRate=audioSampleRate,channels=2;
  bool playing=false;
@@ -48,6 +52,12 @@ class MusicStream {
  Frame pull(){
   if(!source.data)return {};
   for(int tries=0;index>=count&&tries<5;tries++){
+   if(vorbis){
+    count=stb_vorbis_get_samples_float_interleaved(vorbis,channels,decoded,MINIMP3_MAX_SAMPLES_PER_FRAME);
+    index=0;
+    if(count==0&&!stb_vorbis_seek_start(vorbis))break;
+    continue;
+   }
    if(offset>=source.size){mp3dec_init(&decoder);offset=0;}
    mp3dec_frame_info_t info{};
    int frames=mp3dec_decode_frame(&decoder,source.data+offset,source.size-offset,decoded,&info);
@@ -61,14 +71,29 @@ class MusicStream {
  }
 
 public:
+ ~MusicStream(){reset();}
+ void reset(){
+  if(vorbis){stb_vorbis_close(vorbis);vorbis=nullptr;}
+  source={};track=0;playing=false;
+ }
  void mix(float* out,int frames,int rate){
   int wanted=musicRequest.load(std::memory_order_relaxed);
-  if(wanted<=0){playing=false;if(!wanted)track=0;return;}
+  if(wanted<=0){
+   if(wanted==0&&track!=0)reset();
+   playing=false;return;
+  }
   if(wanted!=track){
+   reset();
    track=wanted;source=musicBytes(track);
-   mp3dec_init(&decoder);offset=count=index=0;
+   offset=count=index=0;
+   if(source.size>=4&&std::memcmp(source.data,"OggS",4)==0){
+    vorbis=stb_vorbis_open_memory(source.data,source.size,nullptr,nullptr);
+    if(vorbis){
+     const auto info=stb_vorbis_get_info(vorbis);
+     channels=info.channels;sourceRate=info.sample_rate;
+    }else source={};
+   }else mp3dec_init(&decoder);
    fraction=0;current=pull();next=pull();
-   playing=false;
   }
   if(!source.data)return;
   if(!playing){playing=true;fade=0;}

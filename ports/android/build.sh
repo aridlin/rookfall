@@ -23,8 +23,9 @@ javac --release 8 -classpath "$sdkjar" -d "$out/java" ports/android/java/*.java
 "$tool/d8" --min-api 26 --lib "$sdkjar" --output "$out/dex" "$out/java/pl/aridlin/rookfall/"*.class
 cp "$out/dex/classes.dex" "$out/classes.dex"
 "$tool/aapt2" compile --dir ports/android/res -o "$out/res.zip"
-cp FONT-LICENSE.txt public/CREDITS.txt third_party/minimp3-LICENSE.txt public/music-*.mp3 "$out/assets/"
-"$tool/aapt2" link -I "$ANDROID_HOME/platforms/android-35/android.jar" --manifest ports/android/AndroidManifest.xml -0 mp3 -A "$out/assets" -o "$out/base.apk" "$out/res.zip"
+rm -f "$out/assets"/music-*.mp3
+cp FONT-LICENSE.txt public/CREDITS.txt third_party/minimp3-LICENSE.txt third_party/stb_vorbis-LICENSE.txt public/music-*.ogg "$out/assets/"
+"$tool/aapt2" link -I "$ANDROID_HOME/platforms/android-35/android.jar" --manifest ports/android/AndroidManifest.xml -0 ogg -A "$out/assets" -o "$out/base.apk" "$out/res.zip"
 (cd "$out" && zip -q base.apk classes.dex lib/*/librookfall.so)
 "$tool/zipalign" -f -p 4 "$out/base.apk" "$out/aligned.apk"
 "$tool/apksigner" sign --ks "$APK_KEYSTORE" --ks-key-alias "$APK_KEY_ALIAS" --ks-pass env:APK_STORE_PASS --out "$out/Rookfall.apk" "$out/aligned.apk"

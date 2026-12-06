@@ -1,5 +1,8 @@
 #pragma once
-static constexpr int finalFloor=5, maximumDifficulty=20;
+static constexpr int legacyFinalFloor=5, maximumDifficulty=20;
+static constexpr int campaignLength(int difficulty){return 8+(difficulty>=4)+(difficulty>=8);}
+static_assert(campaignLength(0)==8&&campaignLength(3)==8&&campaignLength(4)==9&&campaignLength(7)==9&&campaignLength(8)==10&&campaignLength(maximumDifficulty)==10);
+static int runFinalFloor=campaignLength(0);
 static int runDifficulty=0;
 static bool runWon=false;
 
@@ -18,7 +21,7 @@ struct CourtState {
 struct Court : CourtState {
  std::vector<Dungeon::Cell> target;
  // Old saves have phase zero on their Iron King, including even floors.
- int bossPhase()const{return summoned?int(units[kingSlot].phase):-(floor-1)%5;}
+ int bossPhase()const{return summoned?int(units[kingSlot].phase):floor==runFinalFloor?-4:-(floor-1)%5;}
  bool regent()const{return bossPhase()==-1;}
  bool arbiter()const{return bossPhase()==-2;}
  bool gatekeeper()const{return bossPhase()==-3;}
@@ -28,6 +31,7 @@ struct Court : CourtState {
   return names[std::clamp(-bossPhase(),0,4)];
  }
  int quota()const{return std::min(4,1+floor);}
+ int capturesPerSeal()const{return std::min(8,4+floor);}
  int maxHP()const{return 6+2*vitality;}
 };
 static Court court;
@@ -68,7 +72,7 @@ static void summonKing(){
  }
  auto &king=units[kingSlot];king={};king.kind=4;king.x=Dungeon::center(spawnCell%Dungeon::side);
  king.z=Dungeon::center(spawnCell/Dungeon::side);int depth=std::min(court.floor-1,80);
- court.kingHealth=12+8*depth+3*std::max(0,depth-1)*std::max(0,depth-1);
+ court.kingHealth=12+8*depth+2*std::max(0,depth-1)*std::max(0,depth-1);
  court.kingHealth+=court.kingHealth*runDifficulty/10;
  king.phase=float(court.bossPhase());
  king.hp=court.kingHealth;court.summoned=true;court.timer=1.6f;
@@ -90,7 +94,7 @@ static void gather(float dt){
    case Loot::Repair:g.hp=std::min(float(court.maxHP()),g.hp+1+ranks[PatchKit]);break;
    case Loot::Seal:if(++court.seals==court.quota())summonKing();break;
    case Loot::Crown:
-    if(court.floor==finalFloor&&!runWon){runWon=true;g.mode=7;}
+    if(court.floor==runFinalFloor&&!runWon){runWon=true;g.mode=7;}
     else g.mode=5;
     break;
   }
