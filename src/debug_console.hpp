@@ -3,48 +3,160 @@
 static bool debugConsoleOpen=false,sandboxChordHeld=false;
 static unsigned sandboxChordLength=0,debugInputLength=0;
 static char debugInput[32]{};
-static const char* debugStatus="TRAILER  /  3 BOSS TAKES";
+static const char* debugStatus="TRAILER / ALL SHOTS   OR   TRAILER <SHOT>";
 static constexpr int trailerTakeCount=3;
 static constexpr float trailerTakeDuration=8.f;
 static float trailerCountdown=0,trailerRemaining=0;
+enum class TrailerScene { Opener, Selfie, Hammer, Capture, Draft, Corridor, Arbiter, Checker, Standoff, Impact, Relics, Coop };
+struct TrailerShot {const char* command;const char* title;TrailerScene scene;};
+static constexpr TrailerShot trailerShots[]={
+ {"opener","IRON KING OPENER",TrailerScene::Opener},
+ {"selfie","STICK CAM",TrailerScene::Selfie},
+ {"hammer","CO-OP HAMMER",TrailerScene::Hammer},
+ {"capture","FIRST CAPTURE",TrailerScene::Capture},
+ {"draft","UPGRADE DRAFT",TrailerScene::Draft},
+ {"corridor","CARDS IN THE CORRIDOR",TrailerScene::Corridor},
+ {"arbiter","ARBITER BOARD",TrailerScene::Arbiter},
+ {"checker","CHECKER THROW",TrailerScene::Checker},
+ {"standoff","IRON KING STANDOFF",TrailerScene::Standoff},
+ {"impact","HAMMER IMPACT",TrailerScene::Impact},
+ {"relics","ROYAL RELICS",TrailerScene::Relics},
+ {"coop","DUNGEON CO-OP",TrailerScene::Coop},
+};
+static int trailerShot=0,trailerLastShot=0;
+static constexpr int trailerShotCount=int(std::size(trailerShots));
 
 static void cancelSandboxChord(){sandboxChordHeld=false;sandboxChordLength=0;}
 
+static vec2 trailerCorridor(vec2 fallback){
+ for(int z=3;z<Dungeon::side-2;++z)for(int x=1;x<Dungeon::side-1;++x){
+  if(!dungeon.open(x,z)||!dungeon.open(x,z-1)||!dungeon.open(x,z-2))continue;
+  if(dungeon.open(x-1,z)&&dungeon.open(x+1,z))continue;
+  return {Dungeon::center(x),Dungeon::center(z)};
+ }
+ return fallback;
+}
+static void trailerPlaceUnit(int slot,int kind,vec2 at,int hp){
+ if(!dungeon.fits(at.x,at.y,.29f))return;
+ auto& unit=units[slot];
+ unit={};unit.kind=kind;unit.hp=unit.maxHp=float(hp);
+ unit.x=at.x;unit.z=at.y;unit.heading=0;unit.wait=.65f;
+}
+static void trailerPlaceKing(vec2 position){
+ court.seals=court.quota();
+ summonKing();
+ auto& king=units[kingSlot];
+ king.x=position.x;king.z=position.y;
+ king.hp=king.maxHp=court.kingHealth=32;
+ resetBursts();
+}
 static void prepareTrailerTake(){
- start(Hammer,717);
- court.vitality=3;
- g.hp=float(court.maxHP());
+ const auto scene=trailerShots[trailerShot].scene;
+ const bool partners=scene==TrailerScene::Hammer||scene==TrailerScene::Coop;
+ const bool puzzle=scene==TrailerScene::Arbiter||scene==TrailerScene::Checker;
+ coopActive=partners;networkCoop=false;
+ const int weapon=scene==TrailerScene::Corridor?Cards:Hammer;
+ start(weapon,717);
+ if(puzzle){advanceFloor();advanceFloor();}
+ court.vitality=3;g.hp=float(court.maxHP());
  for(auto& unit:units)unit={};
  resetEnemyDoors();
  spawn=trailerTakeDuration+1;
  const auto& arena=dungeon.roomWith(Dungeon::Role::Arena);
- const float x=Dungeon::center(arena.center.x),z=Dungeon::center(arena.center.z);
- g.x=x;g.z=z+Dungeon::tile;
+ const vec2 center(Dungeon::center(arena.center.x),Dungeon::center(arena.center.z));
+ vec2 rook=center+vec2(0,Dungeon::tile);
+ if(scene==TrailerScene::Corridor)rook=trailerCorridor(rook);
+ g.x=rook.x;g.z=rook.y;g.heading=Pi;travelDirection={0,-1};
  dungeon.updateFlow(g.x,g.z);
- court.seals=court.quota();
- summonKing();
- auto& king=units[kingSlot];
- king.x=x+.70f*Dungeon::tile;king.z=z-Dungeon::tile;
- king.hp=king.maxHp=court.kingHealth=32;
- resetBursts();
- markBoard(king);
- court.warning=.66f;
- rig.reset();resetHit();
- runIris=false;flashAge=10;landWait=saveClock=bossIntro=0;
- pickedPulse=castleReadyPulse=hpPulse=xpPulse=sealPulse=0;
+ if(partners){resetPartnerPosition();guestRook.x=center.x+1.23f;guestRook.z=rook.y-.20f;coopSkins={equippedRook(),1};guestFlow.update();}
  dodgeLesson={};upgradeFit={};
+ rig.reset();resetHit();
+ runIris=false;flashAge=guestFlashAge=10;landWait=saveClock=bossIntro=0;
+ pickedPulse=castleReadyPulse=hpPulse=xpPulse=sealPulse=0;
+ irisElapsed=irisDuration=0;irisMidpoint=nullptr;
  trailerCountdown=3.f;trailerRemaining=trailerTakeDuration;
  show(Screen::Play);
+
+ switch(scene){
+ case TrailerScene::Opener:
+ case TrailerScene::Standoff:
+ case TrailerScene::Impact:{
+  const bool impact=scene==TrailerScene::Impact;
+  const bool close=impact||scene==TrailerScene::Opener;
+  const vec2 position=center+vec2(close?.85f:-1.12f,close?-.65f:-1.65f);
+  trailerPlaceKing(position);markBoard(units[kingSlot]);court.warning=impact?.92f:close?.60f:.84f;
+  if(impact){
+   const vec2 aim=glm::normalize(position-rook);
+   g.heading=atan2f(aim.x,aim.y);g.dirX=aim.x;g.dirZ=aim.y;g.phase=.06f;g.serial=1;
+  }
+  break;
+ }
+ case TrailerScene::Selfie:
+  trailerPlaceUnit(0,0,center+vec2(-1.4f,-.5f),2);
+  openSelfie();
+  break;
+ case TrailerScene::Hammer:
+  trailerPlaceUnit(0,1,center+vec2(-.61f,-.39f),9);
+  trailerPlaceUnit(1,0,center+vec2(.55f,.08f),6);
+  guestRook.heading=Pi;
+  break;
+ case TrailerScene::Capture:
+  trailerPlaceUnit(0,0,center+vec2(-.52f,.18f),1);
+  trailerPlaceUnit(1,1,center+vec2(1.0f,-.82f),4);
+  ranks[Bomb]=1;
+  break;
+ case TrailerScene::Draft:
+  g.xp=g.goal;g.mode=2;
+  offers[0]=Aftershock;offers[1]=Cards;offers[2]=Boots;
+  show(Screen::Upgrade);
+  break;
+ case TrailerScene::Corridor:
+  ranks[ArcLance]=1;
+  trailerPlaceUnit(0,1,rook-vec2(0,2.4f),12);
+  trailerPlaceUnit(1,0,rook-vec2(0,1.35f),4);
+  break;
+ case TrailerScene::Arbiter:
+ case TrailerScene::Checker:
+  trailerPlaceKing(center+vec2(0,-Dungeon::tile));
+  g.mode=6;court.beat=0;
+  resetArbiter();checkerThrow={};
+  checkerThrow.active=scene==TrailerScene::Checker;
+  arbiter.boardAge=.35f;
+  show(Screen::Puzzle);
+  break;
+ case TrailerScene::Relics:
+  trailerPlaceKing(center+vec2(0,-Dungeon::tile));
+  units[kingSlot].hp=0;court.defeated=true;
+  leaveDrop(Loot::Crown,center.x,center.y);drops.back().age=.70f;
+  break;
+ case TrailerScene::Coop:
+  trailerPlaceUnit(0,1,center+vec2(-1.55f,-1.7f),8);
+  trailerPlaceUnit(1,3,center+vec2(1.10f,-1.25f),7);
+  guestRook.levels[Hammer]=0;guestRook.levels[Cards]=1;guestRook.weapon=Cards;
+  break;
+ }
 }
 
+static bool trailerActionAllowed(int id){
+ if(trailerCountdown>0)return false;
+ switch(screen){
+ case Screen::Play:return id==1||id==75;
+ case Screen::Selfie:return id==0||id==1;
+ case Screen::Puzzle:return id!=arbiterExitButton;
+ case Screen::Upgrade:return id>=0&&id<=4;
+ case Screen::Promotion:return id>=0&&id<=2;
+ default:return false;
+ }
+}
 static void finishTrailer(const char* status){
- trailerTake=0;trailerCountdown=trailerRemaining=0;
+ trailerTake=0;trailerCountdown=trailerRemaining=0;coopActive=false;
  leaveSandbox();
  debugStatus=status;debugConsoleOpen=true;renderRequested=true;
 }
 
 static bool tickTrailer(float dt){
  if(!trailerTake)return false;
+ renderRequested=true;
  if(trailerCountdown>0){
   trailerCountdown=std::max(0.f,trailerCountdown-dt);
   if(trailerCountdown<=.0001f){
@@ -55,24 +167,34 @@ static bool tickTrailer(float dt){
  }
  trailerRemaining-=dt;
  if(trailerRemaining>.0001f)return false;
- if(trailerTake==trailerTakeCount)finishTrailer("3 TAKES COMPLETE");
- else{++trailerTake;prepareTrailerTake();}
+ if(trailerTake<trailerTakeCount){++trailerTake;prepareTrailerTake();}
+ else if(trailerShot<trailerLastShot){++trailerShot;trailerTake=1;prepareTrailerTake();}
+ else finishTrailer("CAPTURE COMPLETE");
  return true;
 }
 
 static void runDebugCommand(){
+ int first=0,last=trailerShotCount-1;
  if(std::strcmp(debugInput,"trailer")!=0){
-  if(debugInputLength)debugStatus="UNKNOWN COMMAND  /  TRY TRAILER";
-  return;
+  int shot=-1;
+  if(std::strncmp(debugInput,"trailer ",8)==0){
+   for(int i=0;i<trailerShotCount;++i)
+    if(std::strcmp(debugInput+8,trailerShots[i].command)==0)shot=i;
+  }
+  if(shot<0){
+   if(debugInputLength)debugStatus="UNKNOWN SHOT / TRY TRAILER";
+   return;
+  }
+  first=last=shot;
  }
- if(onlineMatch()||coopActive||competitive(screen)||irisDuration>0||brassPartyAge>=0){
+ if(onlineMatch()||(!trailerTake&&coopActive)||competitive(screen)||irisDuration>0||brassPartyAge>=0){
   debugStatus="TRAILER REQUIRES SOLO PLAY";
   return;
  }
  if(!sandboxRun){checkpoint(true);if(saveError){debugStatus="COULD NOT SAVE CURRENT RUN";return;}}
  audioWake();
  sandboxRun=true;sandboxInvincible=false;
- trailerTake=1;debugConsoleOpen=false;
+ trailerTake=1;trailerShot=first;trailerLastShot=last;debugConsoleOpen=false;
  prepareTrailerTake();
 }
 
@@ -81,7 +203,7 @@ static bool sandboxChordKey(char letter,bool down,bool repeat){
   if(!repeat){
    cancelSandboxChord();
    if(sandboxShortcut){
-    if(down&&!onlineMatch()&&!coopActive&&!competitive(screen)&&screen!=Screen::Rooms){
+    if(down&&!onlineMatch()&&(!coopActive||trailerTake)&&!competitive(screen)&&screen!=Screen::Rooms){
      debugConsoleOpen=!debugConsoleOpen;
      clearInput();
     }

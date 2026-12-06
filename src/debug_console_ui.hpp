@@ -3,15 +3,18 @@
 static void debugConsoleHud(){
  if(trailerTake&&(trailerCountdown>0||trailerRemaining>trailerTakeDuration-.22f)){
   const bool countdown=trailerCountdown>0;
-  char slate[32];
-  snprintf(slate,sizeof slate,countdown?"TAKE %d / %d":"MARK / TAKE %d OF %d",trailerTake,trailerTakeCount);
-  float x=countdown?uw*.5f-54.f:uw-121.f,y=countdown?uh*.5f-33.f:25.f;
-  rect(x,y,108,countdown?66:20,black);
-  rect(x,y,3,countdown?66:20,red);
-  label(x+9,y+7,slate,1.f,paper);
+  char slate[44];
+  snprintf(slate,sizeof slate,countdown?"SHOT %02d / %02d   TAKE %d / %d":"MARK / %02d-%d",
+           trailerShot+1,countdown?trailerShotCount:trailerTake,trailerTake,trailerTakeCount);
+  const float width=countdown?166.f:128.f;
+  const float x=countdown?(uw-width)*.5f:uw-width-9.f,y=countdown?uh*.5f-42.f:25.f;
+  rect(x,y,width,countdown?84:33,black);
+  rect(x,y,3,countdown?84:33,red);
+  fitLabel(x+9,y+7,width-16,slate,.91f,paper);
+  fitLabel(x+9,y+22,width-16,trailerShots[trailerShot].title,1.12f,paper);
   if(countdown){
    char number[2]={char('0'+std::clamp(int(std::ceil(trailerCountdown)),1,3)),0};
-   label(x+43,y+23,number,3.8f,paper);
+   label(x+width*.5f-11.f,y+39,number,3.8f,paper);
   }
  }
  if(!debugConsoleOpen)return;

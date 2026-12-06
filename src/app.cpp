@@ -30,6 +30,7 @@ static void updateRoomView(float elapsed);
 static void requestRoomCastle();
 static void toggleRoomSettings();
 static void restoreRoomWorkshop();
+static bool trailerActionAllowed(int id);
 #ifndef __EMSCRIPTEN__
 static void nativeCloudChanged();
 #endif
@@ -471,7 +472,7 @@ static void invoke(int id){
   }
   return;
  }
- if(trailerTake&&!(screen==Screen::Play&&id==1))return;
+ if(trailerTake&&!trailerActionAllowed(id))return;
  if(roomSettingsControl){
   if(screen==Screen::Settings&&id==cloudSetting){roomSettingsLeave=true;return;}
  }
@@ -807,7 +808,7 @@ static void inputKey(int k,bool down,bool repeat){
  if(debugConsoleOpen)return;
  if(trailerTake){
   if(k==5&&down&&!repeat){finishTrailer("CAPTURE CANCELED");return;}
-  if(trailerCountdown>0||(k>=5&&k!=9))return;
+  if(trailerCountdown>0||(k==10&&screen!=Screen::Selfie))return;
  }
  if(irisDuration>0)return;
  if(brassPartyAge>=0){
@@ -819,7 +820,7 @@ static void inputKey(int k,bool down,bool repeat){
   if(down&&(!repeat||k<4)){audioWake();renderRequested=true;arbiterKey(k);}
   return;
  }
- if(k==10&&down&&!repeat&&!onlineMatch()){
+ if(k==10&&down&&!repeat&&!onlineMatch()&&!trailerTake){
   audioWake();
   if(screen==Screen::Selfie)leaveSelfie();
   else if(screen==Screen::Play||screen==Screen::Paused)openSelfie();

@@ -93,7 +93,9 @@ Piece Duel takes place in a perspective room with dungeon walls and doors.
 
 ## Trailer capture
 
-At the title, hold the backtick key and type `papaj`. Release it, then tap it to open the debug console. Start OBS, type `trailer`, and press Enter. It stages three eight-second takes against the Iron King. Each take begins after a 3–2–1 countdown, with a brief on-screen marker and shutter sound if audio is on. The boss starts winding up in the same position each time. Play normally and press Escape to cancel. Capture takes use a temporary sandbox run.
+At the title, hold the backtick key and type `papaj`. Release it, then tap it to open the debug console. Start OBS, type `trailer`, and press Enter. The sequence stages all 12 gameplay shots from the trailer, with three eight-second takes of each. Each take resets the scene and begins after a 3–2–1 countdown, with a brief on-screen marker and a shutter sound if audio is on. Let OBS run continuously for about 6 minutes and 36 seconds. Play the shots yourself and press Escape to cancel. Capture takes use a temporary sandbox run.
+
+To rerun one shot, enter `trailer <shot>`. The shot names in trailer order are `opener`, `selfie`, `hammer`, `capture`, `draft`, `corridor`, `arbiter`, `checker`, `standoff`, `impact`, `relics`, and `coop`. The two co-op shots stage a local second rook, controlled with the arrow keys and right Shift or a second controller. The static end card is added during editing.
 
 ## Build
 
