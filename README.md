@@ -39,7 +39,7 @@ A seal or crown that has been on the floor for 30 seconds gains a direction arro
 
 Buy **KuKirin** or **Kiko** at the Relic Counter. KuKirin replaces Castle with a fast ride. Hold a direction to turn the scooter, and let go to keep the current heading. If a wall stops it, steer away to get moving again. Kiko fetches nearby XP shards and dropped seals. Toggle either owned item from **Pause → Loadout**. Switching off KuKirin returns you to walking and recharges Castle.
 
-Captures, collected seals, and crowns earn **Marks** during the run. The **Relic Counter** opens after every fourth floor if you continue. Browse both shelves of 3D relics at the counter. New stock includes Punch Die for airborne hits, Bridge Coil for Castle checks, and Corner Bearing for tighter KuKirin turns. Unowned KuKirin and Kiko are also available. Marks stay with the run and Brass stays with the Workshop.
+Captures, collected seals, and crowns earn **Marks** during the run. The **Relic Counter** opens after every fourth floor if you continue. Each visit rolls six distinct relics from the full pool and puts three on each shelf. The roll stays fixed when you save and resume that visit. New stock includes Punch Die for airborne hits, Bridge Coil for Castle checks, and Corner Bearing for tighter KuKirin turns. Unowned KuKirin and Kiko are also available. Marks stay with the run and Brass stays with the Workshop.
 
 Open **Index** from the main menu or pause menu to look up upgrade effects, relics, and dungeon rules. The first seal, boss dodge, and nearby discovery get in-world hints that disappear once you complete the action.
 

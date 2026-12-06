@@ -27,10 +27,34 @@ static constexpr CounterOffer counterOffers[]={
  {"CORNER BEARING","BEARING","KUKIRIN TURNS 30 PERCENT FASTER",46,CounterBearing},
  {"COLLECTOR'S CHIT","CHIT","BANK A SEAL / EARN 6 EXTRA MARKS",40,CounterChit}
 };
+static constexpr int counterRelicsPerShelf=counterStockSize-2;
+static constexpr int counterRelicSlots=2*counterRelicsPerShelf;
+static constexpr auto counterRelicPool=[]{
+ std::array<int,std::size(counterOffers)-2> relics{};
+ size_t slot=0;
+ for(size_t item=0;item<std::size(counterOffers);++item)
+  if(counterOffers[item].relic!=RelicCount)relics[slot++]=int(item);
+ return relics;
+}();
+static_assert(counterRelicPool.size()>=counterRelicSlots);
 static int counterItemAt(int floor,unsigned seed,int slot,int shelf=0){
- if(slot>=3)return ScooterItem+slot-3;
- const int pack=(floor/counterCadence-1+int(seed&1))&1;
- return (shelf?PunchDieItem:RatchetItem)+pack*3+slot;
+ if(slot>=counterRelicsPerShelf)return ScooterItem+slot-counterRelicsPerShelf;
+ // Stock is derived once per floor seed, independent of combat and draft RNG.
+ // The same partial shuffle deals both shelves, so relics cannot repeat.
+ static int rolledFloor=-1;
+ static unsigned rolledSeed=0;
+ static auto deck=counterRelicPool;
+ if(floor!=rolledFloor||seed!=rolledSeed){
+  rolledFloor=floor;rolledSeed=seed;deck=counterRelicPool;
+  uint32_t roll=seed^(uint32_t(floor)*0x9e3779b9u);
+  if(!roll)roll=0x6d2b79f5u;
+  for(size_t i=0;i<counterRelicSlots;++i){
+   roll^=roll<<13;roll^=roll>>17;roll^=roll<<5;
+   size_t pick=i+roll%(deck.size()-i);
+   std::swap(deck[i],deck[pick]);
+  }
+ }
+ return deck[shelf*counterRelicsPerShelf+slot];
 }
 static bool ownsCounterItem(int item){
  if(item==ScooterItem)return ranks[Kukirin]>0;
