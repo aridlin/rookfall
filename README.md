@@ -19,6 +19,8 @@ A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile che
 
 [![The expanded workshop](media/workshop-gear.png)](media/demo.mp4) · [Achievement log](media/achievements.png) · [Adventure Line](media/adventure-line.png) · [Pomeranian fetching a seal](media/pomeranian.png) · [KuKirin](media/kukirin.png)
 
+[Unlockable skins](media/skins.png) · [Dark Mode](media/dark-mode.png) · [Sandbox mod menu](media/sandbox.png)
+
 [Relic Counter](media/relic-counter.png) · [Accessibility mode](media/accessibility.png) · [Hallway camera](media/hallway-camera.png) · [Spider leg in frame](media/spider-feed.png) · [Workshop in portrait](media/workshop-portrait.png)
 
 [Archives](media/archives.png) · [Foundry](media/foundry.png) · [Garrison](media/garrison.png) · [Second relic shelf](media/relic-stock.png) · [Gear loadout](media/loadout.png)
