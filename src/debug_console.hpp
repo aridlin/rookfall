@@ -3,7 +3,8 @@
 static bool debugConsoleOpen=false,sandboxChordHeld=false;
 static unsigned sandboxChordLength=0,debugInputLength=0;
 static char debugInput[32]{};
-static const char* debugStatus="TRAILER / ALL SHOTS   OR   TRAILER <SHOT>";
+static const char* debugStatus="TYPE HELP FOR COMMANDS";
+static bool debugHelp=false;
 static constexpr int trailerTakeCount=3;
 static constexpr float trailerTakeDuration=8.f;
 static float trailerCountdown=0,trailerRemaining=0;
@@ -140,7 +141,7 @@ static void prepareTrailerTake(){
 static bool trailerActionAllowed(int id){
  if(trailerCountdown>0)return false;
  switch(screen){
- case Screen::Play:return id==1||id==75;
+ case Screen::Play:return id==1||id==75||id==tauntAction;
  case Screen::Selfie:return id==0||id==1;
  case Screen::Puzzle:return id!=arbiterExitButton;
  case Screen::Upgrade:return id>=0&&id<=4;
@@ -173,7 +174,7 @@ static bool tickTrailer(float dt){
  return true;
 }
 
-static void runDebugCommand(){
+static void runTrailerCommand(){
  int first=0,last=trailerShotCount-1;
  if(std::strcmp(debugInput,"trailer")!=0){
   int shot=-1;
@@ -196,6 +197,57 @@ static void runDebugCommand(){
  sandboxRun=true;sandboxInvincible=false;
  trailerTake=1;trailerShot=first;trailerLastShot=last;debugConsoleOpen=false;
  prepareTrailerTake();
+}
+
+static void runDebugCommand(){
+ debugHelp=false;
+ const std::string_view command(debugInput);
+ if(command.empty())return;
+ if(command=="help"){
+  debugHelp=true;debugStatus="SANDBOX  HEAL  GOD  MARKS  BOSS  NEXT  EXIT";return;
+ }
+ if(command=="trailer"||command.substr(0,8)=="trailer "){runTrailerCommand();return;}
+ if(command=="sandbox"){
+  if(trailerTake||irisDuration>0||brassPartyAge>=0){debugStatus="WAIT UNTIL THE SCENE ENDS";return;}
+  if(sandboxRun){debugStatus="SANDBOX IS ALREADY ACTIVE";return;}
+  checkpoint(true);
+  if(saveError){debugStatus="COULD NOT SAVE CURRENT RUN";return;}
+  debugConsoleOpen=false;debugStatus="SANDBOX ACTIVE";
+  sandboxRun=true;sandboxInvincible=false;sandboxCategory=sandboxSelection=0;sandboxFeedback=nullptr;
+  beginRun();
+  return;
+ }
+ if(command=="exit"&&sandboxRun){
+  if(trailerTake)finishTrailer("CAPTURE CANCELED");
+  else{leaveSandbox();debugStatus="LEFT SANDBOX";}
+  return;
+ }
+ const bool gear=command.substr(0,5)=="give ";
+ const bool tool=command=="heal"||command=="god"||command=="marks"||command=="boss"||command=="next";
+ if(!gear&&!tool){debugStatus="UNKNOWN COMMAND / TYPE HELP";return;}
+ if(!sandboxRun||trailerTake||screen!=Screen::Play||irisDuration>0){
+  debugStatus="RUN SANDBOX AND ENTER THE DUNGEON";return;
+ }
+ if(gear){
+  constexpr std::string_view weapon[]={"hammer","chair","cards","spool","rivet","arc","bomb"};
+  const auto found=std::find(std::begin(weapon),std::end(weapon),command.substr(5));
+  if(found==std::end(weapon)){debugStatus="GIVE HAMMER CHAIR CARDS SPOOL RIVET ARC OR BOMB";return;}
+  debugStatus=sandboxGrantUpgrade(weaponUpgradeIds[found-std::begin(weapon)])?"WEAPON GRANTED":"WEAPON AT MAX RANK";
+ }else if(command=="heal"){
+  g.hp=float(court.maxHP());debugStatus="HEALTH RESTORED";
+ }else if(command=="god"){
+  sandboxInvincible=!sandboxInvincible;
+  debugStatus=sandboxInvincible?"INVULNERABILITY ON":"INVULNERABILITY OFF";
+ }else if(command=="marks"){
+  earnMarks(100);debugStatus="ADDED 100 MARKS";
+ }else if(command=="boss"){
+  if(court.summoned){debugStatus="BOSS ALREADY SUMMONED";return;}
+  court.seals=court.quota();summonKing();debugStatus="BOSS SUMMONED";
+ }else{
+  advanceFloor();rig.reset();debugStatus="FLOOR ADVANCED";
+  if(g.mode==counterMode){counterSelection=counterShelf=0;show(Screen::Counter);}
+ }
+ renderRequested=worldUploadNeeded=true;
 }
 
 static bool sandboxChordKey(char letter,bool down,bool repeat){

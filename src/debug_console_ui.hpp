@@ -19,13 +19,15 @@ static void debugConsoleHud(){
  }
  if(!debugConsoleOpen)return;
  float w=std::min(242.f,uw-20),x=(uw-w)*.5f,y=16;
- rect(x-1,y-1,w+2,61,black);
- rect(x,y,w,59,paper);
+ const float height=debugHelp?73.f:59.f;
+ rect(x-1,y-1,w+2,height+2,black);
+ rect(x,y,w,height,paper);
  rect(x,y,w,18,black);
  rect(x,y,3,18,red);
  label(x+8,y+5,"DEBUG CONSOLE",1.14f,paper);
  fitLabel(x+8,y+24,w-16,debugStatus,1.f,black);
  char prompt[36];
  snprintf(prompt,sizeof prompt,"> %s",debugInput);
- fitLabel(x+8,y+41,w-16,prompt,1.10f,black);
+ if(debugHelp)fitLabel(x+8,y+38,w-16,"GIVE <WEAPON>   TRAILER <SHOT>",1.f,black);
+ fitLabel(x+8,y+(debugHelp?53:41),w-16,prompt,1.10f,black);
 }

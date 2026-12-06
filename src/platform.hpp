@@ -244,7 +244,7 @@ EM_JS(void,bindInput,(),{
  if(typeof ResizeObserver==='function')new ResizeObserver(reportSize).observe(c);
  else window.addEventListener('resize',reportSize);
  reportSize();
- let codes={KeyA:0,ArrowLeft:0,KeyD:1,ArrowRight:1,KeyW:2,ArrowUp:2,KeyS:3,ArrowDown:3,Enter:4,Space:4,Escape:5,KeyP:5,Digit1:6,Digit2:7,Digit3:8,F3:9,KeyC:10,KeyH:11,KeyE:12};
+ let codes={KeyT:23,KeyA:0,ArrowLeft:0,KeyD:1,ArrowRight:1,KeyW:2,ArrowUp:2,KeyS:3,ArrowDown:3,Enter:4,Space:4,Escape:5,KeyP:5,Digit1:6,Digit2:7,Digit3:8,F3:9,KeyC:10,KeyH:11,KeyE:12};
  for(let name of ['keydown','keyup'])window.addEventListener(name,e=>{
   if(name==='keydown'&&!e.repeat){
    const digit=/^(?:Digit|Numpad)([0-9])$/.exec(e.code);
@@ -267,7 +267,7 @@ EM_JS(void,bindInput,(),{
    if(n===0){
     if(e.button!==0)return;
     if(isTouch){touchPointers.add(e.pointerId);c.setPointerCapture(e.pointerId);}
-    if(p!==null){if(isTouch&&touchPointers.size===2)_gamePointer(4,0,0,1);return;}
+    if(p!==null){if(isTouch&&touchPointers.size>=2&&touchPointers.size<=3)_gamePointer(touchPointers.size+2,0,0,1);return;}
     if(isTouch&&touchPointers.size>1)return;
     p=e.pointerId;c.setPointerCapture(p);c.focus();
    }else if(p!==e.pointerId&&!(n===1&&p===null&&e.pointerType==='mouse'))return;
@@ -667,7 +667,7 @@ int main(int argc,char** argv){
      sym==SDLK_RETURN||sym==SDLK_KP_ENTER?'\r':sym==SDLK_BACKSPACE?'\b':sym==SDLK_ESCAPE?27:sym==SDLK_SPACE?' ':0;
     if(sandboxChordKey(chord,e.type==SDL_KEYDOWN,e.key.repeat))continue;
     if(sym==SDLK_F11&&e.type==SDL_KEYDOWN&&!e.key.repeat){borderless=!borderless;renderRequested=true;}
-    switch(sym){case SDLK_e:k=12;break;case SDLK_q:k=18;break;case SDLK_h:k=11;break;case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
+    switch(sym){case SDLK_t:k=tauntKey;break;case SDLK_e:k=12;break;case SDLK_q:k=18;break;case SDLK_h:k=11;break;case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
     case SDLK_w:case SDLK_UP:k=2;break;case SDLK_s:case SDLK_DOWN:k=3;break;case SDLK_SPACE:case SDLK_RETURN:k=4;break;
     case SDLK_ESCAPE:case SDLK_p:k=5;break;case SDLK_1:case SDLK_2:case SDLK_3:k=6+sym-SDLK_1;break;}
     if(pairedControls()&&!onlineMatch()){
@@ -687,7 +687,7 @@ int main(int argc,char** argv){
     if(e.type==SDL_FINGERDOWN){
      fingers.push_back(id);
      if(fingers.size()==1){primaryFinger=id;hasPrimaryFinger=true;}
-     else if(fingers.size()==2&&hasPrimaryFinger)platformPointer(4,0,0,true);
+     else if(fingers.size()<=3&&hasPrimaryFinger)platformPointer(int(fingers.size())+2,0,0,true);
     }
     if(hasPrimaryFinger&&id==primaryFinger){
      platformPointer(e.type==SDL_FINGERDOWN?0:e.type==SDL_FINGERMOTION?1:2,e.tfinger.x,e.tfinger.y,true);

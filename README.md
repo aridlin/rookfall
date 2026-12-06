@@ -91,11 +91,15 @@ The **Bomb** is a manual weapon with a wide blast and a nine-second base cooldow
 
 Piece Duel takes place in a perspective room with dungeon walls and doors.
 
+Press **T**, use the Taunt button, or tap with three fingers to honk and bow during a run.
+
 ## Trailer capture
 
 At the title, hold the backtick key and type `papaj`. Release it, then tap it to open the debug console. Start OBS, type `trailer`, and press Enter. The sequence stages all 12 gameplay shots from the trailer, with three eight-second takes of each. Each take resets the scene and begins after a 3–2–1 countdown, with a brief on-screen marker and a shutter sound if audio is on. Let OBS run continuously for about 6 minutes and 36 seconds. Play the shots yourself and press Escape to cancel. Capture takes use a temporary sandbox run.
 
 To rerun one shot, enter `trailer <shot>`. The shot names in trailer order are `opener`, `selfie`, `hammer`, `capture`, `draft`, `corridor`, `arbiter`, `checker`, `standoff`, `impact`, `relics`, and `coop`. The two co-op shots stage a local second rook, controlled with the arrow keys and right Shift or a second controller. The static end card is added during editing.
+
+Enter `help` for the console command list. `sandbox` starts a temporary run. Inside it, `heal` restores health, `god` toggles invulnerability, `marks` adds 100 marks, `boss` summons the floor boss, `next` advances a floor, and `give <weapon>` grants or ranks up a weapon. The weapon names are `hammer`, `chair`, `cards`, `spool`, `rivet`, `arc`, and `bomb`. `exit` returns to the title.
 
 ## Build
 

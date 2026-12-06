@@ -77,7 +77,7 @@ static void applyRoomAction(int seat,int operation,int code,int value){
    chooseOnlineRoyal(seat,code);
   }else if(coopActive&&screen==Screen::Counter&&code>=80&&code<80+2*counterStockSize){
    int choice=code-80;buyCoopCounterItem(seat,choice%counterStockSize,choice/counterStockSize);
-  }else if(coopActive&&screen==Screen::Play&&seat==1&&((code>=2&&code<=4)||code==75)&&guestRook.hp>0){
+  }else if(coopActive&&screen==Screen::Play&&seat==1&&((code>=2&&code<=4)||code==75||code==tauntAction)&&guestRook.hp>0){
    GuestFighter fighter;invoke(code);
   }else if(seat==0&&code>=0&&code<184)invoke(code);
   if(seat==1&&screen==Screen::CheckerBattle&&(code>=14&&code<18||code>=142&&code<184))invoke(code);
@@ -138,7 +138,7 @@ static void updateRoomView(float elapsed){
   const int current=onlineDrafts[onlineSeat].revision;
   if(displayedDraftRevision!=current){
    displayedDraftRevision=current;roomDraftDeferred=false;roomDraftAge=0;
-   roomLocalDirections={};roomLocalTouch={};localCastlePress=false;bombDashTap={};
+   roomLocalDirections={};roomLocalTouch={};localCastlePress=false;touchDashWait=0;bombDashTap={};
    selectBanish=false;focused=0;
    if(!roomSettingsOpen())pointerPress=keyPress=-1;
   }
@@ -146,7 +146,8 @@ static void updateRoomView(float elapsed){
  }
  if(networkCoop&&screen==Screen::Play&&!roomDraftVisible()&&!roomSettingsOpen()){
   if(bombDashTap.advance(dt))requestRoomCastle();
- }else bombDashTap={};
+  tickTouchDash(dt);
+ }else{bombDashTap={};touchDashWait=0;}
  updateRemoteRook(dt);
  updateLocalMovement(dt);
  if(networkCoop&&screen==Screen::Play){
@@ -158,7 +159,7 @@ static void updateRoomView(float elapsed){
  }
 }
 static void roomFocusLost(){
- roomLocalDirections={};roomLocalTouch={};localCastlePress=false;bombDashTap={};dragging=false;pointerPress=-1;mouseAim={};
+ roomLocalDirections={};roomLocalTouch={};localCastlePress=false;touchDashWait=0;bombDashTap={};dragging=false;pointerPress=-1;mouseAim={};
  if(onlineMatch())sendRoomInput(4,0,0);
 }
 static void toggleRoomSettings(){
@@ -201,6 +202,7 @@ static void platformGameKey(int k,int down,int repeat){
    return;
   }
   if(k==18){if(down&&!repeat){bombDashTap={};invoke(75);}return;}
+  if(k==tauntKey){if(down&&!repeat)invoke(tauntAction);return;}
  }
  if(coopChoiceScreen()&&k!=5&&k!=9){
   if(onlineRoyalReady())inputKey(k,down,repeat);
@@ -253,7 +255,7 @@ static void platformPointer(int event,float x,float y,int finger){
  pointer(event,x,y,finger);
  roomLocalTouch=stick;
  stick=authoritative;
- if(before!=screen||event==4)return;
+ if(before!=screen||event>=4)return;
  if((screen==Screen::Play||screen==Screen::Duel)&&roomLocalTouch!=previous){
   int quantizedX=int(std::round(roomLocalTouch.x*100.f));
   int quantizedY=int(std::round(roomLocalTouch.y*100.f));
