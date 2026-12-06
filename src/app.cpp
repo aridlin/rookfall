@@ -301,8 +301,12 @@ static void invoke(int id){
   if(id==shopBackButton){show(Screen::Title,3);break;}
   if(id==shopAwardsButton){show(Screen::Awards);break;}
   if(id==shopLogButton){show(Screen::RunLog);break;}
-  if(id==shopPageButton){workshopPage=(workshopPage+1)%shopPageCount;shopPulse=0;clearInput();break;}
-  if(id>=0&&id<shopPageSize){
+  if(id==shopPageButton){
+   workshopPage=(workshopPage+1)%shopPageCount;
+   if(focused<shopPageSize)focused=std::min(focused,workshopRows(workshopPage)-1);
+   shopPulse=0;clearInput();break;
+  }
+  if(id>=0&&id<workshopRows(workshopPage)){
    int item=workshopPage*shopPageSize+id;
    receipt=item;shopPulse=1.5f;
    if(item>=VanguardKit&&ownedStock(item)){
@@ -475,7 +479,7 @@ static void inputKey(int k,bool down,bool repeat){
   int direction=k==2?-1:1;
   do {focused=(focused+count+direction)%count;}
   while((screen==Screen::Upgrade&&((focused<3&&(offers[focused]<0||(selectBanish&&offers[focused]==Recovery)))||(focused==3&&selectBanish)))||
-        (screen==Screen::Workshop&&focused<shopPageSize&&workshopPage*shopPageSize+focused>=StockCount));
+        (screen==Screen::Workshop&&focused<shopPageSize&&focused>=workshopRows(workshopPage)));
  }
  if(screen==Screen::Title&&(k==0||k==1))cycleStarter(k==0?-1:1);
 
