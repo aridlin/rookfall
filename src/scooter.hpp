@@ -22,7 +22,8 @@ static void mountScooter(){
 static void stepScooter(float dt,float mx,float mz){
  if(mx*mx+mz*mz>.01f){
   float target=atan2f(mx,mz),difference=std::remainder(target-scooter.yaw,2*Pi);
-  scooter.yaw=std::remainder(scooter.yaw+std::clamp(difference,-scooterTurnRate*dt,scooterTurnRate*dt),2*Pi);
+  float turn=scooterTurnRate*(hasRelic(CounterBearing)?1.30f:1.f)*dt;
+  scooter.yaw=std::remainder(scooter.yaw+std::clamp(difference,-turn,turn),2*Pi);
  }
  vec2 heading=scooterDirection(scooter.yaw),before(g.x,g.z);
  float travel=scooterSpeed*(1.f+.06f*ranks[Boots])*dt;

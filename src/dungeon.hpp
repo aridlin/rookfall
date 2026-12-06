@@ -8,7 +8,13 @@ struct Dungeon {
  static constexpr int side=49, area=side*side;
  static constexpr float tile=1.35f;
  struct Cell {int x,z;};
- struct Room {Cell center;int rx,rz;};
+ enum class Role : uint8_t { Legacy, Entrance, Combat, Junction, Mint, Trial, BrassVault, FieldVault, Arena };
+ enum class District : uint8_t { Archives, Foundry, Garrison };
+ struct Room {Cell center;int rx,rz;Role role=Role::Legacy;};
+ bool authored=false;
+ District district=District::Archives;
+ std::array<int8_t,area> roomAt{};
+ std::array<uint8_t,area> encounterAt{};
  std::array<unsigned char,area> floor{};
  // Prefix counts of blocked tiles give unobstructed rooms a constant-time sweep.
  static constexpr int clearanceStride=side+1;
@@ -78,9 +84,10 @@ struct Dungeon {
   segment(horizontalFirst);segment(!horizontalFirst);
  }
  void generate(unsigned seed){
+  authored=false;roomAt.fill(-1);encounterAt.fill(0);
   randomState=seed;floor.fill(0);source=-1;links=0;++generation;
   for(int i=0;i<9;i++){
-   auto &r=rooms[i];r.center={9+15*(i%3)+random(5)-2,9+15*(i/3)+random(5)-2};
+   auto &r=rooms[i];r.role=Role::Legacy;r.center={9+15*(i%3)+random(5)-2,9+15*(i/3)+random(5)-2};
    if(i==4)r.center={side/2,side/2};
    r.rx=2+random(3);r.rz=2+random(3);
    int shape=random(4);
@@ -119,6 +126,12 @@ struct Dungeon {
   rebuildClearance();
   updateFlow(0,0);
  }
+ void generateDistrict(unsigned seed,int depth);
+ Role roleAt(int cell)const{return roomAt[cell]<0?Role::Legacy:rooms[roomAt[cell]].role;}
+ const Room& roomWith(Role role)const{
+  for(const Room& room:rooms)if(room.role==role)return room;
+  return rooms[4];
+ }
  static constexpr int offsets[4]={1,-1,side,-side};
  void updateFlow(float x,float z){
   Cell c=cell(x,z);int start=index(c.x,c.z);if(source==start)return;
@@ -133,4 +146,5 @@ struct Dungeon {
   return {center(best%side),center(best/side)};
  }
 };
+#include "district.hpp"
 static Dungeon dungeon;

@@ -12,6 +12,10 @@ static constexpr float legacyTrialDuration=24.f,trialReach=1.55f;
 static float trialDuration(){return court.floor<5?14.f:16.f;}
 static int trialTarget(){return (court.floor<5?10:12)+std::min(4,runDifficulty/2);}
 static void placeTrial(){
+ if(dungeon.authored){
+  auto cell=dungeon.roomWith(Dungeon::Role::Trial).center;
+  trialCenter={Dungeon::center(cell.x),Dungeon::center(cell.z)};return;
+ }
  int first=int((court.seed>>17)&3u);
  for(int offset=0;offset<4;++offset){
   auto cell=dungeon.rooms[1+2*((first+offset)%4)].center;

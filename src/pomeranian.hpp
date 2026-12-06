@@ -56,7 +56,7 @@ static vec2 dogDestination(){
  return dungeon.clear(dog.position.x,dog.position.y,heel.x,heel.y,dogRadius)?heel:player;
 }
 static void stepPomeranian(float dt){
- if(!ranks[Pomeranian])return;
+ if(!kikoActive())return;
  dog.fetchFlash=std::max(0.f,dog.fetchFlash-dt);
  if((dog.search-=dt)<=0){dog.search=.13f;dog.target=dogDestination();}
  vec2 offset=dog.target-dog.position;

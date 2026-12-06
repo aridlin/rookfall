@@ -15,7 +15,15 @@ static constexpr const char* landmarkNames[]={
 };
 
 static void placeLandmarks(uint8_t used=0){
- constexpr int rooms[]={0,2,6,8};
+ int rooms[]={0,2,6,8};
+ if(dungeon.authored){
+  int next=0;
+  for(int i=0;i<int(dungeon.rooms.size())&&next<int(std::size(rooms));++i){
+   const auto role=dungeon.rooms[i].role;
+   if(role==Dungeon::Role::Combat||role==Dungeon::Role::BrassVault||role==Dungeon::Role::FieldVault)
+    rooms[next++]=i;
+  }
+ }
  std::array<LandmarkKind,LandmarkCount> deck={RepairBench,DeadLetters,ObservationCell,KnockBell,RejectedRook};
  unsigned seed=court.seed^0x9e3779b9u;
  for(unsigned i=deck.size()-1;i>0;--i){

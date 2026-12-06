@@ -60,7 +60,10 @@ static int competingUpgrade(int id){
  return -1;
 }
 static bool counterExclusive(int id){return id==Kukirin||id==Pomeranian;}
-static bool ridingScooter(){return ranks[Kukirin]>0;}
+static constexpr uint8_t scooterDisabled=1,kikoDisabled=2,loadoutMask=scooterDisabled|kikoDisabled;
+static uint8_t disabledLoadout=0;
+static bool ridingScooter(){return ranks[Kukirin]>0&&!(disabledLoadout&scooterDisabled);}
+static bool kikoActive(){return ranks[Pomeranian]>0&&!(disabledLoadout&kikoDisabled);}
 static bool compatibleUpgrade(int id){
  if(ridingScooter()&&(id==QuickCastle||id==Counterplay))return false;
  int competing=competingUpgrade(id);

@@ -61,27 +61,69 @@ static Mesh counterModel(int item){
    column({stack*.29f,base+.087f,stack*.08f},.009f,.148f,.148f,12,1,6);
   }
   break;
-
+ case PunchDieItem:
+  column({0,.05f,0},.20f,.30f,.29f,8,1,7);
+  column({0,.25f,0},.20f,.31f,.18f,8,1,5);
+  column({0,.44f,0},.12f,.15f,.12f,8,1,6);
+  for(float x:{-.24f,.24f})box(m,{x,.32f,0},{.072f,.25f,.40f},.47f,8);
+  break;
+ case BridgeCoilItem:
+  for(float x:{-.28f,.28f}){
+   column({x,.035f,0},.55f,.13f,.096f,8,1,7);
+   column({x,.58f,0},.065f,.14f,.14f,8,1,6);
+  }
+  for(int j=0;j<12;++j){
+   auto point=[](int i){float a=i*Pi/3;return vec3((i-6)*.045f,.32f+.14f*cosf(a),.14f*sinf(a));};
+   tube(m,point(j),point(j+1),.027f,.027f,6,.83f,8);
+  }
+  break;
+ case TriageItem:
+  box(m,{0,.17f,0},{.65f,.29f,.42f},1,7);
+  box(m,{0,.27f,.10f},{.56f,.26f,.31f},1,5);
+  box(m,{0,.407f,.11f},{.31f,.022f,.091f},1,6);
+  box(m,{0,.411f,.11f},{.092f,.022f,.27f},1,6);
+  break;
+ case EscapementItem:
+  tube(m,{0,.34f,-.11f},{0,.34f,.15f},.30f,.30f,12,1,7);
+  tube(m,{0,.34f,.16f},{0,.34f,.18f},.23f,.23f,12,1,6);
+  tube(m,{0,.34f,.181f},{.10f,.49f,.199f},.028f,.018f,6,1,5);
+  tube(m,{0,.34f,.182f},{-.125f,.33f,.200f},.023f,.015f,6,1,5);
+  break;
+ case BearingItem:
+  for(int i=0;i<12;++i){
+   auto point=[](int j){float a=j*Pi/6;return vec3(cosf(a)*.24f,.31f+sinf(a)*.24f,.09f);};
+   tube(m,point(i),point(i+1),.057f,.057f,7,1,7);
+   column(point(i),.085f,.039f,.028f,7,1,i%3==0?6:5);
+  }
+  break;
+ case ChitItem:
+  box(m,{0,.16f,0},{.53f,.31f,.27f},1,7);
+  box(m,{0,.18f,.15f},{.46f,.24f,.045f},1,5);
+  box(m,{0,.22f,.180f},{.28f,.042f,.025f},1,6);
+  box(m,{0,.15f,.181f},{.25f,.031f,.025f},1,7);
+  break;
  }
  return m;
 }
 
+static constexpr float counterTabGap=2.f;
 static void drawCounterStage(float x,float y,float width,float height){
+ constexpr float slotPitch=1.68f;
  static const auto models=[]{
   std::array<Mesh,std::size(counterOffers)> all;
   for(size_t i=0;i<all.size();++i)all[i]=counterModel(int(i));
   return all;
  }();
  Mesh m,sprites;
- box(m,{0,-.52f,-.03f},{8.9f,.70f,2.1f},.17f,8);
- box(m,{0,-.17f,.0f},{9.0f,.26f,2.16f},1,5);
- box(m,{0,-.47f,1.03f},{8.8f,.056f,.032f},1,6);
+ box(m,{0,-.52f,-.03f},{8.24f,.70f,2.1f},.17f,8);
+ box(m,{0,-.17f,.0f},{8.32f,.26f,2.16f},1,5);
+ box(m,{0,-.47f,1.03f},{8.24f,.056f,.032f},1,6);
  for(int slot=0;slot<counterStockSize;++slot){
-  float pos=(slot-2)*1.68f;
+  float pos=(slot-(counterStockSize-1)*.5f)*slotPitch;
   bool selected=slot==counterSelection;
   box(m,{pos,-.026f,.02f},{1.37f,.048f,1.37f},selected?1:.09f,selected?6:8);
   box(m,{pos,.005f,.02f},{1.26f,.017f,1.25f},.74f,8);
-  int item=counterItemAt(court.floor,court.seed,slot);
+  int item=counterItemAt(court.floor,court.seed,slot,counterShelf);
   if(ownsCounterItem(item)){
    box(m,{pos,.047f,.02f},{.69f,.058f,.36f},.24f,8);
    box(m,{pos,.08f,.02f},{.44f,.024f,.093f},1,6);
@@ -100,7 +142,7 @@ static void drawCounterStage(float x,float y,float width,float height){
   }
  }
  float aspect=width/height;
- float halfWidth=std::max(4.66f,1.34f*aspect),halfHeight=halfWidth/aspect;
+ float halfWidth=.5f*slotPitch*counterStockSize*width/(width+counterTabGap),halfHeight=halfWidth/aspect;
  mat4 vp=glm::ortho(-halfWidth,halfWidth,-halfHeight,halfHeight,.1f,30.f)*
          glm::lookAt(vec3(0,4.0f,7.8f),vec3(0,.05f,0),vec3(0,1,0));
  glViewport(int(x*fw/uw),int((uh-y-height)*fh/uh),int(width*fw/uw),int(height*fh/uh));

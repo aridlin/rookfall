@@ -21,6 +21,8 @@ A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile che
 
 [Relic Counter](media/relic-counter.png) · [Accessibility mode](media/accessibility.png) · [Hallway camera](media/hallway-camera.png) · [Spider leg in frame](media/spider-feed.png) · [Workshop in portrait](media/workshop-portrait.png)
 
+[Archives](media/archives.png) · [Foundry](media/foundry.png) · [Garrison](media/garrison.png) · [Second relic shelf](media/relic-stock.png) · [Gear loadout](media/loadout.png)
+
 The Git hook records the staged game when its source, assets, or capture tools change and commits the new media alongside the update. Each revision of this README shows its own screenshots.
 
 ## Play
@@ -35,13 +37,15 @@ Press Space to **castle** in your movement direction and slip through a strike. 
 
 A seal or crown that has been on the floor for 30 seconds gains a direction arrow. At 60 seconds, an accent line shows a route through open rooms and hallways. Taking a crown offers three rotating **Royal Relics**. Choose one to carry through the rest of the run.
 
-Buy **KuKirin** or **Kiko** at the Relic Counter. KuKirin replaces Castle with a fast ride. Hold a direction to turn the scooter, and let go to keep the current heading. If a wall stops it, steer away to get moving again. Kiko fetches nearby XP shards and dropped seals.
+Buy **KuKirin** or **Kiko** at the Relic Counter. KuKirin replaces Castle with a fast ride. Hold a direction to turn the scooter, and let go to keep the current heading. If a wall stops it, steer away to get moving again. Kiko fetches nearby XP shards and dropped seals. Toggle either owned item from **Pause → Loadout**. Switching off KuKirin returns you to walking and recharges Castle.
 
-Captures, collected seals, and crowns earn **Marks** during the run. The **Relic Counter** opens after every fourth floor if you continue. Inspect 3D relics at the counter and spend Marks on effects like point-blank bonus damage, health from seals, or a recoil burst when you take a hit. Unowned KuKirin and Kiko are also available. Marks stay with the run and Brass stays with the Workshop.
+Captures, collected seals, and crowns earn **Marks** during the run. The **Relic Counter** opens after every fourth floor if you continue. Browse both shelves of 3D relics at the counter. New stock includes Punch Die for airborne hits, Bridge Coil for Castle checks, and Corner Bearing for tighter KuKirin turns. Unowned KuKirin and Kiko are also available. Marks stay with the run and Brass stays with the Workshop.
 
 Open **Index** from the main menu or pause menu to look up upgrade effects, relics, and dungeon rules. The first seal, boss dodge, and nearby discovery get in-world hints that disappear once you complete the action.
 
 Castle **into a winding-up enemy** to interrupt it. The first piece you catch takes damage and gets knocked back, and your castle recharges in half the usual time.
+
+New floors are built from hand-shaped chambers laid out by three route blueprints. The Archives favor split sightlines, the Foundry mixes tight approaches with broad rooms, and the Garrison opens up firing lanes. Vaults sit at the ends of side branches, and each district has a shortcut and dedicated spaces for the Mint, trial, and boss fights. The room-first approach draws on Sébastien Bénard’s account of building Dead Cells. [The Level Design of Dead Cells](https://deepnight.net/tutorial/the-level-design-of-dead-cells-a-hybrid-approach/)
 
 A standard run has eight floors through difficulty +3, nine at +4 through +7, and ten at +8 and above. Seals drop every five captures on the first floor and take up to eight captures apiece deeper down. Claim the Hollow Knight's crown to win, earn 40 brass, and choose whether to finish or enter endless mode. Winning at your highest unlocked difficulty opens the next + tier. Open the tier button beside the starting weapon to see floor count, enemy health, arrival rate, and the next unlock before choosing a difficulty.
 

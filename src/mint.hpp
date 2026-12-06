@@ -11,13 +11,16 @@ static constexpr float mintHold=5.f, mintTell=.95f, mintHalf=1.22f;
 static constexpr int mintPayout=4;
 
 static void placeMint(){
- // Pick from the two closest side chambers by actual corridor distance.
- // generate() has already built a flow field from the central room.
- std::array<int,4> sides={1,3,5,7};
- auto distance=[](int room){auto c=dungeon.rooms[room].center;return dungeon.distance[Dungeon::index(c.x,c.z)];};
- std::stable_sort(sides.begin(),sides.end(),[&](int a,int b){return distance(a)<distance(b);});
  unsigned mix=court.seed*2654435761u;
- auto cell=dungeon.rooms[sides[mix>>31]].center;
+ auto cell=dungeon.roomWith(Dungeon::Role::Mint).center;
+ if(!dungeon.authored){
+  // Pick from the two closest side chambers by actual corridor distance.
+  // generate() has already built a flow field from the central room.
+  std::array<int,4> sides={1,3,5,7};
+  auto distance=[](int room){auto c=dungeon.rooms[room].center;return dungeon.distance[Dungeon::index(c.x,c.z)];};
+  std::stable_sort(sides.begin(),sides.end(),[&](int a,int b){return distance(a)<distance(b);});
+  cell=dungeon.rooms[sides[mix>>31]].center;
+ }
  mintCenter={Dungeon::center(cell.x),Dungeon::center(cell.z)};
  mintTurned=((mix>>28)&1)!=0;
  mintStrike=mintReceipt=0;

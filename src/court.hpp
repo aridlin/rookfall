@@ -97,6 +97,12 @@ static void summonKing(){
   if(dist<3)continue;
   float x=Dungeon::center(cell%Dungeon::side),z=Dungeon::center(cell/Dungeon::side);
   int score=10-std::abs(dist-4)+(dungeon.clear(g.x,g.z,x,z,.30f)?20:0)+(z<g.z?2:0);
+  if(dungeon.authored){
+   auto role=dungeon.roleAt(cell);
+   if(role==Dungeon::Role::BrassVault||role==Dungeon::Role::FieldVault)score-=20;
+   if(role==Dungeon::Role::Arena)score+=7;
+   if(dungeon.fits(x,z,.94f))score+=5;
+  }
   if(score>best){best=score;spawnCell=cell;}
  }
  auto &king=units[kingSlot];king={};king.kind=4;king.x=Dungeon::center(spawnCell%Dungeon::side);
@@ -109,7 +115,7 @@ static void summonKing(){
  if(court.arbiter()){court.beat=0;g.mode=6;}
 }
 static void creditSeal(){
- earnMarks(2);
+ earnMarks(hasRelic(CounterChit)?8:2);
  if(hasRelic(CounterLocket))g.hp=std::min(float(court.maxHP()),g.hp+1);
  if(++court.seals==court.quota())summonKing();
 }
@@ -129,7 +135,7 @@ static void gather(float dt){
   if(d.type!=Loot::Shard)emitBurst(repair?BurstKind::Repair:BurstKind::Royal,g.x,.34f,g.z);
   switch(d.type){
    case Loot::Shard:g.xp+=d.value;break;
-   case Loot::Repair:g.hp=std::min(float(court.maxHP()),g.hp+1+ranks[PatchKit]);break;
+   case Loot::Repair:g.hp=std::min(float(court.maxHP()),g.hp+1+ranks[PatchKit]+(g.hp<=2&&hasRelic(CounterTriage)?2:0));break;
    case Loot::Seal:creditSeal();break;
    case Loot::Crown:
     earnMarks(8);

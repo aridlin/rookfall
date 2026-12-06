@@ -13,6 +13,14 @@ static constexpr int cacheBrass=2;
 static constexpr float discoveryReach=1.18f;
 
 static void placeDiscoveries(){
+ if(dungeon.authored){
+  constexpr Dungeon::Role vaults[]={Dungeon::Role::BrassVault,Dungeon::Role::FieldVault};
+  for(int i=0;i<2;++i){
+   const auto at=dungeon.roomWith(vaults[i]).center;
+   discoveryCenters[i]={Dungeon::center(at.x),Dungeon::center(at.z+2)};
+  }
+  return;
+ }
  static constexpr int corners[]={0,2,8,6};
  unsigned layout=court.seed*0x9e3779b9u;
  int first=int(layout>>30),second=(first+1+int((layout>>19)%3))%4;

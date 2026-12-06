@@ -225,7 +225,7 @@ static void resumeRun(){
  hpPulse=xpPulse=sealPulse=0;
  if(g.mode==6)openArbiter();
  else if(g.mode==7)show(Screen::Victory,1);
- else if(g.mode==counterMode){counterSelection=0;show(Screen::Counter);}
+ else if(g.mode==counterMode){counterSelection=counterShelf=0;show(Screen::Counter);}
  else {runIris=g.mode==1;show(g.mode==2?Screen::Upgrade:g.mode==5?Screen::Promotion:Screen::Play);}
 }
 static float irisElapsed=0,irisDuration=0;
@@ -389,7 +389,14 @@ static void invoke(int id){
   if(id==3)toggleGraph();
   if(id==settingsBack)show(settingsParent,settingsParent==Screen::Title?1:0);
   savePrefs();break;
- case Screen::Loadout:show(Screen::Paused,4);break;
+ case Screen::Loadout:
+  if(id==0)show(Screen::Paused,4);
+  else if((id==1||id==2)&&toggleLoadout(id==1?Kukirin:Pomeranian)){
+   castleReadyPulse=0;
+   renderRequested=worldUploadNeeded=true;
+   checkpoint(true);
+  }
+  break;
  case Screen::RunLog:show(Screen::Workshop,shopLogButton);break;
  case Screen::Difficulty:
   if(id==0||id==1)previewDifficulty=std::clamp(previewDifficulty+(id==0?-1:1),0,profile.highestDifficulty);
@@ -412,7 +419,7 @@ static void invoke(int id){
    int id=relicOffer(court.seed,choice);
    promote(choice);
    if(g.mode==counterMode){
-    counterSelection=0;show(Screen::Counter);checkpoint(true);return;
+    counterSelection=counterShelf=0;show(Screen::Counter);checkpoint(true);return;
    }
    if(court.floor>=6)unlockAward(DeepCourt);
    pickedName=relics[id].name;pickedIcon=relics[id].icon;pickedPulse=1.02f;
@@ -430,7 +437,7 @@ static void invoke(int id){
  case Screen::Counter:
   if(id>=0&&id<counterStockSize){counterSelection=id;focused=id;renderRequested=true;break;}
   if(id==5){
-   if(buyCounterItem(counterSelection)){
+   if(buyCounterItem(counterSelection,counterShelf)){
     if(sound)playClip(MintCashCue,.68f);
     checkpoint(true);
    }else if(sound)playClip(MenuOpenCue,.30f);
@@ -442,6 +449,7 @@ static void invoke(int id){
    castleReadyPulse=0;rig.reset();flashAge=10;runIris=false;show(Screen::Play);checkpoint(true);
   });
   if(id==7){checkpoint(true);if(!saveError)show(Screen::Title,1);}
+  if(id==8){counterShelf=1-counterShelf;renderRequested=true;}
   break;
  case Screen::Upgrade:{
   if(id==4){
@@ -561,10 +569,11 @@ static void inputKey(int k,bool down,bool repeat){
   if(k==0||k==1){invoke(k);return;}
  }
  if(screen==Screen::Counter){
-  count=8;
+  count=9;
   if(k==0||k==1){invoke((counterSelection+counterStockSize+(k==0?-1:1))%counterStockSize);return;}
  }
- if(screen==Screen::Loadout||screen==Screen::RunLog)count=1;
+ if(screen==Screen::Loadout)count=3;
+ if(screen==Screen::RunLog)count=1;
  if(screen==Screen::Intro)count=2;
  if(screen==Screen::Difficulty){
   count=4;
@@ -588,7 +597,8 @@ static void inputKey(int k,bool down,bool repeat){
   int direction=k==2?-1:1;
   do {focused=(focused+count+direction)%count;}
   while((screen==Screen::Upgrade&&((focused<3&&(offers[focused]<0||(selectBanish&&offers[focused]==Recovery)))||(focused==3&&selectBanish)))||
-        (screen==Screen::Workshop&&focused<shopPageSize&&focused>=workshopRows(workshopPage)));
+        (screen==Screen::Workshop&&focused<shopPageSize&&focused>=workshopRows(workshopPage))||
+        (screen==Screen::Loadout&&((focused==1&&!ranks[Kukirin])||(focused==2&&!ranks[Pomeranian]))));
  }
  if(screen==Screen::Title&&(k==0||k==1))cycleStarter(k==0?-1:1);
 
@@ -811,7 +821,36 @@ static void createMap(){
    }
   }
  }
- // Inlaid corner marks give each chamber a recognizable floor boundary.
+ // Play spaces keep their own floor markings all the way to the doorway.
+ if(dungeon.authored){
+  for(const auto& room:dungeon.rooms){
+   float cx=Dungeon::center(room.center.x),cz=Dungeon::center(room.center.z);
+   auto strip=[&](float x,float z,float w,float h,int ink){
+    if(dungeon.fits(cx+x,cz+z,std::max(w,h)*.5f+.01f))
+     quad(mapMesh,{cx+x-w*.5f,.014f,cz+z-h*.5f},{cx+x+w*.5f,.014f,cz+z-h*.5f},
+          {cx+x+w*.5f,.014f,cz+z+h*.5f},{cx+x-w*.5f,.014f,cz+z+h*.5f},1,ink);
+   };
+   if(room.role==Dungeon::Role::Arena){
+    for(float side:{-1.f,1.f})for(float end:{-1.f,1.f}){
+     strip(side*2.15f,end*2.38f,.46f,.10f,6);
+     strip(side*2.38f,end*2.15f,.10f,.46f,6);
+    }
+   }else if(room.role==Dungeon::Role::BrassVault||room.role==Dungeon::Role::FieldVault){
+    for(float x:{-.45f,0.f,.45f})strip(x,1.51f,.11f,.44f,6);
+   }else if(room.role==Dungeon::Role::Combat){
+    if(dungeon.district==Dungeon::District::Archives){
+     for(float x:{-1.42f,1.42f})for(float z:{-1.4f,0.f,1.4f})strip(x,z,.075f,.85f,7);
+    }else if(dungeon.district==Dungeon::District::Foundry){
+     for(int i=-2;i<=2;++i)strip(i*.43f,1.65f,.14f,.38f,i%2?7:6);
+    }else{
+     for(float z:{-2.f,2.f}){
+      strip(0,z,2.1f,.075f,7);
+      strip(0,z*.92f,.45f,.085f,6);
+     }
+    }
+   }
+  }
+ }
  for(int i=0;i<9;i++){
   const auto &room=dungeon.rooms[i];
   for(int sx:{-1,1})for(int sz:{-1,1}){
@@ -1038,7 +1077,7 @@ static void worldActors(const mat4& vp){
  piece(actorSprites,rider,eye,ridingScooter()?scooter.yaw:g.heading,2,PieceSize::Rook,-.12f*load,
        !accessibilityMode&&court.hurt>.48f?21:22,fractureStage(g.hp,float(court.maxHP())));
  rookOutline.assign(actorSprites.end()-6,actorSprites.end());for(auto &v:rookOutline)v.kind=20;
- if(ranks[Pomeranian]){
+ if(kikoActive()){
   vec3 companion(dog.position.x,.012f,dog.position.y);
   if(view.containsSphere(companion,.95f)){
    contact(m,companion,.37f);
@@ -1454,7 +1493,7 @@ static void draftSparks(float x,float y,float age,int seed){
  }
 }
 static void panel(){
- float ph=screen==Screen::Paused?192.f:screen==Screen::Loadout?180.f:screen==Screen::Difficulty?215.f:screen==Screen::Settings?71.f+settingsStep*settingsBack:(screen==Screen::Workshop||screen==Screen::Awards||screen==Screen::RunLog)?248.f:screen==Screen::Upgrade?218.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
+ float ph=screen==Screen::Paused?192.f:screen==Screen::Loadout?(ranks[Kukirin]||ranks[Pomeranian]?218.f:180.f):screen==Screen::Difficulty?215.f:screen==Screen::Settings?71.f+settingsStep*settingsBack:(screen==Screen::Workshop||screen==Screen::Awards||screen==Screen::RunLog)?248.f:screen==Screen::Upgrade?218.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
  if(draftScreen()){
   float approach=std::min(1.f,screenAge/draftImpact);
   float settle=std::clamp((screenAge-draftImpact)/.16f,0.f,1.f);
@@ -1598,7 +1637,14 @@ static void panel(){
    }
   }
   for(;row<weaponSlotLimit;++row)label(x+15,y+51+33*row,"EMPTY WEAPON SLOT",.78f,black);
-  button(0,x+10,y+146,w-20,"BACK");
+  const bool hasGear=ranks[Kukirin]||ranks[Pomeranian];
+  float gearWidth=ranks[Kukirin]&&ranks[Pomeranian]?(w-24)*.5f:w-20;
+  if(ranks[Kukirin])button(1,x+10,y+148,gearWidth,ridingScooter()?"KUKIRIN / ON":"KUKIRIN / OFF");
+  if(ranks[Pomeranian]){
+   float left=ranks[Kukirin]?x+14+gearWidth:x+10;
+   button(2,left,y+148,gearWidth,kikoActive()?"KIKO / ON":"KIKO / OFF");
+  }
+  button(0,x+10,y+(hasGear?183:146),w-20,"BACK");
  }else if(screen==Screen::Victory){
   snprintf(s,sizeof s,"FINAL FLOOR CLEARED / +%d BRASS",finalFloorBrass);
   label(x+10,y+47,s,.84f,black);
@@ -1801,11 +1847,14 @@ static void hud(){
    tri(ui,{edge,y+3,0},{edge+sign*10,y+11,0},{edge,y+18,0},1,red);
   }
  }else if(court.arrival>0){
-  char floor[24];snprintf(floor,sizeof floor,"FLOOR %d",court.floor);
+  const char* names[]={"ARCHIVES","FOUNDRY","GARRISON"};
+  char floor[32];
+  if(dungeon.authored)snprintf(floor,sizeof floor,"F%d / %s",court.floor,names[int(dungeon.district)]);
+  else snprintf(floor,sizeof floor,"FLOOR %d",court.floor);
   float appear=smooth(0.f,.22f,1.5f-court.arrival)*smooth(0.f,.24f,court.arrival);
   float x=uw*.5f-44.f,y=34.f-12.f*(1-appear);
   rect(x-9,y+8,106,2,red);rect(x,y,88,20,black);
-  label(x+12,y+5,floor,1.25f,paper);
+  fitLabel(x+9,y+5,75,floor,1.25f,paper);
  }
  char s[32];snprintf(s,sizeof s,"LV %d  XP %d/%d",int(g.level),int(g.xp),int(g.goal));
  float n=strlen(s)*6;rect(uw-n-36,7,n+6,14,paper);label(uw-n-33,11,s,1,black);
