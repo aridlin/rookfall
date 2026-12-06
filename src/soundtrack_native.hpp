@@ -1,5 +1,6 @@
 #pragma once
 #include <atomic>
+#include <opusfile.h>
 #define MINIMP3_ONLY_MP3
 #define MINIMP3_FLOAT_OUTPUT
 #define MINIMP3_IMPLEMENTATION
@@ -40,6 +41,7 @@ static bool soundtrackPlaying(){return musicRequest.load(std::memory_order_relax
 class MusicStream {
  struct Frame{float left=0,right=0;};
  mp3dec_t decoder{};
+ OggOpusFile* opus=nullptr;
  stb_vorbis* vorbis=nullptr;
  MusicBytes source{};
  int track=0,offset=0,count=0,index=0,sourceRate=audioSampleRate,channels=2;
@@ -52,6 +54,12 @@ class MusicStream {
  Frame pull(){
   if(!source.data)return {};
   for(int tries=0;index>=count&&tries<5;tries++){
+   if(opus){
+    count=op_read_float_stereo(opus,decoded,MINIMP3_MAX_SAMPLES_PER_FRAME);
+    index=0;
+    if(count<=0&&(count<0||op_pcm_seek(opus,0)!=0)){count=0;break;}
+    continue;
+   }
    if(vorbis){
     count=stb_vorbis_get_samples_float_interleaved(vorbis,channels,decoded,MINIMP3_MAX_SAMPLES_PER_FRAME);
     index=0;
@@ -73,6 +81,7 @@ class MusicStream {
 public:
  ~MusicStream(){reset();}
  void reset(){
+  if(opus){op_free(opus);opus=nullptr;}
   if(vorbis){stb_vorbis_close(vorbis);vorbis=nullptr;}
   source={};track=0;playing=false;
  }
@@ -86,7 +95,11 @@ public:
    reset();
    track=wanted;source=musicBytes(track);
    offset=count=index=0;
-   if(source.size>=4&&std::memcmp(source.data,"OggS",4)==0){
+   if(track!=lineTrack){
+    if(source.data&&source.size>0)opus=op_open_memory(source.data,source.size,nullptr);
+    if(opus){channels=2;sourceRate=48000;}
+    else source={};
+   }else if(source.size>=4&&std::memcmp(source.data,"OggS",4)==0){
     vorbis=stb_vorbis_open_memory(source.data,source.size,nullptr,nullptr);
     if(vorbis){
      const auto info=stb_vorbis_get_info(vorbis);

@@ -13,6 +13,9 @@ sources = [
     ("SDL2", "third_party/SDL2-LICENSE.txt"),
     ("minimp3", "third_party/minimp3-LICENSE.txt"),
     ("stb_vorbis", "third_party/stb_vorbis-LICENSE.txt"),
+    ("Opus", "third_party/Opus-LICENSE.txt"),
+    ("opusfile", "third_party/opusfile-LICENSE.txt"),
+    ("libogg", "third_party/libogg-LICENSE.txt"),
 ]
 notice = "\n\n".join(f"{title}\n{(repo / path).read_text(encoding='utf-8').strip()}"
                    for title, path in sources) + "\n"

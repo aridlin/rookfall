@@ -162,7 +162,7 @@ async function capture(page, tmp) {
   if ((await finished)[0] !== 0) throw Error('Video encoding failed');
   const { audioEvents, musicEvents, clips, sampleRate } = await page.evaluate(
     () => ({ audioEvents, musicEvents, clips, sampleRate: window.captureSampleRate }));
-  if (!musicEvents.some(([, file]) => file === 'music-breakcore.mp3'))
+  if (!musicEvents.some(([, file]) => /^music-breakcore\.(ogg|mp3)$/.test(file)))
     throw Error('Capture did not play the default soundtrack');
   if (!fs.existsSync(path.join(media, 'selfie.png')) || !fs.existsSync(path.join(media, 'workshop.png')) || !fs.existsSync(path.join(media, 'achievements.png')) || !fs.existsSync(path.join(media, 'settings.png')) || !savedDraft || !sawHit || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
     throw Error('Incomplete gameplay capture: '+JSON.stringify({savedDraft,sawHit,sawUpgrade,sawKing,sawPromotion,afterPromotion,sounds:audioEvents.length}));
@@ -179,7 +179,7 @@ async function capture(page, tmp) {
   let current = '', offset = 0;
   for (let i = 0; i < musicEvents.length; i++) {
     const [frame, file, gain] = musicEvents[i];
-    if (!/^music-[a-z]+\.mp3$/.test(file)) continue;
+    if (!/^music-[a-z]+\.(ogg|mp3)$/.test(file)) continue;
     if (file !== current) { current = file; offset = 0; }
     if (!decoded.has(file)) {
       const bytes = execFileSync('ffmpeg', ['-v', 'error', '-i', path.join(root, 'public', file),
@@ -212,7 +212,8 @@ async function main() {
   const files = { '/': ['index.html', 'text/html'], '/rook-runtime.js': ['rook-runtime.js', 'text/javascript'],
     '/rook-runtime.wasm': ['rook-runtime.wasm', 'application/wasm'], '/icon.svg': ['icon.svg', 'image/svg+xml'] };
   const server = http.createServer((req, res) => {
-    const asset = files[req.url] || (/^\/music-[a-z]+\.mp3$/.test(req.url) ? [req.url.slice(1), 'audio/mpeg'] : null);
+    const music = /^\/music-[a-z]+\.(ogg|mp3)$/.exec(req.url);
+    const asset = files[req.url] || (music ? [req.url.slice(1), music[1] === 'ogg' ? 'audio/ogg' : 'audio/mpeg'] : null);
     if (!asset) { res.writeHead(404).end(); return; }
     res.setHeader('content-type', asset[1]);
     fs.createReadStream(path.join(root, 'public', asset[0])).on('error', () => res.destroy()).pipe(res);

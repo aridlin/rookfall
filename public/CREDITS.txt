@@ -10,7 +10,7 @@ https://opengameart.org/content/mechanical-sounds
 TinyWorlds, Different steps on wood, stone, leaves, gravel and mud.
 https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
 
-The game uses 32 kHz mono IMA ADPCM for effects and stereo Ogg Vorbis for bundled native music. The browser build and custom line tracks use MP3.
+The game uses 32 kHz mono IMA ADPCM for effects and Ogg Opus at 24 kb/s for the four soundtrack choices. The browser uses MP3 where Ogg Opus playback is unavailable. The bundled Adventure Line cue and custom MP3 imports use their existing formats.
 UI lettering uses Roboto Condensed Bold by the Roboto Project Authors (SIL Open Font License 1.1).
 
 Soundtrack choices (CC0):
@@ -23,6 +23,7 @@ https://opengameart.org/content/fireflies-all-over-the-sky-%E2%80%94-yoiyami-cor
 Jazz n' brass loop — Emma_MA
 https://opengameart.org/content/jazz-n-brass-loop
 
-The standalone decoders are stb_vorbis (MIT) and minimp3 (CC0).
+The standalone decoders are Opus, opusfile and libogg (BSD-style), stb_vorbis (MIT), and minimp3 (CC0).
+https://opus-codec.org/license/
 https://github.com/nothings/stb
 https://github.com/lieff/minimp3

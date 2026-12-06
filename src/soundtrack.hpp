@@ -6,10 +6,10 @@ struct SoundtrackChoice {
 };
 static constexpr SoundtrackChoice soundtracks[]={
  {"OFF","OFF",""},
- {"LO-FI","LO-FI / LOFI HIP HOP LOOP","music-lofi.mp3"},
- {"THE RUSH","ACTION / THE RUSH","music-rush.mp3"},
- {"BREAKCORE","BREAKCORE / FIREFLIES","music-breakcore.mp3"},
- {"JAZZ","JAZZ / JAZZ N' BRASS","music-jazz.mp3"},
+ {"LO-FI","LO-FI / LOFI HIP HOP LOOP","music-lofi.ogg"},
+ {"THE RUSH","ACTION / THE RUSH","music-rush.ogg"},
+ {"BREAKCORE","BREAKCORE / FIREFLIES","music-breakcore.ogg"},
+ {"JAZZ","JAZZ / JAZZ N' BRASS","music-jazz.ogg"},
 };
 static constexpr int soundtrackCount=sizeof soundtracks/sizeof soundtracks[0];
 static constexpr int defaultSoundtrack=3;
