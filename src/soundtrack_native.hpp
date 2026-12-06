@@ -109,3 +109,31 @@ public:
  }
 };
 static MusicStream musicStream;
+
+// The game thread publishes cues and the audio callback owns the voices.
+class CueQueue {
+ struct Cue{int id;float gain;};
+ static constexpr unsigned capacity=32;
+ Cue cues[capacity];
+ std::atomic<unsigned> offered{0},consumed{0};
+public:
+ bool push(int id,float gain){
+  unsigned w=offered.load(std::memory_order_relaxed);
+  if(w-consumed.load(std::memory_order_acquire)>=capacity)return false;
+  cues[w%capacity]={id,gain};
+  offered.store(w+1,std::memory_order_release);
+  return true;
+ }
+ template<class Play> void drain(Play play){
+  unsigned r=consumed.load(std::memory_order_relaxed);
+  unsigned w=offered.load(std::memory_order_acquire);
+  while(r!=w){const auto& cue=cues[r++%capacity];play(cue.id,cue.gain);}
+  consumed.store(r,std::memory_order_release);
+ }
+ // Reset only after the device has stopped invoking its callback.
+ void clear(){
+  offered.store(0,std::memory_order_relaxed);
+  consumed.store(0,std::memory_order_relaxed);
+ }
+};
+static CueQueue soundCues;

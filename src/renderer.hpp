@@ -32,7 +32,7 @@ struct Vertex {
  vec3 p;
  float tone=0;
  unsigned char kind=0,u=0,v=0;
- PieceSize size=PieceSize::Flat;
+ unsigned char variant=0;
  Vertex(vec3 point,vec2 ink):p(point),tone(ink.x),kind(static_cast<unsigned char>(ink.y)){}
  void setSpriteCorner(vec2 uv){u=static_cast<unsigned char>(uv.x*tileSize+.5f);v=static_cast<unsigned char>(uv.y*tileSize+.5f);}
 };
@@ -179,7 +179,7 @@ layout(location=4) in vec4 cardPlacement;
 uniform bool instancedCards;
 #endif
 uniform mat4 vp;
-out vec2 uv;out vec3 pos;flat out int kind;flat out float cellId;flat out float level;
+out vec2 uv;out vec3 pos;flat out int kind;flat out float cellId;flat out float level;flat out int surfaceCrack;
 void main(){
   vec3 world=p;
 #ifdef CARD_INSTANCES
@@ -193,7 +193,8 @@ void main(){
   const vec4 scales=vec4(0.,.0165,.019,.0205);
   unit=scales[int(spriteInfo.w)];kind=ink;cellId=value;pos=world;
   const vec2 corners[6]=vec2[](vec2(0,1),vec2(1,1),vec2(1,0),vec2(0,1),vec2(1,0),vec2(0,0));
-  uv=(ink==14||ink>=16)?spriteInfo.yz/112.:corners[gl_VertexID%6];
+  surfaceCrack=ink<14?int(spriteInfo.w):0;
+  uv=(ink==14||ink>=16||surfaceCrack>0)?spriteInfo.yz/112.:corners[gl_VertexID%6];
   float tone;
   if (ink==8) tone=value;
   else if (ink==9) tone=value>.67?.5:0.;
@@ -206,9 +207,9 @@ void main(){
 )";
 const char* frag=R"(#version 300 es
 precision highp float;precision highp int;
-uniform float inverseDitherCell;uniform sampler2D sprites;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
+uniform float inverseDitherCell;uniform sampler2D sprites;uniform sampler2D fractureMask;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
 out vec4 outColor;
-uniform vec3 accent;uniform vec3 eye;uniform mat4 vp;flat in float unit;
+uniform vec3 accent;uniform vec3 eye;uniform mat4 vp;flat in float unit;flat in int surfaceCrack;
 float ditherThreshold(){
   // Pixel centers are half-integers. A reciprocal preserves cell boundaries.
   ivec2 cell=ivec2(gl_FragCoord.xy*inverseDitherCell)&3;
@@ -221,7 +222,15 @@ vec3 grayInk(float shade){
   if(shade>=15.5/16.)return vec3(1);
   return vec3(step(ditherThreshold(),shade));
 }
+float fractured(float base,float mask,int damage){
+  int mark=int(mask*255.+.5);
+  if(mark==0||damage==0)return base;
+  int level=mark>3?mark-3:mark;
+  if(damage<level)return base;
+  return mark>3?254./255.:1./255.;
+}
 void main(){
+#ifndef DUNGEON_ONLY
   if(kind>=24&&kind<30){
     const vec3 lights[6]=vec3[6](vec3(.95,.19,.34),vec3(1.,.51,.22),vec3(1.,.84,.30),
       vec3(.33,.86,.54),vec3(.28,.65,.95),vec3(.74,.37,.93));
@@ -231,10 +240,11 @@ void main(){
 #ifndef OPAQUE_MAP
   gl_FragDepth=gl_FragCoord.z;
   if(kind==14||kind>=16){
-    vec2 tile=vec2(mod(cellId,16.),floor(cellId/16.));
+    float sprite=mod(cellId,256.);
+    vec2 tile=vec2(mod(sprite,16.),floor(sprite/16.));
     vec4 texel=texture(sprites,(tile+clamp(uv,.001,.999))/vec2(16,16));
-    float tone=kind==16?texel.b:texel.r;
-    if(tone<.5/255.)discard;
+    if(texel.r<.5/255.)discard;
+    float tone=fractured(texel.r,texel.b,int(cellId)>>8);
     bool dyed=tone>253.5/255.&&tone<254.5/255.;
     vec3 surface=pos+normalize(eye-pos)*(texel.g*128.-32.)*unit;
     vec4 projected=vp*vec4(surface,1.);
@@ -248,9 +258,16 @@ void main(){
     outColor=vec4(pigment,1);return;
   }
 #endif
+  if(surfaceCrack>0){
+    float tone=fractured(0.,texture(fractureMask,uv).r,surfaceCrack);
+    if(tone>0.){outColor=vec4(tone>.5?accent:vec3(0),1.);return;}
+  }
   if(kind==1||kind==4||kind==6){outColor=vec4(accent,1);return;}
   if(kind==5){outColor=vec4(1);return;}
   if(kind==7){outColor=vec4(0,0,0,1);return;}
+#else
+  if(kind==6){outColor=vec4(accent,1);return;}
+#endif
   float shade=level;
   if(kind==11){
     float along=cellId>.5?pos.x:pos.z;
@@ -267,14 +284,16 @@ void main(){
     vec2 tile=abs(fract(pos.xz*.5+.5)-.5);
     shade=min(tile.x,tile.y)<.0035 ? 1.48 : 2.;
   }
+#ifndef DUNGEON_ONLY
   if(kind==13)shade=1.94;
   if(kind==15)shade=cellId;
   if(kind==10){if(ditherThreshold()>cellId)discard;shade=0.;}
+#endif
   outColor=vec4(grayInk(shade*.5),1.);
 }
 )";
 static vec3 spriteRight(1,0,0);
-void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,PieceSize size,float tilt,int state=14){
+void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,PieceSize size,float tilt,int state=14,int fracture=0){
   float scale=pieceScales[int(size)];
   vec3 ray=glm::normalize(eye-(p+vec3(0,.8f,0)));
   vec3 right=glm::normalize(spriteRight-ray*glm::dot(ray,spriteRight));
@@ -292,9 +311,9 @@ void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,PieceSize size,float ti
   vec3 across=tileSize*scale*right,rise=tileSize*scale*up;
   left+=across*u0+rise*(1.f-v1);
   across*=u1-u0;rise*=v1-v0;
-  quad(m,left,left+across,left+across+rise,left+rise,tile,state);
+  quad(m,left,left+across,left+across+rise,left+rise,tile+256*fracture,state);
   const vec2 uv[6]={{u0,v1},{u1,v1},{u1,v0},{u0,v1},{u1,v0},{u0,v0}};
-  for(int j=0;j<6;j++){m[m.size()-6+j].setSpriteCorner(uv[j]);m[m.size()-6+j].size=size;}
+  for(int j=0;j<6;j++){m[m.size()-6+j].setSpriteCorner(uv[j]);m[m.size()-6+j].variant=static_cast<unsigned char>(size);}
 
 }
 void contact(Mesh&m,vec3 p,float radius){

@@ -5,13 +5,26 @@ static float sqrtf_(float a){return __builtin_sqrtf(a);}
 static float absf(float x){return x<0?-x:x;}
 static float clamp(float x,float low,float high){return x<low?low:x>high?high:x;}
 static const int N=38, P=48;
-struct Unit {float x,z,kind,hp,vx,vz,y,vy,stun,dust,crack,heading,dead,phase,wait,wind,burst,ax,az;};
+struct Unit {float x,z,kind,hp,vx,vz,y,vy,stun,dust,maxHp,heading,dead,phase,wait,wind,burst,ax,az;};
 struct Shot {float x,z,vx,vz,life,bounces,pierce; unsigned long long touched;};
 // Spare bits travel with the saved projectile. Cards already airborne on upgrade
 // or migrated from older builds finish the throw with their original behavior.
 static constexpr unsigned long long bankReady=1ull<<62,banked=1ull<<63;
 static_assert(N<=62);
 struct Run {float x,z,heading,hp,inv,clock,kills,xp,goal,level,mode,weapon,phase,dirX,dirZ,serial,swing,freeze,score,levels[3],wave;};
+static int fractureStage(float hp,float maxHp){
+ if(hp>=maxHp||maxHp<=0)return 0;
+ if(hp*3<=maxHp)return 3;
+ return hp*3<=2*maxHp?2:1;
+}
+static bool elite(const Unit& unit){return (unit.kind==1||unit.kind==2)&&unit.phase==-2.f;}
+static float pinRange(const Unit& unit){return elite(unit)?7.7f:7.f;}
+static float pinWidth(const Unit& unit){return elite(unit)?.42f:.32f;}
+static float chargeRange(const Unit& unit){
+ return unit.kind==1?2.45f:unit.kind==2?(elite(unit)?4.f:3.15f):2.68f;
+}
+static int eliteStartFloor(int tier){return tier>=3?2:4;}
+static unsigned eliteCaptures;
 static Unit units[N]; static Shot shots[P]; static Run g;static unsigned rng;static float spawn,cool[5],recoil;
 static float random01(){rng=rng*1664525u+1013904223u;return (rng>>8)/16777216.f;}
 #include "upgrades.hpp"
@@ -22,11 +35,15 @@ static unsigned spoolStrikes,cardStrikes;
 static float guardTimer,echoAt,echoX,echoZ;
 static unsigned spawnCount;
 static void move(float &x,float &z,float dx,float dz,float radius){
- if(dungeon.fits(x+dx,z,radius))x+=dx;
- if(dungeon.fits(x,z+dz,radius))z+=dz;
+ if(dx!=0&&dungeon.fits(x+dx,z,radius))x+=dx;
+ if(dz!=0&&dungeon.fits(x,z+dz,radius))z+=dz;
 }
 #include "court.hpp"
 #include "castle.hpp"
+static int pieceHealth(const Unit& unit,int floor,float clock,int difficulty){
+ int base=elite(unit)?6:unit.kind==2?4:unit.kind?2:1;
+ return base+floor/2+int(clock/120)+difficulty/2;
+}
 static void addUnit(){
  int i=0;while(i<kingSlot&&(units[i].hp>0||units[i].dead>0))++i;if(i==kingSlot)return;
  int first=0;while(first<dungeon.reachable&&dungeon.distance[dungeon.queue[first]]<4)first++;
@@ -38,8 +55,15 @@ static void addUnit(){
  u.kind=spawnCount<3?opening[spawnCount]:random01()<.55f?0:random01()<.55f?1:3;
  // Regular file rams begin after the opening arrivals.
  if(spawnCount>=7&&spawnCount%(court.floor==1?5:3)==2)u.kind=2;
- ++spawnCount;u.hp=(u.kind==2?4:u.kind?2:1)+court.floor/2+int(g.clock/120)+runDifficulty/2;u.phase=random01()*6.28f;
+ ++spawnCount;u.phase=random01()*6.28f;
  if(u.kind==1&&((court.floor>=2&&u.phase>2.f)||(spawnCount>=8&&spawnCount%2==0)))u.phase=-1;
+ int eliteCadence=court.floor>=7?9:13;
+ if(court.floor>=eliteStartFloor(runDifficulty)&&spawnCount%eliteCadence==0&&
+    std::count_if(units,units+kingSlot,[](const Unit& unit){return unit.hp>0&&elite(unit);})<2){
+  u.kind=(spawnCount/eliteCadence)%2?2:1;
+  u.phase=-2.f;
+ }
+ u.hp=u.maxHp=pieceHealth(u,court.floor,g.clock,runDifficulty);
  u.wait=.4f+random01();
 }
 #include "mint.hpp"
@@ -82,7 +106,7 @@ void promote(int choice){
 }
 void pauseGame(){if(g.mode==1)g.mode=4;else if(g.mode==4)g.mode=1;}
 }
-static void damage(Unit &u,int amount,float dx,float dz,float push,float lift){
+static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bool checked=false){
  if(u.hp<=0)return;
  amount+=court.temper;
  if(u.kind==4){
@@ -98,9 +122,13 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift){
    u.dead=1.2f;g.kills++;g.score+=1500*court.floor;leaveDrop(Loot::Crown,u.x,u.z);}
   return;
  }
- u.wind=u.burst=0;u.hp-=amount;u.vx=dx*push;u.vz=dz*push;u.stun=.38f+.035f*push;u.crack=1;u.vy=lift;u.y=lift>0?.015f:0;u.dust=.37f;
+ if(u.maxHp<=0)u.maxHp=u.hp;
+ u.hp-=amount;u.dust=.37f;
+ const bool braced=elite(u)&&u.kind==2&&(u.wind>0||u.burst>0)&&!checked&&u.hp>0;
+ if(!braced){u.wind=u.burst=0;u.vx=dx*push;u.vz=dz*push;u.stun=.38f+.035f*push;u.vy=lift;u.y=lift>0?.015f:0;}
  if(u.hp<=0){u.dead=1.2f;g.kills++;g.score+=u.kind?150:100;++court.captures;
-  leaveDrop(Loot::Shard,u.x,u.z,u.kind?2:1);
+  if(elite(u))++eliteCaptures;
+  leaveDrop(Loot::Shard,u.x,u.z,elite(u)?6:u.kind?2:1);
   if(court.issued<court.quota()&&court.captures>=(court.issued+1)*court.capturesPerSeal()){leaveDrop(Loot::Seal,u.x,u.z);++court.issued;}
   if(court.captures%10==0)leaveDrop(Loot::Repair,u.x,u.z);}
 }
@@ -122,7 +150,7 @@ static void checkCharge(vec2 before){
  if(first){
   castleCanCheck=false;++castleChecks;
   if(hasRelic(RedThread))g.xp+=2;
-  damage(*first,1,dir.x,dir.y,5.4f,1.35f);
+  damage(*first,1,dir.x,dir.y,5.4f,1.35f,true);
   castleCooldown=std::min(castleCooldown,castlePeriod()*.5f);
   if(ranks[Counterplay])for(float& wait:cool)wait=std::min(wait,0.f);
  }
@@ -155,6 +183,9 @@ static void fireRivet(){
   damage(units[targets[j]],2+ranks[RivetGun]+3*ranks[PneumaticBolt]-j,g.dirX,g.dirZ,2.1f,0);
 }
 static void stepCards(float dt){
+ if(std::none_of(shots,shots+P,[](const Shot& card){return card.life>0;}))return;
+ uint64_t alive=0;
+ for(int i=0;i<N;++i)if(units[i].hp>0)alive|=uint64_t{1}<<i;
  for(auto& card:shots){
   if(card.life<=0)continue;
   float x=card.x+card.vx*dt,z=card.z+card.vz*dt;
@@ -164,13 +195,15 @@ static void stepCards(float dt){
   card.x=x;card.z=z;card.life-=dt;
   if(card.bounces<0){card.life=0;continue;}
   if(card.bounces<before&&(card.touched&bankReady))card.touched=banked;
-  for(int j=0;j<N;j++){
-   auto& unit=units[j];unsigned long long bit=1ull<<j;
-   if(unit.hp<=0||(card.touched&bit))continue;
+  for(uint64_t candidates=alive&~card.touched;candidates;candidates&=candidates-1){
+   int j=__builtin_ctzll(candidates);
+   auto& unit=units[j];
+   uint64_t bit=uint64_t{1}<<j;
    float dx=unit.x-x,dz=unit.z-z;
    if(dx*dx+dz*dz>=.24f)continue;
    int power=1+int(g.levels[Cards])/3+int((card.touched&banked)!=0);
    damage(unit,power,card.vx/6.6f,card.vz/6.6f,2.2f,0);
+   if(unit.hp<=0)alive&=~bit;
    ++cardStrikes;
    card.touched|=bit;if(card.pierce--<=0)card.life=0;break;
   }
@@ -221,34 +254,34 @@ extern "C" void tick(float dt,float mx,float mz){
  float vx=sx/dist*speed,vz=sz/dist*speed;
  u.wait-=dt;
  bool pin=u.kind==1&&u.phase<0;
- if(pin&&u.wait<=0&&u.wind<=0&&u.burst<=0&&sight&&d>1.3f&&d<7.0f){
+ if(pin&&u.wait<=0&&u.wind<=0&&u.burst<=0&&sight&&d>1.3f&&d<pinRange(u)){
   // The bishop sights a fixed point, then holds that line for its release.
-  u.ax=dx/d;u.az=dz/d;u.wind=.86f;u.wait=3.1f;
+  u.ax=dx/d;u.az=dz/d;u.wind=elite(u)?.96f:.86f;u.wait=elite(u)?2.7f:3.1f;
  }else if(!pin&&u.kind!=0&&u.wait<=0&&u.wind<=0&&u.burst<=0&&sight&&d>1.0f&&d<4.4f){
   // Commit the direction at wind-up. A hit can interrupt any charge.
   float xx=dx>0?1.f:-1.f,zz=dz>0?1.f:-1.f;
   if(u.kind==1){u.ax=xx*.7071f;u.az=zz*.7071f;}
   else if(u.kind==2){bool horizontal=absf(dx)>absf(dz);u.ax=horizontal?xx:0;u.az=horizontal?0:zz;}
   else{u.ax=xx*(absf(dx)>absf(dz)?.8944f:.4472f);u.az=zz*(absf(dx)>absf(dz)?.4472f:.8944f);}
-  float reach=u.kind==1?2.45f:u.kind==2?3.15f:2.68f;
+  float reach=chargeRange(u);
   if(dungeon.clear(u.x,u.z,u.x+u.ax*reach,u.z+u.az*reach,.3f)){
-   u.wind=u.kind==1?.48f:u.kind==2?.72f:.54f;u.vx=u.vz=0;
+   u.wind=u.kind==1?.48f:u.kind==2?(elite(u)?.86f:.72f):.54f;u.vx=u.vz=0;
   }
   u.wait=u.kind==1?2.8f:u.kind==2?3.8f:3.4f;
  }
  if(u.wind>0){
   u.wind-=dt;u.vx=u.vz=0;
-  if(u.wind<=0){u.burst=pin?.17f:u.kind==1?.36f:u.kind==2?.45f:.48f;if(u.kind==3)u.vy=2.65f;}
+  if(u.wind<=0){u.burst=pin?.17f:u.kind==1?.36f:u.kind==2?(elite(u)?.50f:.45f):.48f;if(u.kind==3)u.vy=2.65f;}
  }
  if(pin&&u.burst>0){
   u.burst-=dt;u.vx=u.vz=0;
   float along=dx*u.ax+dz*u.az,across=std::abs(dx*u.az-dz*u.ax);
-  if(along>=0&&along<7.0f&&across<.32f&&sight)hurtRook(u.x,u.z,2);
+  if(along>=0&&along<pinRange(u)&&across<pinWidth(u)&&sight)hurtRook(u.x,u.z,2);
   if(g.mode==3)return;
  }else if(u.burst>0){
-  u.burst-=dt;float ramSpeed=u.kind==1?6.6f:u.kind==2?7.f:5.45f;
+  u.burst-=dt;float ramSpeed=u.kind==1?6.6f:u.kind==2?(elite(u)?8.f:7.f):5.45f;
   u.vx=u.ax*ramSpeed;u.vz=u.az*ramSpeed;
-  if(u.kind==2&&u.burst<=0){u.vx=u.vz=0;u.stun=.54f;u.dust=.52f;}
+  if(u.kind==2&&u.burst<=0){u.vx=u.vz=0;u.stun=elite(u)?.75f:.54f;u.dust=.52f;}
  }
  else if(u.wind<=0){
  for(int j=0;j<N;j++)if(j!=i&&units[j].hp>0){float rx=u.x-units[j].x,rz=u.z-units[j].z,rr=rx*rx+rz*rz;if(rr>.0001f&&rr<.44f){float f=(.66f-sqrtf_(rr))*2.8f/sqrtf_(rr);vx+=rx*f;vz+=rz*f;}}

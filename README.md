@@ -25,13 +25,13 @@ Move with WASD, the arrow keys, or a touch drag. Attacks fire automatically. Pic
 
 On desktop and Android, **Quit** on the main menu closes the game.
 
-Press Space to **castle** in your movement direction and slip through a strike. On touch, tap Castle to use your last movement direction or drag from it to aim. The meter refills in 3.4 seconds. Tower sentries lock onto a straight lane one floor down. Move aside during the wind-up, then attack while they recover.
+Press Space to **castle** in your movement direction and slip through a strike. On touch, tap Castle to use your last movement direction or drag from it to aim. The meter refills in 3.4 seconds. Tower sentries lock onto a straight lane one floor down. Move aside during the wind-up, then attack while they recover. Cracks deepen as a piece loses health. Elite pieces have accent diamonds at their feet. Elite towers hold their line through ordinary hits. Castle into their wind-up to break their stance.
 
 A seal or crown that has been on the floor for 30 seconds gains a direction arrow. At 60 seconds, an accent line shows a route through open rooms and hallways. Taking a crown offers three rotating **Royal Relics**. Choose one to carry through the rest of the run.
 
 Castle **into a winding-up enemy** to interrupt it. The first piece you catch takes damage and gets knocked back, and your castle recharges in half the usual time.
 
-A standard run has eight floors through difficulty +3, nine at +4 through +7, and ten at +8 and above. Seals drop every five captures on the first floor and take up to eight captures apiece deeper down. Claim the Hollow Knight's crown to win, earn 40 brass, and choose whether to finish or enter endless mode. Winning at your highest unlocked difficulty opens the next + tier. Choose a tier on the title screen before starting a new run.
+A standard run has eight floors through difficulty +3, nine at +4 through +7, and ten at +8 and above. Seals drop every five captures on the first floor and take up to eight captures apiece deeper down. Claim the Hollow Knight's crown to win, earn 40 brass, and choose whether to finish or enter endless mode. Winning at your highest unlocked difficulty opens the next + tier. Open the tier button beside the starting weapon to see floor count, enemy health, arrival rate, and the next unlock before choosing a difficulty.
 
 A run has three weapon slots. Each weapon has a fork in its upgrades. For example, Hammer can gain a delayed area hit with Aftershock or concentrate its damage in a narrow arc with Pile Driver. The Workshop's starter kits are equipped one at a time. Review equipped weapons and their branches under Pause → Loadout. Use up to three banishes per run to remove a card from later drafts and draw a replacement. Counterplay rewards castling into a wind-up with readied weapons. Its alternative, Overclock, speeds up attacks and makes castle take longer to recharge.
 
@@ -43,7 +43,7 @@ On floor three, **the Arbiter** challenges you to three chess positions. Play Wh
 
 The ceiling camera also carries a **selfie stick**. Press C during a run or choose Selfie Camera from Pause. Cycle the pose with Left/Right or tap its name, then press Enter on Snap or tap the shutter to save the picture. The dungeon waits while the spider gets the shot. Desktop saves PNGs in Pictures/Rookfall. The browser downloads the PNG, Android 10 and later adds it to the photo library, and Android 8–9 opens the system save dialog.
 
-**Brass** carries across runs. Earn four per mint and 40 for clearing the final floor. Spend four to redraw at a level-up, or save for permanent gear. The Workshop carries permanent gear and starter kits, including the Steel Yo-Yo, the Field Medkit, and the Crown Vise. Gear applies to new runs. The Workshop's Awards log keeps unlocked achievements across runs.
+**Brass** carries across runs. Earn four per mint and 40 for clearing the final floor. Spend four to redraw at a level-up, or save for permanent gear. The Workshop carries permanent gear and starter kits, including the Steel Yo-Yo, the Field Medkit, and the Crown Vise. Gear applies to new runs. The Workshop's Awards log keeps unlocked achievements across runs. Its Run Log keeps the most recent five victories, defeats, and finished Endless sessions.
 
 Level 3 Throwing Cards and Marked Cards unlock **Bank Shot**. The first wall rebound marks a card with an accent corner. It hits harder and can hit a piece it already passed through.
 

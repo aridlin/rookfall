@@ -49,10 +49,36 @@ static AtlasMesh pieceMesh(int type){
     }
     return atlas;
 }
-static std::vector<unsigned char> generateChessAtlas(){
+static std::array<unsigned char,tileSize*tileSize> makeFractureMask(){
+ std::array<unsigned char,tileSize*tileSize> mask{};
+ constexpr int knots[]={53,58,50,59,47,55,49,52};
+ for(int y=8;y<105;++y){
+  int segment=std::min(y/16,6);
+  int crackX=knots[segment]+(knots[segment+1]-knots[segment])*(y-segment*16)/16;
+  int width=y<20||y>93?0:1;
+  int stage=y>=43&&y<64?1:y>=25&&y<83?2:3;
+  auto* row=mask.data()+y*tileSize;
+  for(int x=crackX-width;x<=crackX+width;++x)row[x]=stage;
+  int rim=crackX+width+1;
+  if(((rim^y)&3)!=0)row[rim]=stage+3;
+  // Secondary cracks grow out of the main split in the last damage stage.
+  int branch=y-38;
+  if(branch>=0&&branch<18){
+   int x=57+branch/2+std::max(0,branch-7)/3;
+   if(row[x]==0)row[x]=3;
+  }
+  branch=y-64;
+  if(branch>=0&&branch<20){
+   int x=47-branch/3-std::max(0,branch-8)/2;
+   if(row[x]==0)row[x]=3;
+  }
+ }
+ return mask;
+}
+static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned char,tileSize*tileSize>& fracture){
     int width=tileSize*views,height=tileSize*tiers*4;
-    // Red and blue hold the intact and cracked versions of the same texel.
-    // Green holds their shared depth. Both tones reserve 0 for no coverage.
+    // Red holds the intact ink, green the depth, and blue the first damage
+    // stage that reveals each fissure. All stages share the same texel grid.
     std::vector<unsigned char> result(width*height*3);
     std::vector<float> depth(tileSize*tileSize);
     std::vector<unsigned char> tone(tileSize*tileSize);
@@ -103,14 +129,7 @@ static std::vector<unsigned char> generateChessAtlas(){
           }
         }
         SpriteBounds bounds;
-        constexpr int crackKnots[]={53,58,50,59,47,55,49,52};
         for(int y=1;y<tileSize-1;y++){
-          int segment=std::min(y/16,6);
-          int first=crackKnots[segment];
-          int crackX=first+(crackKnots[segment+1]-first)*(y-segment*16)/16;
-          int crackWidth=y<20||y>93?0:1;
-          int branchY=y-49,branchX=59+branchY/2+std::max(0,branchY-7)/3;
-          bool hasCrack=y>=8&&y<105,hasBranch=branchY>=0&&branchY<20;
           for(int x=1;x<tileSize-1;x++){
             int id=y*tileSize+x;if(depth[id]<-900)continue;
             bounds.left=std::min(bounds.left,static_cast<unsigned char>(x-1));
@@ -120,13 +139,9 @@ static std::vector<unsigned char> generateChessAtlas(){
             bool line=false;for(int off:{-1,1,-tileSize,tileSize})if(depth[id]-depth[id+off]>4)line=true;
             int dest=3*((tileSize*(type*tiers+tier)+y)*width+tileSize*view+x);
             unsigned char intact=line?1:tone[id];
-            unsigned char cracked=intact;
-            int across=x-crackX;
-            if((hasCrack&&std::abs(across)<=crackWidth)||(hasBranch&&x==branchX))cracked=1;
-            else if(!line&&hasCrack&&across==crackWidth+1&&((x^y)&3)!=0)cracked=254;
             result[dest]=intact;
             result[dest+1]=static_cast<unsigned char>(glm::clamp((depth[id]+32.f)*255.f/128.f,0.f,255.f));
-            result[dest+2]=cracked;
+            result[dest+2]=line?0:fracture[id];
           }
         }
         spriteBounds[(type*tiers+tier)*views+view]=bounds;

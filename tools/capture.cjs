@@ -82,8 +82,7 @@ async function capture(page, tmp) {
       }
       if (f === 33) await page.keyboard.press('ArrowRight');
       if (f === 38) {
-        await page.keyboard.press('ArrowUp');
-        await page.keyboard.press('ArrowUp');
+        for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp');
         await page.keyboard.press('Enter');
       }
       if (f === 43) await page.keyboard.press('Escape');
@@ -165,7 +164,7 @@ async function capture(page, tmp) {
     () => ({ audioEvents, musicEvents, clips, sampleRate: window.captureSampleRate }));
   if (!musicEvents.some(([, file]) => file === 'music-breakcore.mp3'))
     throw Error('Capture did not play the default soundtrack');
-  if (!fs.existsSync(path.join(media, 'selfie.png')) || !fs.existsSync(path.join(media, 'workshop.png')) || !fs.existsSync(path.join(media, 'settings.png')) || !savedDraft || !sawHit || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
+  if (!fs.existsSync(path.join(media, 'selfie.png')) || !fs.existsSync(path.join(media, 'workshop.png')) || !fs.existsSync(path.join(media, 'achievements.png')) || !fs.existsSync(path.join(media, 'settings.png')) || !savedDraft || !sawHit || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
     throw Error('Incomplete gameplay capture: '+JSON.stringify({savedDraft,sawHit,sawUpgrade,sawKing,sawPromotion,afterPromotion,sounds:audioEvents.length}));
   const pcm = new Float32Array(2 * Math.round(frames * sampleRate / fps));
   for (const [frame, sample, gain] of audioEvents) {

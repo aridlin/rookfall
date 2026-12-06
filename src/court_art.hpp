@@ -58,6 +58,13 @@ static Mesh makeHollowKnight(){
  return m;
 }
 static void enemyTell(Mesh& m,const Unit& enemy,vec3 base){
+ if(elite(enemy)&&enemy.hp>0){
+  vec3 center=base+vec3(0,.026f,0);
+  for(float sign:{-1.f,1.f}){
+   quad(m,center+vec3(.62f*sign,0,0),center+vec3(.39f*sign,0,.24f),
+          center+vec3(.27f*sign,0,0),center+vec3(.39f*sign,0,-.24f),1,6);
+  }
+ }
  if(enemy.kind==2&&enemy.hp>0){
   // Two runners and a painted ram distinguish the sentry from the player's rook.
   mat4 pose=glm::rotate(glm::translate(mat4(1),base+vec3(0,enemy.y,0)),enemy.heading,vec3(0,1,0));
@@ -68,11 +75,12 @@ static void enemyTell(Mesh& m,const Unit& enemy,vec3 base){
  if(enemy.kind==1&&enemy.phase<0&&(enemy.wind>0||enemy.burst>0)){
   vec3 direction{enemy.ax,0,enemy.az},cross{-enemy.az,0,enemy.ax};
   bool live=enemy.burst>0;
-  float width=live?.16f:.025f;
+  float width=live?pinWidth(enemy)*.53f:elite(enemy)?.059f:.025f;
   base.y+=.04f;
   // Stop the sight at the same walls that block the shot.
-  for(int j=0;j<20;j++){
-   vec3 a=base+direction*(j*.35f),b=a+direction*(live?.35f:.23f);
+  float range=pinRange(enemy);
+  for(float at=0;at<range;at+=.35f){
+   vec3 a=base+direction*at,b=base+direction*std::min(range,at+(live?.35f:.23f));
    if(!dungeon.fits(b.x,b.z,.09f))break;
    quad(m,a-cross*width,a+cross*width,b+cross*width,b-cross*width,1,6);
   }
@@ -87,7 +95,7 @@ static void enemyTell(Mesh& m,const Unit& enemy,vec3 base){
   ring(m,landing,.4f+.32f*enemy.wind/.54f,.028f,0,2*Pi,1,7);
  }else{
   bool ram=enemy.kind==2;int dashes=ram?8:6;
-  float reach=ram?3.15f:2.45f;
+  float reach=chargeRange(enemy);
   if(ram){
    for(float sign:{-1.f,1.f}){
     vec3 a=base+side*sign*.32f;
@@ -149,7 +157,19 @@ static void royalPiece(Mesh& m,const Unit& king){
  t=glm::rotate(t,facing+(court.regent()?.38f*charge:0),vec3(0,1,0));
  t=glm::rotate(t,charge*-.12f+snap*.17f,vec3(1,0,0));
  t=glm::scale(t,vec3(1+.085f*charge,1-.16f*charge+.10f*snap,1+.085f*charge));t=glm::rotate(t,fall*1.35f,vec3(0,0,1));
- for(auto v:model){v.p=worldAt(t,v.p);if(king.dust>.105f&&v.kind==8)v.kind=6;m.push_back(v);}
+ int fracture=fractureStage(king.hp,float(court.kingHealth));
+ for(auto v:model){
+  if(fracture>0){
+   // Project the same pixel mask in model space so the scars stay on the
+   // piece through wind-up, rotation, and knockback.
+   v.setSpriteCorner(glm::clamp(vec2(.50f+(v.p.x+.42f*v.p.z)*.59f,.93f-v.p.y*.43f),
+                               vec2(0),vec2(1)));
+   v.variant=static_cast<unsigned char>(fracture);
+  }
+  v.p=worldAt(t,v.p);
+  if(king.dust>.105f&&v.kind==8)v.kind=6;
+  m.push_back(v);
+ }
 }
 static Mesh makeLootModel(Loot type){
  Mesh model;

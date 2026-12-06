@@ -7,7 +7,7 @@
 // the simulation layout or seeded dungeon algorithm changes.
 constexpr int legacyUpgradeCount=11;
 struct RunSave {
- uint32_t version=7,bytes=0,checksum=0;
+ uint32_t version=8,bytes=0,checksum=0;
  Run run{};CourtState courtState{};
  Unit enemies[N]{};Shot cards[P]{};
  int rank[legacyUpgradeCount]{},hand[3]{},previous[3]{};
@@ -67,7 +67,7 @@ static bool unpack(const Bytes& data,bool apply){
  static_assert(std::is_trivially_copyable<RunSave>::value);
  if(data.size()<sizeof(RunSave)||data.size()>saveLimit)return false;
  RunSave s;std::memcpy(&s,data.data(),sizeof s);
- if((s.version<1||s.version>7)||s.bytes!=data.size()||s.checksum!=digest(data)||s.lootCount>128||s.tileCount>16)return false;
+ if((s.version<1||s.version>8)||s.bytes!=data.size()||s.checksum!=digest(data)||s.lootCount>128||s.tileCount>16)return false;
  size_t prefix=sizeof(s)+s.lootCount*sizeof(Drop)+s.tileCount*sizeof(Dungeon::Cell);
  const size_t rankBytes=s.version>=7?sizeof(RankExtension):s.version==6?v6RankBytes:s.version>=4?oldRankBytes:0;
  if(prefix+(s.version>=2?sizeof(RunExtras):0)+(s.version>=3?sizeof(MintState):0)+rankBytes+(s.version>=5?sizeof(carriedRelics):0)+(s.version>=7?3*sizeof(uint32_t)+sizeof(float)+sizeof(uint64_t)+sizeof(TrialState):s.version==6?2*sizeof(uint32_t)+sizeof(float):0)!=s.bytes)return false;
@@ -121,9 +121,18 @@ static bool unpack(const Bytes& data,bool apply){
  if(!(s.run.hp>0&&s.run.hp<=6+2.f*s.courtState.vitality)||s.courtState.floor<1||s.courtState.floor>10000000)return false;
  for(int id:s.hand)if(id< -1||id>=UpgradeCount)return false;
  auto inside=[](float x,float z){return std::isfinite(x)&&std::isfinite(z)&&std::abs(x)<32&&std::abs(z)<32;};
- if(!inside(s.run.x,s.run.z)||!std::isfinite(s.run.kills)||s.run.kills<0||s.run.kills>1e9f)return false;
+ if(!inside(s.run.x,s.run.z)||!(s.run.clock>=0&&s.run.clock<=86400000.f)||!std::isfinite(s.run.kills)||s.run.kills<0||s.run.kills>1e9f)return false;
  if(!std::isfinite(s.run.weapon)||s.run.weapon!=std::floor(s.run.weapon)||s.run.weapon<0||s.run.weapon>(s.version>=6?RivetSlot:s.version==1?2:SpoolSlot))return false;
- for(const auto& u:s.enemies)if(!inside(u.x,u.z)||(u.kind!=0&&u.kind!=1&&u.kind!=2&&u.kind!=3&&u.kind!=4))return false;
+ for(auto& u:s.enemies){
+  if(!inside(u.x,u.z)||(u.kind!=0&&u.kind!=1&&u.kind!=2&&u.kind!=3&&u.kind!=4)||
+     !std::isfinite(u.hp)||!std::isfinite(u.maxHp))return false;
+  if(s.version<8){
+   // Older checkpoints stored a touched flag in this field.
+   if(u.kind==4)u.maxHp=std::max(u.hp,float(s.courtState.kingHealth));
+   else if(u.maxHp>0)u.maxHp=std::max(u.hp+1.f,float(pieceHealth(u,s.courtState.floor,s.run.clock,int(campaign[0]))));
+   else u.maxHp=std::max(u.hp,0.f);
+  }else if(u.maxHp<0)return false;
+ }
  for(uint32_t i=0;i<s.lootCount;i++){
   Drop drop;
   std::memcpy(&drop,data.data()+sizeof s+i*sizeof drop,sizeof drop);

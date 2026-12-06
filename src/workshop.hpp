@@ -32,8 +32,9 @@ static void workshop(float x,float y,float w){
   else snprintf(line,sizeof line,"NEED %d MORE BRASS",stockItems[receipt].cost-profile.brass);
  }else snprintf(line,sizeof line,"BRASS FROM MINTS AND FINAL VICTORY");
  label(x+11,y+201,line,.85f,black);
- float width=(w-28)/3;
+ float width=(w-29)/4;
  button(shopPageButton,x+10,y+216,width,"NEXT");
- button(shopAwardsButton,x+14+width,y+216,width,"AWARDS");
- button(shopBackButton,x+18+2*width,y+216,width,"BACK");
+ button(shopAwardsButton,x+13+width,y+216,width,"AWARDS");
+ button(shopLogButton,x+16+2*width,y+216,width,"RUN LOG");
+ button(shopBackButton,x+19+3*width,y+216,width,"BACK");
 }

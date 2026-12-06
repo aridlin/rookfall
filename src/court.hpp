@@ -75,17 +75,19 @@ static void summonKing(){
  court.kingHealth=12+8*depth+2*std::max(0,depth-1)*std::max(0,depth-1);
  court.kingHealth+=court.kingHealth*runDifficulty/10;
  king.phase=float(court.bossPhase());
- king.hp=court.kingHealth;court.summoned=true;court.timer=1.6f;
+ king.hp=king.maxHp=court.kingHealth;court.summoned=true;court.timer=1.6f;
  if(court.arbiter()){court.beat=0;g.mode=6;}
 }
 static void gather(float dt){
  for(size_t i=0;i<drops.size();){
   auto &d=drops[i];d.age+=dt;
-  float dx=g.x-d.x,dz=g.z-d.z,dist=std::hypot(dx,dz);
   bool crown=d.type==Loot::Crown,repair=d.type==Loot::Repair;
+  if(d.age<(crown?.65f:.20f)||(repair&&g.hp>=court.maxHP())){++i;continue;}
+  float dx=g.x-d.x,dz=g.z-d.z;
   float radius=crown?.86f:repair?.58f:(d.type==Loot::Seal?2.45f:2.f)+.7f*court.magnet+.60f*ranks[FieldCoil];
-  if(d.age<(crown?.65f:.20f)||dist>radius||
-     (repair&&g.hp>=court.maxHP())||!dungeon.clear(d.x,d.z,g.x,g.z,.03f)){++i;continue;}
+  if(std::abs(dx)>radius||std::abs(dz)>radius){++i;continue;}
+  float dist=std::hypot(dx,dz);
+  if(dist>radius||!dungeon.clear(d.x,d.z,g.x,g.z,.03f)){++i;continue;}
   if(!crown&&!repair&&dist>.48f){
    float step=std::min(dist,dt*7);d.x+=dx*step/dist;d.z+=dz*step/dist;++i;continue;
   }

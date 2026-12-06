@@ -49,17 +49,12 @@ static void openTrackAssets(AAssetManager* manager){
 }
 static AAudioStream* stream;
 static std::chrono::steady_clock::time_point audioUntil;
-struct Cue{int id;float gain;};
-static Cue cues[32];
-static std::atomic<unsigned> offered{0},consumed{0};
 struct Voice{int id=-1;float gain=0,position=0;};
 static Voice voices[8];static unsigned nextVoice=0;
 static aaudio_data_callback_result_t androidAudio(AAudioStream* device,void*,void* buffer,int32_t count){
  float *out=static_cast<float*>(buffer);std::fill_n(out,2*count,0.f);
  int rate=AAudioStream_getSampleRate(device);musicStream.mix(out,count,rate);
- unsigned r=consumed.load(),w=offered.load(std::memory_order_acquire);
- while(r!=w){Cue c=cues[r++%32];voices[nextVoice++%8]={c.id,c.gain,0};}
- consumed.store(r,std::memory_order_release);
+ soundCues.drain([](int id,float gain){voices[nextVoice++%8]={id,gain,0};});
  float step=float(audioSampleRate)/rate;
  for(auto &voice:voices)if(voice.id>=0){auto& clip=clips[voice.id];
   for(int j=0;j<count;j++){
@@ -88,14 +83,13 @@ static void setSoundtrack(int track,bool playing){
 }
 void playClip(int id,float gain){
  openAudio();
- unsigned w=offered.load();if(!stream||w-consumed.load(std::memory_order_acquire)>=32)return;
- cues[w%32]={id,gain};offered.store(w+1,std::memory_order_release);
+ if(!stream||!soundCues.push(id,gain))return;
  auto duration=std::chrono::milliseconds(clipMilliseconds(id)+700);
  audioUntil=std::max(audioUntil,std::chrono::steady_clock::now()+duration);
 }
 static void suspendAudio(){
  if(stream){AAudioStream_requestStop(stream);AAudioStream_close(stream);stream=nullptr;}
- offered=consumed=0;for(auto &v:voices)v={};
+ soundCues.clear();for(auto &v:voices)v={};
  audioUntil={};
 }
 static int waitForAudioTail(){

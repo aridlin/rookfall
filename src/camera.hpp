@@ -2,7 +2,12 @@
 // before a blind corner, including obstacles just to the side of the sightline.
 struct CeilingRig {
  vec2 body{},from{},to{};vec3 aim{};float stride=1,gait=0;
- static float reach(){
+ vec2 reachOrigin{};
+ unsigned reachGeneration=0;
+ float reachLength=0;
+ float reach(){
+  vec2 origin(g.x,g.z);
+  if(reachGeneration==dungeon.generation&&origin==reachOrigin)return reachLength;
   auto c=Dungeon::cell(g.x,g.z);float limit=4.15f;
   constexpr float half=Dungeon::tile*.5f;
   for(int z=c.z-4;z<=c.z+5;z++)for(int x=c.x-4;x<=c.x+4;x++){
@@ -13,6 +18,7 @@ struct CeilingRig {
    float lateral=std::max(0.f,std::abs(Dungeon::center(x)-g.x)-half-.50f);
    limit=std::min(limit,ahead+1.65f*std::max(behind,lateral));
   }
+  reachGeneration=dungeon.generation;reachOrigin=origin;reachLength=limit;
   return limit;
  }
  void reset(){

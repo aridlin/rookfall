@@ -290,6 +290,7 @@ static Voice voices[8];static unsigned nextVoice=0;
 static void mixAudio(void*,Uint8* bytes,int size){
  float* dst=(float*)bytes;int frames=size/(2*sizeof(float));std::fill_n(dst,2*frames,0.f);
  musicStream.mix(dst,frames,audioSampleRate);
+ soundCues.drain([](int id,float gain){voices[nextVoice++%8]={id,0,gain};});
  for(auto &v:voices)if(v.id>=0){
   const auto& clip=clips[v.id];size_t n=std::min(size_t(frames),clip.size()-v.pos);
   for(size_t j=0;j<n;j++){float sample=clip[v.pos+j]*v.gain;dst[2*j]+=sample;dst[2*j+1]+=sample;}
@@ -315,8 +316,7 @@ static void setSoundtrack(int track,bool playing){
 }
 void playClip(int id,float gain){
  openAudio();
- if(!device)return;
- SDL_LockAudioDevice(device);voices[nextVoice++%8]={id,0,gain};SDL_UnlockAudioDevice(device);
+ if(!device||!soundCues.push(id,gain))return;
  audioUntil=std::max(audioUntil,SDL_GetTicks64()+Uint64(clipMilliseconds(id))+600);
  wakeDevice();
 }
@@ -327,6 +327,7 @@ static int waitForAudioTail(bool suspended=false){
  if(now<audioUntil)return int(audioUntil-now);
  SDL_CloseAudioDevice(device);
  device=0;audioRunning=false;
+ soundCues.clear();
  for(auto& voice:voices)voice={};
  return -1;
 }

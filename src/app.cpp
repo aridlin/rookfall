@@ -22,7 +22,7 @@ static void chooseLineMusic();
 #include "soundtrack.hpp"
 void savePrefs();
 extern "C" unsigned runSeed();
-enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout};
+enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty};
 #ifdef __EMSCRIPTEN__
 static constexpr int titleButtons=4;
 #else
@@ -41,7 +41,7 @@ static Screen selfieParent=Screen::Play;
 static int selfiePose=0;
 static const char* photoStatus=nullptr;
 static float shutterAge=5.f,checkAge=5.f;
-static int selectedDifficulty=0;
+static int selectedDifficulty=0,previewDifficulty=0;
 static int starting=0,accent=0,best=0,focused=1;
 static bool sound=true,touch=false,previewSoundtrack=false;
 static int soundtrack=defaultSoundtrack;
@@ -77,11 +77,11 @@ static Mesh mapMesh,actorsMesh,actorSprites,ui,rookOutline;
 static std::vector<uint32_t> uiIndices;
 static size_t uiIndexedThrough=0;
 static unsigned drawnGeneration=0;
-static GLuint prog,mapProgram,buffers[6],vertexArrays[6],uiElements[2];
+static GLuint prog,mapProgram,dungeonProgram,buffers[6],vertexArrays[6],uiElements[2];
 static bool graphUploadNeeded=true,renderRequested=true,worldUploadNeeded=true;
 static int activeAccent=-1,activeDither=-1;
 static GLint uEye,uVP,uAccent,uDither;
-static GLint mapVP,mapAccent,mapDither,cardInstanced;
+static GLint mapVP,mapAccent,mapDither,dungeonVP,dungeonAccent,dungeonDither,cardInstanced;
 static GLuint cardVao[2],cardVertices,cardData[2];
 static int cardCount[2],cardFirst[2];
 static std::array<glm::vec4,P> cardOffsets[2];
@@ -297,6 +297,7 @@ static void invoke(int id){
  case Screen::Workshop:
   if(id==shopBackButton){show(Screen::Title,3);break;}
   if(id==shopAwardsButton){show(Screen::Awards);break;}
+  if(id==shopLogButton){show(Screen::RunLog);break;}
   if(id==shopPageButton){workshopPage=(workshopPage+1)%shopPageCount;shopPulse=0;clearInput();break;}
   if(id>=0&&id<shopPageSize){
    int item=workshopPage*shopPageSize+id;
@@ -315,7 +316,7 @@ static void invoke(int id){
   break;
  case Screen::Awards:if(id==1)awardPage=(awardPage+1)%((AwardCount+awardsPerPage-1)/awardsPerPage);else show(Screen::Workshop,shopAwardsButton);break;
  case Screen::Title:
-  if(id==titleButtons&&savedRun.empty())selectedDifficulty=(selectedDifficulty+1)%(profile.highestDifficulty+1);
+  if(id==titleButtons&&savedRun.empty()){previewDifficulty=selectedDifficulty;show(Screen::Difficulty,3);}
   if(id==0){if(savedRun.empty())cycleStarter(1);else show(Screen::Replace,1);}
   if(id==1){if(savedRun.empty())beginRun();else resumeRun();}
   if(id==2){settingsParent=screen;show(Screen::Settings);}
@@ -337,6 +338,14 @@ static void invoke(int id){
   if(id==settingsBack)show(settingsParent,settingsParent==Screen::Title?1:0);
   savePrefs();break;
  case Screen::Loadout:show(Screen::Paused,4);break;
+ case Screen::RunLog:show(Screen::Workshop,shopLogButton);break;
+ case Screen::Difficulty:
+  if(id==0||id==1)previewDifficulty=std::clamp(previewDifficulty+(id==0?-1:1),0,profile.highestDifficulty);
+  else{
+   if(id==3)selectedDifficulty=previewDifficulty;
+   show(Screen::Title,titleButtons);
+  }
+  break;
  case Screen::Paused:
   if(id==4)show(Screen::Loadout);
   if(id==3)openSelfie();
@@ -378,7 +387,7 @@ static void invoke(int id){
  case Screen::Play:
   if(id==0)pauseRun();
   else if(id==1)castle(stick);
-  else if(id==2&&beginTrial()){if(sound)playClip(Bass,.55f);checkpoint(true);}
+  else if(id==2&&beginTrial()){if(sound)playClip(Bass,.55f);checkpoint();}
   break;
  }
 }
@@ -426,12 +435,16 @@ static void inputKey(int k,bool down,bool repeat){
  }
  if(!down||repeat)return;
  hovered=pointerPress=keyPress=-1;
- if(k==5){if(screen==Screen::Upgrade&&selectBanish){selectBanish=false;return;}if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Awards||screen==Screen::Loadout){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
+ if(k==5){if(screen==Screen::Difficulty){invoke(2);return;}if(screen==Screen::Upgrade&&selectBanish){selectBanish=false;return;}if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Awards||screen==Screen::Loadout||screen==Screen::RunLog){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
  if(k>=6&&k<9){if(screen==Screen::Upgrade||screen==Screen::Promotion)invoke(k-6);else if(screen==Screen::Title)starting=k-6;return;}
- int count=screen==Screen::Settings?settingsBack+1:screen==Screen::Title?titleButtons+int(savedRun.empty()&&profile.highestDifficulty>0):(screen==Screen::Over||screen==Screen::Victory)?2:3;
+ int count=screen==Screen::Settings?settingsBack+1:screen==Screen::Title?titleButtons+int(savedRun.empty()):(screen==Screen::Over||screen==Screen::Victory)?2:3;
  if(screen==Screen::Upgrade)count=banishesLeft()>0?5:4;
  if(screen==Screen::Paused)count=5;
- if(screen==Screen::Loadout)count=1;
+ if(screen==Screen::Loadout||screen==Screen::RunLog)count=1;
+ if(screen==Screen::Difficulty){
+  count=4;
+  if(k==0||k==1){invoke(k);return;}
+ }
  if(screen==Screen::Workshop){
   count=shopBackButton+1;
   if(k==0||k==1){invoke(shopPageButton);return;}
@@ -449,7 +462,8 @@ static void inputKey(int k,bool down,bool repeat){
  if(k==2||k==3){
   int direction=k==2?-1:1;
   do {focused=(focused+count+direction)%count;}
-  while(screen==Screen::Upgrade&&((focused<3&&(offers[focused]<0||(selectBanish&&offers[focused]==Recovery)))||(focused==3&&selectBanish)));
+  while((screen==Screen::Upgrade&&((focused<3&&(offers[focused]<0||(selectBanish&&offers[focused]==Recovery)))||(focused==3&&selectBanish)))||
+        (screen==Screen::Workshop&&focused<shopPageSize&&workshopPage*shopPageSize+focused>=StockCount));
  }
  if(screen==Screen::Title&&(k==0||k==1))cycleStarter(k==0?-1:1);
 
@@ -533,7 +547,7 @@ static void tickFrame(float elapsed){
   int hits=court.hits,earned=runBrass(),beat=court.beat,seals=court.seals;
   bool hadVictory=court.defeated,trialActive=trial.phase==TrialPhase::Running;
   int health=int(g.hp),xp=int(g.xp);
-  unsigned reelHits=spoolStrikes,cardHits=cardStrikes,checks=castleChecks;bool hadBoss=court.summoned;
+  unsigned elites=eliteCaptures,reelHits=spoolStrikes,cardHits=cardStrikes,checks=castleChecks;bool hadBoss=court.summoned;
   tick(step,float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y);
   if(g.hp>health){hpGain=int(g.hp)-health;hpPulse=.68f;if(sound)playClip(RepairPickup,.45f);}
   if(g.xp>xp){xpGain=int(g.xp)-xp;xpPulse=.32f;}
@@ -543,6 +557,7 @@ static void tickFrame(float elapsed){
   if(sound&&mint.strokes>strokes)playClip(Reel,.44f);
   if(sound&&oldMintWarning>0&&mint.warning==0)playClip(HammerHit,.61f);
   bool award=g.kills>0&&unlockAward(FirstCapture);
+  if(eliteCaptures!=elites)award|=unlockAward(EliteCapture);
   if(mint.brass>oldMintBrass){if(sound)playClip(Stamp,.42f);unlockAward(FirstMint);award=true;}
   if(court.defeated&&!hadVictory){
    award|=unlockAward(RoyalCapture);
@@ -574,6 +589,7 @@ static void tickFrame(float elapsed){
   if(g.mode==6){checkpoint();irisCut(openArbiter,.16f);break;}
   if(g.mode==5){show(Screen::Promotion);checkpoint();}
   if(g.mode==7){
+   recordRunResult(RunResult::Victory);
    unlockAward(FinalCrown);
    if(runFinalFloor==9)unlockAward(NinthCrown);
    if(runFinalFloor==10)unlockAward(TenthCrown);
@@ -585,7 +601,10 @@ static void tickFrame(float elapsed){
   }
   if(g.mode==2){show(Screen::Upgrade);checkpoint();}
   if(screen==Screen::Play&&(saveClock+=step)>=2.f)checkpoint();
-  if(g.mode==3){saveProgress({});best=std::max(best,int(g.score));savePrefs();show(Screen::Over);}
+  if(g.mode==3){
+   recordRunResult(runWon?RunResult::Endless:RunResult::Defeat);
+   saveProgress({});best=std::max(best,int(g.score));savePrefs();show(Screen::Over);
+  }
  }
 }
 static void createMap(){
@@ -604,11 +623,11 @@ static void createMap(){
    ++endZ;
   }
   for(int row=z;row<endZ;row++)std::fill_n(remaining.begin()+Dungeon::index(x,row),endX-x,0);
-  quad(mapMesh,{edge(x),0,edge(z)},{edge(endX),0,edge(z)},
-       {edge(endX),0,edge(endZ)},{edge(x),0,edge(endZ)},1,12);
+  quad(mapMesh,{edge(x),0,edge(z)},{edge(x),0,edge(endZ)},
+       {edge(endX),0,edge(endZ)},{edge(endX),0,edge(z)},1,12);
  }
  auto wall=[&](float x1,float z1,float x2,float z2){
-  quad(mapMesh,{x1,0,z1},{x2,0,z2},{x2,4.2f,z2},{x1,4.2f,z1},x1!=x2?1.f:0.f,11);
+  quad(mapMesh,{x1,0,z1},{x1,4.2f,z1},{x2,4.2f,z2},{x2,0,z2},x1!=x2?1.f:0.f,11);
  };
  for(int row=1;row<Dungeon::side-1;row++)for(int facing:{-1,1}){
   for(bool horizontal:{true,false}){
@@ -635,7 +654,8 @@ static void createMap(){
    if(!dungeon.fits(x,z,.38f))continue;
    for(int j=0;j<1+i%3;j++){
     float a=x+.12f*sx*j;
-    quad(mapMesh,{a,.01,z},{a+.05f,.01,z},{a+.05f,.01,z+.36f*sz},{a,.01,z+.36f*sz},1,6);
+    float lowZ=std::min(z,z+.36f*sz),highZ=std::max(z,z+.36f*sz);
+    quad(mapMesh,{a,.01,lowZ},{a,.01,highZ},{a+.05f,.01,highZ},{a+.05f,.01,lowZ},1,6);
    }
   }
  }
@@ -664,6 +684,17 @@ static void initGame(){
  mapVP=glGetUniformLocation(mapProgram,"vp");
  mapAccent=glGetUniformLocation(mapProgram,"accent");
  mapDither=glGetUniformLocation(mapProgram,"inverseDitherCell");
+ // A discard-free program lets the GPU reject hidden dungeon pixels before shading.
+ std::string dungeonFragment(frag);
+ dungeonFragment.insert(dungeonFragment.find('\n')+1,"#define OPAQUE_MAP\n#define DUNGEON_ONLY\n");
+ dungeonProgram=glCreateProgram();
+ glAttachShader(dungeonProgram,compile(GL_VERTEX_SHADER,vert));
+ glAttachShader(dungeonProgram,compile(GL_FRAGMENT_SHADER,dungeonFragment.c_str()));
+ glLinkProgram(dungeonProgram);glGetProgramiv(dungeonProgram,GL_LINK_STATUS,&linked);
+ if(!linked){char msg[2048];glGetProgramInfoLog(dungeonProgram,sizeof msg,nullptr,msg);fprintf(stderr,"%s\n",msg);exit(1);}
+ dungeonVP=glGetUniformLocation(dungeonProgram,"vp");
+ dungeonAccent=glGetUniformLocation(dungeonProgram,"accent");
+ dungeonDither=glGetUniformLocation(dungeonProgram,"inverseDitherCell");
  GLuint tex;
  glGenVertexArrays(6,vertexArrays);glGenBuffers(6,buffers);glGenBuffers(2,uiElements);
  graphUploadNeeded=renderRequested=worldUploadNeeded=true;
@@ -675,7 +706,16 @@ static void initGame(){
   glVertexAttribPointer(2,4,GL_UNSIGNED_BYTE,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,kind));
   for(int i=0;i<3;i++)glEnableVertexAttribArray(i);
  }
- glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);auto atlas=generateChessAtlas();
+ const auto fractures=makeFractureMask();
+ GLuint fractureTexture;
+ glGenTextures(1,&fractureTexture);glActiveTexture(GL_TEXTURE3);glBindTexture(GL_TEXTURE_2D,fractureTexture);
+ glTexImage2D(GL_TEXTURE_2D,0,GL_R8,tileSize,tileSize,0,GL_RED,GL_UNSIGNED_BYTE,fractures.data());
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+ glUseProgram(mapProgram);glUniform1i(glGetUniformLocation(mapProgram,"fractureMask"),3);
+ glUseProgram(prog);glUniform1i(glGetUniformLocation(prog,"fractureMask"),3);
+ glActiveTexture(GL_TEXTURE0);
+ glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);auto atlas=generateChessAtlas(fractures);
  glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,tileSize*views,tileSize*tiers*4,0,GL_RGB,GL_UNSIGNED_BYTE,atlas.data());
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
  initCards();initImpact();glDisable(GL_DITHER);actorsMesh.reserve(20000);ui.reserve(21000);
@@ -696,6 +736,8 @@ static void usePalette(){
  unsigned color=accents[accent].rgb;
  float red=((color>>16)&255)/255.f,green=((color>>8)&255)/255.f,blue=(color&255)/255.f;
  float cell=1.f/ditherCells[ditherIndex];
+ glUseProgram(dungeonProgram);
+ glUniform1f(dungeonDither,cell);glUniform3f(dungeonAccent,red,green,blue);
  glUseProgram(mapProgram);
  glUniform1f(mapDither,cell);glUniform3f(mapAccent,red,green,blue);
  glUseProgram(prog);
@@ -705,9 +747,13 @@ static void useFlatInk(const mat4& vp){
  glUseProgram(mapProgram);
  glUniformMatrix4fv(mapVP,1,GL_FALSE,glm::value_ptr(vp));
 }
-static void drawDungeonMap(const mat4& vp){
- useFlatInk(vp);drawMesh(0,mapMesh);
- glUseProgram(prog);
+static void drawDungeonMap(const mat4& vp,bool inside){
+ glUseProgram(dungeonProgram);
+ glUniformMatrix4fv(dungeonVP,1,GL_FALSE,glm::value_ptr(vp));
+ // Faces point into the rooms. The gameplay lens stays inside the walls.
+ if(inside)glEnable(GL_CULL_FACE);
+ drawMesh(0,mapMesh);
+ if(inside)glDisable(GL_CULL_FACE);
 }
 static void chair(Mesh&m,mat4 pose){
  for(float side:{-.28f,.28f}){
@@ -798,7 +844,7 @@ static void worldActors(const mat4& vp){
    tri(m,tip-side*.045f,tip+side*.045f,tip-dir*(.25f+tail*(i==0?1.1f:.68f)),1,i==0?6:7);
   }
  }
- piece(actorSprites,p,eye,g.heading,2,PieceSize::Rook,-.12f*load,court.hurt>.48f?21:14);
+ piece(actorSprites,p,eye,g.heading,2,PieceSize::Rook,-.12f*load,court.hurt>.48f?21:14,fractureStage(g.hp,float(court.maxHP())));
  rookOutline.assign(actorSprites.end()-6,actorSprites.end());for(auto &v:rookOutline)v.kind=20;
  if((ranks[Plating]||hasRelic(QuietBell))&&guardTimer<=0)ring(m,p+vec3(0,.026f,0),.63f,.032f,0,2*Pi,1,6);
  if(echoAt>=0)ring(m,{echoX,.026f,echoZ},1.6f-3.1f*echoAt,.045f,0,2*Pi,1,6);
@@ -827,7 +873,7 @@ static void worldActors(const mat4& vp){
   if(e.dead>0&&e.dead<.25f&&int(e.dead*28)%2==0)continue;
   base.y+=e.y+.20f*fall;
   float side=glm::dot(vec2(e.vx,e.vz),glm::normalize(vec2(eye.z-e.z,e.x-eye.x)+vec2(.0001f)))>=0?1:-1;
-  piece(actorSprites,base,eye,e.heading,int(e.kind),e.kind?PieceSize::Opponent:PieceSize::Pawn,side*(fall*1.35f+.035f*std::min(5.f,e.stun*glm::length(vec2(e.vx,e.vz)))),e.crack?16:14);
+  piece(actorSprites,base,eye,e.heading,int(e.kind),e.kind?PieceSize::Opponent:PieceSize::Pawn,side*(fall*1.35f+.035f*std::min(5.f,e.stun*glm::length(vec2(e.vx,e.vz)))),14,fractureStage(e.hp,e.maxHp));
  }
  if(g.serial>0&&g.weapon==SpoolSlot&&phase<spoolCatch)drawSpool(m);
  if(g.serial>0&&g.weapon==RivetSlot&&phase<.44f){
@@ -1026,7 +1072,7 @@ static void title(){
  label(x,y,"ROOKFALL",titleScale,black);
  rect(x,y+titleScale*7+5,w,2,red);float row=y+titleScale*7+15;
  label(x,row,savedRun.empty()?"STARTING WEAPON":"SAVED RUN",1,black);
- bool tierPicker=savedRun.empty()&&profile.highestDifficulty>0;
+ bool tierPicker=savedRun.empty();
  button(0,x,row+12,w-(tierPicker?68:0),savedRun.empty()?names[starting]:"NEW RUN");
  if(tierPicker){
   char tier[24];snprintf(tier,sizeof tier,"+%d / %dF",selectedDifficulty,campaignLength(selectedDifficulty));
@@ -1085,15 +1131,54 @@ static void settingsDropdown(float x,float anchor,float width){
  buttons.push_back({0,0,uw,uh,settingsDismiss});
 }
 static void panel(){
- float ph=screen==Screen::Paused?192.f:screen==Screen::Loadout?180.f:screen==Screen::Settings?71.f+settingsStep*settingsBack:(screen==Screen::Workshop||screen==Screen::Awards)?248.f:screen==Screen::Upgrade?218.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
+ float ph=screen==Screen::Paused?192.f:screen==Screen::Loadout?180.f:screen==Screen::Difficulty?215.f:screen==Screen::Settings?71.f+settingsStep*settingsBack:(screen==Screen::Workshop||screen==Screen::Awards||screen==Screen::RunLog)?248.f:screen==Screen::Upgrade?218.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
  rect(x-3,y-3,w+6,ph+6,red);rect(x-1,y-1,w+2,ph+2,black);rect(x,y,w,ph,paper);
- const char* title=screen==Screen::Workshop?"WORKSHOP":screen==Screen::Awards?"ACHIEVEMENTS":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"ROYAL RELICS":screen==Screen::Upgrade?"UPGRADE":screen==Screen::Paused?"PAUSED":screen==Screen::Loadout?"LOADOUT":screen==Screen::Victory?"VICTORY":"RUN OVER";
+ const char* title=screen==Screen::Workshop?"WORKSHOP":screen==Screen::Awards?"ACHIEVEMENTS":screen==Screen::RunLog?"RUN LOG":screen==Screen::Difficulty?"ASCENSION":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"ROYAL RELICS":screen==Screen::Upgrade?"UPGRADE":screen==Screen::Paused?"PAUSED":screen==Screen::Loadout?"LOADOUT":screen==Screen::Victory?"VICTORY":"RUN OVER";
  label(x+10,y+11,title,2.4f,black);rect(x+10,y+34,w-20,1,black);
  char s[64];
  if(screen==Screen::Workshop){
   workshop(x,y,w);
  }else if(screen==Screen::Awards){
   achievementLog(x,y,w);
+ }else if(screen==Screen::Difficulty){
+  const int tier=previewDifficulty;
+  button(0,x+10,y+42,37,"<");
+  button(1,x+w-47,y+42,37,">");
+  snprintf(s,sizeof s,"DIFFICULTY +%d",tier);
+  label(x+53,y+51,s,1.04f,black);
+  const char* labels[]={"CAMPAIGN FLOORS","PIECE HEALTH","ARRIVAL RATE","BOSS HEALTH"};
+  int values[]={campaignLength(tier),tier/2,int(std::round(4.5f*tier)),10*tier};
+  for(int row=0;row<4;++row){
+   float at=y+78+17*row;
+   label(x+10,at,labels[row],.87f,black);
+   snprintf(s,sizeof s,row==0?"%d":row==1?"+%d HP":"+%d%%",values[row]);
+   label(x+w-50,at,s,.87f,red);
+   rect(x+10,at+12,w-20,.5f,black);
+  }
+  snprintf(s,sizeof s,"ELITE PIECES FROM FLOOR %d",eliteStartFloor(tier));
+  label(x+10,y+148,s,.80f,black);
+  if(profile.highestDifficulty<maximumDifficulty){
+   snprintf(s,sizeof s,"WIN AT +%d TO UNLOCK +%d",profile.highestDifficulty,profile.highestDifficulty+1);
+   label(x+10,y+159,s,.80f,black);
+  }
+  float half=(w-24)*.5f;
+  button(2,x+10,y+177,half,"CANCEL");
+  button(3,x+14+half,y+177,half,"USE TIER",true);
+ }else if(screen==Screen::RunLog){
+  float row=y+43;
+  for(const auto& record:profile.history){
+   if(record.result==RunResult::None)continue;
+   const char* result=record.result==RunResult::Victory?"VICTORY":record.result==RunResult::Endless?"ENDLESS":"DEFEAT";
+   rect(x+10,row,w-20,28,black);
+   snprintf(s,sizeof s,"%s / +%u / FLOOR %u",result,record.difficulty,record.floor);
+   label(x+16,row+4,s,.86f,paper);
+   snprintf(s,sizeof s,"%u CAPTURES / %u:%02u / %u BRASS",record.captures,
+    record.seconds/60,record.seconds%60,record.brass);
+   label(x+16,row+16,s,.73f,paper);
+   row+=32;
+  }
+  if(row==y+43)label(x+10,row,"NO FINISHED RUNS",.90f,black);
+  button(0,x+10,y+216,w-20,"BACK");
  }else if(screen==Screen::Replace){
   label(x+9,y+40,"REPLACE SAVED RUN",1,black);
   button(2,x+10,y+54,w-20,names[starting]);button(0,x+10,y+86,w-20,"START NEW RUN");button(1,x+10,y+118,w-20,"KEEP SAVED RUN");
@@ -1358,7 +1443,7 @@ static void render(){
  if(!cachedHit){
   glClearColor(1,1,1,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  }
- bool inDungeon=screen!=Screen::Title&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::Replace&&(screen!=Screen::Settings||settingsParent==Screen::Paused);
+ bool inDungeon=screen!=Screen::Title&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&(screen!=Screen::Settings||settingsParent==Screen::Paused);
  buttons.clear();clearUi();
  if(screen==Screen::Puzzle){
   arbiterScene();
@@ -1378,7 +1463,8 @@ static void render(){
     spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
     worldActors(vp);
    }
-   useFlatInk(vp);drawMesh(0,mapMesh);drawMesh(1,actorsMesh,worldUploadNeeded);drawCards(worldUploadNeeded);
+   drawDungeonMap(vp,true);
+   useFlatInk(vp);drawMesh(1,actorsMesh,worldUploadNeeded);drawCards(worldUploadNeeded);
    glUseProgram(prog);drawMesh(4,actorSprites,worldUploadNeeded);
    // Only ink the part hidden behind a nearer piece or weapon.
    glDepthFunc(GL_GREATER);glDepthMask(GL_FALSE);drawMesh(5,rookOutline,worldUploadNeeded);

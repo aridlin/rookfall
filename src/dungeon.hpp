@@ -25,7 +25,9 @@ struct Dungeon {
  bool open(int x,int z)const{return x>=0&&z>=0&&x<side&&z<side&&floor[index(x,z)];}
  bool fits(float x,float z,float r)const{
   int left=coordinate(x-r),right=coordinate(x+r),top=coordinate(z-r),bottom=coordinate(z+r);
-  return open(left,top)&&open(left,bottom)&&open(right,top)&&open(right,bottom);
+  if(left<0||top<0||right>=side||bottom>=side)return false;
+  return floor[index(left,top)]&floor[index(left,bottom)]&
+         floor[index(right,top)]&floor[index(right,bottom)];
  }
  void rebuildClearance(){
   blocked.fill(0);
@@ -44,6 +46,7 @@ struct Dungeon {
   const int top=coordinate(std::min(az,bz)-radius);
   const int bottom=coordinate(std::max(az,bz)+radius);
   if(left>=0&&top>=0&&right<side&&bottom<side){
+   if(left==right&&top==bottom)return floor[index(left,top)]!=0;
    const auto at=[&](int x,int z){return int(blocked[z*clearanceStride+x]);};
    if(at(right+1,bottom+1)-at(left,bottom+1)-at(right+1,top)+at(left,top)==0)return true;
   }
