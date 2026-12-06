@@ -142,11 +142,12 @@ static bool keys[4]{},partnerKeys[4]{};
 static bool dragging=false;
 static vec2 stick{},anchor{};
 static CeilingRig rig;
-static Mesh mapMesh,actorsMesh,actorSprites,ui,rookOutline;
+static Mesh mapMesh,actorsMesh,actorSprites,ui,rookOutline,bombSmoke;
 static std::vector<uint32_t> uiIndices;
 static size_t uiIndexedThrough=0;
 static unsigned drawnGeneration=0;
-static GLuint prog,mapProgram,dungeonProgram,buffers[6],vertexArrays[6],uiElements[2];
+static constexpr int smokeBuffer=6,worldBuffers=7;
+static GLuint prog,mapProgram,dungeonProgram,buffers[worldBuffers],vertexArrays[worldBuffers],uiElements[2];
 static bool graphUploadNeeded=true,renderRequested=true,worldUploadNeeded=true;
 static int activeAccent=-1,activeDither=-1,activeAccessibility=-1,activeDark=-1;
 static GLint uEye,uVP,uAccent,uDither,uDark,mapDark,dungeonDark;
@@ -1121,12 +1122,20 @@ static void tickFrame(float elapsed){
   bool castleWasCharging=(onlineSeat==1?guestBuild.castleCooldown:castleCooldown)>0.f;
   float guestSwing=guestRook.swing,guestSerial=guestRook.serial;
   int guestHits=guestBuild.hits,doorCue=enemyDoorSound;
-  const float beforeBomb=onlineSeat==1?guestBuild.bomb.age:bomb.age;
+  const float beforeBomb=bomb.age,beforeGuestBomb=guestBuild.bomb.age;
   if(coopActive)partnerMove=partnerStick+vec2(float(partnerKeys[1])-partnerKeys[0],float(partnerKeys[3])-partnerKeys[2]);
   if(sandboxRun&&sandboxInvincible)g.inv=std::max(g.inv,.1f);
   ageBursts(step);
   tick(step,float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y);
-  if(sound&&beforeBomb>=0&&beforeBomb<bombFuse&&(onlineSeat==1?guestBuild.bomb.age:bomb.age)>=bombFuse)playClip(HammerDrive,.90f);
+  if(sound){
+   auto hearBlast=[](float previous,const BombState& blast){
+    if(previous<0||previous>=bombFuse||blast.age<bombFuse)return;
+    const float distance=glm::distance(blast.target,cameraRook());
+    playClip(BombBlastCue,.86f/(1.f+.06f*distance));
+   };
+   hearBlast(beforeBomb,bomb);
+   if(coopActive)hearBlast(beforeGuestBomb,guestBuild.bomb);
+  }
   if(sound&&enemyDoorSound>doorCue&&std::any_of(enemyDoors.begin(),enemyDoors.end(),[](const EnemyDoor& door){
    return door.queued>0&&glm::distance(door.wall,cameraRook())<8.f;
   }))playClip(Reel,.28f);
@@ -1352,9 +1361,9 @@ static void initGame(){
  dungeonAccessibility=glGetUniformLocation(dungeonProgram,"accessibleDungeon");
  dungeonDark=glGetUniformLocation(dungeonProgram,"darkPalette");
  GLuint tex;
- glGenVertexArrays(6,vertexArrays);glGenBuffers(6,buffers);glGenBuffers(2,uiElements);
+ glGenVertexArrays(worldBuffers,vertexArrays);glGenBuffers(worldBuffers,buffers);glGenBuffers(2,uiElements);
  graphUploadNeeded=renderRequested=worldUploadNeeded=true;
- for(int v=0;v<6;v++){
+ for(int v=0;v<worldBuffers;v++){
   glBindVertexArray(vertexArrays[v]);glBindBuffer(GL_ARRAY_BUFFER,buffers[v]);
   if(v==2||v==3)glBindBuffer(GL_ELEMENT_ARRAY_BUFFER,uiElements[v-2]);
   glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(Vertex),nullptr);
@@ -1546,7 +1555,7 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
  vec2 center=predicted?roomPartnerVisual:!local&&networkCoop&&roomRemoteVisualReady&&screen==Screen::Play?roomRemoteVisual:vec2(g.x,g.z);
  vec3 p(center.x,0,center.y);
  float phase=g.phase,load=g.serial>0&&phase<.23f?sinf(Pi*phase/.23f):0;
- if(bomb.age>=0)drawBombAttack(m,eye,view);
+ if(bomb.age>=0)drawBombAttack(m,bombSmoke,eye,view);
  if(!view.containsSphere(p+vec3(0,.8f,0),3.7f)&&!local)return;
  contact(m,p+vec3(0,.01,0),.55f);
  if(coopActive)ring(m,p+vec3(0,.026f,0),.49f,.035f,0,2*Pi,1,second?6:7);
@@ -1644,7 +1653,7 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
   ring(m,p+vec3(0,.035,0),r,.08f*(1-age/.32f),a,1.74f,1,6);}
 }
 static void worldActors(const mat4& vp){
- auto &m=actorsMesh;m.clear();actorSprites.clear();vec3 eye=rig.lens();
+ auto &m=actorsMesh;m.clear();actorSprites.clear();bombSmoke.clear();vec3 eye=rig.lens();
  const ViewVolume view(vp);
  if(screen==Screen::Play){
   updateLootGuide(vp);
@@ -2646,7 +2655,13 @@ static void render(){
    glUseProgram(prog);drawMesh(4,actorSprites,worldUploadNeeded);
    // Only ink the part hidden behind a nearer piece or weapon.
    glDepthFunc(GL_GREATER);glDepthMask(GL_FALSE);drawMesh(5,rookOutline,worldUploadNeeded);
-   glDepthMask(GL_TRUE);glDepthFunc(GL_LESS);
+   glDepthFunc(GL_LESS);
+   if(!bombSmoke.empty()){
+    glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+    drawMesh(smokeBuffer,bombSmoke,worldUploadNeeded);
+    glDisable(GL_BLEND);
+   }
+   glDepthMask(GL_TRUE);
    worldUploadNeeded=false;
   }
   if(useHitFrame)impact(vp);

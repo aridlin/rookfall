@@ -9,6 +9,9 @@ https://opengameart.org/content/metal-impact-sounds
 https://opengameart.org/content/mechanical-sounds
 TinyWorlds, Different steps on wood, stone, leaves, gravel and mud.
 https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
+qubodup, Explosive.flac, an explosion recording trimmed and filtered for the Bomb.
+https://freesound.org/people/qubodup/sounds/189778/
+https://cdn.freesound.org/previews/189/189778_71257-hq.mp3 (save as bomb-explosion.mp3 for the bake tool)
 
 The game uses 32 kHz mono IMA ADPCM for effects and Ogg Opus at 24 kb/s for the four soundtrack choices. The browser uses MP3 where Ogg Opus playback is unavailable. The bundled Adventure Line cue and custom MP3 imports use their existing formats.
 UI lettering uses Roboto Condensed Bold by the Roboto Project Authors (SIL Open Font License 1.1).

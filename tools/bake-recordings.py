@@ -20,12 +20,15 @@ CUES = [
     ("tine", "cards", "chips-collide-2", .225, .81, "highpass=f=310,lowpass=f=2350", .27),
     ("reel", "clunks", "clunks", .12, 1.14, "highpass=f=160,lowpass=f=3600", .30),
     ("stamp", "cards", "card-place-2", .10, 1., "highpass=f=150,lowpass=f=4500", .29),
+    ("bombBlast", "explosion", "bomb-explosion", 1.18, .89, "highpass=f=36,lowpass=f=4800", .76),
 ]
 
 
 def bake(archive, stem, duration, speed, filters, peak):
     if isinstance(archive, ZipFile):
         source_data = archive.read(next(name for name in archive.namelist() if Path(name).stem == stem))
+    elif archive.is_file():
+        source_data = archive.read_bytes()
     else:
         source_data = (archive / (stem + ".wav")).read_bytes()
     raw = subprocess.check_output(
@@ -81,7 +84,8 @@ def main():
         f"static constexpr int audioSampleRate={SAMPLE_RATE};",
     ]
     with ZipFile(args.sources / "steps.zip") as steps, ZipFile(args.sources / "impact.zip") as impact, ZipFile(args.sources / "cards.zip") as cards:
-        files = {"steps": steps, "impact": impact, "cards": cards, "clunks": args.sources}
+        files = {"steps": steps, "impact": impact, "cards": cards, "clunks": args.sources,
+                 "explosion": args.sources / "bomb-explosion.mp3"}
         for name, archive, *recipe in CUES:
             data, count = bake(files[archive], *recipe)
             lines.append(f"static constexpr int {name}Samples={count};")

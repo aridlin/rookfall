@@ -10,6 +10,7 @@ static PFNGLATTACHSHADERPROC glAttachShader;
 static PFNGLBINDBUFFERPROC glBindBuffer;
 static PFNGLBINDTEXTUREPROC glBindTexture;
 static PFNGLBINDVERTEXARRAYPROC glBindVertexArray;
+static PFNGLBLENDFUNCPROC glBlendFunc;
 static PFNGLBUFFERDATAPROC glBufferData;
 static PFNGLBINDFRAMEBUFFERPROC glBindFramebuffer;
 static PFNGLCHECKFRAMEBUFFERSTATUSPROC glCheckFramebufferStatus;
@@ -66,6 +67,7 @@ static bool loadGL(){
  LOAD(glBindBuffer)
  LOAD(glBindTexture)
  LOAD(glBindVertexArray)
+ LOAD(glBlendFunc)
  LOAD(glBufferData)
  LOAD(glBindFramebuffer)
  LOAD(glCheckFramebufferStatus)

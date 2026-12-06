@@ -252,7 +252,7 @@ void main(){
   unit=scales[int(spriteInfo.w)];kind=ink;cellId=value;pos=world;
   const vec2 corners[6]=vec2[](vec2(0,1),vec2(1,1),vec2(1,0),vec2(0,1),vec2(1,0),vec2(0,0));
   surfaceCrack=ink<14?int(spriteInfo.w):0;
-  uv=(ink==14||ink>=16||surfaceCrack>0)?spriteInfo.yz/112.:corners[gl_VertexID%6];
+  uv=(ink==14||(ink>=16&&ink!=38)||surfaceCrack>0)?spriteInfo.yz/112.:corners[gl_VertexID%6];
   float tone;
   if (ink==8) tone=value;
   else if (ink==9) tone=value>.67?.5:0.;
@@ -297,6 +297,18 @@ float fractured(float base,float mask,int damage){
 void main(){
 #ifndef DUNGEON_ONLY
   if(kind==34){outColor=vec4(0.,0.,0.,1.);return;}
+  if(kind==38){
+    vec2 p=uv*2.-1.;
+    float edge=min(length(p*vec2(1.,1.15)),length((p-vec2(.36,-.21))*1.56));
+    float opacity=cellId*(1.-smoothstep(.48,.97,edge));
+    if(opacity<.012)discard;
+    float smoke=mix(darkPalette?.28:.30,darkPalette?.60:.68,uv.y);
+    outColor=vec4(vec3(smoke),opacity);return;
+  }
+  if(kind==39){
+    if(ditherThreshold()>cellId)discard;
+    outColor=vec4(accent,1.);return;
+  }
   if(kind>=24&&kind<30){
     const vec3 lights[6]=vec3[6](vec3(.95,.19,.34),vec3(1.,.51,.22),vec3(1.,.84,.30),
       vec3(.33,.86,.54),vec3(.28,.65,.95),vec3(.74,.37,.93));

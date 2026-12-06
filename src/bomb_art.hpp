@@ -18,7 +18,68 @@ static void drawBombBody(Mesh& mesh,vec3 p,int skin){
  tube(mesh,p+vec3(0,.117f,0),p+vec3(0,.189f,0),.063f,.04f,7,1,7);
  tube(mesh,p+vec3(0,.189f,0),p+vec3(.055f,.24f,0),.013f,.009f,5,1,6);
 }
-static void drawBombAttack(Mesh& mesh,vec3 eye,const ViewVolume& view){
+static void drawBombBlast(Mesh& mesh,vec3 center,vec3 eye,float age){
+ const float beat=age/.48f;
+ if(beat>=1)return;
+ const float spread=bombReach()*(1.f-std::pow(1.f-clamp(.045f+beat*1.35f),3.f));
+ const float fade=1.f-beat;
+ ring(mesh,center,spread,.11f+.27f*fade,0,2*Pi,.22f+.73f*fade,39);
+ if(beat<.65f)ring(mesh,center+vec3(0,.015f,0),spread*.76f,.19f*fade,0,2*Pi,.76f*fade,10);
+
+ const auto& circle=unitCircle(10);
+ const vec3 right=spriteRight*vec3(1,0,1);
+ for(int i=0;i<20;++i){
+  const float angle=i*2.399963f,r=spread*(.12f+.76f*hash(i+89));
+  const vec3 direction(std::cos(angle),0,std::sin(angle));
+  const vec3 ground=center+direction*r;
+  if(!dungeon.clear(center.x,center.z,ground.x,ground.z,.04f))continue;
+  const float lift=(.24f+.23f*(i%5))*(.42f+.87f*std::sin(Pi*beat*.81f));
+  const vec3 at=ground+vec3(0,lift,0);
+  const vec3 up=glm::normalize(glm::cross(right,eye-at));
+  const float size=(.70f+.27f*(i%4))*(.54f+beat*.88f);
+  for(int j=0;j<10;++j){
+   auto point=[&](int k){
+    const float edge=.74f+.27f*hash(i*19+k%10);
+    return at+size*edge*(right*circle[k].x+up*(circle[k].y*.86f));
+   };
+   tri(mesh,at,point(j),point(j+1),fade*(.60f+.38f*hash(i+16)),i%3==0?39:10);
+  }
+  if(i<14&&beat<.67f){
+   const vec3 side(direction.z,0,-direction.x),tip=at+direction*(.47f+.58f*beat);
+   const vec3 tail=at-direction*.24f-vec3(0,.23f,0);
+   tri(mesh,tip,tail+side*.08f*fade,tail-side*.08f*fade,1,i%3==0?7:6);
+  }
+ }
+ if(beat<.23f){
+  const vec3 at=center+vec3(0,.62f,0);
+  const vec3 up=glm::normalize(glm::cross(right,eye-at));
+  const float size=1.1f+beat*2.6f;
+  for(int i=0;i<10;++i){
+   const vec3 inner=at+(right*circle[i].x+up*circle[i].y)*size*.38f;
+   const vec3 next=at+(right*circle[i+1].x+up*circle[i+1].y)*size*.38f;
+   const vec3 point=at+(right*(circle[i].x+circle[i+1].x)+up*(circle[i].y+circle[i+1].y))*(size*.56f);
+   tri(mesh,at,inner,next,1,5);
+   tri(mesh,inner,point,next,1,6);
+  }
+ }
+}
+static void drawBombSmoke(Mesh& smoke,vec3 center,vec3 eye,float age){
+ const float rise=1.f-std::exp(-age*1.6f);
+ const float opacity=smooth(.04f,.36f,age)*(1.f-smooth(.62f,bombBlastDuration,age));
+ if(opacity<=.015f)return;
+ for(int i=0;i<13;++i){
+  const float angle=i*2.399963f;
+  const float drift=bombReach()*(.13f+.54f*hash(i+11))*(.43f+rise*.57f);
+  const vec3 ground=center+vec3(cosf(angle)*drift,0,sinf(angle)*drift);
+  if(!dungeon.clear(center.x,center.z,ground.x,ground.z,.06f))continue;
+  const vec3 at=ground+vec3(.18f*rise,.25f+rise*(.42f+.76f*hash(i+21)),0);
+  const float size=(.74f+.49f*hash(i+54))*(.52f+rise*.60f);
+  const vec3 right=glm::normalize(glm::cross(eye-at,vec3(0,1,0))+vec3(.0001f))*size;
+  const vec3 up=glm::normalize(glm::cross(right,eye-at))*(size*.68f);
+  quad(smoke,at-right-up,at+right-up,at+right+up,at-right+up,opacity*.72f,38);
+ }
+}
+static void drawBombAttack(Mesh& mesh,Mesh& smoke,vec3 eye,const ViewVolume& view){
  vec3 center(bomb.target.x,.025f,bomb.target.y);
  if(!view.containsSphere(center,bombReach()+2.f))return;
  if(bomb.age<bombFuse){
@@ -28,22 +89,7 @@ static void drawBombAttack(Mesh& mesh,vec3 eye,const ViewVolume& view){
   ring(mesh,center,bombReach(),.046f,0,2*Pi,.26f,10);
   return;
  }
- const float age=(bomb.age-bombFuse)/bombBlastDuration;
- const float spread=bombReach()*(1.f-std::pow(1.f-age,3.f));
- if(age<.42f)ring(mesh,center,spread,.08f+.16f*(1.f-age/.42f),0,2*Pi,1,6);
- if(age<.17f)ring(mesh,center+vec3(0,.016f,0),spread*.78f,.15f,0,2*Pi,.43f,10);
- const auto& circle=unitCircle(8);
- for(int i=0;i<17;++i){
-  const float angle=i*2.399963f,r=spread*(.43f+.54f*(i%6)/5.f);
-  const vec3 ground=center+vec3(std::cos(angle)*r,0,std::sin(angle)*r);
-  if(!dungeon.fits(ground.x,ground.z,.05f)||!dungeon.clear(center.x,center.z,ground.x,ground.z,.02f))continue;
-  const float lift=.20f+(1-age)*(.27f+.20f*(i%4)),size=.45f+(i%3)*.10f+age*.65f;
-  const vec3 at=ground+vec3(0,lift+age*.45f,0);
-  const vec3 right=glm::normalize(glm::cross(eye-at,vec3(0,1,0))+vec3(.0001f));
-  const vec3 up=glm::normalize(glm::cross(right,eye-at));
-  for(int j=0;j<8;++j){
-   auto point=[&](int k){return at+size*(right*circle[k].x+up*(circle[k].y*.64f));};
-   tri(mesh,at,point(j),point(j+1),.38f*(1-age),10);
-  }
- }
+ const float age=bomb.age-bombFuse;
+ drawBombBlast(mesh,center,eye,age);
+ drawBombSmoke(smoke,center,eye,age);
 }

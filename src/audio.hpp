@@ -7,7 +7,7 @@ enum Clip { HammerHit, ChairHit, CardThrow, Landing, Hurt, Wood, Bass, Tine, Ree
  Shutter=FirstNote+12, BoardMove, BoardReply, BoardMate, RepairPickup, SealPickup, IrisSlide,
  HammerDrive, ChairClang, CardCut, CardStick, CastleCue, AwardCue, RivetShotCue, RivetHitCue, DraftSlamCue, DraftCardCue, RoyalCardCue, DraftLockCue,
  CastleCheckCue, RookDamageCue, RookGuardCue, BossArriveCue, BossBreakCue,
- MintCashCue, RoomFindCue, TrialWinCue, SpoolImpactCue, MenuOpenCue, CeilingTing, CeilingTingAlt, ClipCount };
+ MintCashCue, RoomFindCue, TrialWinCue, SpoolImpactCue, MenuOpenCue, CeilingTing, CeilingTingAlt, BombBlastCue, ClipCount };
 static std::vector<float> clips[ClipCount];
 static constexpr int cueSamples(float milliseconds){
  return int(milliseconds*audioSampleRate/1000.f+.5f);
@@ -45,6 +45,7 @@ static void decodeRecordings(){
  const int counts[]={hammerSamples,chairSamples,cardsSamples,landingSamples,hurtSamples,woodSamples,
   bassSamples,tineSamples,reelSamples,stampSamples};
  for(int n=0;n<FirstNote;n++)decodeCue(data[n],counts[n],clips[n]);
+ decodeCue(bombBlastData,bombBlastSamples,clips[BombBlastCue]);
 
  // Pitch-shift the recorded chip tap for pickup and achievement cues.
  constexpr float hz[]={110,130.81f,146.83f,164.81f,174.61f,196,220,261.63f,293.66f,329.63f,349.23f,392};

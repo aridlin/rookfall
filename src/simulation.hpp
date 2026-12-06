@@ -54,7 +54,7 @@ static int arcTarget=-1;
 static float arcAge=0;
 struct BombState {vec2 origin{},target{};float age=-1,cooldown=0;};
 static BombState bomb;
-static constexpr float bombFuse=.48f,bombBlastDuration=.84f;
+static constexpr float bombFuse=.48f,bombBlastDuration=2.45f;
 static float random01(){rng=rng*1664525u+1013904223u;return (rng>>8)/16777216.f;}
 #include "upgrades.hpp"
 static float cool[weaponKinds]{};
