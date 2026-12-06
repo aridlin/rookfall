@@ -5,7 +5,7 @@
 #include <iterator>
 enum Clip { HammerHit, ChairHit, CardThrow, Landing, Hurt, Wood, Bass, Tine, Reel, Stamp, FirstNote,
  Shutter=FirstNote+12, BoardMove, BoardReply, BoardMate, RepairPickup, SealPickup, IrisSlide,
- HammerDrive, ChairClang, CardCut, CardStick, CastleCue, AwardCue, ClipCount };
+ HammerDrive, ChairClang, CardCut, CardStick, CastleCue, AwardCue, RivetShotCue, RivetHitCue, ClipCount };
 static std::vector<float> clips[ClipCount];
 static constexpr int cueSamples(float milliseconds){
  return int(milliseconds*audioSampleRate/1000.f+.5f);
@@ -104,4 +104,9 @@ static void decodeRecordings(){
  layer(CastleCue,Wood,18,56.25f,.98f,.38f);
  layer(AwardCue,FirstNote+5,0,105,1.f,.46f);
  layer(AwardCue,FirstNote+9,77,125,1.f,.58f);
+ layer(RivetShotCue,Reel,0,45,1.46f,.72f);
+ layer(RivetShotCue,Stamp,0,41,1.32f,.78f);
+ layer(RivetShotCue,Bass,2,54,1.40f,.48f);
+ layer(RivetHitCue,ChairHit,0,62,1.20f,.75f);
+ layer(RivetHitCue,Wood,0,32,1.55f,.52f);
 }

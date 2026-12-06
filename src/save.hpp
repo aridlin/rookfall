@@ -140,7 +140,7 @@ static bool unpack(const Bytes& data,bool apply){
  }
  if(!apply)return true;
  dungeon.generate(s.courtState.seed);banishedUpgrades=savedBans;
- g=s.run;runDifficulty=int(campaign[0]);runWon=campaign[1]!=0;runFinalFloor=int(campaign[2]);static_cast<CourtState&>(court)=s.courtState;mint=savedMint;carriedRelics=savedRelics;trial=savedTrial;placeMint();placeTrial();
+ g=s.run;rivetShot={};runDifficulty=int(campaign[0]);runWon=campaign[1]!=0;runFinalFloor=int(campaign[2]);static_cast<CourtState&>(court)=s.courtState;mint=savedMint;carriedRelics=savedRelics;trial=savedTrial;placeMint();placeTrial();
  std::copy(s.enemies,s.enemies+N,units);std::copy(s.cards,s.cards+P,shots);
  std::copy(s.rank,s.rank+legacyUpgradeCount,ranks);std::copy(std::begin(extras.ranks),std::end(extras.ranks),ranks+legacyUpgradeCount);std::copy(extraRanks.begin(),extraRanks.end(),ranks+QuickCastle);std::copy(s.hand,s.hand+3,offers);
  std::copy(s.previous,s.previous+3,previousOffers);rng=s.random;spawnCount=s.spawned;

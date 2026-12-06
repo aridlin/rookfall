@@ -25,6 +25,14 @@ static float chargeRange(const Unit& unit){
 }
 static int eliteStartFloor(int tier){return tier>=3?2:4;}
 static unsigned eliteCaptures;
+struct RivetShot {
+ vec2 origin{},end{};
+ std::array<vec2,3> hits{};
+ unsigned serial=0;
+ int count=0;
+};
+static RivetShot rivetShot;
+static constexpr float rivetFireTime=.22f,rivetWindup=.10f,rivetFlashTime=.13f;
 static Unit units[N]; static Shot shots[P]; static Run g;static unsigned rng;static float spawn,cool[5],recoil;
 static float random01(){rng=rng*1664525u+1013904223u;return (rng>>8)/16777216.f;}
 #include "upgrades.hpp"
@@ -69,7 +77,7 @@ static void addUnit(){
 #include "mint.hpp"
 #include "trial.hpp"
 extern "C" {
-void start(int weapon,unsigned seed,int difficulty=0){runWon=false;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();g={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
+void start(int weapon,unsigned seed,int difficulty=0){runWon=false;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();g={};rivetShot={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
  court=Court{};court.seed=seed;drops.clear();dungeon.generate(seed);mint={};trial={};placeMint();placeTrial();spawnCount=0;guardTimer=0;echoAt=-1;
  std::fill(ranks,ranks+UpgradeCount,0);std::fill(previousOffers,previousOffers+3,-1);std::fill(offers,offers+3,-1);
  recoil=0;g.hp=6;g.z=0;g.goal=3;g.level=1;g.mode=1;g.phase=5;
@@ -100,7 +108,7 @@ void promote(int choice){
  court.seed=court.seed*1664525u+1013904223u;dungeon.generate(court.seed);
  int mintBrass=mint.brass;mint={};mint.brass=mintBrass;trial={};placeMint();placeTrial();
  for(auto &u:units)u={};for(auto &s:shots)s={};
- spool={};g.x=g.z=0;g.inv=1.3f;g.freeze=0;g.phase=5;g.mode=1;
+ spool={};rivetShot={};g.x=g.z=0;g.inv=1.3f;g.freeze=0;g.phase=5;g.mode=1;
  g.hp=std::min(float(court.maxHP()),g.hp+(hasRelic(AmberVial)?3:1));guardTimer=recoil=0;echoAt=-1;spawn=.9f;
  for(float &v:cool)v=0;for(int i=0;i<4;i++)addUnit();
 }
@@ -157,30 +165,59 @@ static void checkCharge(vec2 before){
 }
 #include "arsenal.hpp"
 static void attack(int w,float ax,float az){
- int lv=weaponRank(w);g.weapon=w;g.dirX=ax;g.dirZ=az;g.phase=0;g.serial++;g.heading=atan2f(ax,az);
+ int lv=weaponRank(w);g.weapon=w;g.dirX=ax;g.dirZ=az;g.phase=w==RivetSlot?rivetFireTime-rivetWindup:0.f;g.serial++;g.heading=atan2f(ax,az);
  if(w==SpoolSlot)castSpool();
  if(w==2){int count=(lv>=3?5:3)+2*ranks[SplitDeck];for(int j=0;j<count;j++){for(auto &s:shots)if(s.life<=0){float a=g.heading+(j-count/2)*(ranks[StraightFlush]?.085f:.20f);s={g.x,g.z,6.6f*sinf(a),6.6f*cosf(a),1.8f,1.f+(lv/2),float(ranks[Piercing]+ranks[StraightFlush]),bankShotUnlocked()?bankReady:0};break;}}}
 }
-static constexpr float rivetFireTime=.22f;
 static float rivetReach(){return 5.85f+1.5f*ranks[PneumaticBolt];}
+static bool rivetAvailable(const Unit& target){
+ return target.hp>0&&(target.kind!=4||!court.hollowKnight()||target.y<=.45f);
+}
 static void fireRivet(){
+ int limit=ranks[BoredBarrel]?3:1;
+ vec2 origin(g.x,g.z),direction(g.dirX,g.dirZ);
+ float reach=rivetReach(),closest=reach*reach;
+ // Reacquire from the current position when the piston releases.
+ for(const auto& unit:units){
+  if(!rivetAvailable(unit))continue;
+  vec2 offset=vec2(unit.x,unit.z)-origin;
+  float distance=glm::dot(offset,offset);
+  if(distance>=closest||distance<.0001f||!dungeon.clear(g.x,g.z,unit.x,unit.z,.045f))continue;
+  closest=distance;direction=offset/std::sqrt(distance);
+ }
+ g.dirX=direction.x;g.dirZ=direction.y;g.heading=atan2f(g.dirX,g.dirZ);
+ auto clearTo=[&](float distance){
+  vec2 end=origin+distance*direction;
+  return dungeon.clear(origin.x,origin.y,end.x,end.y,.045f);
+ };
+ if(!clearTo(reach)){
+  float wall=reach;reach=0;
+  for(int i=0;i<8;i++){
+   float mid=(reach+wall)*.5f;
+   if(clearTo(mid))reach=mid;else wall=mid;
+  }
+ }
  int targets[3]={-1,-1,-1};
- float ranges[3]={rivetReach(),rivetReach(),rivetReach()};
- int count=ranks[BoredBarrel]?3:1;
+ float ranges[3]={reach,reach,reach};
  for(int i=0;i<N;++i){
   auto& unit=units[i];
-  if(unit.hp<=0)continue;
-  vec2 offset(unit.x-g.x,unit.z-g.z);
-  float along=offset.x*g.dirX+offset.y*g.dirZ;
-  float across=offset.x*g.dirZ-offset.y*g.dirX;
+  if(!rivetAvailable(unit))continue;
+  vec2 offset=vec2(unit.x,unit.z)-origin;
+  float along=glm::dot(offset,direction),across=offset.x*direction.y-offset.y*direction.x;
   if(along<0||std::abs(across)>.35f||!dungeon.clear(g.x,g.z,unit.x,unit.z,.045f))continue;
-  for(int j=0;j<count;++j)if(along<ranges[j]){
-   for(int k=count-1;k>j;--k){ranges[k]=ranges[k-1];targets[k]=targets[k-1];}
+  for(int j=0;j<limit;++j)if(along<ranges[j]){
+   for(int k=limit-1;k>j;--k){ranges[k]=ranges[k-1];targets[k]=targets[k-1];}
    ranges[j]=along;targets[j]=i;break;
   }
  }
- for(int j=0;j<count&&targets[j]>=0;++j)
-  damage(units[targets[j]],2+ranks[RivetGun]+3*ranks[PneumaticBolt]-j,g.dirX,g.dirZ,2.1f,0);
+ rivetShot={origin,origin+reach*direction,{},unsigned(g.serial),0};
+ for(int j=0;j<limit&&targets[j]>=0;++j){
+  auto& unit=units[targets[j]];
+  rivetShot.hits[rivetShot.count++]={unit.x,unit.z};
+  damage(unit,2+ranks[RivetGun]+3*ranks[PneumaticBolt]-j,g.dirX,g.dirZ,
+         ranks[PneumaticBolt]?5.4f:3.3f,.35f);
+ }
+ if(rivetShot.count==limit)rivetShot.end=origin+ranges[limit-1]*direction;
 }
 static void stepCards(float dt){
  if(std::none_of(shots,shots+P,[](const Shot& card){return card.life>0;}))return;
@@ -304,8 +341,8 @@ extern "C" void tick(float dt,float mx,float mz){
   }
   if(best>=0){
    attack(best,ax,az);
-   constexpr float periods[]={1.62f,1.20f,1.f,1.52f,1.78f};
-   cool[best]=clamp((periods[best]-.095f*weaponRank(best)-.14f*ranks[Spring])*(hasRelic(ClockSpring)?.82f:1.f)*(ranks[Overclock]?.83f:1.f),.45f,2);
+   constexpr float periods[]={1.62f,1.20f,1.f,1.52f,1.18f};
+   cool[best]=clamp((periods[best]+(best==RivetSlot?.24f*ranks[PneumaticBolt]:0.f)-.095f*weaponRank(best)-.14f*ranks[Spring])*(hasRelic(ClockSpring)?.82f:1.f)*(ranks[Overclock]?.83f:1.f),.45f,2);
   }
  }
  if(previous<.23f&&g.phase>=.23f&&g.weapon<2){

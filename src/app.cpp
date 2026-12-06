@@ -547,7 +547,7 @@ static void tickFrame(float elapsed){
   int hits=court.hits,earned=runBrass(),beat=court.beat,seals=court.seals;
   bool hadVictory=court.defeated,trialActive=trial.phase==TrialPhase::Running;
   int health=int(g.hp),xp=int(g.xp);
-  unsigned elites=eliteCaptures,reelHits=spoolStrikes,cardHits=cardStrikes,checks=castleChecks;bool hadBoss=court.summoned;
+  unsigned shotBefore=rivetShot.serial,elites=eliteCaptures,reelHits=spoolStrikes,cardHits=cardStrikes,checks=castleChecks;bool hadBoss=court.summoned;
   tick(step,float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y);
   if(g.hp>health){hpGain=int(g.hp)-health;hpPulse=.68f;if(sound)playClip(RepairPickup,.45f);}
   if(g.xp>xp){xpGain=int(g.xp)-xp;xpPulse=.32f;}
@@ -576,7 +576,10 @@ static void tickFrame(float elapsed){
   if(sound&&beat!=court.beat)playClip(Bass,.55f);
   if(hits!=court.hits&&sound)playClip(Hurt,.68f);
   flashAge+=step;landWait-=step;
-  if(g.weapon==RivetSlot&&g.serial>0&&g.phase>=rivetFireTime&&g.phase<rivetFireTime+step&&sound)playClip(HammerDrive,.39f);
+  if(sound&&rivetShot.serial!=shotBefore){
+   playClip(RivetShotCue,.78f);
+   if(rivetShot.count)playClip(RivetHitCue,.60f);
+  }
   if(serial!=g.serial&&g.weapon==Cards&&sound)playClip(CardCut,.72f);
   if(swing!=g.swing){
    flashAge=0;resetHit();hammerImpact=g.weapon==Hammer;
@@ -876,17 +879,40 @@ static void worldActors(const mat4& vp){
   piece(actorSprites,base,eye,e.heading,int(e.kind),e.kind?PieceSize::Opponent:PieceSize::Pawn,side*(fall*1.35f+.035f*std::min(5.f,e.stun*glm::length(vec2(e.vx,e.vz)))),14,fractureStage(e.hp,e.maxHp));
  }
  if(g.serial>0&&g.weapon==SpoolSlot&&phase<spoolCatch)drawSpool(m);
- if(g.serial>0&&g.weapon==RivetSlot&&phase<.44f){
+ if(g.serial>0&&g.weapon==RivetSlot&&phase<.43f){
   vec3 direction(g.dirX,0,g.dirZ),side(-g.dirZ,0,g.dirX);
-  vec3 grip=p+vec3(0,1.02f,0)+side*.32f+direction*.10f;
-  vec3 tip=grip+direction*.78f;
-  tube(m,grip,tip,.115f,.080f,8,.64f,8);
-  tube(m,tip-direction*.16f,tip+direction*.055f,.102f,.094f,8,.17f,8);
-  tube(m,grip+direction*.18f,grip+direction*.28f,.12f,.115f,8,1,6);
-  if(phase>=rivetFireTime&&phase<.29f){
-   float reach=.4f;
-   while(reach<rivetReach()&&dungeon.clear(g.x,g.z,g.x+g.dirX*(reach+.15f),g.z+g.dirZ*(reach+.15f),.03f))reach+=.15f;
-   tube(m,tip,grip+direction*std::max(.85f,reach),.023f,.009f,5,1,6);
+  bool fired=rivetShot.serial==unsigned(g.serial);
+  float age=phase-rivetFireTime;
+  float kick=fired?.24f*(1.f-smooth(0.f,.14f,age)):0;
+  float lift=.15f*smooth(rivetFireTime-rivetWindup,rivetFireTime,phase);
+  vec3 grip=p+vec3(0,.64f+lift,0)-direction*(.12f+kick);
+  vec3 tip=grip+direction*.80f;
+  tube(m,grip,tip,.123f,.083f,8,.64f,8);
+  tube(m,tip-direction*.16f,tip+direction*.055f,.106f,.096f,8,.17f,8);
+  tube(m,grip+direction*.18f,grip+direction*.30f,.13f,.12f,8,1,6);
+  if(fired&&age<rivetFlashTime){
+   if(age<.055f){
+    float flare=1.f-age/.055f;
+    vec3 muzzle=tip+direction*.05f;
+    tri(m,muzzle-side*.11f*flare,muzzle+side*.11f*flare,muzzle+direction*.34f*flare,1,6);
+    tri(m,muzzle-vec3(0,.085f,0)*flare,muzzle+vec3(0,.085f,0)*flare,muzzle+direction*.27f*flare,1,5);
+   }
+   vec3 origin(rivetShot.origin.x,.79f,rivetShot.origin.y);
+   vec3 end(rivetShot.end.x,.79f,rivetShot.end.y);
+   float trail=.043f*(1-smooth(0.f,rivetFlashTime,age));
+   vec3 lead=glm::mix(origin,end,.17f);
+   if(glm::length(end-origin)>.08f){
+    quad(m,lead-side*trail,lead+side*trail,end+side*trail*.24f,end-side*trail*.24f,1,6);
+   }
+   for(int hit=0;hit<rivetShot.count;++hit){
+    vec2 point=rivetShot.hits[hit];
+    vec3 impact(point.x,.73f,point.y);
+    for(int i=-2;i<=2;++i){
+     vec3 axis=side*(i*.31f)+vec3(0,.5f-.06f*std::abs(i),0)-direction*.22f;
+     vec3 root=impact+axis*(.12f+age*2.7f);
+     tri(m,root-side*trail,root+side*trail,root+axis*.38f,1,i%2?7:6);
+    }
+   }
   }
  }
  if(g.serial>0&&phase<.61f&&g.weapon<2){
