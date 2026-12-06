@@ -48,16 +48,17 @@ static int workshopRows(int page){return std::min(shopPageSize,StockCount-page*s
 static constexpr int brassLimit=1000000000;
 static bool isKit(int item){return item>=VanguardKit&&item<=GambitKit;}
 static bool ownedStock(int item){return item>=0&&item<StockCount&&(profile.stock&(1<<item));}
-static void applyStartingStock(){
- if(ownedStock(BaseStock)){++court.vitality;g.hp=court.maxHP();}
- if(ownedStock(CastleStock))ranks[QuickCastle]=1;
- if(ownedStock(CoilStock))ranks[FieldCoil]=1;
- if(ownedStock(SolesStock))ranks[Boots]=1;
- if(ownedStock(SpringStock))ranks[Spring]=1;
- if(ownedStock(KitStock))ranks[PatchKit]=1;
- if(ownedStock(BreakerStock))ranks[CrownBreaker]=1;
- if(ownedStock(KikoStock)){ranks[Pomeranian]=1;callPomeranian();}
- switch(profile.kit){
+static void applyStartingStock(int stock=profile.stock,int kit=profile.kit){
+ auto owned=[stock](int id){return (stock&(1u<<id))!=0;};
+ if(owned(BaseStock)){++court.vitality;g.hp=court.maxHP();}
+ if(owned(CastleStock))ranks[QuickCastle]=1;
+ if(owned(CoilStock))ranks[FieldCoil]=1;
+ if(owned(SolesStock))ranks[Boots]=1;
+ if(owned(SpringStock))ranks[Spring]=1;
+ if(owned(KitStock))ranks[PatchKit]=1;
+ if(owned(BreakerStock))ranks[CrownBreaker]=1;
+ if(owned(KikoStock)){ranks[Pomeranian]=1;callPomeranian();}
+ switch(kit){
  case VanguardKit:ranks[Plating]=1;break;
  case PressKit:ranks[MintDies]=1;break;
  case QuartermasterKit:carriedRelics|=1u<<LongStep;break;

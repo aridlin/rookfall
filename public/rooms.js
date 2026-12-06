@@ -1,6 +1,6 @@
 (() => {
   const opening = 1, waiting = 2, connecting = 3, missing = 4, failure = 5, ended = 6, update = 7;
-  const protocol = 5, frameMs = 1000 / 30;
+  const protocol = 6, frameMs = 1000 / 30, motionRadix = 80802;
   let match = null;
 
   function status(state, code = 0) { Module._gameRoomStatus(state, code); }
@@ -44,7 +44,10 @@
     for (const line of lines) {
       const [tag, ...values] = line.split(" ");
       const data = values.map(Number);
-      if (tag === "A" && room.seat === 0 && data.length === 3 && room.events.length < 110) room.events.push([1, ...data]);
+      if (tag === "A" && room.seat === 0 && data.length === 3) {
+        if (data[0] === 8) Module._gameQueueRoomMove(1, data[1], data[2]);
+        else if (room.events.length < 110) room.events.push([1, ...data]);
+      }
       if (tag === "F" && room.seat === 1) {
         const [sequence, ...events] = data;
         if (sequence !== ++room.frames || events.length % 4) throw new Error("Missing match frame");
@@ -60,9 +63,18 @@
     room.clock = now;
     while (room.carry >= frameMs && room.send.length < 90 && match === room) {
       room.carry -= frameMs;
-      const batch = room.events.splice(0, 30);
-      room.send.push([++room.frames, ...batch.flat()].join(" "));
+      const batch = room.events.splice(0, 28);
       for (const event of batch) Module._gameRoomAction(...event);
+      if (match !== room) return;
+      for (let seat = 0; seat < 2; seat++) {
+        const sample = Module._gamePopRoomMove(seat);
+        if (sample) {
+          const motion = [seat, 8, Math.floor(sample / motionRadix), sample % motionRadix];
+          batch.push(motion);
+          Module._gameRoomAction(...motion);
+        }
+      }
+      room.send.push([++room.frames, ...batch.flat()].join(" "));
       Module._gameRoomTick(); Module._gameRoomTick();
     }
   }
@@ -113,8 +125,11 @@
     if (!room?.started) return;
     if (room.seat === 1) {
       if (op === 5 || op === 6) room.inputs = room.inputs.filter(item=>item[0]!==op);
+      if (op === 4) room.inputs = room.inputs.filter(item=>item[0]!==8);
       if (room.inputs.length < 100) room.inputs.push([op,key,value]);
       sendGuest(room);
+    } else if (op === 8) {
+      Module._gameQueueRoomMove(0, key, value);
     } else {
       if (op === 3 || op === 6) room.events = room.events.filter(item => item[0] !== 0 || item[1] !== op);
       if (room.events.length < 120) room.events.push([0, op, key, value]);

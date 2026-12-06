@@ -205,7 +205,12 @@ static int32_t androidInput(android_app*,AInputEvent* e){
   }
   char chord=key==AKEYCODE_GRAVE?'`':key>=AKEYCODE_A&&key<=AKEYCODE_Z?char('a'+key-AKEYCODE_A):
    key==AKEYCODE_ENTER||key==AKEYCODE_NUMPAD_ENTER?'\r':key==AKEYCODE_DEL?'\b':key==AKEYCODE_ESCAPE?27:key==AKEYCODE_SPACE?' ':0;
-  return sandboxChordKey(chord,AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN,AKeyEvent_getRepeatCount(e)!=0);
+  if(sandboxChordKey(chord,AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN,AKeyEvent_getRepeatCount(e)!=0))return 1;
+  if(key==AKEYCODE_Q&&screen==Screen::Play){
+   platformGameKey(18,AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN,AKeyEvent_getRepeatCount(e)!=0);
+   return 1;
+  }
+  return 0;
  }
  if(AInputEvent_getType(e)!=AINPUT_EVENT_TYPE_MOTION)return 0;
  int action=AMotionEvent_getAction(e),type=action&AMOTION_EVENT_ACTION_MASK;

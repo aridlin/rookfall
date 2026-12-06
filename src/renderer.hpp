@@ -21,7 +21,7 @@
 using glm::vec2;
 using glm::vec3;
 using glm::mat4;
-static constexpr int tileSize=112,views=16,tiers=4,atlasActors=5,atlasColumns=18,atlasRows=18;
+static constexpr int tileSize=112,views=16,tiers=4,atlasActors=6,atlasColumns=18,atlasRows=22;
 static constexpr int overheadBase=atlasActors*tiers*views,spriteTiles=overheadBase+atlasActors*views;
 static_assert(atlasColumns*atlasRows>=overheadBase&&spriteTiles<512);
 static constexpr float overheadElevation=86.f;
@@ -127,7 +127,7 @@ mat4 hammerPose(vec3 p,float t){
     tool=glm::scale(tool,vec3(appear));
     return tool;
 }
-static constexpr int weaponStyleCount=3;
+static constexpr int weaponStyleCount=4;
 static void appendPosedWeapon(Mesh& mesh,const Mesh& model,const mat4& pose){
  for(auto vertex:model){
   vertex.p=worldAt(pose,vertex.p);mesh.push_back(vertex);
@@ -156,6 +156,12 @@ static Mesh makeHammerTool(int style){
       box(model,{1.38f,0,-.535f},{.64f,.50f,.075f},.88f,8);
       box(model,{1.38f,0,-.578f},{.48f,.33f,.018f},1,6);
       box(model,{1.23f,0,.38f},{.35f,.31f,.13f},.35f,8);
+    }else if(style==3){
+      // A low, rectangular rail weight hangs from a double-yoke handle.
+      box(model,{1.27f,0,-.09f},{.48f,.44f,.56f},.33f,8);
+      box(model,{1.42f,0,-.43f},{.63f,.50f,.14f},.85f,8);
+      box(model,{1.42f,0,-.514f},{.48f,.39f,.026f},1,6);
+      for(float y:{-.23f,.23f})box(model,{1.12f,y,.03f},{.63f,.079f,.36f},.62f,8);
     }else if(style==2){
       // The flared bell and its exposed ribs make the striking end readable at a glance.
       axial(1.38f,-.51f,-.19f,.32f,.14f,.72f,8,12);
@@ -301,12 +307,12 @@ void main(){
   gl_FragDepth=gl_FragCoord.z;
   if(kind==14||kind>=16){
     float sprite=mod(cellId,512.);
-    bool overhead=sprite>=320.;
-    float index=overhead?sprite-320.:sprite;
+    bool overhead=sprite>=384.;
+    float index=overhead?sprite-384.:sprite;
     float columns=overhead?16.:18.;
     vec2 tile=vec2(mod(index,columns),floor(index/columns));
     vec2 pixel=tile+clamp(uv,.001,.999);
-    vec4 texel=overhead?texture(spritesOverhead,pixel/vec2(16,5)):texture(sprites,pixel/vec2(18,18));
+    vec4 texel=overhead?texture(spritesOverhead,pixel/vec2(16,6)):texture(sprites,pixel/vec2(18,22));
     if(texel.r<.5/255.)discard;
     float tone=fractured(texel.r,texel.b,int(cellId)>>9);
     bool dyed=tone>253.5/255.&&tone<254.5/255.;

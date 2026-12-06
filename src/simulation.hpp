@@ -51,6 +51,10 @@ static RivetShot rivetShot;
 static constexpr float rivetFireTime=.22f,rivetWindup=.10f,rivetFlashTime=.13f;
 static Unit units[N]; static Shot shots[P]; static Run g;static unsigned rng;static float spawn,recoil;
 static int arcTarget=-1;
+static float arcAge=0;
+struct BombState {vec2 origin{},target{};float age=-1,cooldown=0;};
+static BombState bomb;
+static constexpr float bombFuse=.48f,bombBlastDuration=.84f;
 static float random01(){rng=rng*1664525u+1013904223u;return (rng>>8)/16777216.f;}
 #include "upgrades.hpp"
 static float cool[weaponKinds]{};
@@ -130,7 +134,7 @@ static float guestMintRate(){return 1.f+.30f*guestBuild.ranks[MintDies];}
 #include "discoveries.hpp"
 #include "landmarks.hpp"
 extern "C" {
-void start(int weapon,unsigned seed,int difficulty=0){runWon=false;marks=0;disabledLoadout=0;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};scooterContact=false;dog={};g={};rivetShot={};arcTarget=-1;rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
+void start(int weapon,unsigned seed,int difficulty=0){runWon=false;marks=0;disabledLoadout=0;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};scooterContact=false;dog={};g={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
  court=Court{};court.seed=seed;drops.clear();dungeon.generateDistrict(seed,court.floor);mint={};trial={};discoveries={};placeMint();placeTrial();placeDiscoveries();placeLandmarks();spawnCount=0;guardTimer=0;echoAt=-1;
  std::fill(ranks,ranks+UpgradeCount,0);std::fill(previousOffers,previousOffers+3,-1);std::fill(offers,offers+3,-1);
  recoil=0;g.hp=6;g.z=0;g.goal=3;g.level=1;g.mode=1;g.phase=5;
@@ -156,14 +160,14 @@ static void advanceFloor(){
  court.seed=court.seed*1664525u+1013904223u;dungeon.generateDistrict(court.seed,court.floor);
  int mintBrass=mint.brass;mint={};mint.brass=mintBrass;trial={};discoveries.opened=0;placeMint();placeTrial();placeDiscoveries();placeLandmarks();
  for(auto &u:units)u={};for(auto &s:shots)s={};
- spool={};rivetShot={};arcTarget=-1;g.x=g.z=0;if(coopActive){
+ spool={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};g.x=g.z=0;if(coopActive){
   resetPartnerPosition();
   GuestFighter fighter;
   const float hp=g.hp>0?g.hp+1:court.maxHP()*.5f;
   g.hp=std::min(hp,float(court.maxHP()));g.mode=1;g.inv=1.3f;g.freeze=0;g.phase=5;
   resetCastle();for(float& v:cool)v=0;
   for(auto& shot:shots)shot={};
-  spool={};rivetShot={};arcTarget=-1;recoil=guardTimer=0;echoAt=-1;callPomeranian();
+  spool={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};recoil=guardTimer=0;echoAt=-1;callPomeranian();
  }
  callPomeranian();g.inv=1.3f;g.freeze=0;g.phase=5;g.mode=1;
  g.hp=std::min(float(court.maxHP()),g.hp>0?g.hp+(hasRelic(AmberVial)?3:1):court.maxHP()*.5f);guardTimer=recoil=0;echoAt=-1;spawn=.9f;
@@ -229,6 +233,45 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
   if(court.issued<court.quota()&&court.captures>=(court.issued+1)*court.capturesPerSeal()){leaveDrop(Loot::Seal,u.x,u.z);++court.issued;}
   if(court.captures%10==0)leaveDrop(Loot::Repair,u.x,u.z);}
 }
+static float bombPeriod(){return 9.f-.55f*std::max(0,ranks[Bomb]-1);}
+static float bombReach(){return 4.0f+.18f*ranks[Bomb];}
+static bool throwBomb(vec2 motion){
+ if(!ranks[Bomb]||g.mode!=1||g.hp<=0||bomb.cooldown>0)return false;
+ const vec2 start(g.x,g.z);
+ const vec2 aim=glm::dot(motion,motion)>.012f?glm::normalize(motion):travelDirection;
+ vec2 end=start;
+ for(int i=1;i<=20;++i){
+  auto next=start+aim*(3.25f*i/20);
+  if(!dungeon.clear(start.x,start.y,next.x,next.y,.10f))break;
+  end=next;
+ }
+ bomb={start,end,0,bombPeriod()};
+ return true;
+}
+static void stepBomb(float dt){
+ bomb.cooldown=std::max(0.f,bomb.cooldown-dt);
+ if(bomb.age<0)return;
+ const float previous=bomb.age;
+ bomb.age+=dt;
+ if(bomb.age>=bombFuse+bombBlastDuration){bomb.age=-1;return;}
+ if(previous>=bombFuse||bomb.age<bombFuse)return;
+ const float radius=bombReach();
+ for(auto& unit:units){
+  if(unit.hp<=0)continue;
+  vec2 gap=vec2(unit.x,unit.z)-bomb.target;
+  const float distance=glm::length(gap);
+  if(distance>=radius||!dungeon.clear(bomb.target.x,bomb.target.y,unit.x,unit.z,.045f))continue;
+  const float strength=1.f-distance/radius;
+  const vec2 push=gap/(distance+.001f);
+  damage(unit,4+int(strength*4)+ranks[Bomb]-1,push.x,push.y,3.8f+4*strength,1.2f+1.5f*strength);
+ }
+ for(int i=0;i<9;++i){
+  const float angle=i*2*Pi/9;
+  const vec2 direction(cosf(angle),sinf(angle));
+  const vec2 point=bomb.target+direction*(.28f+.14f*(i%3));
+  emitBurst(BurstKind::Dust,point.x,.12f,point.y,direction);
+ }
+}
 // A castle aimed into a telegraphed attack checks the first piece in its path.
 static void checkCharge(vec2 before){
  vec2 after(g.x,g.z),path=after-before;float distance=glm::length(path);
@@ -262,10 +305,9 @@ static void checkCharge(vec2 before){
  }
 }
 #include "arsenal.hpp"
-static void attack(int w,float ax,float az,int target){
+static void attack(int w,float ax,float az){
  int lv=weaponRank(w);g.weapon=w;g.dirX=ax;g.dirZ=az;g.phase=w==RivetSlot?rivetFireTime-rivetWindup:0.f;g.serial++;g.heading=atan2f(ax,az);
  if(w==SpoolSlot)castSpool();
- if(w==ArcSlot)arcTarget=target;
  if(w==2){int count=(lv>=3?5:3)+2*ranks[SplitDeck];for(int j=0;j<count;j++){for(auto &s:shots)if(s.life<=0){float a=g.heading+(j-count/2)*(ranks[StraightFlush]?.085f:.20f);s={g.x,g.z,6.6f*sinf(a),6.6f*cosf(a),1.8f,1.f+(lv/2),float(ranks[Piercing]+ranks[StraightFlush]),bankShotUnlocked()?bankReady:0};break;}}}
 }
 static float rivetReach(){return 5.85f+1.5f*ranks[PneumaticBolt];}
@@ -365,13 +407,36 @@ static void moveFighter(float dt,float mx,float mz){
  }
 }
 static float arcReach(){return 4.55f+.35f*ranks[ArcLance];}
-static float arcDuration(){return .96f+.10f*ranks[ArcLance];}
 static constexpr float arcPulseInterval=.20f;
+static bool arcCanReach(int slot){
+ const auto& target=units[slot];
+ if(target.hp<=0||(target.kind==4&&court.hollowKnight()&&target.y>.45f))return false;
+ const vec2 gap(target.x-g.x,target.z-g.z);
+ return glm::dot(gap,gap)<arcReach()*arcReach()&&dungeon.clear(g.x,g.z,target.x,target.z,.04f);
+}
 static bool arcLocked(){
- if(arcTarget<0||arcTarget>=N||g.weapon!=ArcSlot||g.phase>=arcDuration()||g.hp<=0||castleTime>0)return false;
- const auto& target=units[arcTarget];
- return target.hp>0&&std::hypot(target.x-g.x,target.z-g.z)<arcReach()&&
-  dungeon.clear(g.x,g.z,target.x,target.z,.04f);
+ return ranks[ArcLance]&&g.hp>0&&castleTime<=0&&arcTarget>=0&&arcTarget<N&&arcCanReach(arcTarget);
+}
+static int arcDanger(const Unit& unit){
+ if(unit.kind==4)return 7;
+ if(elite(unit))return unit.kind==1?6:5;
+ if(unit.kind==1&&unit.phase<0)return 4;
+ if(unit.burst>0||unit.wind>0)return 3;
+ return unit.kind==2?2:unit.kind==0?0:1;
+}
+static int pickArcTarget(){
+ int best=arcLocked()?arcTarget:-1;
+ int priority=best<0?-1:arcDanger(units[best]);
+ float nearest=100;
+ for(int i=0;i<N;++i){
+  if(units[i].hp<=0)continue;
+  const int danger=arcDanger(units[i]);
+  if(danger<priority||(danger==priority&&best==arcTarget))continue;
+  const float distance=std::hypot(units[i].x-g.x,units[i].z-g.z);
+  if((danger==priority&&distance>=nearest)||!arcCanReach(i))continue;
+  best=i;priority=danger;nearest=distance;
+ }
+ return best;
 }
 static int arcNeighbor(){
  if(!ranks[ArcBridge]||arcTarget<0||arcTarget>=N)return -1;
@@ -387,35 +452,40 @@ static int arcNeighbor(){
  }
  return neighbor;
 }
-static void stepArc(float previous){
- if(!arcLocked()){arcTarget=-1;return;}
+static void stepArc(float dt){
+ if(g.hp<=0||castleTime>0){arcTarget=-1;arcAge=0;return;}
+ const int chosen=pickArcTarget();
+ if(chosen!=arcTarget){arcTarget=chosen;arcAge=0;}
+ if(arcTarget<0)return;
  auto& target=units[arcTarget];
- const vec2 aim(target.x-g.x,target.z-g.z);
- const float distance=glm::length(aim)+.001f;
- g.dirX=aim.x/distance;g.dirZ=aim.y/distance;g.heading=atan2f(aim.x,aim.y);
- const int pulse=int(g.phase/arcPulseInterval);
+ const float previous=arcAge;
+ arcAge+=dt;
+ const int pulse=int(arcAge/arcPulseInterval);
  if(pulse<=int(previous/arcPulseInterval))return;
+ const vec2 aim(target.x-g.x,target.z-g.z);
+ const vec2 heading=aim/(glm::length(aim)+.001f);
  const int neighbor=arcNeighbor();
- damage(target,1+int(ranks[ArcFocus]&&pulse>=3),g.dirX,g.dirZ,0,0,false,true);
- if(neighbor>=0)damage(units[neighbor],1,g.dirX,g.dirZ,0,0,false,true);
+ damage(target,1+int(ranks[ArcFocus]&&pulse>=3),heading.x,heading.y,0,0,false,true);
+ if(neighbor>=0)damage(units[neighbor],1,heading.x,heading.y,0,0,false,true);
+ if(arcAge>10.f)arcAge-=8.f;
 }
-static void stepFighterWeapons(float dt,float nearest,float ax,float az,int nearestUnit){
+static void stepFighterWeapons(float dt,float nearest,float ax,float az){
  float previous=g.phase;g.phase+=dt;
  float recharge=hasRelic(CounterEscapement)&&2*g.hp<=court.maxHP()?1.28f:1.f;
  for(float &v:cool)v-=dt*recharge;
  if(g.weapon==SpoolSlot&&g.serial>0&&previous<spoolCatch)stepSpool(previous,g.phase);
- if(g.weapon==ArcSlot&&arcTarget>=0)stepArc(previous);
- if((g.weapon!=ArcSlot||arcTarget<0)&&g.phase>(ranks[Overclock]&&g.weapon!=SpoolSlot?.55f:.67f)){
+
+ if(g.phase>(ranks[Overclock]&&g.weapon!=SpoolSlot?.55f:.67f)){
   int best=-1;
-  for(int w=0;w<weaponKinds;w++){
+  for(int w=0;w<ArcSlot;w++){
    int lv=weaponRank(w);
-   float range=w==SpoolSlot?spoolReach():w==Cards?6.8f:w==RivetSlot?rivetReach():w==ArcSlot?arcReach():(w==Chair?2.45f:2.5f)+.09f*lv;
-   if(lv>0&&cool[w]<=0&&nearest<range&&(w!=ArcSlot||nearestUnit>=0&&castleTime<=0)&&(best<0||cool[w]<cool[best]))best=w;
+   float range=w==SpoolSlot?spoolReach():w==Cards?6.8f:w==RivetSlot?rivetReach():(w==Chair?2.45f:2.5f)+.09f*lv;
+   if(lv>0&&cool[w]<=0&&nearest<range&&(best<0||cool[w]<cool[best]))best=w;
   }
   if(best>=0){
-   attack(best,ax,az,nearestUnit);
-   constexpr float periods[]={1.62f,1.20f,1.f,1.52f,1.18f,2.4f};
-   cool[best]=clamp((periods[best]+(best==RivetSlot?.24f*ranks[PneumaticBolt]:0.f)-.095f*weaponRank(best)-.14f*ranks[Spring])*(hasRelic(ClockSpring)?.82f:1.f)*(ranks[Overclock]?.83f:1.f),.45f,2.55f);
+   attack(best,ax,az);
+   constexpr float periods[]={1.62f,1.20f,1.f,1.52f,1.18f};
+   cool[best]=clamp((periods[best]+(best==RivetSlot?.24f*ranks[PneumaticBolt]:0.f)-.095f*weaponRank(best)-.14f*ranks[Spring])*(hasRelic(ClockSpring)?.82f:1.f)*(ranks[Overclock]?.83f:1.f),.45f,2.f);
   }
  }
  if(previous<.23f&&g.phase>=.23f&&g.weapon<2){
@@ -428,21 +498,21 @@ static void stepFighterWeapons(float dt,float nearest,float ax,float az,int near
  stepCards(dt);
 }
 static void attackNearest(float dt){
- float nearest=100,ax=0,az=-1;int nearestUnit=-1;
+ float nearest=100,ax=0,az=-1;
  for(const auto& unit:units){
   if(unit.hp<=0)continue;
   float dx=unit.x-g.x,dz=unit.z-g.z,d=std::hypot(dx,dz)+.0001f;
   if(d<8&&d<nearest&&dungeon.clear(unit.x,unit.z,g.x,g.z,.09f)){
-   nearest=d;ax=dx/d;az=dz/d;nearestUnit=int(&unit-units);
+   nearest=d;ax=dx/d;az=dz/d;
   }
  }
- stepFighterWeapons(dt,nearest,ax,az,nearestUnit);
+ stepFighterWeapons(dt,nearest,ax,az);
 }
 extern "C" void tick(float dt,float mx,float mz){
  if(g.mode!=1)return;
  court.hurt=std::max(0.f,court.hurt-dt);court.block=std::max(0.f,court.block-dt);
  court.arrival=std::max(0.f,court.arrival-dt);
- if(!coopActive&&g.freeze>0){g.freeze-=dt;stepTrial(dt);return;}
+ if(!coopActive&&g.freeze>0){g.freeze-=dt;stepBomb(dt);if(ranks[ArcLance])stepArc(dt);stepTrial(dt);return;}
  const bool playerReady=g.hp>0&&g.freeze<=0;
  if(playerReady)prepareFighter(dt);
  g.clock+=dt;g.wave=1+(int)(g.clock/25);spawn-=dt;
@@ -481,13 +551,13 @@ extern "C" void tick(float dt,float mx,float mz){
  stepMint(dt);if(g.mode!=1)return;
  g.inv=clamp(g.inv-dt,0,2);
  if(coopActive)guestRook.inv=clamp(guestRook.inv-dt,0,2);
- float nearest=100,ax=0,az=-1;int nearestUnit=-1;
+ float nearest=100,ax=0,az=-1;
  for(int i=0;i<N;i++){auto &u=units[i];u.dust=clamp(u.dust-dt,0,1);if(u.hp<=0&&u.dead<=0)continue;
  if(u.kind!=4&&(u.y>0||u.vy>0)){u.y+=u.vy*dt;u.vy-=11*dt;if(u.y<=0){u.y=u.vy=0;u.dust=.52f;}}
  float dx=g.x-u.x,dz=g.z-u.z,d=sqrtf_(dx*dx+dz*dz)+.0001f;
  if(u.hp<=0){u.dead-=dt;}else{
  bool sight=g.hp>0&&d<8&&dungeon.clear(u.x,u.z,g.x,g.z,.09f);
- if(sight&&d<nearest){nearest=d;ax=-dx/d;az=-dz/d;nearestUnit=i;}
+ if(sight&&d<nearest){nearest=d;ax=-dx/d;az=-dz/d;}
  vec2 player(g.x,g.z);
  bool targetPartner=false;
  if(coopActive&&guestRook.hp>0){
@@ -557,9 +627,26 @@ extern "C" void tick(float dt,float mx,float mz){
  if(u.stun>0||u.hp<=0){float drag=1/(1+dt*4.4f);u.vx*=drag;u.vz*=drag;}
  }
  if(coopActive&&g.hp<=0&&guestRook.hp<=0){g.mode=3;return;}
- if(playerReady&&g.hp>0)stepFighterWeapons(dt,nearest,ax,az,nearestUnit);
- if(guestReady&&guestRook.hp>0){GuestFighter fighter;attackNearest(dt);}
+ if(playerReady&&g.hp>0)stepFighterWeapons(dt,nearest,ax,az);
+ stepBomb(dt);
+ if(ranks[ArcLance])stepArc(dt);
+ if(coopActive){
+  GuestFighter fighter;
+  if(guestReady&&g.hp>0)attackNearest(dt);
+  stepBomb(dt);
+  if(ranks[ArcLance])stepArc(dt);
+ }
  stepTrial(dt);
+ if(networkCoop){
+  if(g.hp>0&&g.xp>=g.goal&&g.freeze<=0&&!onlineDrafts[0].pending){
+   draft();onlineDrafts[0].pending=true;++onlineDrafts[0].revision;
+  }
+  if(guestRook.hp>0&&guestRook.xp>=guestRook.goal&&guestRook.freeze<=0&&!onlineDrafts[1].pending){
+   GuestFighter fighter;
+   draft();onlineDrafts[1].pending=true;++onlineDrafts[1].revision;
+  }
+  return;
+ }
  coopDraftSeat=0;
  if(g.hp>0&&g.xp>=g.goal&&g.freeze<=0){draft();g.mode=2;}
  else if(coopActive&&guestRook.hp>0&&guestRook.xp>=guestRook.goal&&guestRook.freeze<=0){

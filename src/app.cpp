@@ -26,6 +26,10 @@ static void chooseLineMusic();
 #include "soundtrack.hpp"
 void savePrefs();
 static void animateRoomGuest(float elapsed);
+static void updateRoomView(float elapsed);
+static void requestRoomCastle();
+static void toggleRoomSettings();
+static void restoreRoomWorkshop();
 #ifndef __EMSCRIPTEN__
 static void nativeCloudChanged();
 #endif
@@ -90,6 +94,19 @@ static constexpr float draftImpact=.19f,draftTravel=.14f;
 static constexpr float draftEntry(int slot){return draftImpact+.022f+slot*.068f;}
 static bool competitive(Screen at){return at==Screen::Duel||at==Screen::CheckerBattle;}
 static bool pairedControls(){return competitive(screen)||(screen==Screen::Play&&coopActive);}
+static bool roomDraftControl=false,roomDraftDeferred=false;
+static bool roomSettingsControl=false,roomSettingsLeave=false;
+static Screen roomSettingsView=Screen::Play;
+static int roomSettingsFocus=0,roomSettingsList=-1;
+static bool roomSettingsOpen(){return onlineMatch()&&roomSettingsView!=Screen::Play;}
+
+static int displayedDraftRevision=-1;
+static float roomDraftAge=0;
+static bool roomDraftPending(){
+ return onlineMatch()&&networkCoop&&screen==Screen::Play&&onlineDrafts[onlineSeat].pending&&
+  (onlineSeat==0?g.hp:guestRook.hp)>0;
+}
+static bool roomDraftVisible(){return roomDraftPending()&&!roomDraftDeferred;}
 static bool draftScreen(){return screen==Screen::Upgrade||screen==Screen::Promotion;}
 static float pickedPulse=0,castleReadyPulse=0;
 static const char* pickedName=nullptr;
@@ -114,7 +131,7 @@ static constexpr Accent accents[]={
  {0x147f64,"JADE"},{0x626e80,"SLATE"}
 };
 static constexpr int accentCount=sizeof accents/sizeof accents[0];
-static constexpr const char* names[]={"PNEUMATIC HAMMER","STEEL CHAIR","THROWING CARDS","STEEL YO-YO","RIVET GUN","ARC LANCE"};
+static constexpr const char* names[]={"PNEUMATIC HAMMER","STEEL CHAIR","THROWING CARDS","STEEL YO-YO","RIVET GUN","ARC LANCE","BOMB"};
 static int fw=960,fh=540;
 static float bottomInsetPx=0;
 static float uw=480,uh=270,accumulator=0,flashAge=10,landWait=0,menuTime=0;
@@ -147,7 +164,9 @@ static void toggleGraph(){
 struct Button{float x,y,w,h;int id;};
 static std::vector<Button> buttons;
 static int hovered=-1, pointerPress=-1, keyPress=-1;
-static void clearInput(){renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};stick={};mouseAim={};dragging=false;roomLocalTouch={};roomLocalDirections={};}
+static float lastBombTap=-10,lastBombSpace=-10,lastPartnerBombSpace=-10;
+static vec2 lastBombTapAt{};
+static void clearInput(){lastBombTap=lastBombSpace=lastPartnerBombSpace=-10;renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};stick={};mouseAim={};dragging=false;roomLocalTouch={};roomLocalDirections={};}
 static void refreshSoundtrack(bool focusedWindow=true){
  bool playing=screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Upgrade||
               screen==Screen::Promotion||(screen==Screen::Settings&&previewSoundtrack);
@@ -158,8 +177,27 @@ static void refreshSoundtrack(bool focusedWindow=true){
  int track=shop?shopTrack:lineScreen&&lineMusicActive&&lineMusicAvailable()?lineTrack:soundtrack;
  setSoundtrack(track,focusedWindow&&sound&&playing&&track>0);
 }
+struct RoomSettingsScope {
+ Screen actual=screen,parent=settingsParent;
+ int previousFocus=focused,previousList=settingsList;
+ RoomSettingsScope(){
+  roomSettingsControl=true;screen=roomSettingsView;settingsParent=Screen::Play;
+  focused=roomSettingsFocus;settingsList=roomSettingsList;
+ }
+ ~RoomSettingsScope(){
+  roomSettingsView=screen;roomSettingsFocus=focused;roomSettingsList=settingsList;
+  roomSettingsControl=false;screen=actual;settingsParent=parent;
+  focused=previousFocus;settingsList=previousList;
+  if(roomSettingsLeave){roomSettingsLeave=false;closeRoom();}
+  else if(roomSettingsView==Screen::Play)refreshSoundtrack();
+ }
+};
 static void show(Screen next,int focus=0){
- if(next==Screen::Promotion)coopDraftSeat=0;
+ if(roomSettingsControl){
+  screen=next;focused=focus;settingsList=-1;previewSoundtrack=false;
+  hovered=pointerPress=keyPress=-1;renderRequested=true;return;
+ }
+ if(next==Screen::Promotion){coopDraftSeat=0;onlineRoyalPicked=0;}
  worldUploadNeeded=true;screen=next;selectBanish=false;screenAge=0;shopPulse=redrawPulse=0;focused=focus;
  settingsList=-1;previewSoundtrack=false;buttons.clear();clearInput();accumulator=0;
  if(next==Screen::Play){
@@ -283,7 +321,11 @@ static void beginRun(){
  }
  cardCueWait=pickedPulse=castleReadyPulse=0;
  dodgeLesson={};upgradeFit={};start(starting,onlineMatch()?onlineSeed:runSeed(),selectedDifficulty);
- if(!onlineMatch())applyStartingStock();
+ if(!onlineMatch()){
+  applyStartingStock();
+  if(coopActive){GuestFighter fighter;applyStartingStock();}
+ }
+ if(networkCoop)restoreRoomWorkshop();
  if(coopActive&&!onlineMatch())coopSkins={equippedRook(),1};
  if(!sandboxRun&&!coopActive){
   Profile next=profile;next.claimed=0;
@@ -385,11 +427,58 @@ static void buyCoopCounterItem(int seat,int item,int shelf){
  if(buyCounterItem(item,shelf)&&sound)playClip(MintCashCue,.68f);
  renderRequested=worldUploadNeeded=true;
 }
+static bool onlineRoyalReady(){
+ return networkCoop&&onlineSeat>=0&&(onlineRoyalPicked&(1u<<onlineSeat))==0;
+}
+static void chooseOnlineDraft(int seat,int code,int revision){
+ if(!networkCoop||screen!=Screen::Play||seat<0||seat>1)return;
+ auto& current=onlineDrafts[seat];
+ if(!current.pending||current.revision!=revision)return;
+ GuestFighter fighter(seat==1);
+ if(g.hp<=0)return;
+ if(code==3){draft();++current.revision;return;}
+ if(code>=4&&code<=6){
+  const int slot=code-4;
+  if(offers[slot]<0||offers[slot]==Recovery||banishesLeft()==0)return;
+  banishedUpgrades.set(offers[slot]);draft(slot);++current.revision;return;
+ }
+ if(code<0||code>=3||offers[code]<0)return;
+ g.mode=2;pick(code);
+ if(g.mode==1){
+  current.pending=false;
+  if(sound&&onlineSeat==seat)playClip(DraftLockCue,.80f);
+ }else g.mode=1;
+}
+static void chooseOnlineRoyal(int seat,int id){
+ if(!networkCoop||screen!=Screen::Promotion||id<0||id>=3||(onlineRoyalPicked&(1u<<seat)))return;
+ {GuestFighter fighter(seat==1);applyRoyalRelic(relicOffer(court.seed,id));}
+ onlineRoyalPicked|=1u<<seat;renderRequested=true;
+ if(sound&&onlineSeat==seat)playClip(DraftLockCue,.80f);
+ if(onlineRoyalPicked==3)irisCut([]{
+  leaveRoyalDraft();
+  if(g.mode==counterMode){counterSelection=counterShelf=0;show(Screen::Counter);}
+  else{castleReadyPulse=0;rig.reset();flashAge=10;runIris=false;show(Screen::Play);}
+ });
+}
 static void invoke(int id){
+ if(roomDraftPending()&&id==79){roomDraftDeferred=false;renderRequested=true;return;}
+ if(roomDraftControl){
+  if(id==78){roomDraftDeferred=true;selectBanish=false;renderRequested=true;return;}
+  if(id==4){selectBanish=!selectBanish;renderRequested=true;return;}
+  if(id>=0&&id<4&&(!selectBanish||id<3)){
+   sendRoomInput(9,selectBanish?id+4:id,onlineDrafts[onlineSeat].revision);
+   selectBanish=false;
+  }
+  return;
+ }
  if(trailerTake&&!(screen==Screen::Play&&id==1))return;
- if(onlineMatch()&&!applyingOnlineFrame){
+ if(roomSettingsControl){
+  if(screen==Screen::Settings&&id==cloudSetting){roomSettingsLeave=true;return;}
+ }
+ if(onlineMatch()&&!applyingOnlineFrame&&!roomSettingsControl){
+  if(screen==Screen::Play&&id==0){toggleRoomSettings();return;}
   if(coopChoiceScreen()){
-   if(onlineSeat==coopDraftSeat&&id>=0&&id<=(screen==Screen::Upgrade?4:2))sendRoomInput(2,id,0);
+   if(onlineRoyalReady()&&id>=0&&id<3)sendRoomInput(2,id,0);
    return;
   }
   if(coopActive&&screen==Screen::Counter&&id!=6&&id!=7){
@@ -399,7 +488,8 @@ static void invoke(int id){
    renderRequested=true;
    return;
   }
-  if(onlineSeat==1&&screen==Screen::Play&&id>=2&&id<=4){sendRoomInput(2,id,0);return;}
+  if(onlineSeat==1&&screen==Screen::Play&&((id>=2&&id<=4)||id==75)){sendRoomInput(2,id,0);return;}
+  if(networkCoop&&screen==Screen::Play&&id==1){requestRoomCastle();return;}
   if(onlineSeat==1&&screen==Screen::Play&&id==1){
    sendRoomInput(1,17,1);sendRoomInput(1,17,0);return;
   }
@@ -674,6 +764,10 @@ static void invoke(int id){
  case Screen::Play:
   if(id==0)pauseRun();
   else if(id==1)castle(stick);
+  else if(id==75){
+   vec2 aim=guestFighterActive?partnerMove:stick+vec2(float(keys[1])-keys[0],float(keys[3])-keys[2]);
+   if(throwBomb(aim)&&sound)playClip(CardCut,.47f);
+  }
   else if(id==2&&beginTrial()){if(sound)playClip(Bass,.55f);checkpoint();}
   else if(id==3){
    int health=int(g.hp),xp=int(g.xp);
@@ -704,6 +798,11 @@ static void invoke(int id){
  }
 }
 #include "debug_console.hpp"
+static bool doubleBombPress(float& previous,bool ready){
+ const bool doublePress=ready&&screenAge-previous<=.30f;
+ previous=doublePress?-10.f:screenAge;
+ return doublePress;
+}
 static void inputKey(int k,bool down,bool repeat){
  if(debugConsoleOpen)return;
  if(trailerTake){
@@ -745,9 +844,18 @@ static void inputKey(int k,bool down,bool repeat){
  if(screen==Screen::Play){
   if(k<4)keys[k]=down;
   if(coopActive&&k>=13&&k<=16)partnerKeys[k-13]=down;
-  if(coopActive&&k==17&&down&&!repeat)partnerDash=true;
-  if(k==4&&down&&!repeat)castle({float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y});
+  if(coopActive&&k==17&&down&&!repeat){
+   if(doubleBombPress(lastPartnerBombSpace,guestBuild.ranks[Bomb]&&guestBuild.bomb.cooldown<=0)){
+    GuestFighter fighter;
+    if(throwBomb(partnerMove)&&sound)playClip(CardCut,.47f);
+   }else partnerDash=true;
+  }
+  if(k==4&&down&&!repeat){
+   if(doubleBombPress(lastBombSpace,ranks[Bomb]&&bomb.cooldown<=0))invoke(75);
+   else castle({float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y});
+  }
   if(k==5&&down&&!repeat)pauseRun();
+  if(k==18&&down&&!repeat)invoke(75);
   if(k==12&&down&&!repeat&&g.hp>0)invoke(nearTrial()?2:nearDiscovery()>=0?4:3);
   return;
  }
@@ -851,6 +959,7 @@ static void pointer(int phase,float nx,float ny,bool finger){
  touch|=finger;
  if(phase==4){
   if(screen==Screen::Play&&dragging){
+   if(networkCoop){requestRoomCastle();return;}
    if(onlineMatch()&&onlineSeat==1){sendRoomInput(1,17,1);sendRoomInput(1,17,0);return;}
    if(onlineMatch())invoke(1);else castle(stick);
   }
@@ -883,6 +992,11 @@ static void pointer(int phase,float nx,float ny,bool finger){
   if(dragging){vec2 d=(p-anchor)/22.f;float len=glm::length(d);stick=len>1?d/len:d;}
  }else{
   int id=pointerPress;pointerPress=-1;hovered=finger||phase!=2?-1:target;
+  if(phase==2&&finger&&screen==Screen::Play&&id<0&&target<0&&dragging&&
+     glm::distance(p,anchor)<5.f&&(onlineSeat==1?guestBuild.ranks[Bomb]:ranks[Bomb])){
+   if(screenAge-lastBombTap<.32f&&glm::distance(p,lastBombTapAt)<14.f){invoke(75);lastBombTap=-10;}
+   else{lastBombTap=screenAge;lastBombTapAt=p;}
+  }
   dragging=false;stick={};
   if(phase==2&&screen==Screen::Play&&id==1){
    vec2 aim=p-anchor;
@@ -984,10 +1098,12 @@ static void tickFrame(float elapsed){
   bool castleWasCharging=(onlineSeat==1?guestBuild.castleCooldown:castleCooldown)>0.f;
   float guestSwing=guestRook.swing,guestSerial=guestRook.serial;
   int guestHits=guestBuild.hits,doorCue=enemyDoorSound;
+  const float beforeBomb=onlineSeat==1?guestBuild.bomb.age:bomb.age;
   if(coopActive)partnerMove=partnerStick+vec2(float(partnerKeys[1])-partnerKeys[0],float(partnerKeys[3])-partnerKeys[2]);
   if(sandboxRun&&sandboxInvincible)g.inv=std::max(g.inv,.1f);
   ageBursts(step);
   tick(step,float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y);
+  if(sound&&beforeBomb>=0&&beforeBomb<bombFuse&&(onlineSeat==1?guestBuild.bomb.age:bomb.age)>=bombFuse)playClip(HammerDrive,.90f);
   if(sound&&enemyDoorSound>doorCue&&std::any_of(enemyDoors.begin(),enemyDoors.end(),[](const EnemyDoor& door){
    return door.queued>0&&glm::distance(door.wall,cameraRook())<8.f;
   }))playClip(Reel,.28f);
@@ -1045,8 +1161,6 @@ static void tickFrame(float elapsed){
    if(rivetShot.count)playClip(RivetHitCue,.60f);
   }
   if(serial!=g.serial&&g.weapon==Cards&&sound)playClip(CardCut,.72f);
-  if(sound&&((onlineSeat!=1&&serial!=g.serial&&g.weapon==ArcSlot)||
-     (onlineSeat==1&&guestSerial!=guestRook.serial&&guestRook.weapon==ArcSlot)))playClip(Reel,.35f);
   if(swing!=g.swing){
    flashAge=0;if(!coopActive||onlineSeat!=1)resetHit();hammerImpact=g.weapon==Hammer;
    if(sound)playClip(hammerImpact?HammerDrive:ChairClang,.72f);
@@ -1055,12 +1169,15 @@ static void tickFrame(float elapsed){
    emitBurst(BurstKind::Dust,units[i].x,.075f,units[i].z);
    if(sound)playClip(Landing,.39f);landWait=.12f;
   }
-  const unsigned previousFootfall=rig.footfalls();
-  rig.step(step,accessibilityMode);
-  rig.pullLook(step,float(fw)/fh,mouseLook?mouseAim:vec2(0));worldUploadNeeded=true;
-  const unsigned footfall=rig.footfalls();
-  if(sound&&footfall!=previousFootfall)
-   playClip(footfall%2?CeilingTing:CeilingTingAlt,.11f*(.68f+.32f*rig.legPresence));
+  if(!networkCoop){
+   const unsigned previousFootfall=rig.footfalls();
+   rig.step(step,accessibilityMode);
+   rig.pullLook(step,float(fw)/fh,mouseLook?mouseAim:vec2(0));
+   const unsigned footfall=rig.footfalls();
+   if(sound&&footfall!=previousFootfall)
+    playClip(footfall%2?CeilingTing:CeilingTingAlt,.11f*(.68f+.32f*rig.legPresence));
+  }
+  worldUploadNeeded=true;
   if(g.mode==6){checkpoint();irisCut(openArbiter,.16f);break;}
   if(g.mode==5){show(Screen::Promotion);checkpoint();}
   if(g.mode==7){
@@ -1378,6 +1495,7 @@ static void drawCards(bool upload){
 #include "tutorial_art.hpp"
 #include "reinforcement_art.hpp"
 #include "arc_art.hpp"
+#include "bomb_art.hpp"
 static float cooldownFill(float remaining,float period){
  return std::clamp(1.f-remaining/period,0.f,1.f);
 }
@@ -1401,9 +1519,11 @@ static void cooldownRing(Mesh& mesh,vec3 p,float radius,float fill,int ink){
 }
 static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,bool second){
  const bool local=!coopActive||second==(onlineSeat==1);
- vec2 center=second&&onlineSeat==1&&roomPartnerVisualReady&&screen==Screen::Play?roomPartnerVisual:vec2(g.x,g.z);
+ const bool predicted=local&&networkCoop&&roomPartnerVisualReady&&screen==Screen::Play;
+ vec2 center=predicted?roomPartnerVisual:!local&&networkCoop&&roomRemoteVisualReady&&screen==Screen::Play?roomRemoteVisual:vec2(g.x,g.z);
  vec3 p(center.x,0,center.y);
  float phase=g.phase,load=g.serial>0&&phase<.23f?sinf(Pi*phase/.23f):0;
+ if(bomb.age>=0)drawBombAttack(m,eye,view);
  if(!view.containsSphere(p+vec3(0,.8f,0),3.7f)&&!local)return;
  contact(m,p+vec3(0,.01,0),.55f);
  if(coopActive)ring(m,p+vec3(0,.026f,0),.49f,.035f,0,2*Pi,1,second?6:7);
@@ -1421,8 +1541,9 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
   vec2 heading=scooterDirection(scooter.yaw);
   rider+=vec3(-heading.x*.25f,.31f,-heading.y*.25f);
  }
- piece(actorSprites,rider,eye,ridingScooter()?scooter.yaw:g.heading,2,PieceSize::Rook,g.hp<=0?1.12f:-.12f*load,
-       !accessibilityMode&&court.hurt>.48f?21:rookMaterial(coopActive?coopSkins[second]:equippedRook()),fractureStage(g.hp,float(court.maxHP())));
+ const int rookLook=coopActive?coopSkins[second]:equippedRook();
+ piece(actorSprites,rider,eye,predicted?roomLocalHeading:ridingScooter()?scooter.yaw:g.heading,rookActor(rookLook),PieceSize::Rook,g.hp<=0?1.12f:-.12f*load,
+       !accessibilityMode&&court.hurt>.48f?21:rookMaterial(rookLook),fractureStage(g.hp,float(court.maxHP())));
  if(local){rookOutline.assign(actorSprites.end()-6,actorSprites.end());for(auto &v:rookOutline)v.kind=20;}
  if(kikoActive()){
   vec3 companion(dog.position.x,.012f,dog.position.y);
@@ -1443,7 +1564,7 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
  }
  if(echoAt>=0)ring(m,{echoX,.026f,echoZ},1.6f-3.1f*echoAt,.045f,0,2*Pi,1,6);
  if(g.serial>0&&g.weapon==SpoolSlot&&phase<spoolCatch)drawSpool(m);
- if(g.weapon==ArcSlot&&g.serial>0&&phase<arcDuration())drawArcAttack(m,p,eye);
+ if(arcLocked())drawArcAttack(m,p,eye);
  if(g.serial>0&&g.weapon==RivetSlot&&phase<.43f){
   vec3 direction(g.dirX,0,g.dirZ),side(-g.dirZ,0,g.dirX);
   bool fired=rivetShot.serial==unsigned(g.serial);
@@ -1694,7 +1815,7 @@ static float coverScan(){
 static void coverRook(float cx,float cy,float size){
  // Reuse the game's azimuth/elevation atlas as a printed cover illustration.
  float x=cx-size/2,y=cy-size/2;
- quad(ui,{x,y,0},{x+size,y,0},{x+size,y+size,0},{x,y+size,0},(2*tiers+1)*16+coverView(),rookMaterial(equippedRook()));
+ quad(ui,{x,y,0},{x+size,y,0},{x+size,y+size,0},{x,y+size,0},(rookActor(equippedRook())*tiers+1)*16+coverView(),rookMaterial(equippedRook()));
  vec2 uv[6]={{0,0},{1,0},{1,1},{0,0},{1,1},{0,1}};
  for(int j=0;j<6;j++)ui[ui.size()-6+j].setSpriteCorner(uv[j]);
 }
@@ -2028,8 +2149,13 @@ static void panel(){
   option(accessibilitySetting,"ACCESSIBILITY");
   option(darkSetting,darkMode?"DARK MODE / ON":"DARK MODE / OFF");
   option(mouseLookSetting,mouseLook?"MOUSE LOOK / ON":"MOUSE LOOK / OFF");
-  if(supportsRooms)option(cloudSetting,"CLOUD SAVE");
-  option(settingsBack,"BACK");
+  if(roomSettingsControl){
+   option(cloudSetting,"LEAVE ROOM");
+   option(settingsBack,"BACK");
+  }else{
+   if(supportsRooms)option(cloudSetting,"CLOUD SAVE");
+   option(settingsBack,"BACK");
+  }
   if(settingsList>=0)settingsDropdown(x+10,y+37+settingsStep*settingsList,w-20);
  }else if(screen==Screen::Promotion||screen==Screen::Upgrade){
   struct RoyalFlash{float x,y,age;int slot;};
@@ -2060,9 +2186,9 @@ static void panel(){
    float stampX=cardX+w-12-stampWidth;
    rect(stampX,faceY+4,stampWidth,9,rarity==Rarity::Standard?black:red);
    label(stampX+2,faceY+6,tierInk,.59f,paper);
-   if(!touch&&(royal||!ownedStock(BrassRatingStock)||onlineMatch())){char digit[]={char('1'+i),0};label(cardX+w-18,faceY+20,digit,.64f,black);}
+   if(!touch&&(royal||!ownedStock(BrassRatingStock))){char digit[]={char('1'+i),0};label(cardX+w-18,faceY+20,digit,.64f,black);}
    int competing=royal?-1:competingUpgrade(id);
-   bool rated=!royal&&ownedStock(BrassRatingStock)&&!onlineMatch();
+   bool rated=!royal&&ownedStock(BrassRatingStock);
    float detailWidth=w-(rated?86:59);
    fitLabel(cardX+37,faceY+4,stampX-cardX-41,s,.91f,black);
    fitLabel(cardX+37,faceY+(competing<0?19:14),detailWidth,royal?relics[id].detail:detailOf(id),.74f,black);
@@ -2399,6 +2525,11 @@ static void hud(){
    rect(gx,cy+14,45,3,paper);
    rect(gx+1,cy+14,43*cooldownFill(guardTimer,guardPeriod()),2,red);
   }
+  if(ranks[Bomb]){
+   const float bx=cx+(touch?-51.f:52.f)*(guardEquipped()?2.f:1.f);
+   rect(bx,cy,45,17,black);label(bx+4,cy+4,touch?"BOMB":"Q / BOMB",.86f,paper);
+   rect(bx,cy+14,45*cooldownFill(bomb.cooldown,bombPeriod()),3,red);
+  }
  }
  for(float side:{0.f,1.f}){float x=side?uw-9:8;
   rect(x-(side?8:0),bottom-8,9,1,black);rect(x,bottom-15,1,8,black);}
@@ -2505,13 +2636,32 @@ static void render(){
   GuestFighter fighter(coopActive&&screen==Screen::Upgrade&&coopDraftSeat==1);
   panel();
   if(coopChoiceScreen()){
-   const bool waiting=onlineMatch()&&onlineSeat!=coopDraftSeat;
+   const bool waiting=networkCoop?!onlineRoyalReady():onlineMatch()&&onlineSeat!=coopDraftSeat;
    const char* text=waiting?"WAITING FOR OTHER ROOK":screen==Screen::Promotion?
-    (coopDraftSeat==0?"PLAYER 1 ROYAL RELIC":"PLAYER 2 ROYAL RELIC"):
+    ((networkCoop?onlineSeat:coopDraftSeat)==0?"PLAYER 1 ROYAL RELIC":"PLAYER 2 ROYAL RELIC"):
     (coopDraftSeat==0?"PLAYER 1 UPGRADE":"PLAYER 2 UPGRADE");
    rect((uw-156)*.5f,6,156,15,black);label((uw-144)*.5f,10,text,.90f,paper);
    if(waiting)buttons.clear();
   }
+ }
+ if(networkCoop&&!roomLoadoutReady()){
+  const float x=(uw-125)*.5f,y=uh*.5f-9;
+  rect(x,y,125,18,black);label(x+7,y+6,"SYNCING WORKSHOP GEAR",.9f,paper);
+ }
+ if(roomSettingsOpen()){
+  buttons.clear();
+  RoomSettingsScope settings;
+  panel();
+ }else if(roomDraftVisible()){
+  buttons.clear();
+  GuestFighter fighter(onlineSeat==1);
+  const float age=screenAge;
+  screen=Screen::Upgrade;screenAge=roomDraftAge;
+  panel();cutToCards(screenAge);
+  if(touch)button(78,(uw-74)*.5f,uh-23,74,"LATER");
+  screen=Screen::Play;screenAge=age;
+ }else if(roomDraftPending()){
+  button(79,uw*.5f-54,52,108,touch?"UPGRADE READY":"E / CHOOSE UPGRADE");
  }
  if(screen==Screen::Puzzle&&irisDuration==0)irisOpen({uw*.5f,uh*.5f},arbiter.boardAge/.34f);
  else if(screen==Screen::Play&&runIris)irisOpen({uw*.5f,uh*.60f},screenAge/.41f);
@@ -2544,6 +2694,7 @@ static bool runFrame(float elapsed){
  float oldScan=onTitle?coverScan():-1.f;
  if(!onlineMatch())tickFrame(elapsed);
  else if(onlineSeat==1)animateRoomGuest(elapsed);
+ if(onlineMatch())updateRoomView(elapsed);
  const bool live=brassPartyAge>=0||screen==Screen::Play||screen==Screen::Intro||screen==Screen::Selfie||screen==Screen::Skins||(screen==Screen::Index&&indexTab==3)||competitive(screen)||(screen==Screen::Counter&&!accessibilityMode)||awardRead<awardWrite
   ||(screen==Screen::Puzzle&&(checkerThrow.active||arbiter.turn!=ArbiterTurn::White||arbiter.markAge>0||arbiter.hintNotice>0||arbiter.moveAge<.21f||arbiter.boardAge<.42f))
   ||(onTitle&&(oldView!=coverView()||oldScan!=coverScan()));

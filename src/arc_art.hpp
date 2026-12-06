@@ -10,10 +10,13 @@ static vec3 drawArcTool(Mesh& mesh,vec3 grip,vec3 forward,int style){
   float x=-.23f+i*.12f;
   limb(mesh,pose,{x,0,0},{x+.026f,0,0},.152f,.152f,1,i%2?7:6,7);
  }
- float spread=style==1?.24f:.14f;
+ float spread=style>=3?.29f:style==1?.24f:.14f;
  for(float sign:{-1.f,1.f}){
   limb(mesh,pose,{.27f,0,sign*.08f},{.65f,.015f,sign*spread},.047f,.038f,.74f,8,6);
   limb(mesh,pose,{.65f,.015f,sign*spread},{.84f,0,sign*.055f},.038f,.027f,1,6,6);
+ }
+ if(style==3){
+  for(float side:{-.29f,.29f})limb(mesh,pose,{.55f,-.07f,side},{.55f,.13f,side},.073f,.073f,.82f,8,7);
  }
  if(style==2){
   b(mesh,pose,{.44f,0,0},{.29f,.30f,.29f},.30f,8);
@@ -36,15 +39,15 @@ static void arcRibbon(Mesh& mesh,vec3 start,vec3 end,vec3 eye,float age,float wi
  }
 }
 static void drawArcAttack(Mesh& mesh,vec3 position,vec3 eye){
- vec3 aim(g.dirX,0,g.dirZ);
- vec3 tip=drawArcTool(mesh,position+vec3(0,.63f,0)+aim*.06f,aim,equippedWeapon(ArcSlot));
- if(!arcLocked())return;
  const auto& target=units[arcTarget];
  vec3 hit(target.x,.63f+target.y,target.z);
- arcRibbon(mesh,tip,hit,eye,g.phase,.031f);
+ vec3 aim=glm::normalize(vec3(hit.x-position.x,0,hit.z-position.z)+vec3(.0001f,0,0));
+ vec3 side(-aim.z,0,aim.x);
+ vec3 tip=drawArcTool(mesh,position+vec3(0,.63f,0)+side*.38f+aim*.06f,aim,equippedWeapon(ArcSlot));
+ arcRibbon(mesh,tip,hit,eye,arcAge,.031f);
  int neighbor=arcNeighbor();
  if(neighbor>=0){
   const auto& other=units[neighbor];
-  arcRibbon(mesh,hit,{other.x,.63f+other.y,other.z},eye,g.phase+.07f,.022f);
+  arcRibbon(mesh,hit,{other.x,.63f+other.y,other.z},eye,arcAge+.07f,.022f);
  }
 }

@@ -198,6 +198,8 @@ EMSCRIPTEN_KEEPALIVE int gameScreen(){return int(screen);}
 EMSCRIPTEN_KEEPALIVE void gameRoomStatus(int status,int code){roomStateChanged(status,code);}
 EMSCRIPTEN_KEEPALIVE void gameRoomStart(int seat,int mode,unsigned seed){startRoomGame(seat,mode,seed);}
 EMSCRIPTEN_KEEPALIVE void gameRoomAction(int seat,int operation,int code,int value){applyRoomAction(seat,operation,code,value);}
+EMSCRIPTEN_KEEPALIVE void gameQueueRoomMove(int seat,int sequence,int packed){queueRoomMovement(seat,sequence,packed);}
+EMSCRIPTEN_KEEPALIVE double gamePopRoomMove(int seat){return seat>=0&&seat<2?popRoomMovement(seat):0;}
 EMSCRIPTEN_KEEPALIVE void gameRoomTick(){tickRoomGame();}
 EMSCRIPTEN_KEEPALIVE void gameRoomBufferAction(int seat,int operation,int code,int value){
  if(roomFrameActions.size()<30)roomFrameActions.push_back({seat,operation,code,value});
@@ -217,6 +219,13 @@ EMSCRIPTEN_KEEPALIVE float gameValue(int i){
   return goal?(i==18?goal->x:goal->z):(i==18?g.x:g.z);
  }
  if(i>=20&&i<23)return offers[i-20];
+ if(i==40)return cameraRook().x;
+ if(i==41)return cameraRook().y;
+ if(i==42)return float(confirmedMove[0]);
+ if(i==43)return float(confirmedMove[1]);
+ if(i==44)return float(onlineDrafts[0].pending)+2.f*float(onlineDrafts[1].pending);
+ if(i==45)return roomSettingsOpen();
+ if(i==46)return roomLoadouts;
  if(i>=33&&i<=39){
   switch(i){case 33:return guestRook.x;case 34:return guestRook.z;case 35:return guestRook.hp;
    case 36:return guestRook.level;case 37:return coopSkins[0];case 38:return coopSkins[1];
@@ -248,7 +257,7 @@ EM_JS(void,bindInput,(),{
   const paired={ArrowLeft:13,ArrowRight:14,ArrowUp:15,ArrowDown:16,ShiftRight:17,KeyQ:18,Enter:19,KeyL:20,KeyR:21,KeyO:22};
   const soloActions={KeyQ:18,KeyR:21};
   const action=_gamePairedControls()&&e.code in paired?paired[e.code]:
-   _gameOnline()&&e.code in soloActions?soloActions[e.code]:codes[e.code];
+   e.code in soloActions?soloActions[e.code]:codes[e.code];
   if(action!==undefined){e.preventDefault();_gameKey(action,name==='keydown',e.repeat);}
  });
  for(let [n,event] of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'].entries()){
@@ -658,7 +667,7 @@ int main(int argc,char** argv){
      sym==SDLK_RETURN||sym==SDLK_KP_ENTER?'\r':sym==SDLK_BACKSPACE?'\b':sym==SDLK_ESCAPE?27:sym==SDLK_SPACE?' ':0;
     if(sandboxChordKey(chord,e.type==SDL_KEYDOWN,e.key.repeat))continue;
     if(sym==SDLK_F11&&e.type==SDL_KEYDOWN&&!e.key.repeat){borderless=!borderless;renderRequested=true;}
-    switch(sym){case SDLK_e:k=12;break;case SDLK_h:k=11;break;case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
+    switch(sym){case SDLK_e:k=12;break;case SDLK_q:k=18;break;case SDLK_h:k=11;break;case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
     case SDLK_w:case SDLK_UP:k=2;break;case SDLK_s:case SDLK_DOWN:k=3;break;case SDLK_SPACE:case SDLK_RETURN:k=4;break;
     case SDLK_ESCAPE:case SDLK_p:k=5;break;case SDLK_1:case SDLK_2:case SDLK_3:k=6+sym-SDLK_1;break;}
     if(pairedControls()&&!onlineMatch()){

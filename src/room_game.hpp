@@ -2,19 +2,23 @@
 #include <deque>
 
 using RoomAction=std::array<int,4>;
+#include "room_prediction.hpp"
 static std::deque<std::vector<RoomAction>> roomReplay;
 static std::vector<RoomAction> roomFrameActions;
 static float roomReplayClock=0;
 static bool roomSecondTick=false;
 static void resetRoomPresentation(){
+ resetRoomMotion();
  roomReplay.clear();roomFrameActions.clear();roomReplayClock=0;roomSecondTick=false;
  roomPartnerVisualReady=false;roomLocalTouch={};roomLocalDirections={};
+ roomDraftDeferred=false;displayedDraftRevision=-1;roomDraftAge=0;
+ roomSettingsView=Screen::Play;roomSettingsFocus=0;roomSettingsList=-1;
 }
 
 static void roomStateChanged(int status,int code){
  if(status<RoomIdle||status>RoomVersion)return;
  if(onlineMatch()&&status>=RoomMissing){
-  onlineSeat=-1;applyingOnlineFrame=false;coopActive=false;resetRoomPresentation();
+  onlineSeat=-1;applyingOnlineFrame=false;coopActive=networkCoop=false;resetRoomPresentation();
   starting=onlineOldStarter;selectedDifficulty=onlineOldDifficulty;spoolUnlocked=onlineOldSpool;
   enterRoomMenu();
  }
@@ -29,11 +33,38 @@ static void startRoomGame(int seat,int mode,unsigned seed){
  starting=Hammer;selectedDifficulty=0;spoolUnlocked=false;
  onlineSeat=seat;onlineSeed=seed;roomStatus=RoomIdle;
  onlineDumbassMode=mode>=3;mode%=3;resetRoomPresentation();
- coopActive=mode==0;
+ networkCoop=coopActive=mode==0;onlineDrafts={};onlineRoyalPicked=roomLoadouts=0;
  if(mode==0){
   coopSkins={0,1};beginRun();
   sendRoomInput(7,equippedRook(),0);
+  sendRoomInput(10,profile.stock,onlineOldStarter+weaponKinds*profile.kit);
  }else if(mode==1)startDuel();else startCheckerBattle();
+}
+struct RoomWorkshop {int stock=0,kit=0,weapon=Hammer;};
+static std::array<RoomWorkshop,2> roomWorkshop{};
+static void equipRoomWorkshop(int seat){
+ const auto& loadout=roomWorkshop[seat];
+ GuestFighter fighter(seat==1);
+ spoolUnlocked=(loadout.stock&(1<<YoYoStock))!=0;
+ const int weapon=loadout.weapon==SpoolSlot&&!spoolUnlocked?Hammer:loadout.weapon;
+ g.weapon=weapon;
+ g.levels[Hammer]=g.levels[Chair]=g.levels[Cards]=0;
+ if(weapon<3)g.levels[weapon]=1;
+ else ranks[weaponUpgradeIds[weapon]]=1;
+ applyStartingStock(loadout.stock,loadout.kit);
+}
+static void restoreRoomWorkshop(){
+ if(!networkCoop||!roomLoadoutReady())return;
+ equipRoomWorkshop(0);equipRoomWorkshop(1);
+ onlineDrafts[0].pending=onlineDrafts[1].pending=false;
+}
+static void applyRoomWorkshop(int seat,int stock,int packed){
+ if(!networkCoop||(roomLoadouts&(1u<<seat))||stock<0||stock>=(1<<StockCount)||packed<0)return;
+ int kit=packed/weaponKinds;
+ if(!isKit(kit)||!(stock&(1<<kit)))kit=0;
+ roomWorkshop[seat]={stock,kit,packed%weaponKinds};
+ equipRoomWorkshop(seat);
+ roomLoadouts|=1u<<seat;worldUploadNeeded=true;
 }
 static void applyRoomAction(int seat,int operation,int code,int value){
  if(!onlineMatch()||(seat!=0&&seat!=1))return;
@@ -43,10 +74,10 @@ static void applyRoomAction(int seat,int operation,int code,int value){
   if(seat==1&&code>=13&&code<=22&&code!=18&&code!=21&&pairedControls())inputKey(code,value&1,value&2);
  }else if(operation==2){
   if(coopChoiceScreen()){
-   if(seat==coopDraftSeat&&code>=0&&code<=(screen==Screen::Upgrade?4:2))invoke(code);
+   chooseOnlineRoyal(seat,code);
   }else if(coopActive&&screen==Screen::Counter&&code>=80&&code<80+2*counterStockSize){
    int choice=code-80;buyCoopCounterItem(seat,choice%counterStockSize,choice/counterStockSize);
-  }else if(coopActive&&screen==Screen::Play&&seat==1&&code>=2&&code<=4&&guestRook.hp>0){
+  }else if(coopActive&&screen==Screen::Play&&seat==1&&((code>=2&&code<=4)||code==75)&&guestRook.hp>0){
    GuestFighter fighter;invoke(code);
   }else if(seat==0&&code>=0&&code<184)invoke(code);
   if(seat==1&&screen==Screen::CheckerBattle&&(code>=14&&code<18||code>=142&&code<184))invoke(code);
@@ -56,9 +87,16 @@ static void applyRoomAction(int seat,int operation,int code,int value){
   partnerStick={std::clamp(code,-100,100)/100.f,std::clamp(value,-100,100)/100.f};
  }else if(operation==6&&screen==Screen::Duel){
   matchInputs[seat].stick={std::clamp(code,-100,100)/100.f,std::clamp(value,-100,100)/100.f};
+ }else if(operation==8){
+  applyRoomMovement(seat,code,value);
+ }else if(operation==10){
+  applyRoomWorkshop(seat,code,value);
+ }else if(operation==9){
+  chooseOnlineDraft(seat,code,value);
  }else if(operation==7&&coopActive&&code>=0&&code<rookStyleCount&&value==0){
   coopSkins[seat]=code;worldUploadNeeded=true;
  }else if(operation==4){
+  roomMoveInbox[seat].clear();
   auto& receiver=matchInputs[seat];receiver={};
   if(seat==0){std::fill(keys,keys+4,false);stick={};dragging=false;keyPress=-1;}
   else{std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;}
@@ -67,7 +105,8 @@ static void applyRoomAction(int seat,int operation,int code,int value){
 }
 static void tickRoomGame(){
  if(!onlineMatch())return;
- applyingOnlineFrame=true;tickFrame(1.f/60);applyingOnlineFrame=false;
+ if(roomLoadoutReady()){applyingOnlineFrame=true;tickFrame(roomStep);applyingOnlineFrame=false;}
+ finishRoomMotionTick();
 }
 static bool queueRoomFrame(std::vector<RoomAction> actions){
  if(roomReplay.size()>=150)return false;
@@ -92,34 +131,78 @@ static void animateRoomGuest(float elapsed){
   if(roomSecondTick)roomReplay.pop_front();
   roomSecondTick=!roomSecondTick;
  }
- if(!coopActive||screen!=Screen::Play||guestRook.hp<=0){roomPartnerVisualReady=false;return;}
- const vec2 authoritative=partnerPosition();
- if(!roomPartnerVisualReady||glm::distance(roomPartnerVisual,authoritative)>1.16f)roomPartnerVisual=authoritative;
- roomPartnerVisualReady=true;
- vec2 movement=roomLocalTouch+vec2(float(roomLocalDirections[1])-roomLocalDirections[0],
-                                    float(roomLocalDirections[3])-roomLocalDirections[2]);
- if(glm::dot(movement,movement)>.01f){
-  movement=glm::normalize(movement)*(3.1f*(1+.12f*guestBuild.ranks[Boots])*dt);
-  vec2 step=roomPartnerVisual;
-  move(step.x,step.y,movement.x,movement.y,.30f);
-  vec2 ahead=step-authoritative;
-  float lead=glm::length(ahead);
-  if(lead>.47f)step=authoritative+ahead*(.47f/lead);
-  if(dungeon.fits(step.x,step.y,.30f))roomPartnerVisual=step;
- }else roomPartnerVisual=glm::mix(roomPartnerVisual,authoritative,1.f-std::exp(-dt*20.f));
- worldUploadNeeded=true;
+}
+static void updateRoomView(float elapsed){
+ const float dt=std::clamp(elapsed,0.f,.10f);
+ if(networkCoop&&roomDraftPending()){
+  const int current=onlineDrafts[onlineSeat].revision;
+  if(displayedDraftRevision!=current){
+   displayedDraftRevision=current;roomDraftDeferred=false;roomDraftAge=0;
+   roomLocalDirections={};roomLocalTouch={};localCastlePress=false;
+   selectBanish=false;focused=0;
+   if(!roomSettingsOpen())pointerPress=keyPress=-1;
+  }
+  roomDraftAge+=dt;
+ }
+ updateRemoteRook(dt);
+ updateLocalMovement(dt);
+ if(networkCoop&&screen==Screen::Play){
+  const unsigned previous=rig.footfalls();
+  rig.step(std::max(.0001f,dt),accessibilityMode);
+  rig.pullLook(dt,float(fw)/fh,mouseLook?mouseAim:vec2(0));
+  if(sound&&rig.footfalls()!=previous)playClip(rig.footfalls()%2?CeilingTing:CeilingTingAlt,.09f);
+  worldUploadNeeded=true;
+ }
 }
 static void roomFocusLost(){
- roomLocalDirections={};roomLocalTouch={};dragging=false;pointerPress=-1;mouseAim={};
+ roomLocalDirections={};roomLocalTouch={};localCastlePress=false;lastBombSpace=-10;dragging=false;pointerPress=-1;mouseAim={};
  if(onlineMatch())sendRoomInput(4,0,0);
 }
+static void toggleRoomSettings(){
+ if(!onlineMatch())return;
+ if(roomSettingsOpen()){roomSettingsView=Screen::Play;refreshSoundtrack();}
+ else{
+  roomSettingsView=Screen::Settings;roomSettingsFocus=0;roomSettingsList=-1;
+  roomFocusLost();
+  if(sound)playClip(MenuOpenCue,.55f);
+ }
+ hovered=pointerPress=keyPress=-1;renderRequested=true;
+}
+struct RoomDraftControls {
+ int previousSeat=coopDraftSeat;
+ RoomDraftControls(){roomDraftControl=true;screen=Screen::Upgrade;coopDraftSeat=onlineSeat;}
+ ~RoomDraftControls(){roomDraftControl=false;screen=Screen::Play;coopDraftSeat=previousSeat;}
+};
 static void platformGameKey(int k,int down,int repeat){
  if(!onlineMatch()){inputKey(k,down,repeat);return;}
+ if(k==5&&down&&!repeat){toggleRoomSettings();return;}
+ if(roomSettingsOpen()){
+  RoomSettingsScope settings;
+  inputKey(k,down,repeat);return;
+ }
+ if(networkCoop&&screen==Screen::Play){
+  if(roomDraftVisible()){
+   if(k==12&&down&&!repeat){roomDraftDeferred=true;selectBanish=false;renderRequested=true;return;}
+   RoomDraftControls draftControls;
+   inputKey(k,down,repeat);return;
+  }
+  if(roomDraftPending()&&k==12&&down&&!repeat){roomDraftDeferred=false;renderRequested=true;return;}
+  if(k<4){roomLocalDirections[k]=down;return;}
+  if(k==4){
+   if(down&&!repeat){
+    bool ready=onlineSeat==1?guestBuild.ranks[Bomb]&&guestBuild.bomb.cooldown<=0:ranks[Bomb]&&bomb.cooldown<=0;
+    if(doubleBombPress(lastBombSpace,ready))invoke(75);
+    else localCastlePress=true;
+   }
+   return;
+  }
+  if(k==18){if(down&&!repeat)invoke(75);return;}
+ }
  if(coopChoiceScreen()&&k!=5&&k!=9){
-  if(onlineSeat==coopDraftSeat)inputKey(k,down,repeat);
+  if(onlineRoyalReady())inputKey(k,down,repeat);
   return;
  }
- if(k==5&&down&&!repeat&&(onlineSeat==1||competitive(screen))){closeRoom();return;}
+
  if(k==9){inputKey(k,down,repeat);return;}
  if(k==10)return;
  if(coopActive&&screen==Screen::Counter&&k!=5){
@@ -148,7 +231,15 @@ static void platformGameKey(int k,int down,int repeat){
 }
 static void platformPointer(int event,float x,float y,int finger){
  if(!onlineMatch()){pointer(event,x,y,finger);return;}
- if(coopChoiceScreen()){if(onlineSeat==coopDraftSeat)pointer(event,x,y,finger);return;}
+ if(roomSettingsOpen()){
+  RoomSettingsScope settings;
+  pointer(event,x,y,finger);return;
+ }
+ if(roomDraftVisible()){
+  RoomDraftControls draftControls;
+  pointer(event,x,y,finger);return;
+ }
+ if(coopChoiceScreen()){if(onlineRoyalReady())pointer(event,x,y,finger);return;}
  if(coopActive&&screen==Screen::Counter){pointer(event,x,y,finger);return;}
  if(onlineSeat==1&&screen!=Screen::Play&&screen!=Screen::Duel&&screen!=Screen::CheckerBattle)return;
  const auto before=screen;
@@ -163,6 +254,6 @@ static void platformPointer(int event,float x,float y,int finger){
   int quantizedX=int(std::round(roomLocalTouch.x*100.f));
   int quantizedY=int(std::round(roomLocalTouch.y*100.f));
   if(screen==Screen::Duel)sendRoomInput(6,quantizedX,quantizedY);
-  else sendRoomInput(onlineSeat==0?3:5,quantizedX,quantizedY);
+  else if(!networkCoop)sendRoomInput(onlineSeat==0?3:5,quantizedX,quantizedY);
  }
 }

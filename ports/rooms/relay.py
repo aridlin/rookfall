@@ -7,7 +7,7 @@ from secrets import randbelow, randbits, token_urlsafe
 from threading import Lock
 from time import monotonic
 
-PROTOCOL = 5
+PROTOCOL = 6
 LOCK = Lock()
 ROOMS = {}
 
@@ -39,8 +39,14 @@ def valid_action(parts):
         return 0 <= code <= 22 and 0 <= value <= 3
     if op == 2:
         return 0 <= code < 184 and value == 0
+    if op == 10:
+        return 0 <= code < 65536 and 0 <= value < 112
+    if op == 8:
+        return 0 < code <= 1000000000 and 0 <= value < 80802
+    if op == 9:
+        return 0 <= code <= 6 and 0 < value <= 1000000
     if op == 7:
-        return 0 <= code < 5 and value == 0
+        return 0 <= code < 6 and value == 0
     if op in (3, 5, 6):
         return abs(code) <= 100 and abs(value) <= 100
     return op == 4 and code == value == 0
@@ -56,7 +62,7 @@ def relay(body):
     if not lines or len(lines) > 85:
         raise RelayError(HTTPStatus.BAD_REQUEST)
     head = lines[0].split()
-    if len(head) < 3 or head[0] not in ("3", "4", str(PROTOCOL)):
+    if len(head) < 3 or head[0] not in ("3", "4", "5", str(PROTOCOL)):
         raise RelayError(HTTPStatus.PRECONDITION_FAILED)
     version, operation, key, *tail = head
     version = int(version)

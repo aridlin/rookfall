@@ -1,6 +1,10 @@
 #pragma once
 
-static bool coopActive=false,guestFighterActive=false;
+static bool coopActive=false,guestFighterActive=false,networkCoop=false;
+struct OnlineDraft {bool pending=false;int revision=0;};
+static std::array<OnlineDraft,2> onlineDrafts{};
+static unsigned onlineRoyalPicked=0,roomLoadouts=0;
+static bool roomLoadoutReady(){return !networkCoop||roomLoadouts==3;}
 static Run guestRook{};
 static vec2 partnerMove{},partnerStick{};
 static bool partnerDash=false;

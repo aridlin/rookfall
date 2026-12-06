@@ -16,6 +16,9 @@ extern "C" void joinRoom(int code);
 extern "C" void closeRoom();
 extern "C" void sendRoomInput(int operation,int code,int value);
 static bool roomPartnerVisualReady=false;
+static float roomLocalHeading=0;
+static bool roomRemoteVisualReady=false;
+static vec2 roomRemoteVisual{};
 static vec2 roomPartnerVisual{},roomLocalTouch{};
 static std::array<bool,4> roomLocalDirections{};
 static bool onlineMatch(){return onlineSeat>=0;}

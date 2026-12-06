@@ -85,7 +85,11 @@ Normal enemies file out through wall doors. Watch for the door to lift and its w
 
 Castle and Guard show their recharge as bars and as separate rings around the rook. Guard appears when Castling Guard or Quiet Bell is equipped. Dark Mode uses a white Hammer impact frame.
 
-The **Arc Lance** holds a sustained beam on one enemy. Moving behind a wall, leaving its range, or castling breaks the beam. Bridge Coil jumps to a second nearby piece. Hot Focus boosts later pulses.
+The **Arc Lance** runs alongside your other weapons. Its beam prioritizes bosses, elite bishops, and other threats in sight. Moving behind a wall, leaving its range, or castling breaks the current lock. Bridge Coil jumps to a second nearby piece. Hot Focus boosts later pulses.
+
+The **Bomb** is a manual weapon with a wide blast and a nine-second base cooldown. Double-tap Space or press Q on desktop, or double-tap the play area on touch. A single Space press still casts.
+
+Piece Duel takes place in a perspective room with dungeon walls and doors.
 
 ## Trailer capture
 
@@ -110,7 +114,7 @@ Buy **Brass Rating** in the Workshop for 36 Brass to see contextual ratings in s
 
 ## Multiplayer
 
-- **Dungeon Co-op** gives each rook its own health, XP, upgrades, relics, and equipped rook skin. Online cameras follow their own players. An edge arrow points to a teammate outside the feed. A downed rook rallies on the next floor if their partner makes it there. The dungeon, seals, and floor progression are shared. Co-op runs preserve your solo campaign.
+- **Dungeon Co-op** gives each rook its own health, XP, upgrades, relics, and equipped rook skin. Online cameras follow their own players. Own movement and Castle are predicted locally and reconciled with the host. An edge arrow points to a teammate outside the feed. Each player keeps their equipped starter and Workshop gear, and can choose XP upgrades while the other player keeps going. Escape opens local settings, with a separate Leave Room button. A downed rook rallies on the next floor if their partner makes it there. The dungeon, seals, and floor progression are shared. Co-op runs preserve your solo campaign.
 - **Piece Duel** is first to three rounds. Choose Pawn, Bishop, Pin Bishop, Sentry, Hopper, or Iron King. Space triggers the dungeon enemy’s own attack. Watch the wind-up, marked path, and recovery.
 - **Checker Siege** has two 3D boards. Build and improve six chess towers, then spend Marks to send Scout, Stack, or Crown checkers through the opposing defenses. Sends also raise recurring income. Choose **Split-screen Checker Siege** to play on one device.
 - The **Enemies** section of the Index opens by default and animates enemy attacks. **Settings → Accessibility → Chess Dumbass Mode** starts the Arbiter encounter with a timed checker throw. Misses cost 1 HP. Online co-op uses the host’s setting.

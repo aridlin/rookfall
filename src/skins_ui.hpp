@@ -13,7 +13,7 @@ static void skinStage(float x,float y,float width,float height){
  if(skinCategory==0||skinCategory==kikoCategory){
   spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
   if(skinCategory==kikoCategory)piece(model,{0,-.37f,0},eye,yaw,4,PieceSize::Rook,0,kikoMaterial(skinPreview));
-  else piece(model,{0,-.55f,0},eye,yaw,2,PieceSize::Rook,0,rookMaterial(skinPreview));
+  else piece(model,{0,-.55f,0},eye,yaw,rookActor(skinPreview),PieceSize::Rook,0,rookMaterial(skinPreview));
   glUseProgram(prog);
   glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3fv(uEye,1,glm::value_ptr(eye));
   drawMesh(4,model);
@@ -24,6 +24,7 @@ static void skinStage(float x,float y,float width,float height){
   case Cards:model=makeCardModel(false,skinPreview);break;
   case SpoolSlot:model=makeSpoolModel(skinPreview);break;
   case RivetSlot:drawRivetTool(model,{0,0,0},{1,0,0},skinPreview);break;
+  case BombSlot:drawBombBody(model,{0,0,0},skinPreview);break;
   case ArcSlot:drawArcTool(model,{0,0,0},{1,0,0},skinPreview);break;
   }
   vec3 low(1e6f),high(-1e6f);

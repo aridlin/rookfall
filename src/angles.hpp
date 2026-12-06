@@ -49,8 +49,39 @@ static AtlasMesh pomeranianMesh(){
  ellipsoid({4,34,-10},{7.2f,6,8.4f},fur,10,5);
  return atlas;
 }
+static AtlasMesh kingerMesh(){
+ Mesh model;
+ // Build the fan skin from solid sections, including the king crown and ermine.
+ tube(model,{0,1,0},{0,8,0},26,24,16,.20f,8);
+ tube(model,{0,8,0},{0,45,0},24,13,16,1,6);
+ tube(model,{0,39,0},{0,46,0},15,14,16,1,5);
+ tube(model,{0,46,0},{0,64,0},9,11,14,.86f,8);
+ tube(model,{0,64,0},{0,73,0},11,8,14,1,5);
+ box(model,{0,80,0},{6,20,7},1,5);box(model,{0,83,0},{17,6,7},1,5);
+ box(model,{0,24,20.2f},{5.3f,31,2.1f},1,5,glm::rotate(mat4(1),-.12f,vec3(1,0,0)));
+ for(int i=0;i<8;i++){
+  const float angle=i*Pi*.25f;
+  box(model,{13.95f*cosf(angle),42.2f,13.95f*sinf(angle)},{2.5f,1.9f,2.4f},1,7);
+ }
+ for(int i=0;i<5;++i)box(model,{i%2?1.2f:-1.1f,10.f+6.f*i,22.9f-i*.87f},{1.6f,2.f,1.f},1,7);
+ for(float side:{-1.f,1.f}){
+  const vec3 eye(side*6.6f,63.f+(side>0?3.f:-.5f),9.2f);
+  tube(model,eye,eye+vec3(0,0,4.7f),5.65f,4.4f,11,1,5);
+  tube(model,eye+vec3(side*.7f,-.5f,4.60f),eye+vec3(side*.7f,-.5f,5.25f),2.65f,2.05f,10,1,7);
+ }
+ AtlasMesh atlas;
+ atlas.points.reserve(model.size());atlas.triangles.reserve(model.size());atlas.inks.reserve(model.size()/3);
+ for(size_t i=0;i<model.size();++i){
+  const auto& v=model[i];
+  atlas.triangles.push_back(uint16_t(i));atlas.points.push_back(v.p);
+  if(i%3==0)atlas.inks.push_back(v.kind==6?254:v.kind==7?5:v.kind==5?255:178);
+ }
+ return atlas;
+}
+
 static AtlasMesh pieceMesh(int type){
     if(type==4)return pomeranianMesh();
+    if(type==5)return kingerMesh();
     Mesh m;
     std::vector<Section> profile={{0,0},{25,0},{26,3},{25,7},{21,8},{21,11},{17,13}};
     for(int j=1;j<=16;j++){float t=j/16.f,u=1-t;

@@ -23,7 +23,7 @@ static void flushGuestInput(){
  auto& room=nativeRoom;
  if(room.seat!=1||room.inputRequest.valid()||room.inputBuffer.empty()||room.closing||room.token.empty())return;
  size_t count=std::min<size_t>(32,room.inputBuffer.size());
- std::string body="5 I "+std::to_string(room.code)+" "+room.token+" "+std::to_string(++room.inputSequence);
+ std::string body="6 I "+std::to_string(room.code)+" "+room.token+" "+std::to_string(++room.inputSequence);
  for(size_t i=0;i<count;++i){
   auto& value=room.inputBuffer[i];
   body+="\n"+std::to_string(value[0])+" "+std::to_string(value[1])+" "+std::to_string(value[2]);
@@ -35,7 +35,7 @@ static void openNativeRoom(int seat,int number){
  auto& room=nativeRoom;
  if(room.request.valid()||room.inputRequest.valid()){roomStateChanged(RoomFailed,0);return;}
  room={};room.seat=seat;
- room.request=sendService("room-relay",std::string(seat==0?"5 H ":"5 J ")+std::to_string(number));
+ room.request=sendService("room-relay",std::string(seat==0?"6 H ":"6 J ")+std::to_string(number));
 }
 extern "C" void createRoom(int mode){openNativeRoom(0,mode);}
 extern "C" void joinRoom(int code){openNativeRoom(1,code);}
@@ -47,10 +47,12 @@ extern "C" void sendRoomInput(int operation,int code,int value){
  auto& room=nativeRoom;
  if(!room.started||room.closing)return;
  if(room.seat==1){
-  if(operation==5||operation==6)room.inputBuffer.erase(std::remove_if(room.inputBuffer.begin(),room.inputBuffer.end(),
-    [operation](const auto& event){return event[0]==operation;}),room.inputBuffer.end());
+  if(operation==5||operation==6||operation==4)room.inputBuffer.erase(std::remove_if(room.inputBuffer.begin(),room.inputBuffer.end(),
+    [operation](const auto& event){return event[0]==(operation==4?8:operation);}),room.inputBuffer.end());
   if(room.inputBuffer.size()<110)room.inputBuffer.push_back({operation,code,value});
   flushGuestInput();
+ }else if(operation==8){
+  queueRoomMovement(0,code,value);
  }else{
   if(operation==3||operation==6)room.events.erase(std::remove_if(room.events.begin(),room.events.end(),
     [operation](const auto& event){return event[0]==0&&event[1]==operation;}),room.events.end());
@@ -75,7 +77,8 @@ static bool nativeRoomReply(const ServiceReply& reply){
   if(!(data>>tag>>a))return false;
   if(tag=='A'&&room.seat==0){
    if(!(data>>b>>c))return false;
-   if(room.events.size()<110)room.events.push_back({1,a,b,c});
+   if(a==8)queueRoomMovement(1,b,c);
+   else if(room.events.size()<110)room.events.push_back({1,a,b,c});
   }else if(tag=='F'&&room.seat==1){
    if(a!=++room.sequence)return false;
    std::vector<RoomAction> inputs;
@@ -107,7 +110,7 @@ static void pumpNativeRoom(float elapsed){
  if(room.closing){
   if(room.request.valid()||room.inputRequest.valid())return;
   if(!room.token.empty()){
-   room.request=sendService("room-relay","5 L "+std::to_string(room.code)+" "+room.token);
+   room.request=sendService("room-relay","6 L "+std::to_string(room.code)+" "+room.token);
    room.token.clear();room.seat=-1;
   }else room={};
   return;
@@ -117,7 +120,7 @@ static void pumpNativeRoom(float elapsed){
   room.carried=std::min(room.carried+std::clamp(elapsed,0.f,.10f),.30f);
   while(room.carried>=interval&&room.outgoing.size()<85){
    room.carried-=interval;
-   auto count=std::min<size_t>(room.events.size(),30);
+   auto count=std::min<size_t>(room.events.size(),28);
    std::string frame=std::to_string(++room.sequence);
    for(size_t i=0;i<count;++i){
     for(int value:room.events[i])frame+=' '+std::to_string(value);
@@ -125,13 +128,20 @@ static void pumpNativeRoom(float elapsed){
     applyRoomAction(event[0],event[1],event[2],event[3]);
    }
    room.events.erase(room.events.begin(),room.events.begin()+count);
+   for(int seat=0;seat<2;++seat){
+    const auto sample=static_cast<int64_t>(popRoomMovement(seat));
+    if(!sample)continue;
+    int sequence=int(sample/moveRadix),packed=int(sample%moveRadix);
+    frame+=' '+std::to_string(seat)+" 8 "+std::to_string(sequence)+' '+std::to_string(packed);
+    applyRoomAction(seat,8,sequence,packed);
+   }
    if(room.closing)return;
    room.outgoing.push_back(std::move(frame));
    tickRoomGame();tickRoomGame();
   }
  }
  if(!room.request.valid()&&!room.token.empty()&&now>=room.poll){
-  std::string body="5 P "+std::to_string(room.code)+" "+room.token+" "+std::to_string(room.sequence);
+  std::string body="6 P "+std::to_string(room.code)+" "+room.token+" "+std::to_string(room.sequence);
   for(int n=0;n<60&&!room.outgoing.empty();++n){body+='\n';body+=room.outgoing.front();room.outgoing.pop_front();}
   room.request=sendService("room-relay",std::move(body));
   room.poll=now+std::chrono::milliseconds(room.started?20:300);
@@ -308,6 +318,6 @@ static void nativeServicesShutdown(){
  if(nativeRoom.request.valid())nativeRoom.request.wait();
  if(nativeRoom.inputRequest.valid())nativeRoom.inputRequest.wait();
  if(!nativeRoom.token.empty())
-  sendService("room-relay","5 L "+std::to_string(nativeRoom.code)+" "+nativeRoom.token).wait();
+  sendService("room-relay","6 L "+std::to_string(nativeRoom.code)+" "+nativeRoom.token).wait();
  if(cloudRequest.valid())cloudRequest.wait();
 }

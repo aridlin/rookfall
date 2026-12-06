@@ -15,6 +15,15 @@ static Mesh makeChairModel(int style){
   tube(model,{.29f,-.30f,.38f},{.29f,.30f,.38f},.035f,.035f,7,.35f,8);
   box(model,{.83f,0,-.08f},{.091f,.55f,.49f},.31f,8);
   box(model,{.882f,0,-.08f},{.016f,.41f,.39f},1,6);
+ }else if(style==3){
+  // A round folding stool with crossed tubular supports.
+  vec3 center(.74f,0,0);
+  tube(model,center-vec3(.043f,0,0),center+vec3(.043f,0,0),.34f,.34f,14,.83f,8);
+  for(float side:{-.23f,.23f}){
+   tube(model,{.75f,side,-.21f},{.03f,side,.24f},.041f,.039f,7,.55f,8);
+   tube(model,{.75f,side,.21f},{.03f,side,-.24f},.041f,.039f,7,.72f,8);
+  }
+  box(model,{.31f,0,0},{.072f,.66f,.075f},1,6);
  }else if(style==2){
   // Four heavy legs, two armrests and a crenellated high back.
   for(float side:{-.30f,.30f}){

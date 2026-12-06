@@ -7,17 +7,44 @@ static void matchFrame(float x,float y,float w,float h,int ink){
  rect(x,y,1,h,ink);rect(x+w-1,y,1,h,ink);
 }
 
+static const Mesh& duelRoomMesh(){
+ static const Mesh room=[]{
+  Mesh mesh;
+  const float x=duelLimit.x+.38f,z=duelLimit.y+.38f;
+  constexpr float ceiling=3.55f;
+  quad(mesh,{-x,0,-z},{-x,0,z},{x,0,z},{x,0,-z},1,12);
+  quad(mesh,{-x,0,-z},{-x,ceiling,-z},{x,ceiling,-z},{x,0,-z},1,11);
+  for(float side:{-1.f,1.f}){
+   quad(mesh,{side*x,0,-z},{side*x,ceiling,-z},{side*x,ceiling,z},{side*x,0,z},0,11);
+   box(mesh,{side*(x-.016f),.14f,0},{.045f,.085f,z*2},.44f,8);
+   box(mesh,{side*(x-.016f),ceiling-.19f,0},{.045f,.073f,z*2},.65f,8);
+   for(float dz:{-1.6f,1.3f}){
+    box(mesh,{side*(x-.035f),1.04f,dz},{.085f,1.98f,1.08f},1,7);
+    box(mesh,{side*(x-.085f),1.03f,dz},{.026f,1.83f,.92f},.84f,8);
+    box(mesh,{side*(x-.11f),1.05f,dz+.28f},{.025f,.075f,.13f},1,6);
+   }
+  }
+  box(mesh,{0,1.10f,-z+.042f},{1.55f,2.2f,.085f},1,7);
+  box(mesh,{0,1.06f,-z+.094f},{1.37f,2.03f,.025f},.91f,8);
+  box(mesh,{0,1.04f,-z+.116f},{.028f,1.99f,.02f},1,7);
+  box(mesh,{0,2.14f,-z+.13f},{.32f,.074f,.03f},1,6);
+  for(float px:{-3.1f,3.1f}){
+   box(mesh,{px,.013f,-z+.33f},{.57f,.016f,.085f},1,6);
+   box(mesh,{px,.015f,z-.33f},{.57f,.018f,.085f},1,6);
+  }
+  return mesh;
+ }();
+ return room;
+}
+
 static void duelStage(float x,float y,float w,float h){
- const vec3 eye(0,8.2f,5.6f);
- mat4 vp=glm::ortho(-5.4f,5.4f,-3.15f,3.15f,.1f,20.f)*glm::lookAt(eye,vec3(0,.35f,0),vec3(0,1,0));
- Mesh flat;
- box(flat,{0,-.17f,0},{10.12f,.34f,5.82f},.46f,8);
- quad(flat,{-5,.003f,-2.86f},{5,.003f,-2.86f},{5,.003f,2.86f},{-5,.003f,2.86f},1,5);
- for(int i=-4;i<=4;++i){
-  float offset=float(i);
-  box(flat,{offset,.012f,0},{.018f,.004f,5.70f},.65f,10);
- }
- for(int i=-2;i<=2;++i)box(flat,{0,.013f,float(i)},{10.f,.006f,.018f},.65f,10);
+ const float aspect=w/h;
+ const vec2 center=duel.running?glm::clamp((duel.players[0].position+duel.players[1].position)*.12f,vec2(-.55f),vec2(.55f)):vec2(0);
+ const float zoom=std::max(1.f,1.35f/aspect);
+ const vec3 look(center.x,.34f,center.y-.12f);
+ const vec3 eye(center.x,7.8f*zoom,center.y+5.85f*zoom);
+ mat4 vp=glm::perspective(glm::radians(59.f),aspect,.07f,65.f)*glm::lookAt(eye,look,vec3(0,1,0));
+ Mesh flat=duelRoomMesh();
  for(int side=0;side<2;++side){
   const auto& player=duel.players[side];
   vec2 position=duel.running?player.position:vec2(side?2.45f:-2.45f,0);
@@ -81,43 +108,45 @@ static void duelStage(float x,float y,float w,float h){
 }
 
 static void duelScreen(){
- const float w=std::min({uw-24,uh*1.50f,(uh-99)/.59f}),h=w*.59f,x=(uw-w)/2,y=(uh-h-25)/2;
- duelStage(x,y,w,h);
- matchFrame(x,y,w,h,black);
- label(x,18,"PIECE DUEL",2,black);
+ duelStage(0,0,uw,uh);
+ float edge=9,bar=std::min(106.f,(uw-68)*.46f);
+ rect(0,0,uw,34,paper);rect(0,33,uw,1,black);
  char line[52];
- snprintf(line,sizeof line,"%02d     %d : %d",int(std::ceil(duel.time)),duel.players[0].rounds,duel.players[1].rounds);
- label((uw-labelWidth(line,1.12f))/2,y-19,line,1.12f,black);
+ snprintf(line,sizeof line,"%02d / %d-%d",int(std::ceil(duel.time)),duel.players[0].rounds,duel.players[1].rounds);
+ label((uw-labelWidth(line,1.2f))*.5f,11,line,1.2f,black);
  for(int side=0;side<2;++side){
   const auto& player=duel.players[side];const auto& role=duelRoles[player.role];
-  float at=side?x+w*.53f:x;
-  snprintf(line,sizeof line,"P%d / %s",side+1,role.name);fitLabel(at,y+h+9,w*.46f,line,1.1f,side?red:black);
-  if(!duel.running)fitLabel(at,y+h+27,w*.46f,player.ready?"READY":role.attack,.83f,black);
+  float at=side?uw-bar-edge:edge;
+  snprintf(line,sizeof line,"P%d / %s",side+1,role.name);
+  fitLabel(at,7,bar,line,1.02f,side?red:black);
+  if(!duel.running)fitLabel(at,20,bar,player.ready?"READY":role.attack,.79f,black);
   else{
+   float segment=std::min(12.f,bar*.165f);
    for(int i=0;i<5;++i){
-    rect(at+i*12,y+h+25,10,5,black);
-    rect(at+i*12+.7f,y+h+25.7f,8.6f,3.6f,i<player.hp?red:paper);
+    rect(at+i*segment,21,segment-2,5,black);
+    rect(at+i*segment+.7f,21.7f,segment-3.4f,3.6f,i<player.hp?red:paper);
    }
-   rect(at,y+h+34,58,2,black);
-   rect(at,y+h+34,58*(1-player.cooldown/role.wait),2,red);
+   rect(at,27,segment*5-2,2,black);
+   rect(at,27,(segment*5-2)*std::clamp(1-player.cooldown/role.wait,0.f,1.f),2,red);
   }
  }
  if(touch){
-  float controls=std::min(58.f,w*.29f);
-  float row=y+h+42;
-  button(30,x,row,controls,duel.running?"STRIKE":"READY");
-  button(31,x+controls+4,row,controls,duel.running?"DODGE":"PIECE");
+  float controls=std::min(61.f,uw*.26f);
+  button(30,edge,uh-28,controls,duel.running?"STRIKE":"READY");
+  button(31,edge+controls+4,uh-28,controls,duel.running?"DODGE":"PIECE");
  }else if(!duel.running){
-  fitLabel(x,y+h+46,w,onlineMatch()?"E: PIECE / SPACE: READY":"P1   E: PIECE / SPACE: READY     P2   L: PIECE / R SHIFT: READY",.83f,black);
+  float w=uw-88;
+  rect(edge,uh-26,w,15,paper);
+  fitLabel(edge+4,uh-22,w-8,onlineMatch()?"E: PIECE / SPACE: READY":"P1   E: PIECE / SPACE: READY     P2   L: PIECE / R SHIFT: READY",.83f,black);
  }
  if(duel.winner>=0||duel.between>0){
   if(duel.winner>=0)snprintf(line,sizeof line,"P%d WINS",duel.winner+1);
   else snprintf(line,sizeof line,"NEXT ROUND");
   float width=labelWidth(line,1.7f)+25;
-  rect((uw-width)/2,y+h*.49f-9,width,28,black);label((uw-width)/2+12,y+h*.49f,line,1.7f,paper);
+  rect((uw-width)/2,uh*.49f-9,width,28,black);label((uw-width)/2+12,uh*.49f,line,1.7f,paper);
  }
- button(0,uw-64,9,54,"LEAVE");
- if(duel.winner>=0)button(1,x+std::max(80.f,w-74),y+h+38,74,"REMATCH",true);
+ button(0,uw-64,uh-28,54,"LEAVE");
+ if(duel.winner>=0)button(1,(uw-74)*.5f,uh*.49f+25,74,"REMATCH",true);
 }
 
 struct CheckerView {

@@ -199,7 +199,7 @@ static void drawSelfieScene(float age,int pose){
  glClear(GL_DEPTH_BUFFER_BIT);m.clear();
  vec3 rook(g.x,0,g.z);
  contact(m,rook+vec3(0,.012f,0),.52f);
- piece(m,rook,worldEye,selfieBearing()-.30f,2,PieceSize::Rook,pose==1?-.065f:.032f,rookMaterial(equippedRook()),fractureStage(g.hp,float(court.maxHP())));
+ piece(m,rook,worldEye,selfieBearing()-.30f,rookActor(equippedRook()),PieceSize::Rook,pose==1?-.065f:.032f,rookMaterial(equippedRook()),fractureStage(g.hp,float(court.maxHP())));
  size_t local=m.size();
  if(unfolding){
   const vec3 handle(.32f,-.27f,-.83f),tip(.12f,-.13f,-1.34f-extended*1.78f);

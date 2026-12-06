@@ -10,8 +10,10 @@ struct GuestBuild {
  float castleCooldown=0,castleTime=0;
  vec2 travelDirection{0,-1},castleDirection{0,-1};
  unsigned castleChecks=0,spoolStrikes=0,cardStrikes=0,scooterBumps=0;
- bool castleCanCheck=false,scooterContact=false;
+ bool castleCanCheck=false,scooterContact=false,yoyoUnlocked=false;
  int arcTarget=-1;
+ float arcAge=0;
+ BombState bomb;
  int ranks[UpgradeCount]{},offers[3]{-1,-1,-1},previousOffers[3]{-1,-1,-1};
  std::bitset<64> banished{};
  uint32_t relics=0;
@@ -36,7 +38,7 @@ private:
   auto& player=guestBuild;
   swap(g,guestRook);
   std::swap_ranges(std::begin(shots),std::end(shots),player.cards.begin());
-  swap(rivetShot,player.rivet);swap(spool,player.spool);swap(arcTarget,player.arcTarget);
+  swap(rivetShot,player.rivet);swap(spool,player.spool);swap(arcTarget,player.arcTarget);swap(arcAge,player.arcAge);swap(bomb,player.bomb);
   swap(scooter,player.scooter);swap(dog,player.dog);
   swap(cool,player.cool);swap(recoil,player.recoil);swap(guardTimer,player.guard);
   swap(echoAt,player.echoAt);swap(echoX,player.echoX);swap(echoZ,player.echoZ);
@@ -46,7 +48,7 @@ private:
   swap(cardStrikes,player.cardStrikes);swap(spoolStrikes,player.spoolStrikes);
   swap(scooterContact,player.scooterContact);swap(scooterBumps,player.scooterBumps);
   swap(ranks,player.ranks);swap(offers,player.offers);swap(previousOffers,player.previousOffers);
-  swap(banishedUpgrades,player.banished);swap(carriedRelics,player.relics);swap(disabledLoadout,player.disabled);
+  swap(banishedUpgrades,player.banished);swap(carriedRelics,player.relics);swap(disabledLoadout,player.disabled);swap(spoolUnlocked,player.yoyoUnlocked);
   swap(court.vitality,player.vitality);swap(court.temper,player.temper);swap(court.magnet,player.magnet);
   swap(court.hits,player.hits);swap(court.blocked,player.blocked);swap(court.lastLoss,player.lastLoss);
   swap(court.hurt,player.hurt);swap(court.block,player.block);
@@ -58,7 +60,7 @@ static void hurtPartner(float x,float z,int amount){
  hurtRook(x,z,amount);
 }
 static void resetPartner(){
- guestBuild={};guestRook=g;coopDraftSeat=0;
+ guestBuild={};guestBuild.yoyoUnlocked=spoolUnlocked;guestRook=g;coopDraftSeat=0;
  resetPartnerPosition();
 }
 static bool guestNeedsRepair(){return guestRook.hp<6+2*guestBuild.vitality;}

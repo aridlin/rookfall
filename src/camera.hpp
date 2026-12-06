@@ -1,4 +1,5 @@
 static vec2 cameraRook(){
+ if(networkCoop&&roomPartnerVisualReady)return roomPartnerVisual;
  return coopActive&&onlineSeat==1?partnerPosition():vec2(g.x,g.z);
 }
 // North is fixed on the feed. A soft clearance envelope shortens the boom
@@ -57,7 +58,7 @@ struct CeilingRig {
   return waypoint;
  }
  void reset(){
-  const vec2 rook=cameraRook();
+  const vec2 rook=networkCoop&&onlineSeat==1?partnerPosition():vec2(g.x,g.z);
   body=perch(rook,reach());velocity=lookPull={};
   legDistance=legPresence=gait=0;
   aim={rook.x,.69f,rook.y-.24f};
