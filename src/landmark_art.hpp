@@ -1,18 +1,25 @@
 #pragma once
 
+// Match the royal pieces: solid accent paint, with face-dependent dither on
+// the underlying shell. Printed floor marks keep their flat ink.
+static int landmarkMaterial(int ink){return ink==6?6:8;}
+static float landmarkTone(int ink){return ink==5?.94f:ink==7?.19f:.57f;}
+
 // Low relief on the far side leaves a clear route through each chamber.
 static void bakeLandmarks(Mesh& mesh){
  for(const auto& site:landmarks){
   const vec3 center(site.center.x,0,site.center.y);
   auto block=[&](float x,float y,float z,float w,float h,float d,int ink){
-   box(mesh,center+vec3(x,y,z),{w,h,d},.52f,ink);
+   bool printed=y+h*.5f<=.08f;
+   box(mesh,center+vec3(x,y,z),{w,h,d},landmarkTone(ink),printed?ink:landmarkMaterial(ink));
   };
   auto turned=[&](float x,float y,float z,float w,float h,float d,int ink,float angle){
    auto model=glm::rotate(glm::translate(mat4(1),center+vec3(x,y,z)),angle,{0,1,0});
-   b(mesh,model,{0,0,0},{w,h,d},.55f,ink);
+   bool printed=y+h*.5f<=.08f;
+   b(mesh,model,{0,0,0},{w,h,d},landmarkTone(ink),printed?ink:landmarkMaterial(ink));
   };
   auto lathe=[&](float x,float z,float low,float high,float root,float tip,int ink){
-   tube(mesh,center+vec3(x,low,z),center+vec3(x,high,z),root,tip,8,.52f,ink);
+   tube(mesh,center+vec3(x,low,z),center+vec3(x,high,z),root,tip,8,landmarkTone(ink),landmarkMaterial(ink));
   };
   // Each room has a distinct floor print and a black plate at its center.
   if(site.kind==RepairBench){
@@ -47,7 +54,8 @@ static void bakeLandmarks(Mesh& mesh){
   }else if(site.kind==ObservationCell){
    block(0,.017f,-1.35f,2.8f,.025f,1.55f,7);
    block(0,.035f,-1.37f,2.60f,.014f,1.34f,5);
-   block(0,.50f,-1.94f,2.67f,.98f,.12f,7);
+   block(0,.34f,-2.05f,2.67f,.67f,.12f,7);
+   block(0,.68f,-2.05f,2.61f,.06f,.15f,8);
    block(0,.91f,-1.12f,2.75f,.09f,.09f,7);
    block(0,.10f,-1.12f,2.75f,.11f,.12f,7);
    for(int i=-5;i<=5;++i)block(i*.24f,.50f,-1.12f,.058f,.81f,.08f,7);
@@ -72,18 +80,18 @@ static void bakeLandmarks(Mesh& mesh){
   }else if(site.kind==RejectedRook){
    block(0,.106f,-1.18f,2.2f,.19f,1.43f,7);
    block(0,.216f,-1.18f,2.08f,.04f,1.32f,5);
-   auto frame=glm::rotate(glm::translate(mat4(1),center+vec3(-.25f,.58f,-1.20f)),.31f,{0,1,0});
+   auto frame=glm::rotate(glm::translate(mat4(1),center+vec3(-.59f,.61f,-1.42f)),.71f,{0,1,0});
    frame=glm::rotate(frame,Pi*.5f,{0,0,1});
    auto band=[&](float low,float high,float a,float c,int ink){
-    limb(mesh,frame,{0,low,0},{0,high,0},a,c,.52f,ink,8);
+    limb(mesh,frame,{0,low,0},{0,high,0},a,c,landmarkTone(ink),landmarkMaterial(ink),8);
    };
    band(-.65f,-.52f,.37f,.37f,7);
-   band(-.52f,-.42f,.36f,.26f,5);
+   band(-.52f,-.42f,.36f,.26f,8);
    band(-.42f,.09f,.25f,.16f,8);
-   band(.09f,.29f,.17f,.33f,5);
+   band(.09f,.29f,.17f,.33f,8);
    band(.29f,.36f,.33f,.33f,6);
    for(float x:{-.20f,.20f})for(float z:{-.17f,.17f})
-    b(mesh,frame,{x,.43f,z},{.17f,.16f,.16f},1,5);
+    b(mesh,frame,{x,.43f,z},{.17f,.16f,.16f},landmarkTone(7),landmarkMaterial(7));
    for(float x:{-.97f,.92f})turned(x,.05f,-.22f,.135f,.035f,.77f,6,x*.15f);
    block(.2f,.08f,-.29f,.32f,.11f,.10f,7);
   }

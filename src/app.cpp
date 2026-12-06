@@ -873,14 +873,14 @@ static void worldActors(const mat4& vp){
  for(const auto& site:landmarks)if(site.kind==ObservationCell&&view.containsSphere({site.center.x,.5f,site.center.y-1.45f},1.6f)){
   unsigned index=unsigned(&site-landmarks.data());
   float search=.68f*sinf(g.clock*1.6f);
-  float follow=std::clamp(eye.x-site.center.x,-.68f,.68f);
-  float x=site.center.x+(landmarkUsed(index)?follow:search),z=site.center.y-1.49f;
+  float follow=.58f+.30f*std::clamp(eye.x-site.center.x,-1.f,1.f);
+  float x=site.center.x+(landmarkUsed(index)?follow:search),z=site.center.y-1.67f;
   auto pawn=[&](float lo,float hi,float a,float b,int ink){
-   tube(m,{x,lo,z},{x,hi,z},a,b,8,.78f,ink);
+   tube(m,{x,lo,z},{x,hi,z},a,b,8,landmarkTone(ink),landmarkMaterial(ink));
   };
   pawn(.061f,.13f,.19f,.15f,7);pawn(.13f,.32f,.14f,.065f,5);
-  pawn(.32f,.42f,.075f,.125f,5);pawn(.42f,.52f,.125f,.079f,5);
-  box(m,{x,.445f,z+.104f},{.16f,.028f,.025f},1,6);
+  pawn(.32f,.47f,.075f,.148f,5);pawn(.47f,.64f,.148f,.079f,5);
+  box(m,{x,.515f,z+.122f},{.19f,.04f,.04f},1,6);
  }
  if(view.containsSphere({mintCenter.x,.4f,mintCenter.y},2.4f))drawMint(m);
  if(court.floor>=2&&trial.phase<=TrialPhase::Running&&view.containsSphere({trialCenter.x,.15f,trialCenter.y},1.1f))drawTrial(m);
