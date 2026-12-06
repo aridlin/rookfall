@@ -180,7 +180,7 @@ static void checkerScreen(){
  const float boardW=cell*boardWidth;
  const float left=stacked?(uw-boardW)/2:(uw-(2*boardW+12))/2,top=46;
  label(left,16,"CHECKER SIEGE",1.58f,black);
- button(0,uw-64,9,54,"LEAVE");
+ button(0,uw-64,4,54,"LEAVE");
  for(int side=0;side<2;++side)checkerLaneScreen(side,left+(stacked?0:side*(boardW+12)),top+(stacked?side*(cell*boardHeight+74):0),cell);
  char line[64];
  if(checkerBattle.winner<0){
