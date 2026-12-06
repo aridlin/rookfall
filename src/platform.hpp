@@ -182,10 +182,6 @@ EMSCRIPTEN_KEEPALIVE float gameValue(int i){
   return goal?(i==18?goal->x:goal->z):(i==18?g.x:g.z);
  }
  if(i>=20&&i<23)return offers[i-20];
- if(i==33||i==34){
-  const vec2 forward=movementHeld?heldForward:rig.groundForward();
-  return i==33?forward.x:forward.y;
- }
  switch(i){case 0:return g.x;case 1:return g.z;case 2:return g.level;case 3:return g.swing;case 4:return g.kills;case 5:return rig.body.y;case 6:return g.serial;case 7:return g.weapon;case 8:return accent;case 9:return sound;case 10:return court.floor;case 11:return court.seals;case 12:return units[kingSlot].hp;case 13:return court.hits;case 14:return g.hp;case 15:return court.summoned;case 16:return court.defeated;case 17:return g.clock;case 23:return ditherCells[ditherIndex];case 24:return perf.enabled;case 25:return perf.count;case 26:return castleCooldown;case 27:return float(profile.awards&0xffff);case 28:return brassPartyAge;case 29:return court.bossPhase();case 30:return profile.brass;case 31:return lootGuide.age;case 32:return float(carriedRelics);default:return 0;}
 }
 }

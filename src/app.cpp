@@ -98,11 +98,7 @@ static int fw=960,fh=540;
 static float bottomInsetPx=0;
 static float uw=480,uh=270,accumulator=0,flashAge=10,landWait=0,menuTime=0;
 static bool keys[4]{};
-static bool dragging=false,movementHeld=false;
-static vec2 heldForward(0,-1);
-static vec2 cameraInput(vec2 input,vec2 forward){
- return vec2(-forward.y,forward.x)*input.x-forward*input.y;
-}
+static bool dragging=false;
 static vec2 stick{},anchor{};
 static CeilingRig rig;
 static Mesh mapMesh,actorsMesh,actorSprites,ui,rookOutline;
@@ -129,7 +125,7 @@ static void toggleGraph(){
 struct Button{float x,y,w,h;int id;};
 static std::vector<Button> buttons;
 static int hovered=-1, pointerPress=-1, keyPress=-1;
-static void clearInput(){renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);stick={};dragging=movementHeld=false;}
+static void clearInput(){renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);stick={};dragging=false;}
 static void refreshSoundtrack(bool focusedWindow=true){
  bool playing=screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Upgrade||
               screen==Screen::Promotion||(screen==Screen::Settings&&previewSoundtrack);
@@ -274,7 +270,7 @@ static void cycleStarter(int direction){
  while(starting==SpoolSlot&&!spoolUnlocked);
 }
 static void castle(vec2 direction){
- if(!launchCastle(cameraInput(direction,movementHeld?heldForward:rig.groundForward())))return;
+ if(!launchCastle(direction))return;
  worldUploadNeeded=true;
  emitBurst(BurstKind::Dust,g.x,.08f,g.z,-castleDirection);
  if(sound)playClip(CastleCue,.75f);
@@ -698,12 +694,7 @@ static void tickFrame(float elapsed){
   unsigned bumps=scooterBumps,shotBefore=rivetShot.serial,elites=eliteCaptures,reelHits=spoolStrikes,cardHits=cardStrikes,checks=castleChecks;bool hadBoss=court.summoned;
   bool castleWasCharging=castleCooldown>0.f;
   ageBursts(step);
-  vec2 input(float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y);
-  bool steering=glm::dot(input,input)>.0025f;
-  if(steering&&!movementHeld)heldForward=rig.groundForward();
-  movementHeld=steering;
-  vec2 movement=cameraInput(input,heldForward);
-  tick(step,movement.x,movement.y);
+  tick(step,float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y);
   stepLessons(seals);
   if(castleWasCharging&&castleCooldown==0.f)castleReadyPulse=.47f;
   if(g.hp>health){hpGain=int(g.hp)-health;hpPulse=.68f;if(sound)playClip(RepairPickup,.61f);}
@@ -1629,7 +1620,7 @@ static void panel(){
 }
 static void lootGuideHud(){
  if(screen!=Screen::Play||(!lootGuide.teaching&&lootGuide.age<guideArrowDelay))return;
- vec2 direction=rig.screenVector(lootGuide.direction);
+ vec2 direction=lootGuide.direction;
  float distance=glm::length(direction);
  if(distance<.025f)return;
  direction/=distance;
@@ -1696,7 +1687,7 @@ static void hud(){
  if(court.hurt>0){
   float life=court.hurt/.74f,edge=accessibilityMode?1.5f:1+4*life;
   rect(0,0,uw,edge,red);rect(0,uh-edge,uw,edge,red);rect(0,0,edge,uh,red);rect(uw-edge,0,edge,uh,red);
-  vec2 bearing=rig.screenVector({court.bearingX,court.bearingZ});
+  vec2 bearing(court.bearingX,court.bearingZ);
   if(life>.62f){
    const float strength=(life-.62f)/.38f;
    const bool lateral=std::abs(bearing.x)>=std::abs(bearing.y);

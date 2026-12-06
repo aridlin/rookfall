@@ -115,8 +115,7 @@ async function capture(page, tmp) {
         const value = Module._gameValue;
         return { screen: Module._gameScreen(), x: value(0), z: value(1), floor: value(10),
           hits: value(13), swings: value(3), captures: value(4), hp: value(14), king: value(15), defeated: value(16),
-          lootX: value(18), lootZ: value(19), forwardX: value(33), forwardZ: value(34),
-          offers: [20, 21, 22].map(i => value(i)) };
+          lootX: value(18), lootZ: value(19), offers: [20, 21, 22].map(i => value(i)) };
       }, f);
       const next = new Set();
       if (state.screen === 1) {
@@ -124,11 +123,8 @@ async function capture(page, tmp) {
         dwell = 0;
         sawCombat ||= state.hits > 0 || state.swings > 0 || state.captures > 0;
         if (!state.king || state.defeated || state.hp <= 2) {
-          const dx = state.lootX - state.x, dz = state.lootZ - state.z;
-          const horizontal = -dx * state.forwardZ + dz * state.forwardX;
-          const vertical = -dx * state.forwardX - dz * state.forwardZ;
-          if (Math.abs(horizontal) > .27) next.add(horizontal > 0 ? 'd' : 'a');
-          if (Math.abs(vertical) > .27) next.add(vertical > 0 ? 's' : 'w');
+          if (Math.abs(state.x - state.lootX) > .27) next.add(state.x < state.lootX ? 'd' : 'a');
+          if (Math.abs(state.z - state.lootZ) > .27) next.add(state.z < state.lootZ ? 's' : 'w');
         }
       } else if (state.screen === 3 && ++dwell > 18) {
         const choice = [0, 20, 6, 5, 2, 1, 4, 3].map(id => state.offers.indexOf(id)).find(i => i >= 0) ?? 0;
