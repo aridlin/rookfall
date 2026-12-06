@@ -54,7 +54,7 @@ EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume),{
   }else player.volume=volume;
   player.rookfallVolume=volume;
  }
- const source=file==='@line'?Module.lineMusicUrl:file;
+ const source=file==='@line'?(Module.lineMusicUrl||'music-line.mp3'):file;
  if(source!==Module.trackFile){
   Module.trackFile=source;
   player.pause();
@@ -102,7 +102,7 @@ EM_JS(void,webLineMusic,(int choose,int limit),{
  };
  input.click();
 });
-static bool lineMusicAvailable(){return EM_ASM_INT({return !!Module.lineMusicUrl;});}
+static bool lineMusicAvailable(){return true;}
 static void chooseLineMusic(){webLineMusic(1,lineMusicLimit);}
 EM_JS(int,readPref,(int n),{try{return Number(localStorage.getItem('rookfall.cpp.'+n)?? (n===1?1:n===5?-1:0))|0;}catch(e){return n===1?1:n===5?-1:0;}});
 EM_JS(void,writePref,(int n,int value),{try{localStorage.setItem('rookfall.cpp.'+n,value);}catch(e){}});
@@ -264,11 +264,11 @@ int main(){
 #include <ctime>
 #ifndef ROOK_BENCH
 extern "C" {
-extern const unsigned char rook_music_lofi[],rook_music_rush[],rook_music_breakcore[],rook_music_jazz[];
-extern const int rook_music_lofi_size,rook_music_rush_size,rook_music_breakcore_size,rook_music_jazz_size;
+extern const unsigned char rook_music_lofi[],rook_music_rush[],rook_music_breakcore[],rook_music_jazz[],rook_music_line[];
+extern const int rook_music_lofi_size,rook_music_rush_size,rook_music_breakcore_size,rook_music_jazz_size,rook_music_line_size;
 }
 static MusicBytes musicBytes(int track){
- if(track==lineTrack)return lineMusicBytes();
+ if(track==lineTrack)return privateLineMusic.empty()?MusicBytes{rook_music_line,rook_music_line_size}:lineMusicBytes();
  const MusicBytes sources[]={
   {},{rook_music_lofi,rook_music_lofi_size},{rook_music_rush,rook_music_rush_size},
   {rook_music_breakcore,rook_music_breakcore_size},{rook_music_jazz,rook_music_jazz_size},

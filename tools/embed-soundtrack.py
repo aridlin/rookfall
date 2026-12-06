@@ -12,7 +12,7 @@ lines = [
     ".section .rodata",
     "#endif",
 ]
-for name in ("lofi", "rush", "breakcore", "jazz"):
+for name in ("lofi", "rush", "breakcore", "jazz", "line"):
     path = json.dumps(str(repo / "public" / f"music-{name}.mp3"), ensure_ascii=False)
     label = f"rook_music_{name}"
     lines.extend([

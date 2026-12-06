@@ -10,7 +10,7 @@ struct MusicBytes {const unsigned char* data;int size;};
 static MusicBytes musicBytes(int track);
 // The buffer's address stays stable for the lifetime of the audio callback.
 static std::vector<unsigned char> privateLineMusic;
-static bool lineMusicAvailable(){return !privateLineMusic.empty();}
+static bool lineMusicAvailable(){return true;}
 static std::vector<unsigned char> readLineMusic(const std::filesystem::path& path){
  std::ifstream input(path,std::ios::binary|std::ios::ate);
  auto length=input.tellg();
@@ -25,7 +25,7 @@ static std::vector<unsigned char> readLineMusic(const std::filesystem::path& pat
  return data;
 }
 static void loadLineMusic(const std::filesystem::path& path){
- if(!lineMusicAvailable())privateLineMusic=readLineMusic(path);
+ if(privateLineMusic.empty())privateLineMusic=readLineMusic(path);
 }
 static MusicBytes lineMusicBytes(){return {privateLineMusic.data(),int(privateLineMusic.size())};}
 

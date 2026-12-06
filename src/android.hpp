@@ -18,9 +18,9 @@ static std::filesystem::path mobilePath(const char* name){return std::filesystem
 static std::filesystem::path slotPath(){return mobilePath("run.rf");}
 unsigned runSeed(){return unsigned(std::chrono::steady_clock::now().time_since_epoch().count());}
 void savePrefs(){std::ofstream f(mobilePath("settings"));f<<accent<<' '<<sound<<' '<<best<<' '<<ditherIndex<<' '<<perf.enabled<<' '<<soundtrack;}
-static AAsset* trackAssets[soundtrackCount]{};
-static MusicBytes trackBytes[soundtrackCount]{};
-static MusicBytes musicBytes(int track){return track==lineTrack?lineMusicBytes():trackBytes[track];}
+static AAsset* trackAssets[soundtrackCount+1]{};
+static MusicBytes trackBytes[soundtrackCount+1]{};
+static MusicBytes musicBytes(int track){return track==lineTrack&&!privateLineMusic.empty()?lineMusicBytes():trackBytes[track];}
 static void chooseLineMusic(){
  JavaVM* vm=activity->activity->vm;JNIEnv* env=nullptr;
  bool attached=vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6)!=JNI_OK;
@@ -37,8 +37,8 @@ static void chooseLineMusic(){
 }
 static void openTrackAssets(AAssetManager* manager){
  if(!manager)return;
- for(int i=1;i<soundtrackCount;i++){
-  trackAssets[i]=AAssetManager_open(manager,soundtracks[i].file,AASSET_MODE_BUFFER);
+ for(int i=1;i<=soundtrackCount;i++){
+  trackAssets[i]=AAssetManager_open(manager,i==lineTrack?"music-line.mp3":soundtracks[i].file,AASSET_MODE_BUFFER);
   if(trackAssets[i]){
    trackBytes[i]={static_cast<const unsigned char*>(AAsset_getBuffer(trackAssets[i])),
                   int(AAsset_getLength(trackAssets[i]))};
@@ -206,7 +206,7 @@ void android_main(android_app* app){
  }
  mobilePause();releaseWindow();
  musicStream={};
- for(int i=1;i<soundtrackCount;i++){
+ for(int i=1;i<=soundtrackCount;i++){
   if(trackAssets[i])AAsset_close(trackAssets[i]);
   trackAssets[i]=nullptr;trackBytes[i]={};
  }
