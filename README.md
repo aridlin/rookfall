@@ -53,7 +53,7 @@ Choose lo-fi, The Rush, breakcore, jazz, or Off under Music in Settings. Breakco
 
 The browser checks for a new build while on the title screen. Standalone desktop builds check for signed updates at launch and replace the executable for the next launch when its folder is writable. Linux updates use system curl and OpenSSL. Set `ROOKFALL_DISABLE_UPDATES=1` to skip desktop update checks. Android checks at launch and offers the APK download for installation through Android.
 
-On the title screen, tap the weapon or use Left/Right to cycle the loadout. Use Up/Down to focus a button and release Enter or Space to select it. Press F3 for frame timings, or enable the graph under Settings. Open the **Accent** or **Dither** row to choose a value. Use Up/Down and Enter or tap an option, and use Escape or tap outside to close the list. On desktop, the **Display** dropdown and F11 switch between a resizable window and a borderless window sized to the monitor. On Wayland, the compositor maximizes the borderless window. **Frame Rate / Uncapped** requests presentation without sync.
+On the title screen, tap the weapon or use Left/Right to cycle the loadout. Use Up/Down to focus a button and release Enter or Space to select it. Press F3 for frame timings, or enable the graph under Settings. Open the **Accent** or **Dither** row to choose a value. Use Up/Down and Enter or tap an option, and use Escape or tap outside to close the list. On desktop, the **Display** dropdown and F11 switch between a resizable window and a borderless window inside the desktop work area. On Wayland, the compositor maximizes the borderless window. **Frame Rate / Uncapped** requests presentation without sync.
 
 ## Build
 

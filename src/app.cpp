@@ -301,8 +301,12 @@ static void invoke(int id){
   if(id==shopBackButton){show(Screen::Title,3);break;}
   if(id==shopAwardsButton){show(Screen::Awards);break;}
   if(id==shopLogButton){show(Screen::RunLog);break;}
-  if(id==shopPageButton){workshopPage=(workshopPage+1)%shopPageCount;shopPulse=0;clearInput();break;}
-  if(id>=0&&id<shopPageSize){
+  if(id==shopPageButton){
+   workshopPage=(workshopPage+1)%shopPageCount;
+   if(focused<shopPageSize)focused=std::min(focused,workshopRows(workshopPage)-1);
+   shopPulse=0;clearInput();break;
+  }
+  if(id>=0&&id<workshopRows(workshopPage)){
    int item=workshopPage*shopPageSize+id;
    receipt=item;shopPulse=1.5f;
    if(item>=VanguardKit&&ownedStock(item)){
@@ -475,7 +479,7 @@ static void inputKey(int k,bool down,bool repeat){
   int direction=k==2?-1:1;
   do {focused=(focused+count+direction)%count;}
   while((screen==Screen::Upgrade&&((focused<3&&(offers[focused]<0||(selectBanish&&offers[focused]==Recovery)))||(focused==3&&selectBanish)))||
-        (screen==Screen::Workshop&&focused<shopPageSize&&workshopPage*shopPageSize+focused>=StockCount));
+        (screen==Screen::Workshop&&focused<shopPageSize&&focused>=workshopRows(workshopPage)));
  }
  if(screen==Screen::Title&&(k==0||k==1))cycleStarter(k==0?-1:1);
 
@@ -1160,7 +1164,7 @@ static void settingsDropdown(float x,float anchor,float width){
 #endif
    break;
   case 5:text=i?"UNCAPPED":"SYNC";break;
-  case 6:text=i?"WINDOWED":"BORDERLESS FULLSCREEN";break;
+  case 6:text=i?"WINDOWED":"BORDERLESS";break;
   }
   if(i==selected)rect(x+8,at+8,5,5,red);
   label(x+20,at+6,text,1,ink);
@@ -1230,7 +1234,7 @@ static void panel(){
   snprintf(s,sizeof s,"MUSIC / %s",soundtracks[soundtrack].label);option(4,s);
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
   option(5,frameSync?"FRAME RATE / SYNC":"FRAME RATE / UNCAPPED");
-  option(6,borderless?"DISPLAY / BORDERLESS FULLSCREEN":"DISPLAY / WINDOWED");
+  option(6,borderless?"DISPLAY / BORDERLESS":"DISPLAY / WINDOWED");
 #endif
   option(settingsBack,"BACK");
   if(settingsList>=0)settingsDropdown(x+10,y+37+settingsStep*settingsList,w-20);

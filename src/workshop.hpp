@@ -4,7 +4,8 @@ static void workshop(float x,float y,float w){
  rect(x+10,y+38,w-20,15,black);
  snprintf(line,sizeof line,"%d BRASS",profile.brass);label(x+15,y+42,line,1,paper);
  snprintf(line,sizeof line,"GEAR %d / %d",workshopPage+1,shopPageCount);label(x+w-58,y+42,line,.76f,paper);
- for(int row=0;row<shopPageSize;++row){
+ const int rows=workshopRows(workshopPage);
+ for(int row=0;row<rows;++row){
   int i=workshopPage*shopPageSize+row;
   const auto& item=stockItems[i];
   const float top=y+57+35*row;
