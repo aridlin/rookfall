@@ -119,6 +119,9 @@ static void creditSeal(){
  if(hasRelic(CounterLocket))g.hp=std::min(float(court.maxHP()),g.hp+1);
  if(++court.seals==court.quota())summonKing();
 }
+static void applyRepair(){
+ g.hp=std::min(float(court.maxHP()),g.hp+1+ranks[PatchKit]+(g.hp<=2&&hasRelic(CounterTriage)?2:0));
+}
 static void gather(float dt){
  for(size_t i=0;i<drops.size();){
   auto &d=drops[i];d.age+=dt;
@@ -135,7 +138,7 @@ static void gather(float dt){
   if(d.type!=Loot::Shard)emitBurst(repair?BurstKind::Repair:BurstKind::Royal,g.x,.34f,g.z);
   switch(d.type){
    case Loot::Shard:g.xp+=d.value;break;
-   case Loot::Repair:g.hp=std::min(float(court.maxHP()),g.hp+1+ranks[PatchKit]+(g.hp<=2&&hasRelic(CounterTriage)?2:0));break;
+   case Loot::Repair:applyRepair();break;
    case Loot::Seal:creditSeal();break;
    case Loot::Crown:
     earnMarks(8);

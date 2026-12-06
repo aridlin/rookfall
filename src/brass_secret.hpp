@@ -3,7 +3,7 @@
 static void brassParty(){
  const float t=brassPartyAge;
  const float x=uw*.5f,y=uh*.52f,s=std::min(uw,uh)/235.f;
- rect(0,0,uw,uh,black);
+ rect(0,0,uw,uh,blackout);
  const int shift=int(t*5)%6;
  for(int i=0;i<6;++i){
   float base=i*Pi/3+t*.52f;

@@ -120,8 +120,9 @@ static std::array<unsigned char,tileSize*tileSize> makeFractureMask(){
  }
  return mask;
 }
-static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned char,tileSize*tileSize>& fracture){
-    int width=tileSize*atlasColumns,height=tileSize*atlasRows;
+static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned char,tileSize*tileSize>& fracture,bool overhead=false){
+    int columns=overhead?views:atlasColumns, rows=overhead?atlasActors:atlasRows;
+    int width=tileSize*columns,height=tileSize*rows;
     // Red holds the intact ink, green the depth, and blue the first damage
     // stage that reveals each fissure. All stages share the same texel grid.
     std::vector<unsigned char> result(width*height*3);
@@ -130,8 +131,8 @@ static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned c
     for(int type=0;type<atlasActors;type++){
       AtlasMesh mesh=pieceMesh(type);
       std::vector<vec2> projected(mesh.points.size());
-      for(int tier=0;tier<tiers;tier++)for(int view=0;view<views;view++){
-        float az=view*2*Pi/views,el=glm::radians(tier==3?74.f:10.f+20*tier);
+      for(int tier=0;tier<(overhead?1:tiers);tier++)for(int view=0;view<views;view++){
+        float az=view*2*Pi/views,el=glm::radians(overhead?overheadElevation:tier==3?74.f:10.f+20*tier);
         vec3 right(cosf(az),0,-sinf(az)),front(sinf(az)*cosf(el),sinf(el),cosf(az)*cosf(el)),up=glm::cross(front,right);
         std::fill(depth.begin(),depth.end(),-1000);
         for(size_t i=0;i<mesh.points.size();i++){
@@ -172,12 +173,15 @@ static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned c
             bool accent=type==2 && p.y>55&&p.y<61;
             if(!mesh.inks.empty()){
               unsigned char pigment=mesh.inks[i/3];
-              tone[id]=pigment?pigment:(dot(p,right)<-5?178:255);
+              // Center the marking on the rump so it stays attached as the view changes.
+              vec3 rump=(p-vec3(2,17,-24))/vec3(10,8,7);
+              bool patch=!pigment&&dot(rump,rump)<1.f+.14f*sinf(.6f*p.x+.8f*p.y);
+              tone[id]=patch?124:pigment?pigment:(dot(p,right)<-5?178:255);
             }else tone[id]=accent?254:ink;
           }
         }
-        const int tile=(type*tiers+tier)*views+view;
-        const int origin=tileSize*((tile/atlasColumns)*width+tile%atlasColumns);
+        const int tile=overhead?type*views+view:(type*tiers+tier)*views+view;
+        const int origin=tileSize*((tile/columns)*width+tile%columns);
         SpriteBounds bounds;
         for(int y=1;y<tileSize-1;y++){
           for(int x=1;x<tileSize-1;x++){
@@ -194,7 +198,7 @@ static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned c
             result[dest+2]=line||type==4?0:fracture[id];
           }
         }
-        spriteBounds[tile]=bounds;
+        spriteBounds[(overhead?overheadBase:0)+tile]=bounds;
       }
     }
     return result;

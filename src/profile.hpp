@@ -17,7 +17,8 @@ struct Profile {
  RunHistory history{};
 };
 static Profile profile;
-enum Stock { YoYoStock, BaseStock, CastleStock, CoilStock, SolesStock, SpringStock, KitStock, BreakerStock, VanguardKit, PressKit, QuartermasterKit, PinKit, RamKit, GambitKit, StockCount };
+static constexpr uint32_t sandboxEarned=1u<<29;
+enum Stock { YoYoStock, BaseStock, CastleStock, CoilStock, SolesStock, SpringStock, KitStock, BreakerStock, VanguardKit, PressKit, QuartermasterKit, PinKit, RamKit, GambitKit, KikoStock, StockCount };
 struct StockItem { const char* name; const char* detail; int cost,icon; };
 static constexpr StockItem stockItems[]={
  {"STEEL YO-YO","UNLOCKS THE RETURNING WEAPON",18,SteelSpool},
@@ -33,7 +34,8 @@ static constexpr StockItem stockItems[]={
  {"QUARTERMASTER KIT","START WITH LONG STEP KEY",48,QuickCastle},
  {"PIN KIT","MARKED CARDS OR RETURN SPRING",28,Piercing},
  {"RAM KIT","START WITH COUNTERPLAY",54,Counterplay},
- {"GAMBIT KIT","EARLY DRAFT / -2 STARTING HP",42,Overclock}
+ {"GAMBIT KIT","EARLY DRAFT / -2 STARTING HP",42,Overclock},
+ {"KIKO™","BRING KIKO™ ON EVERY NEW RUN",70,Pomeranian}
 };
 static constexpr uint32_t legacyProfileMagic=0x31504652, profileMagic=0x34504652;
 static constexpr uint32_t profileWithAwards=0x32504652, profileWithDifficulty=0x33504652;
@@ -43,6 +45,7 @@ static constexpr int shopPageSize=4,shopPageCount=(StockCount+shopPageSize-1)/sh
 static_assert(sizeof stockItems/sizeof stockItems[0]==StockCount);
 static int workshopRows(int page){return std::min(shopPageSize,StockCount-page*shopPageSize);}
 static constexpr int brassLimit=1000000000;
+static bool isKit(int item){return item>=VanguardKit&&item<=GambitKit;}
 static bool ownedStock(int item){return item>=0&&item<StockCount&&(profile.stock&(1<<item));}
 static void applyStartingStock(){
  if(ownedStock(BaseStock)){++court.vitality;g.hp=court.maxHP();}
@@ -52,6 +55,7 @@ static void applyStartingStock(){
  if(ownedStock(SpringStock))ranks[Spring]=1;
  if(ownedStock(KitStock))ranks[PatchKit]=1;
  if(ownedStock(BreakerStock))ranks[CrownBreaker]=1;
+ if(ownedStock(KikoStock)){ranks[Pomeranian]=1;callPomeranian();}
  switch(profile.kit){
  case VanguardKit:ranks[Plating]=1;break;
  case PressKit:ranks[MintDies]=1;break;
@@ -103,7 +107,7 @@ static void decodeProfile(const Bytes& data,Profile& p,Bytes& run){
   uint32_t unlocked=0;std::memcpy(&unlocked,data.data()+28,sizeof unlocked);
   p.highestDifficulty=int(std::min(unlocked,uint32_t(maximumDifficulty)));
   uint32_t kit=0;std::memcpy(&kit,data.data()+32,sizeof kit);
-  if(kit>=VanguardKit&&kit<StockCount&&(p.stock&(1u<<kit)))p.kit=int(kit);
+  if(isKit(int(kit))&&(p.stock&(1u<<kit)))p.kit=int(kit);
  }
  if(hasHistory){
   std::memcpy(&p.history,data.data()+36,sizeof p.history);

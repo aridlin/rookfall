@@ -30,7 +30,7 @@ static constexpr float awardDuration=3.8f;
 static float awardAge=0;
 static bool unlockedAward(int id){return (profile.awards&(1u<<id))!=0;}
 static bool unlockAward(Award id){
- if(unlockedAward(id))return false;
+ if(sandboxRun||unlockedAward(id))return false;
  profile.awards|=1u<<id;
  awardQueue[awardWrite++]=id;
  renderRequested=true;

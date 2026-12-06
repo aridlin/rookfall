@@ -3,7 +3,7 @@
 struct CeilingRig {
  static constexpr float maxSpeed=7.25f,acceleration=24.f,braking=29.f,radius=.29f;
  static constexpr float legSpacing=2.2f;
- vec2 body{},velocity{};
+ vec2 body{},velocity{},lookPull{};
  vec3 aim{};
  vec2 reachOrigin{};
  float legDistance=0,legPresence=0,gait=0;
@@ -51,7 +51,7 @@ struct CeilingRig {
  }
  void reset(){
   const vec2 rook(g.x,g.z);
-  body=perch(rook,reach());velocity={};
+  body=perch(rook,reach());velocity=lookPull={};
   legDistance=legPresence=gait=0;
   aim={g.x,.69f,g.z-.24f};
  }
@@ -90,8 +90,32 @@ struct CeilingRig {
  }
  unsigned footfalls()const{return unsigned((legDistance+.44f)/legSpacing);}
  vec3 lens()const{return {body.x,3.8f+.008f*gait,body.y};}
- mat4 matrix(float aspect)const{
-  return glm::perspective(glm::radians(aspect<1?79.f:65.f),aspect,.055f,70.f)*
-   glm::lookAt(lens(),aim,vec3(0,0,-1));
+ static float fieldOfView(float aspect){return glm::radians(aspect<1?79.f:65.f);}
+ mat4 cameraMatrix(float aspect,vec2 pull)const{
+  vec3 eye=lens(),target=aim,upHint(0,0,-1);
+  if(pull!=vec2(0)){
+   vec3 forward=glm::normalize(aim-eye);
+   vec3 right=glm::normalize(glm::cross(forward,upHint));
+   vec3 up=glm::cross(right,forward);
+   float viewHeight=glm::length(aim-eye)*tanf(fieldOfView(aspect)*.5f);
+   target+=(right*(pull.x*aspect)-up*pull.y)*viewHeight;
+  }
+  return glm::perspective(fieldOfView(aspect),aspect,.055f,70.f)*glm::lookAt(eye,target,upHint);
  }
+ bool rookInFrame(float aspect,vec2 pull,float inset)const{
+  const auto vp=cameraMatrix(aspect,pull);
+  for(float y:{.16f,1.22f}){
+   auto point=vp*glm::vec4(g.x,y,g.z,1);
+   if(point.w<=0||std::abs(point.x)>inset*point.w||std::abs(point.y)>inset*point.w)return false;
+  }
+  return true;
+ }
+ void pullLook(float dt,float aspect,vec2 requested){
+  if(requested==vec2(0)&&lookPull==vec2(0))return;
+  vec2 target=requested*1.04f;
+  if(!rookInFrame(aspect,target,.88f))target={};
+  lookPull=glm::mix(lookPull,target,1.f-expf(-dt*(target==vec2(0)?13.f:8.f)));
+  if(!rookInFrame(aspect,lookPull,.99f)||glm::dot(lookPull,lookPull)<.00001f)lookPull={};
+ }
+ mat4 matrix(float aspect)const{return cameraMatrix(aspect,lookPull);}
 };

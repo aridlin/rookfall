@@ -116,7 +116,7 @@ static bool lineMusicAvailable(){return true;}
 static void chooseLineMusic(){webLineMusic(1,lineMusicLimit);}
 EM_JS(int,readPref,(int n),{try{return Number(localStorage.getItem('rookfall.cpp.'+n)?? (n===1?1:n===5?-1:0))|0;}catch(e){return n===1?1:n===5?-1:0;}});
 EM_JS(void,writePref,(int n,int value),{try{localStorage.setItem('rookfall.cpp.'+n,value);}catch(e){}});
-void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);writePref(6,accessibilityMode);writePref(7,int(learnedCues));}
+void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);writePref(6,accessibilityMode);writePref(7,int(learnedCues));writePref(8,darkMode);writePref(9,rookStyle);writePref(10,int(weaponStylesPacked));writePref(11,mouseLook);}
 EM_JS(int,slotLength,(),{
  try{
   let hex=localStorage.getItem('rookfall.run.1')||"";
@@ -164,11 +164,12 @@ static bool restoreWebContext(int,const void*,void*){
  return true;
 }
 extern "C" {
+EMSCRIPTEN_KEEPALIVE int gameChord(int key,int down,int repeat){return !webContextLost&&sandboxChordKey(char(key),down,repeat);}
 EMSCRIPTEN_KEEPALIVE void gameKey(int k,int down,int repeat){if(!webContextLost)inputKey(k,down,repeat);}
 EMSCRIPTEN_KEEPALIVE void gamePointer(int event,float x,float y,int finger){if(!webContextLost)pointer(event,x,y,finger);}
 EMSCRIPTEN_KEEPALIVE void gameResize(double width,double height){webWidth=width;webHeight=height;}
 EMSCRIPTEN_KEEPALIVE void gameWake(){renderRequested=true;refreshSoundtrack();}
-EMSCRIPTEN_KEEPALIVE void gameBlur(){clearInput();pauseRun();refreshSoundtrack(false);}
+EMSCRIPTEN_KEEPALIVE void gameBlur(){cancelSandboxChord();clearInput();pauseRun();refreshSoundtrack(false);}
 EMSCRIPTEN_KEEPALIVE int gameScreen(){return int(screen);}
 EMSCRIPTEN_KEEPALIVE float gameValue(int i){
  if(i==18||i==19){
@@ -196,7 +197,11 @@ EM_JS(void,bindInput,(),{
  else window.addEventListener('resize',reportSize);
  reportSize();
  let codes={KeyA:0,ArrowLeft:0,KeyD:1,ArrowRight:1,KeyW:2,ArrowUp:2,KeyS:3,ArrowDown:3,Enter:4,Space:4,Escape:5,KeyP:5,Digit1:6,Digit2:7,Digit3:8,F3:9,KeyC:10,KeyH:11,KeyE:12};
- for(let name of ['keydown','keyup'])window.addEventListener(name,e=>{if(e.code in codes){e.preventDefault();_gameKey(codes[e.code],name==='keydown',e.repeat);}});
+ for(let name of ['keydown','keyup'])window.addEventListener(name,e=>{
+  const key=e.code==='Backquote'?96:e.code.startsWith('Key')?e.code.charCodeAt(3)+32:0;
+  if(_gameChord(key,name==='keydown',e.repeat)){e.preventDefault();return;}
+  if(e.code in codes){e.preventDefault();_gameKey(codes[e.code],name==='keydown',e.repeat);}
+ });
  for(let [n,event] of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'].entries()){
   c.addEventListener(event,e=>{
    const isTouch=e.pointerType==='touch';
@@ -254,7 +259,7 @@ int main(){
  emscripten_webgl_make_context_current(webContext);
  emscripten_set_webglcontextlost_callback("#canvas",nullptr,false,loseWebContext);
  emscripten_set_webglcontextrestored_callback("#canvas",nullptr,false,restoreWebContext);
- accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;soundtrack=loadSoundtrack(readPref(5));accessibilityMode=readPref(6)!=0;learnedCues=unsigned(readPref(7))&lessonMask;int di=readPref(3);if(di>=1&&di<=6)ditherIndex=di-1;
+ accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;soundtrack=loadSoundtrack(readPref(5));accessibilityMode=readPref(6)!=0;learnedCues=unsigned(readPref(7))&lessonMask;darkMode=readPref(8)!=0;loadCosmetics(readPref(9),unsigned(readPref(10)));mouseLook=readPref(11)!=0;int di=readPref(3);if(di>=1&&di<=6)ditherIndex=di-1;
  touch=EM_ASM_INT({return navigator.maxTouchPoints>0;});initGame();loadSlot();bindInput();webLineMusic(0,lineMusicLimit);fw=0;
  emscripten_request_animation_frame_loop(frameWeb,nullptr);return 0;
 }
@@ -410,7 +415,7 @@ static void chooseLineMusic(){
 #endif
 void savePrefs(){
  if(FILE* f=fopen(prefs().c_str(),"w")){
-  fprintf(f,"%d %d %d %d %d %d %d %d %d %u\n",accent,sound,best,ditherIndex,perf.enabled,soundtrack,frameSync,borderless,accessibilityMode,learnedCues);
+  fprintf(f,"%d %d %d %d %d %d %d %d %d %u %d %d %u %d\n",accent,sound,best,ditherIndex,perf.enabled,soundtrack,frameSync,borderless,accessibilityMode,learnedCues,darkMode,rookStyle,weaponStylesPacked,mouseLook);
   fclose(f);
  }
 }
@@ -441,10 +446,12 @@ static void printLaunchInfo(const char* body){
 static void loadDesktopPrefs(){
  if(FILE* f=fopen(prefs().c_str(),"r")){
   int a,s,b,d=1,graph=0,m=defaultSoundtrack,sync=1,full=1,access=0;
-  unsigned lessons=0;
-  if(fscanf(f,"%d%d%d%d%d%d%d%d%d%u",&a,&s,&b,&d,&graph,&m,&sync,&full,&access,&lessons)>=3){
+  unsigned lessons=0,weaponLook=0;
+  int dark=0,rook=0,mouse=0;
+  if(fscanf(f,"%d%d%d%d%d%d%d%d%d%u%d%d%u%d",&a,&s,&b,&d,&graph,&m,&sync,&full,&access,&lessons,&dark,&rook,&weaponLook,&mouse)>=3){
    accent=std::clamp(a,0,accentCount-1);sound=s!=0;best=b;ditherIndex=std::clamp(d,0,5);
    perf.enabled=graph!=0;soundtrack=loadSoundtrack(m);frameSync=sync!=0;borderless=full!=0;accessibilityMode=access!=0;learnedCues=lessons&lessonMask;
+   darkMode=dark!=0;loadCosmetics(rook,weaponLook);mouseLook=mouse!=0;
   }
   fclose(f);
  }
@@ -546,11 +553,15 @@ int main(int argc,char** argv){
    if(e.type==SDL_WINDOWEVENT){
     renderRequested=true;
     if(e.window.event==SDL_WINDOWEVENT_DISPLAY_CHANGED)interval=presentInterval();
-    if(e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){fingers.clear();hasPrimaryFinger=false;clearInput();pauseRun();refreshSoundtrack(false);}
+    if(e.window.event==SDL_WINDOWEVENT_LEAVE)mouseAim={};
+    if(e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){fingers.clear();hasPrimaryFinger=false;cancelSandboxChord();clearInput();pauseRun();refreshSoundtrack(false);}
     if(e.window.event==SDL_WINDOWEVENT_FOCUS_GAINED){loadLineMusic(lineMusicPath());refreshSoundtrack();}
    }
    if(e.type==SDL_KEYDOWN||e.type==SDL_KEYUP){
     int sym=e.key.keysym.sym,k=-1;
+    auto scan=e.key.keysym.scancode;
+    char chord=scan==SDL_SCANCODE_GRAVE?'`':scan>=SDL_SCANCODE_A&&scan<=SDL_SCANCODE_Z?char('a'+scan-SDL_SCANCODE_A):0;
+    if(sandboxChordKey(chord,e.type==SDL_KEYDOWN,e.key.repeat))continue;
     if(sym==SDLK_F11&&e.type==SDL_KEYDOWN&&!e.key.repeat){borderless=!borderless;renderRequested=true;}
     switch(sym){case SDLK_e:k=12;break;case SDLK_h:k=11;break;case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
     case SDLK_w:case SDLK_UP:k=2;break;case SDLK_s:case SDLK_DOWN:k=3;break;case SDLK_SPACE:case SDLK_RETURN:k=4;break;

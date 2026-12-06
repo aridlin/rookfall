@@ -17,7 +17,7 @@ static void requestQuit(){ANativeActivity_finish(activity->activity);}
 static std::filesystem::path mobilePath(const char* name){return std::filesystem::path(activity->activity->internalDataPath)/name;}
 static std::filesystem::path slotPath(){return mobilePath("run.rf");}
 unsigned runSeed(){return unsigned(std::chrono::steady_clock::now().time_since_epoch().count());}
-void savePrefs(){std::ofstream f(mobilePath("settings"));f<<accent<<' '<<sound<<' '<<best<<' '<<ditherIndex<<' '<<perf.enabled<<' '<<soundtrack<<' '<<accessibilityMode<<' '<<learnedCues;}
+void savePrefs(){std::ofstream f(mobilePath("settings"));f<<accent<<' '<<sound<<' '<<best<<' '<<ditherIndex<<' '<<perf.enabled<<' '<<soundtrack<<' '<<accessibilityMode<<' '<<learnedCues<<' '<<darkMode<<' '<<rookStyle<<' '<<weaponStylesPacked<<' '<<mouseLook;}
 static AAsset* trackAssets[soundtrackCount+1]{};
 static MusicBytes trackBytes[soundtrackCount+1]{};
 static MusicBytes musicBytes(int track){
@@ -130,7 +130,7 @@ static bool attachWindow(){
  initGame();eglSwapInterval(display,1);return true;
 }
 static void mobilePause(){
- fingerId=-1;clearInput();pauseRun();refreshSoundtrack(false);checkpoint();suspendAudio();
+ fingerId=-1;cancelSandboxChord();clearInput();pauseRun();refreshSoundtrack(false);checkpoint();suspendAudio();
 }
 static float systemBottom(){
  JavaVM* vm=activity->activity->vm;JNIEnv* env=nullptr;
@@ -167,6 +167,11 @@ static int32_t androidInput(android_app*,AInputEvent* e){
   if(AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_UP){if(screen==Screen::Title)requestQuit();else inputKey(5,true,false);}
   return 1;
  }
+ if(AInputEvent_getType(e)==AINPUT_EVENT_TYPE_KEY){
+  int key=AKeyEvent_getKeyCode(e);
+  char chord=key==AKEYCODE_GRAVE?'`':key>=AKEYCODE_A&&key<=AKEYCODE_Z?char('a'+key-AKEYCODE_A):0;
+  return sandboxChordKey(chord,AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN,AKeyEvent_getRepeatCount(e)!=0);
+ }
  if(AInputEvent_getType(e)!=AINPUT_EVENT_TYPE_MOTION)return 0;
  int action=AMotionEvent_getAction(e),type=action&AMOTION_EVENT_ACTION_MASK;
  if(type==AMOTION_EVENT_ACTION_CANCEL){fingerId=-1;pointer(3,0,0,true);return 1;}
@@ -185,7 +190,11 @@ void android_main(android_app* app){
  ANativeActivity_setWindowFlags(app->activity,AWINDOW_FLAG_FULLSCREEN,0);
  show(Screen::Title,1);touch=true;
  std::ifstream prefs(mobilePath("settings"));int a,b,hi,d;
- if(prefs>>a>>b>>hi>>d){accent=std::clamp(a,0,accentCount-1);sound=b;best=hi;ditherIndex=std::clamp(d,0,5);int graph=0;if(prefs>>graph)perf.enabled=graph!=0;int m=1;if(prefs>>m)soundtrack=loadSoundtrack(m);int access=0;if(prefs>>access)accessibilityMode=access!=0;unsigned lessons=0;if(prefs>>lessons)learnedCues=lessons&lessonMask;}
+ if(prefs>>a>>b>>hi>>d){accent=std::clamp(a,0,accentCount-1);sound=b;best=hi;ditherIndex=std::clamp(d,0,5);int graph=0;if(prefs>>graph)perf.enabled=graph!=0;int m=1;if(prefs>>m)soundtrack=loadSoundtrack(m);int access=0;if(prefs>>access)accessibilityMode=access!=0;unsigned lessons=0;if(prefs>>lessons)learnedCues=lessons&lessonMask;
+  int dark=0,rook=0,mouse=0;unsigned weaponLook=0;
+  if(prefs>>dark)darkMode=dark!=0;
+  if(prefs>>rook>>weaponLook)loadCosmetics(rook,weaponLook);
+  if(prefs>>mouse)mouseLook=mouse!=0;}
  loadSlot();
  using Clock=std::chrono::steady_clock;auto last=Clock::now();
  int wait=0;

@@ -2,7 +2,7 @@
 
 A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile chess pieces. Start with a pneumatic hammer, steel chair, throwing cards, or a rivet gun. Break the Iron King’s formation, take his crown, and descend. On the next floor the Glass Regent cuts files across the board and commits to a sweeping slide.
 
-**[Play in your browser](https://aridlin.pl/rookfall/)** · **[Linux executable](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Linux-x64)** · **[Windows EXE](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Windows-x64.exe)** · **[Android APK](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Android.apk)** · **[Watch the gameplay demo with sound](media/demo.mp4)**
+**[Play in your browser](https://aridlin.pl/rookfall/)** · **[Linux executable](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Linux-x64)** · **[Windows EXE](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Windows-x64.exe)** · **[Android APK](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Android.apk)** · **[Watch the gameplay demo with sound](media/demo.mp4)** · **[Watch the 0.9.9 trailer](https://github.com/aridlin/rookfall/releases/download/v0.9.9/rookfall-099-trailer.mp4)**
 
 [![Gameplay from the current demo showing the Iron King encounter](media/iron-king.png)](media/demo.mp4)
 
@@ -37,9 +37,9 @@ Press Space to **castle** in your movement direction and slip through a strike. 
 
 A seal or crown that has been on the floor for 30 seconds gains a direction arrow. At 60 seconds, an accent line shows a route through open rooms and hallways. Taking a crown offers three rotating **Royal Relics**. Choose one to carry through the rest of the run.
 
-Buy **KuKirin** or **Kiko** at the Relic Counter. KuKirin replaces Castle with a fast ride. Hold a direction to turn the scooter, and let go to keep the current heading. If a wall stops it, steer away to get moving again. Kiko fetches nearby XP shards and dropped seals. Toggle either owned item from **Pause → Loadout**. Switching off KuKirin returns you to walking and recharges Castle.
+Buy **KuKirin** or **Kiko™** at the Relic Counter. KuKirin replaces Castle with a fast ride. Hold a direction to turn the scooter, and let go to keep the current heading. If a wall stops it, steer away to get moving again. Kiko™ fetches nearby XP shards, dropped seals, and repair packs when the rook is hurt. Buy Kiko™ in the Workshop for 70 Brass to start future runs with him. Toggle either owned item from **Pause → Loadout**. Switching off KuKirin returns you to walking and recharges Castle.
 
-Captures, collected seals, and crowns earn **Marks** during the run. The **Relic Counter** opens after every fourth floor if you continue. Each visit rolls six distinct relics from the full pool and puts three on each shelf. The roll stays fixed when you save and resume that visit. New stock includes Punch Die for airborne hits, Bridge Coil for Castle checks, and Corner Bearing for tighter KuKirin turns. Unowned KuKirin and Kiko are also available. Marks stay with the run and Brass stays with the Workshop.
+Captures, collected seals, and crowns earn **Marks** during the run. The **Relic Counter** opens after every fourth floor if you continue. Each visit rolls six distinct relics from the full pool and puts three on each shelf. The roll stays fixed when you save and resume that visit. New stock includes Punch Die for airborne hits, Bridge Coil for Castle checks, and Corner Bearing for tighter KuKirin turns. Unowned KuKirin and Kiko™ are also available. Marks stay with the run and Brass stays with the Workshop.
 
 Open **Index** from the main menu or pause menu to look up upgrade effects, relics, and dungeon rules. The first seal, boss dodge, and nearby discovery get in-world hints that disappear once you complete the action.
 
@@ -72,6 +72,12 @@ Choose lo-fi, The Rush, breakcore, jazz, or Off under Music in Settings. Breakco
 The browser checks for a new build while on the title screen. Standalone desktop builds check for signed updates at launch and replace the executable for the next launch when its folder is writable. Linux updates use system curl and OpenSSL. Set `ROOKFALL_DISABLE_UPDATES=1` to skip desktop update checks. Android checks at launch and offers the APK download for installation through Android.
 
 On the title screen, tap the weapon or use Left/Right to cycle the loadout. Use Up/Down to focus a button and release Enter or Space to select it. Press F3 for frame timings, or enable the graph under Settings. Open the **Accent** or **Dither** row to choose a value. Use Up/Down and Enter or tap an option, and use Escape or tap outside to close the list. On desktop, the **Display** dropdown and F11 switch between a resizable window and a borderless window inside the desktop work area. On Wayland, the compositor maximizes the borderless window. **Frame Rate / Uncapped** requests presentation without sync.
+
+## Appearance and Sandbox
+
+Open **Workshop → Skins** to preview and equip achievement rewards for the rook and each weapon. Settings include **Dark Mode** and **Mouse Look**. Mouse Look pulls the aim toward the cursor while the spider follows its normal ceiling path. It recenters if the rook is about to leave the frame. Pieces have a fifth, near-overhead view.
+
+Beat the final difficulty (+20) to open **Sandbox** from the main menu. Open **Pause → Mod Menu** during a Sandbox run to grant upgrades or relics, add Marks, spawn pieces, skip floors, or toggle invulnerability. Sandbox runs have their own session and preserve your campaign save and progression.
 
 ## Build
 

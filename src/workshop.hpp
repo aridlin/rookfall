@@ -1,5 +1,6 @@
 #pragma once
 static void workshop(float x,float y,float w){
+ button(shopSkinsButton,x+w-68,y+7,58,"SKINS");
  char line[64];
  rect(x+10,y+38,w-20,15,black);
  snprintf(line,sizeof line,"%d BRASS",profile.brass);label(x+15,y+42,line,1,paper);
@@ -21,15 +22,15 @@ static void workshop(float x,float y,float w){
   upgradeIcon(item.icon,x+15,face+7,1,paper);
   fitLabel(x+41,face+5,w-87,item.name,.91f,black);
   fitLabel(x+41,face+17,w-57,item.detail,.73f,black);
-  if(profile.kit==i)snprintf(line,sizeof line,"FITTED");
-  else if(owned)snprintf(line,sizeof line,i>=VanguardKit?"EQUIP":"OWNED");
+  if(isKit(i)&&profile.kit==i)snprintf(line,sizeof line,"FITTED");
+  else if(owned)snprintf(line,sizeof line,isKit(i)?"EQUIP":"OWNED");
   else snprintf(line,sizeof line,"%d BRASS",item.cost);
   rect(x+w-42,face+5,28,9,owned?black:red);
   fitLabel(x+w-40,face+6,24,line,.53f,paper);
  }
  if(shopPulse>0&&receipt>=0){
   if(saveError)snprintf(line,sizeof line,"SAVE FAILED / TRY AGAIN");
-  else if(ownedStock(receipt))snprintf(line,sizeof line,receipt>=VanguardKit&&profile.kit==0?"KIT REMOVED":"FITTED / AVAILABLE ON NEW RUNS");
+  else if(ownedStock(receipt))snprintf(line,sizeof line,isKit(receipt)&&profile.kit==0?"KIT REMOVED":"FITTED / AVAILABLE ON NEW RUNS");
   else snprintf(line,sizeof line,"NEED %d MORE BRASS",stockItems[receipt].cost-profile.brass);
  }else snprintf(line,sizeof line,"BRASS FROM MINTS AND FINAL VICTORY");
  label(x+11,y+201,line,.85f,black);

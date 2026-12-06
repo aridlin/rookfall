@@ -10,7 +10,8 @@ static constexpr int dogRange=6;
 static void callPomeranian(){dog={};dog.position=dog.target={g.x,g.z};dog.yaw=g.heading;}
 
 static bool dogCanFetch(const Drop& drop){
- return drop.age>=.20f&&(drop.type==Loot::Shard||drop.type==Loot::Seal);
+ return drop.age>=.20f&&(drop.type==Loot::Shard||drop.type==Loot::Seal||
+  (drop.type==Loot::Repair&&g.hp<court.maxHP()));
 }
 static vec2 dogDestination(){
  vec2 player(g.x,g.z);
@@ -73,8 +74,9 @@ static void stepPomeranian(float dt){
   vec2 delta=vec2(drop.x,drop.z)-dog.position;
   if(!dogCanFetch(drop)||glm::dot(delta,delta)>.39f*.39f||
      !dungeon.clear(drop.x,drop.z,dog.position.x,dog.position.y,.025f)){++i;continue;}
-  bool seal=drop.type==Loot::Seal;
+  bool seal=drop.type==Loot::Seal,repair=drop.type==Loot::Repair;
   if(seal)emitBurst(BurstKind::Royal,drop.x,.28f,drop.z);
+  else if(repair){applyRepair();emitBurst(BurstKind::Repair,g.x,.34f,g.z);}
   else g.xp+=drop.value;
   drops[i]=drops.back();drops.pop_back();
   dog.fetchFlash=.24f;dog.search=0;

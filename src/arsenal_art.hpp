@@ -1,5 +1,5 @@
 #pragma once
-static Mesh makeSpoolModel(){
+static Mesh makeSpoolModel(int finish=0){
  Mesh mesh;
  auto band=[&](float a,float b,float r,float R,int ink){tube(mesh,{0,a,0},{0,b,0},r,R,12,1,ink);};
  band(-.06f,.06f,.105f,.105f,7); // axle visible between the two flared cheeks
@@ -14,10 +14,16 @@ static Mesh makeSpoolModel(){
        {.215f*cosf(a+.58f),y,.215f*sinf(a+.58f)},1,7);
   }
  }
+ finishWeapon(mesh,0,finish);
  return mesh;
 }
 static void drawSpool(Mesh& m){
- static const Mesh model=makeSpoolModel();
+ static const auto models=[]{
+  std::array<Mesh,weaponStyleCount> all;
+  for(int style=0;style<weaponStyleCount;++style)all[style]=makeSpoolModel(style);
+  return all;
+ }();
+ const auto& model=models[equippedWeapon(SpoolSlot)];
  vec3 dir(g.dirX,0,g.dirZ);
  float phase=g.phase;
  float unload=smooth(0,spoolLaunch,phase);
@@ -35,4 +41,14 @@ static void drawSpool(Mesh& m){
  float spin=phase<spoolReturn?phase:2*spoolReturn-phase;
  pose=glm::rotate(pose,spin*23,vec3(0,1,0));
  for(auto v:model){v.p=worldAt(pose,v.p);m.push_back(v);}
+}
+
+static vec3 drawRivetTool(Mesh& m,vec3 grip,vec3 direction,int finish){
+ size_t first=m.size();
+ vec3 tip=grip+direction*.80f;
+ tube(m,grip,tip,.123f,.083f,8,.64f,8);
+ tube(m,tip-direction*.16f,tip+direction*.055f,.106f,.096f,8,.17f,8);
+ tube(m,grip+direction*.18f,grip+direction*.30f,.13f,.12f,8,1,6);
+ finishWeapon(m,first,finish);
+ return tip;
 }

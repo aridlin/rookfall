@@ -82,7 +82,7 @@ async function capture(page, tmp) {
       }
       if (f === 33) await page.keyboard.press('ArrowRight');
       if (f === 38) {
-        for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowUp');
+        for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowUp');
         await page.keyboard.press('Enter');
       }
       if (f === 43) await page.keyboard.press('Escape');

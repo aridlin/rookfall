@@ -22,9 +22,11 @@ using glm::vec2;
 using glm::vec3;
 using glm::mat4;
 static constexpr int tileSize=112,views=16,tiers=4,atlasActors=5,atlasColumns=18,atlasRows=18;
-static_assert(atlasColumns*atlasRows>=atlasActors*tiers*views);
+static constexpr int overheadBase=atlasActors*tiers*views,spriteTiles=overheadBase+atlasActors*views;
+static_assert(atlasColumns*atlasRows>=overheadBase&&spriteTiles<512);
+static constexpr float overheadElevation=86.f;
 struct SpriteBounds { unsigned char left=tileSize-1,top=tileSize-1,right=0,bottom=0; };
-static std::array<SpriteBounds,atlasActors*views*tiers> spriteBounds{};
+static std::array<SpriteBounds,spriteTiles> spriteBounds{};
 // Chess pieces only use three scales. Store the scale selector next to the
 // atlas coordinates so regular vertices don't carry another float.
 enum class PieceSize:unsigned char { Flat, Pawn, Opponent, Rook };
@@ -125,7 +127,45 @@ mat4 hammerPose(vec3 p,float t){
     tool=glm::scale(tool,vec3(appear));
     return tool;
 }
-void drawHammer(Mesh&m,vec3 p,float t){
+// Preserve the model's light, dark and accent surfaces. Each finish gives
+// those materials a different ink instead of changing attack geometry.
+static void finishWeapon(Mesh& mesh,size_t first,int finish){
+ if(finish==0)return;
+ for(size_t i=first;i<mesh.size();++i){
+  auto& v=mesh[i];
+  const bool accent=v.kind==1||v.kind==6;
+  bool light=v.kind==5||((v.kind==8||v.kind==2)&&v.tone>=.48f);
+  if(finish==1){
+   v.kind=accent?5:light?6:8;
+   if(v.kind==8)v.tone=.14f+.26f*v.tone;
+  }else if(finish==2){
+   v.kind=accent?6:light?5:8;
+   if(v.kind==8)v.tone=.38f+.46f*v.tone;
+  }else{
+   v.kind=accent?6:light?7:8;
+   if(v.kind==8)v.tone=.76f-.38f*v.tone;
+  }
+ }
+}
+static void hammerTool(Mesh&m,const mat4& tool,int finish){
+    size_t first=m.size();
+    auto axial=[&](float x,float a,float b,float ra,float rb,float tone,int ink){
+      limb(m,tool,{x,0,a},{x,0,b},ra,rb,tone,ink,14);
+    };
+    limb(m,tool,{-.19f,0,0},{1.37f,0,0},.065f,.085f,.06f,8,10);
+    for(int j=0;j<6;j++){float x=-.16f+.065f*j;
+      limb(m,tool,{x,0,0},{x+.045f,0,0},.084f,.084f,.42f,8,10);}
+    axial(1.38f,-.42f,.34f,.20f,.22f,.34f,8);
+    axial(1.38f,-.52f,-.42f,.28f,.22f,.29f,0);
+    axial(1.38f,-.57f,-.52f,.28f,.28f,.83f,1);
+    axial(1.38f,.34f,.49f,.12f,.10f,.27f,0);
+    axial(1.38f,.49f,.56f,.17f,.17f,.8f,2);
+    for(float z:{-.29f,-.18f,.18f})axial(1.38f,z,z+.034f,.215f,.215f,.2f,0);
+    for(int j=0;j<12;j++){auto hose=[](float u){return vec3(.24f+u*.92f,-.04f-.23f*sinf(Pi*u),.025f);};
+      limb(m,tool,hose(j/12.f),hose((j+1)/12.f),.027f,.027f,.2f,0,5);}
+    finishWeapon(m,first,finish);
+}
+void drawHammer(Mesh&m,vec3 p,float t,int finish=0){
     if(t<4.34f || t>=6.17f)return;
     const mat4 tool=hammerPose(p,t);
     if(t>=5.10f && t<5.279f){
@@ -149,21 +189,7 @@ void drawHammer(Mesh&m,vec3 p,float t){
         }
       }
     }
-    auto axial=[&](float x,float a,float b,float ra,float rb,float tone,int ink){
-      limb(m,tool,{x,0,a},{x,0,b},ra,rb,tone,ink,14);
-    };
-    limb(m,tool,{-.19f,0,0},{1.37f,0,0},.065f,.085f,.06f,8,10);
-    for(int j=0;j<6;j++){float x=-.16f+.065f*j;
-      limb(m,tool,{x,0,0},{x+.045f,0,0},.084f,.084f,.42f,8,10);}
-    axial(1.38f,-.42f,.34f,.20f,.22f,.34f,8);
-    axial(1.38f,-.52f,-.42f,.28f,.22f,.29f,0);
-    axial(1.38f,-.57f,-.52f,.28f,.28f,.83f,1);
-    axial(1.38f,.34f,.49f,.12f,.10f,.27f,0);
-    axial(1.38f,.49f,.56f,.17f,.17f,.8f,2);
-    for(float z:{-.29f,-.18f,.18f})axial(1.38f,z,z+.034f,.215f,.215f,.2f,0);
-    for(int j=0;j<12;j++){auto hose=[](float u){return vec3(.24f+u*.92f,-.04f-.23f*sinf(Pi*u),.025f);};
-      limb(m,tool,hose(j/12.f),hose((j+1)/12.f),.027f,.027f,.2f,0,5);}
-
+    hammerTool(m,tool,finish);
 }
 GLuint compile(GLenum type,const char* src){
 #ifdef _WIN32
@@ -208,9 +234,9 @@ void main(){
 )";
 const char* frag=R"(#version 300 es
 precision highp float;precision highp int;
-uniform float inverseDitherCell;uniform sampler2D sprites;uniform sampler2D fractureMask;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
+uniform float inverseDitherCell;uniform sampler2D sprites;uniform sampler2D spritesOverhead;uniform sampler2D fractureMask;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
 out vec4 outColor;
-uniform vec3 accent;uniform vec3 eye;uniform mat4 vp;flat in float unit;flat in int surfaceCrack;
+uniform bool darkPalette;uniform vec3 accent;uniform vec3 eye;uniform mat4 vp;flat in float unit;flat in int surfaceCrack;
 #ifdef DUNGEON_ONLY
 uniform bool accessibleDungeon;
 #endif
@@ -221,11 +247,15 @@ float ditherThreshold(){
   int rank=((both&1)<<3)+((cell.y&1)<<2)+(both&2)+(cell.y>>1);
   return (float(rank)+.5)/16.;
 }
-vec3 grayInk(float shade){
-  if(shade<.5/16.)return vec3(0);
-  if(shade>=15.5/16.)return vec3(1);
-  return vec3(step(ditherThreshold(),shade));
+vec3 paletteTone(float tone){
+  return vec3(darkPalette?mix(.90,.075,tone):tone);
 }
+float inkBit(float shade){
+  if(shade<.5/16.)return 0.;
+  if(shade>=15.5/16.)return 1.;
+  return step(ditherThreshold(),shade);
+}
+vec3 grayInk(float shade){return paletteTone(inkBit(shade));}
 float fractured(float base,float mask,int damage){
   int mark=int(mask*255.+.5);
   if(mark==0||damage==0)return base;
@@ -235,6 +265,7 @@ float fractured(float base,float mask,int damage){
 }
 void main(){
 #ifndef DUNGEON_ONLY
+  if(kind==34){outColor=vec4(0.,0.,0.,1.);return;}
   if(kind>=24&&kind<30){
     const vec3 lights[6]=vec3[6](vec3(.95,.19,.34),vec3(1.,.51,.22),vec3(1.,.84,.30),
       vec3(.33,.86,.54),vec3(.28,.65,.95),vec3(.74,.37,.93));
@@ -245,31 +276,58 @@ void main(){
   gl_FragDepth=gl_FragCoord.z;
   if(kind==14||kind>=16){
     float sprite=mod(cellId,512.);
-    vec2 tile=vec2(mod(sprite,18.),floor(sprite/18.));
-    vec4 texel=texture(sprites,(tile+clamp(uv,.001,.999))/vec2(18,18));
+    bool overhead=sprite>=320.;
+    float index=overhead?sprite-320.:sprite;
+    float columns=overhead?16.:18.;
+    vec2 tile=vec2(mod(index,columns),floor(index/columns));
+    vec2 pixel=tile+clamp(uv,.001,.999);
+    vec4 texel=overhead?texture(spritesOverhead,pixel/vec2(16,5)):texture(sprites,pixel/vec2(18,18));
     if(texel.r<.5/255.)discard;
     float tone=fractured(texel.r,texel.b,int(cellId)>>9);
     bool dyed=tone>253.5/255.&&tone<254.5/255.;
     vec3 surface=pos+normalize(eye-pos)*(texel.g*128.-32.)*unit;
     vec4 projected=vp*vec4(surface,1.);
     gl_FragDepth=.5+.5*projected.z/projected.w-.00006;
-    if(kind==21){outColor=vec4(tone<.14?vec3(0):accent,1);return;}
+    if(kind==21){outColor=vec4(tone<.14?paletteTone(0.):accent,1);return;}
     if(kind==20){
       if(tone>.12&&!dyed&&ditherThreshold()>.14)discard;
       outColor=vec4(accent,1);return;
     }
     float rookInk=tone<.02?.78:tone<.36?.32:tone<.88?.19:.035;
-    vec3 pigment=dyed?accent:grayInk(kind==22?rookInk:tone);
-    outColor=vec4(pigment,1);return;
+    float paint=kind==22?rookInk:tone;
+    if(kind>=31&&kind<=33&&abs(tone-texel.r)<.002&&tone>.011){
+      int tier=int(floor(sprite/16.))&3;
+      float angles[4]=float[4](10.,30.,50.,74.);
+      float elevation=radians(overhead?86.:angles[tier]);
+      float vertical=83.-uv.y*112.,depth=texel.g*128.-32.;
+      float h=cos(elevation)*vertical+sin(elevation)*depth;
+      float lateral=uv.x*112.-56.,front=cos(elevation)*depth-sin(elevation)*vertical;
+      if(kind==31){
+        paint=h>52.?.16:(h>17.?.86:.22);
+        if(h>4.&&h<11.)dyed=fract((lateral+front*.64+h*.78)/8.)<.56;
+      }else if(kind==32){
+        paint=h>53.?.93:.14;
+        if(h>22.&&h<39.){
+          float stripe=abs(fract(h*.32)-.5);
+          paint=stripe>.31?.91:.23;
+          dyed=abs(lateral)<2.6&&stripe>.28;
+        }
+      }else{
+        paint=h>59.?.90:(h<13.?.035:.32);
+        if(h>66.||abs(h-10.)<1.8)dyed=true;
+        if(h>20.&&h<49.&&abs(lateral)<1.9)paint=.96;
+      }
+    }
+    outColor=vec4(dyed?accent:grayInk(paint),1);return;
   }
 #endif
   if(surfaceCrack>0){
     float tone=fractured(0.,texture(fractureMask,uv).r,surfaceCrack);
-    if(tone>0.){outColor=vec4(tone>.5?accent:vec3(0),1.);return;}
+    if(tone>0.){outColor=vec4(tone>.5?accent:paletteTone(0.),1.);return;}
   }
   if(kind==1||kind==4||kind==6){outColor=vec4(accent,1);return;}
-  if(kind==5){outColor=vec4(1);return;}
-  if(kind==7){outColor=vec4(0,0,0,1);return;}
+  if(kind==5){outColor=vec4(paletteTone(1.),1.);return;}
+  if(kind==7){outColor=vec4(paletteTone(0.),1.);return;}
 #else
   if(kind==6){outColor=vec4(accent,1);return;}
 #endif
@@ -316,11 +374,13 @@ void main(){
 #ifdef DUNGEON_ONLY
   if(accessibleDungeon){
     if(kind==12){
-      float gray=mix(.47,.68,grayInk(shade<1.6?.31:.62).r);
+      float bit=inkBit(shade<1.6?.31:.62);
+      float gray=darkPalette?mix(.30,.18,bit):mix(.47,.68,bit);
       outColor=vec4(vec3(gray),1.);return;
     }
     if(kind==11){
-      float wall=shade<=0.?0.:mix(.68,.91,grayInk(shade*.5).r);
+      float bit=inkBit(shade*.5);
+      float wall=shade<=0.?(darkPalette?.90:0.):darkPalette?mix(.28,.11,bit):mix(.68,.91,bit);
       outColor=vec4(vec3(wall),1.);return;
     }
   }
@@ -329,17 +389,21 @@ void main(){
 }
 )";
 static vec3 spriteRight(1,0,0);
+static int pieceElevation(float degrees){
+ return degrees>=80.f?tiers:std::clamp(int(std::round((degrees-10)/20)),0,tiers-1);
+}
 void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,PieceSize size,float tilt,int state=14,int fracture=0){
   float scale=pieceScales[int(size)];
   vec3 ray=glm::normalize(eye-(p+vec3(0,.8f,0)));
   vec3 right=glm::normalize(spriteRight-ray*glm::dot(ray,spriteRight));
   vec3 up=glm::normalize(glm::cross(ray,right));
-  float azimuth=ray.z*ray.z+ray.x*ray.x<.025f?0.f:atan2f(ray.x,ray.z);
+  float elevation=glm::degrees(asinf(std::clamp(ray.y,-1.f,1.f)));
+  int tier=pieceElevation(elevation);
+  float azimuth=tier==tiers?atan2f(-right.z,right.x):atan2f(ray.x,ray.z);
   int view=(int(std::round((azimuth-heading)*16/(2*Pi)))+32)%16;
-  int tier=std::clamp(int(std::round((glm::degrees(asinf(ray.y))-10)/20)),0,3);
   vec3 oldRight=right;right=right*cosf(tilt)-up*sinf(tilt);up=up*cosf(tilt)+oldRight*sinf(tilt);
   // Draw only the inked portion of the atlas cell, with one texel of padding.
-  int tile=(type*tiers+tier)*views+view;
+  int tile=tier==tiers?overheadBase+type*views+view:(type*tiers+tier)*views+view;
   auto bounds=spriteBounds[tile];
   const float u0=bounds.left/float(tileSize),u1=bounds.right/float(tileSize);
   const float v0=bounds.top/float(tileSize),v1=bounds.bottom/float(tileSize);

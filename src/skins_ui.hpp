@@ -1,0 +1,68 @@
+#pragma once
+
+static void skinStage(float x,float y,float width,float height){
+ float aspect=width/height;
+ constexpr float half=1.04f;
+ vec3 eye(2.2f,2.1f,4.0f);
+ mat4 vp=glm::ortho(-half*aspect,half*aspect,-half,half,.1f,20.f)*
+         glm::lookAt(eye,vec3(0,.15f,0),vec3(0,1,0));
+ Mesh model;
+ float yaw=accessibilityMode?.72f:screenAge*.86f;
+ glViewport(int(x*fw/uw),int((uh-y-height)*fh/uh),int(width*fw/uw),int(height*fh/uh));
+ glEnable(GL_DEPTH_TEST);
+ if(skinCategory==0){
+  spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
+  piece(model,{0,-.55f,0},eye,yaw,2,PieceSize::Rook,0,rookMaterial(skinPreview));
+  glUseProgram(prog);
+  glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3fv(uEye,1,glm::value_ptr(eye));
+  drawMesh(4,model);
+ }else{
+  switch(skinCategory-1){
+  case Hammer:hammerTool(model,mat4(1),skinPreview);break;
+  case Chair:chair(model,mat4(1),skinPreview);break;
+  case Cards:model=makeCardModel(false,skinPreview);break;
+  case SpoolSlot:model=makeSpoolModel(skinPreview);break;
+  case RivetSlot:drawRivetTool(model,{0,0,0},{1,0,0},skinPreview);break;
+  }
+  vec3 low(1e6f),high(-1e6f);
+  for(auto& vertex:model){
+   low=glm::min(low,vertex.p);high=glm::max(high,vertex.p);
+  }
+  vec3 center=(low+high)*.5f,size=high-low;
+  float zoom=1.58f/std::max({size.x,size.y,size.z});
+  mat4 pose=glm::rotate(mat4(1),yaw,vec3(0,1,0));
+  if(skinCategory-1==Cards||skinCategory-1==SpoolSlot)pose=glm::rotate(pose,.91f,vec3(1,0,0));
+  for(auto& vertex:model)vertex.p=worldAt(pose,(vertex.p-center)*zoom);
+  useFlatInk(vp);drawMesh(1,model);
+ }
+ glDisable(GL_DEPTH_TEST);
+ glViewport(0,0,fw,fh);
+}
+
+static void skinsScreen(){
+ float w=std::min(246.f,uw-24),x=(uw-w)*.5f,y=(uh-250)*.5f;
+ rect(x-2,y-2,w+4,2,red);rect(x-2,y+250,w+4,2,red);
+ rect(x-2,y,2,250,red);rect(x+w,y,2,250,red);
+ rect(x,y,w,30,black);
+ label(x+11,y+8,"SKINS",1.82f,paper);
+ button(0,x+9,y+34,30,"<");
+ button(1,x+w-39,y+34,30,">");
+ const char* category=skinCategory==0?"PLAYER ROOK":names[skinCategory-1];
+ float titleWidth=std::min(w-88,labelWidth(category,1.f));
+ fitLabel(x+(w-titleWidth)*.5f,y+44,titleWidth,category,1,black);
+ skinStage(x+10,y+65,w-20,84);
+ rect(x+10,y+65,w-20,1,black);rect(x+10,y+149,w-20,1,black);
+ rect(x+10,y+66,1,83,black);rect(x+w-11,y+66,1,83,black);
+ const auto& style=previewStyle();
+ bool unlocked=skinUnlocked(style);
+ fitLabel(x+12,y+156,w-68,style.name,1.12f,black);
+ char count[16];snprintf(count,sizeof count,"%d / %d",skinPreview+1,previewCount());
+ label(x+w-12-labelWidth(count,.78f),y+160,count,.78f,black);
+ if(!unlocked)fitLabel(x+12,y+176,w-24,awards[style.award].goal,.83f,black);
+ float half=(w-24)*.5f;
+ button(2,x+10,y+185,half,"PREV SKIN");
+ button(3,x+14+half,y+185,half,"NEXT SKIN");
+ const char* action=!unlocked?"LOCKED":equippedPreview()==skinPreview?"EQUIPPED":"EQUIP";
+ button(4,x+10,y+216,half,action,unlocked&&equippedPreview()!=skinPreview);
+ button(5,x+14+half,y+216,half,"BACK");
+}
