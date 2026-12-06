@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Apache/PHP adapter for the same wire format as the development service.
 // Install in a versioned directory under public_html/rookfall and route
 // room-relay, cloud-slot, and cloud-save to this file.
-const PROTOCOL = 4;
+const PROTOCOL = 5;
 const ROOM_LIMIT = 24576;
 const CLOUD_LIMIT = 143360;
 
@@ -92,6 +92,7 @@ function validAction(array $parts): bool {
     switch ($op) {
         case 1: return $code >= 0 && $code <= 22 && $value >= 0 && $value <= 3;
         case 2: return $code >= 0 && $code < 184 && $value === 0;
+        case 7: return $code >= 0 && $code < 5 && $value === 0;
         case 3: case 5: case 6: return abs($code) <= 100 && abs($value) <= 100;
         default: return $op === 4 && $code === 0 && $value === 0;
     }
@@ -101,7 +102,7 @@ function relay(string $root, string $body): string {
     $lines = preg_split('/\r?\n/', rtrim($body, "\r\n"));
     if (!$lines || count($lines) > 85) reject(400);
     $head = fields(array_shift($lines));
-    if (count($head) < 3 || !in_array($head[0],['3',(string)PROTOCOL],true)) reject(412);
+    if (count($head) < 3 || !in_array($head[0],['3','4',(string)PROTOCOL],true)) reject(412);
     $version = (int)$head[0];
     $operation = $head[1];
     $number = integer($head[2]);
@@ -141,7 +142,7 @@ function relay(string $root, string $body): string {
         if (hash_equals($room['host'], $access)) $seat = 0;
         elseif ($room['guest'] !== '' && hash_equals($room['guest'], $access)) $seat = 1;
         else reject(403);
-        if ($operation === 'I' && $version===4 && $seat===1 && count($head)===5) {
+        if ($operation === 'I' && $version>=4 && $seat===1 && count($head)===5) {
             $batch=integer($head[4]);
             $previous=$room['inputSeq'] ?? 0;
             if ($batch<=$previous) return 'OK';

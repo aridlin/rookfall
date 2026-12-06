@@ -37,16 +37,20 @@ static void stepMint(float dt){
  mintStrike=std::max(0.f,mintStrike-dt);
  if(mint.cleared)return;
  vec2 p=mintLocal(g.x,g.z);
- bool onPlate=std::abs(p.x)<=mintHalf&&std::abs(p.y)<=mintHalf;
+ bool onPlate=g.hp>0&&std::abs(p.x)<=mintHalf&&std::abs(p.y)<=mintHalf;
+ vec2 ally=mintLocal(guestRook.x,guestRook.z);
+ bool allyOnPlate=coopActive&&guestRook.hp>0&&std::abs(ally.x)<=mintHalf&&std::abs(ally.y)<=mintHalf;
  if(mint.warning>0){
   mint.warning=std::max(0.f,mint.warning-dt);
   if(mint.warning==0){
    mintStrike=.22f;
    if(onPlate&&p.x*mintSide()>=0)hurtRook(mintCenter.x,mintCenter.y,2);
+   if(allyOnPlate&&ally.x*mintSide()>=0)hurtPartner(mintCenter.x,mintCenter.y,2);
   }
  }
  if(g.mode!=1)return;
- mint.charge=std::clamp(mint.charge+dt*(onPlate?1.f+.30f*ranks[MintDies]:-.65f),0.f,mintHold);
+ const float rate=std::max(onPlate?1.f+.30f*ranks[MintDies]:-.65f,allyOnPlate?guestMintRate():-.65f);
+ mint.charge=std::clamp(mint.charge+dt*rate,0.f,mintHold);
  if(mint.strokes<2&&mint.charge>=(mint.strokes==0?.65f:2.85f)){
   ++mint.strokes;mint.warning=mintTell;addUnit();
   if(court.floor>=3)addUnit();

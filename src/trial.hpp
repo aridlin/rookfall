@@ -27,9 +27,10 @@ static bool nearTrial(){
  return court.floor>=2&&!court.summoned&&trial.phase==TrialPhase::Ready&&
         glm::distance(trialCenter,vec2(g.x,g.z))<=trialReach;
 }
+static bool guestTrial=false;
 static bool beginTrial(){
  if(g.mode!=1||g.hp<=1||!nearTrial())return false;
- --g.hp;
+ --g.hp;guestTrial=guestFighterActive;
  trial={TrialPhase::Running,trialDuration(),court.captures};
  for(int i=0;i<4;i++)addUnit();
  return true;
@@ -38,7 +39,8 @@ static void stepTrial(float dt){
  if(trial.phase!=TrialPhase::Running)return;
  if(court.captures-trial.captures>=trialTarget()){
   trial.phase=TrialPhase::Won;
-  g.xp+=g.goal;
+  Run& player=coopActive&&guestTrial?guestRook:g;
+  player.xp+=player.goal;
   return;
  }
  const float before=trial.time;

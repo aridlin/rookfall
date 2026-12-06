@@ -28,7 +28,6 @@ static void stepScooter(float dt,float mx,float mz){
  vec2 heading=scooterDirection(scooter.yaw),before(g.x,g.z);
  float travel=scooterSpeed*(1.f+.06f*ranks[Boots])*dt;
  vec2 step=heading*travel;
- if(coopActive)step=stayWithPartner(before,partner.position,step);
  move(g.x,g.z,step.x,step.y,.35f);
  vec2 moved=vec2(g.x,g.z)-before;
  bool touching=glm::dot(moved,heading)<travel*.46f;

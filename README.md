@@ -81,6 +81,16 @@ Open **Workshop → Skins** to preview the standard rook and factory weapons, pl
 
 Beat the final difficulty (+20) to open **Sandbox** from the main menu. Open **Pause → Mod Menu** during a Sandbox run to grant upgrades or relics, add Marks, spawn pieces, skip floors, or toggle invulnerability. Sandbox runs have their own session and preserve your campaign save and progression.
 
+Normal enemies file out through wall doors. Watch for the door to lift and its warning light to come on before the wave enters.
+
+Castle and Guard show their recharge as bars and as separate rings around the rook. Guard appears when Castling Guard or Quiet Bell is equipped. Dark Mode uses a white Hammer impact frame.
+
+The **Arc Lance** holds a sustained beam on one enemy. Moving behind a wall, leaving its range, or castling breaks the beam. Bridge Coil jumps to a second nearby piece. Hot Focus boosts later pulses.
+
+## Trailer capture
+
+At the title, hold the backtick key and type `papaj`. Release it, then tap it to open the debug console. Start OBS, type `trailer`, and press Enter. It stages three eight-second takes against the Iron King. Each take begins after a 3–2–1 countdown, with a brief on-screen marker and shutter sound if audio is on. The boss starts winding up in the same position each time. Play normally and press Escape to cancel. Capture takes use a temporary sandbox run.
+
 ## Build
 
 The game uses C++17 and a three-tone GPU renderer. The dungeon, directional chess sprites, weapon geometry, and menus come from the same source on all four targets. The browser host supplies a canvas. SDL2 handles desktop platform services, and Android uses a native activity.
@@ -100,7 +110,7 @@ Buy **Brass Rating** in the Workshop for 36 Brass to see contextual ratings in s
 
 ## Multiplayer
 
-- **Dungeon Co-op** gives two players a shared health bar, loot, and level-up decisions. Both can collect drops and fight. Stay together to keep both pieces on the spider's feed. Co-op runs preserve your solo campaign.
+- **Dungeon Co-op** gives each rook its own health, XP, upgrades, relics, and equipped rook skin. Online cameras follow their own players. An edge arrow points to a teammate outside the feed. A downed rook rallies on the next floor if their partner makes it there. The dungeon, seals, and floor progression are shared. Co-op runs preserve your solo campaign.
 - **Piece Duel** is first to three rounds. Choose Pawn, Bishop, Pin Bishop, Sentry, Hopper, or Iron King. Space triggers the dungeon enemy’s own attack. Watch the wind-up, marked path, and recovery.
 - **Checker Siege** has two 3D boards. Build and improve six chess towers, then spend Marks to send Scout, Stack, or Crown checkers through the opposing defenses. Sends also raise recurring income. Choose **Split-screen Checker Siege** to play on one device.
 - The **Enemies** section of the Index opens by default and animates enemy attacks. **Settings → Accessibility → Chess Dumbass Mode** starts the Arbiter encounter with a timed checker throw. Misses cost 1 HP. Online co-op uses the host’s setting.

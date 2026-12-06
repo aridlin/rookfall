@@ -1,6 +1,6 @@
 (() => {
   const opening = 1, waiting = 2, connecting = 3, missing = 4, failure = 5, ended = 6, update = 7;
-  const protocol = 4, frameMs = 1000 / 30;
+  const protocol = 5, frameMs = 1000 / 30;
   let match = null;
 
   function status(state, code = 0) { Module._gameRoomStatus(state, code); }

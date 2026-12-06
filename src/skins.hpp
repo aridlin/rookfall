@@ -12,20 +12,22 @@ static constexpr Cosmetic weaponStyles[weaponKinds][weaponStyleCount]={
  {{"FACTORY",-1},{"RINGSIDE",TrialVictory},{"IRON THRONE",RoyalCapture}},
  {{"FACTORY",-1},{"RAZOR SUIT",PuzzleMate},{"FORKED DECK",FullArsenal}},
  {{"FACTORY",-1},{"FLYWHEEL",WorkshopFit},{"HEX REEL",EliteCapture}},
- {{"FACTORY",-1},{"COIL DRIVER",DeepCourt},{"TWIN JAW",FinalCrown}}
+ {{"FACTORY",-1},{"COIL DRIVER",DeepCourt},{"TWIN JAW",FinalCrown}},
+ {{"FACTORY",-1},{"FORKED RELAY",FirstMint},{"CAGE COIL",FinalCrown}}
 };
 static constexpr Cosmetic kikoStyles[]={
  {"ORIGINAL",-1},{"MINT FOAM",FirstMint},{"SOOT",TrialVictory},{"ROYAL SABLE",FinalCrown}
 };
 static constexpr int rookStyleCount=std::size(rookStyles),kikoStyleCount=std::size(kikoStyles);
-static constexpr int kikoCategory=weaponKinds+1,skinCategoryCount=kikoCategory+1,kikoStyleShift=2*weaponKinds;
+static constexpr int kikoCategory=weaponKinds+1,skinCategoryCount=kikoCategory+1,kikoStyleShift=10;
 static int rookStyle=0;
 static unsigned weaponStylesPacked=0;
 static int skinCategory=0,skinPreview=0;
 static bool skinUnlocked(const Cosmetic& style){return style.award<0||unlockedAward(style.award);}
 static int equippedRook(){return skinUnlocked(rookStyles[rookStyle])?rookStyle:0;}
+static constexpr int weaponStyleShift(int slot){return slot==ArcSlot?12:slot*2;}
 static int equippedWeapon(int slot){
- int finish=int((weaponStylesPacked>>(slot*2))&3u);
+ int finish=int((weaponStylesPacked>>weaponStyleShift(slot))&3u);
  return finish<weaponStyleCount&&skinUnlocked(weaponStyles[slot][finish])?finish:0;
 }
 static int equippedKiko(){
@@ -41,7 +43,7 @@ static bool equipPreview(){
  if(!skinUnlocked(previewStyle())||equippedPreview()==skinPreview)return false;
  if(skinCategory==0)rookStyle=skinPreview;
  else{
-  const int shift=skinCategory==kikoCategory?kikoStyleShift:(skinCategory-1)*2;
+  const int shift=skinCategory==kikoCategory?kikoStyleShift:weaponStyleShift(skinCategory-1);
   weaponStylesPacked=(weaponStylesPacked&~(3u<<shift))|(unsigned(skinPreview)<<shift);
  }
  return true;
@@ -50,7 +52,7 @@ static void loadCosmetics(int rook,unsigned weapons){
  rookStyle=std::clamp(rook,0,rookStyleCount-1);
  weaponStylesPacked=weapons&(3u<<kikoStyleShift);
  for(int slot=0;slot<weaponKinds;++slot){
-  unsigned shift=slot*2;
+  unsigned shift=weaponStyleShift(slot);
   unsigned previous=(weapons>>shift)&3u;
   // The retired third finish now points at the second alternate model.
   weaponStylesPacked|=std::min(previous,unsigned(weaponStyleCount-1))<<shift;

@@ -29,7 +29,7 @@ static int brassRating(int id){
  const float danger=std::clamp(.65f*pressure+.70f*missing,0.f,1.f);
  const int slots=std::count_if(std::begin(weaponUpgradeIds),std::end(weaponUpgradeIds),
    [](int weapon){return rankOf(weapon)>0;});
- const int highest=std::max({rankOf(Hammer),rankOf(Chair),rankOf(Cards),rankOf(SteelSpool),rankOf(RivetGun)});
+ const int highest=std::max({rankOf(Hammer),rankOf(Chair),rankOf(Cards),rankOf(SteelSpool),rankOf(RivetGun),rankOf(ArcLance)});
  float score=2.f;
  switch(id){
  case PatchKit:score=1.35f+2.9f*danger;break;

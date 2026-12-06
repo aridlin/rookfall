@@ -193,7 +193,7 @@ static int32_t androidInput(android_app*,AInputEvent* e){
   return 1;
  }
  if(AInputEvent_getType(e)==AINPUT_EVENT_TYPE_KEY&&AKeyEvent_getKeyCode(e)==AKEYCODE_BACK){
-  if(AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_UP){if(screen==Screen::Title)requestQuit();else platformGameKey(5,true,false);}
+  if(AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_UP){if(debugConsoleOpen)sandboxChordKey(27,true,false);else if(screen==Screen::Title)requestQuit();else platformGameKey(5,true,false);}
   return 1;
  }
  if(AInputEvent_getType(e)==AINPUT_EVENT_TYPE_KEY){
@@ -203,7 +203,8 @@ static int32_t androidInput(android_app*,AInputEvent* e){
    if(key==AKEYCODE_DEL){invoke(20);return 1;}
    if(key==AKEYCODE_ENTER){invoke(21);return 1;}
   }
-  char chord=key==AKEYCODE_GRAVE?'`':key>=AKEYCODE_A&&key<=AKEYCODE_Z?char('a'+key-AKEYCODE_A):0;
+  char chord=key==AKEYCODE_GRAVE?'`':key>=AKEYCODE_A&&key<=AKEYCODE_Z?char('a'+key-AKEYCODE_A):
+   key==AKEYCODE_ENTER||key==AKEYCODE_NUMPAD_ENTER?'\r':key==AKEYCODE_DEL?'\b':key==AKEYCODE_ESCAPE?27:key==AKEYCODE_SPACE?' ':0;
   return sandboxChordKey(chord,AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN,AKeyEvent_getRepeatCount(e)!=0);
  }
  if(AInputEvent_getType(e)!=AINPUT_EVENT_TYPE_MOTION)return 0;

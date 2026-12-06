@@ -68,10 +68,12 @@ static void leaveDrop(Loot type,float x,float z,int value=1){
  if(type==Loot::Repair&&std::any_of(drops.begin(),drops.end(),[](const Drop& d){return d.type==Loot::Repair;}))return;
  drops.push_back({type,x,z,0,value});
 }
+static bool guardEquipped(){return ranks[Plating]||hasRelic(QuietBell);}
+static float guardPeriod(){return 9.f-2.f*ranks[Grounding]-(ranks[Plating]&&hasRelic(QuietBell)?2.f:0.f);}
 static void hurtRook(float x,float z,int amount){
  if(g.inv>0||g.hp<=0)return;
  g.inv=1.1f;
- if((ranks[Plating]||hasRelic(QuietBell))&&guardTimer<=0){guardTimer=9.f-2.f*ranks[Grounding]-(ranks[Plating]&&hasRelic(QuietBell)?2.f:0.f);court.block=.52f;++court.blocked;emitBurst(BurstKind::Check,g.x,.73f,g.z);return;}
+ if(guardEquipped()&&guardTimer<=0){guardTimer=guardPeriod();court.block=.52f;++court.blocked;emitBurst(BurstKind::Check,g.x,.73f,g.z);return;}
  emitBurst(BurstKind::Hurt,g.x,.79f,g.z,{g.x-x,g.z-z});
  court.lastLoss=std::min(amount,int(g.hp));
  g.hp-=court.lastLoss;court.hurt=.74f;++court.hits;
@@ -87,7 +89,7 @@ static void hurtRook(float x,float z,int amount){
  }
  vec2 delta(x-g.x,z-g.z);float d=glm::length(delta);
  court.bearingX=d>.01f?delta.x/d:0;court.bearingZ=d>.01f?delta.y/d:1;
- if(g.hp<=0)g.mode=3;
+ if(g.hp<=0&&!coopActive)g.mode=3;
 }
 static void summonKing(){
  // Choose an accessible tile a few steps away, preferring a clear entrance.
@@ -122,26 +124,32 @@ static void creditSeal(){
 static void applyRepair(){
  g.hp=std::min(float(court.maxHP()),g.hp+1+ranks[PatchKit]+(g.hp<=2&&hasRelic(CounterTriage)?2:0));
 }
+static void hurtPartner(float x,float z,int amount);
+static bool guestNeedsRepair();
+static void repairPartner();
+static float guestPickupRange(Loot type);
 static void gather(float dt){
  for(size_t i=0;i<drops.size();){
   auto &d=drops[i];d.age+=dt;
   bool crown=d.type==Loot::Crown,repair=d.type==Loot::Repair;
-  if(d.age<(crown?.65f:.20f)||(repair&&g.hp>=court.maxHP())){++i;continue;}
-  vec2 collector(g.x,g.z),where(d.x,d.z);
-  if(coopActive&&glm::distance(partner.position,where)<glm::distance(collector,where)&&
-     dungeon.clear(d.x,d.z,partner.position.x,partner.position.y,.03f))collector=partner.position;
-  float dx=collector.x-d.x,dz=collector.y-d.z;
-  float radius=crown?.86f:repair?.58f:(d.type==Loot::Seal?2.45f:2.f)+.7f*court.magnet+.60f*ranks[FieldCoil];
-  if(std::abs(dx)>radius||std::abs(dz)>radius){++i;continue;}
-  float dist=std::hypot(dx,dz);
-  if(dist>radius||!dungeon.clear(d.x,d.z,collector.x,collector.y,.03f)){++i;continue;}
+  if(d.age<(crown?.65f:.20f)){++i;continue;}
+  const vec2 rook(g.x,g.z),where(d.x,d.z);
+  const float radius=crown?.86f:repair?.58f:(d.type==Loot::Seal?2.45f:2.f)+.7f*court.magnet+.60f*ranks[FieldCoil];
+  const float selfDistance=glm::distance(rook,where);
+  const bool selfCan=g.hp>0&&selfDistance<=radius&&(!repair||g.hp<court.maxHP())&&dungeon.clear(d.x,d.z,g.x,g.z,.03f);
+  const float allyDistance=coopActive?glm::distance(partnerPosition(),where):100.f;
+  const bool byGuest=coopActive&&guestRook.hp>0&&allyDistance<=guestPickupRange(d.type)&&
+   (!selfCan||allyDistance<selfDistance)&&(!repair||guestNeedsRepair())&&dungeon.clear(d.x,d.z,guestRook.x,guestRook.z,.03f);
+  if(!selfCan&&!byGuest){++i;continue;}
+  const vec2 delta=(byGuest?partnerPosition():rook)-where;
+  const float dx=delta.x,dz=delta.y,dist=byGuest?allyDistance:selfDistance;
   if(!crown&&!repair&&dist>.48f){
    float step=std::min(dist,dt*7);d.x+=dx*step/dist;d.z+=dz*step/dist;++i;continue;
   }
   if(d.type!=Loot::Shard)emitBurst(repair?BurstKind::Repair:BurstKind::Royal,g.x,.34f,g.z);
   switch(d.type){
-   case Loot::Shard:g.xp+=d.value;break;
-   case Loot::Repair:applyRepair();break;
+   case Loot::Shard:(byGuest?guestRook:g).xp+=d.value;break;
+   case Loot::Repair:if(byGuest)repairPartner();else applyRepair();break;
    case Loot::Seal:creditSeal();break;
    case Loot::Crown:
     earnMarks(8);
@@ -156,7 +164,7 @@ static void gather(float dt){
 // The regent alternates a cut through the player's file with a committed
 // slide along a queen's line. The final marked tile is the slide destination.
 static bool regentSlide(){return court.regent()&&court.beat%2==0;}
-static bool markRegentSlide(Unit& royal){
+static bool markRegentSlide(Unit& royal,vec2 player){
  auto origin=Dungeon::cell(royal.x,royal.z);
  int bestX=0,bestZ=0,bestSteps=0;float best=1e9f;
  for(int dz=-1;dz<=1;dz++)for(int dx=-1;dx<=1;dx++){
@@ -165,7 +173,7 @@ static bool markRegentSlide(Unit& royal){
    int x=origin.x+dx*n,z=origin.z+dz*n;
    float wx=Dungeon::center(x),wz=Dungeon::center(z);
    if(!dungeon.clear(royal.x,royal.z,wx,wz,.30f))break;
-   float distance=std::hypot(wx-g.x,wz-g.z);
+   float distance=std::hypot(wx-player.x,wz-player.y);
    if(distance<best){best=distance;bestX=dx;bestZ=dz;bestSteps=n;}
   }
  }
@@ -175,8 +183,8 @@ static bool markRegentSlide(Unit& royal){
  royal.ax=royal.x;royal.az=royal.z;
  return true;
 }
-static void markRegentCut(){
- auto c=Dungeon::cell(g.x,g.z);
+static void markRegentCut(vec2 player){
+ auto c=Dungeon::cell(player.x,player.y);
  bool horizontal=(court.beat%4)==1;
  // Across a one-file corridor, leave an escape along its length.
  bool openX=dungeon.open(c.x-1,c.z)||dungeon.open(c.x+1,c.z);
@@ -205,7 +213,7 @@ static void markGatekeeper(Dungeon::Cell at){
  }
 }
 
-static bool markKnight(Unit& king){
+static bool markKnight(Unit& king,vec2 player){
  auto from=Dungeon::cell(king.x,king.z);
  auto end=from;
  float nearest=1e9f;
@@ -213,7 +221,7 @@ static bool markKnight(Unit& king){
   if(std::abs(x*z)!=2||!dungeon.open(from.x+x,from.z+z))continue;
   float wx=Dungeon::center(from.x+x),wz=Dungeon::center(from.z+z);
   if(!dungeon.clear(king.x,king.z,wx,wz,.30f))continue;
-  float distance=std::hypot(wx-g.x,wz-g.z);
+  float distance=std::hypot(wx-player.x,wz-player.y);
   if(distance<nearest){nearest=distance;end={from.x+x,from.z+z};}
  }
  if(nearest==1e9f)return false;
@@ -225,19 +233,19 @@ static bool markKnight(Unit& king){
  return true;
 }
 
-static void markBoard(Unit& king){
- auto c=Dungeon::cell(g.x,g.z);court.target.clear();++court.beat;
+static void markBoard(Unit& king,vec2 player={g.x,g.z}){
+ auto c=Dungeon::cell(player.x,player.y);court.target.clear();++court.beat;
  if(court.gatekeeper()){
   markGatekeeper(c);court.warning=king.hp<=court.kingHealth*.5f?.99f:1.24f;return;
  }
  if(knightLeap()){
-  if(markKnight(king)){court.warning=.85f;return;}
+  if(markKnight(king,player)){court.warning=.85f;return;}
   ++court.beat;
  }
  if(court.regent()){
   bool slide=regentSlide();
-  if(slide&&!markRegentSlide(king)){++court.beat;slide=false;}
-  if(!slide)markRegentCut();
+  if(slide&&!markRegentSlide(king,player)){++court.beat;slide=false;}
+  if(!slide)markRegentCut(player);
   court.warning=(slide?.92f:1.04f)-(king.hp<=court.kingHealth*.5f?.16f:0);
   return;
  }
@@ -245,21 +253,20 @@ static void markBoard(Unit& king){
  for(int z=-reach;z<=reach;z++)for(int x=-reach;x<=reach;x++){
   if(diagonal?std::abs(x)!=std::abs(z):x!=0&&z!=0)continue;
   int X=c.x+x,Z=c.z+z;
-  if(dungeon.open(X,Z)&&dungeon.clear(g.x,g.z,Dungeon::center(X),Dungeon::center(Z),.03f))
+  if(dungeon.open(X,Z)&&dungeon.clear(player.x,player.y,Dungeon::center(X),Dungeon::center(Z),.03f))
    court.target.push_back({X,Z});
  }
  court.warning=reach==2?.82f:1.04f;
 }
-static bool onRoyalMark(){
- auto rook=Dungeon::cell(g.x,g.z);
- auto other=Dungeon::cell(partner.position.x,partner.position.y);
- for(auto cell:court.target){
-  if(rook.x==cell.x&&rook.z==cell.z)return true;
-  if(coopActive&&partner.dash<=0&&other.x==cell.x&&other.z==cell.z)return true;
- }
- return false;
+static bool onRoyalMark(vec2 position){
+ auto rook=Dungeon::cell(position.x,position.y);
+ return std::any_of(court.target.begin(),court.target.end(),[&](Dungeon::Cell mark){return rook.x==mark.x&&rook.z==mark.z;});
 }
-static void stepKing(Unit &king,float dt,bool sight,float dist){
+static void hitRoyalMarks(const Unit& king){
+ if(onRoyalMark({g.x,g.z}))hurtRook(king.x,king.z,2);
+ if(coopActive&&guestRook.hp>0&&onRoyalMark(partnerPosition()))hurtPartner(king.x,king.z,2);
+}
+static void stepKing(Unit &king,float dt,bool sight,float dist,vec2 player){
  king.stun=std::max(0.f,king.stun-dt);
  bool resting=court.warning>0||court.strike>0;
  if(court.warning>0){
@@ -274,20 +281,25 @@ static void stepKing(Unit &king,float dt,bool sight,float dist){
    king.z=king.az+(Dungeon::center(end.z)-king.az)*ease;
    if(knightLeap()){
     king.y=std::sin(t*3.14159265f)*1.5f;
-    if(t>=1.f){king.y=0;if(onRoyalMark())hurtRook(king.x,king.z,2);}
-   }else if(std::hypot(king.x-g.x,king.z-g.z)<.83f||
-     (coopActive&&partner.dash<=0&&glm::distance(partner.position,vec2(king.x,king.z))<.83f))hurtRook(king.x,king.z,2);
-  }else if(onRoyalMark())hurtRook(king.x,king.z,2);
+    if(t>=1.f){king.y=0;hitRoyalMarks(king);}
+   }else{
+    if(std::hypot(king.x-g.x,king.z-g.z)<.83f)hurtRook(king.x,king.z,2);
+    if(coopActive&&guestRook.hp>0&&glm::distance(vec2(king.x,king.z),partnerPosition())<.83f)
+     hurtPartner(king.x,king.z,2);
+   }
+  }else hitRoyalMarks(king);
   court.strike-=dt;
   if(court.strike<=0){court.target.clear();court.timer=court.gatekeeper()?2.25f:royalRush()?2.10f:(king.hp<=court.kingHealth*.5f?1.25f:1.8f);}
  }
  if(resting)return;
  court.timer-=dt;
- if(sight&&dist<(court.regent()||court.hollowKnight()?6.8f:5.3f)&&court.timer<=0){markBoard(king);return;}
- vec2 target=sight&&dungeon.clear(king.x,king.z,g.x,g.z,.32f)?vec2(g.x,g.z):dungeon.next(king.x,king.z);
+ if(sight&&dist<(court.regent()||court.hollowKnight()?6.8f:5.3f)&&court.timer<=0){markBoard(king,player);return;}
+ vec2 target=sight&&dungeon.clear(king.x,king.z,player.x,player.y,.32f)?player:dungeon.next(king.x,king.z);
  vec2 delta=target-vec2(king.x,king.z);float d=glm::length(delta);
  if(d>.04f&&dist>.85f){float speed=king.hp<=court.kingHealth*.5f?1.35f:1.10f;
   move(king.x,king.z,delta.x/d*speed*dt,delta.y/d*speed*dt,.30f);}
- if((sight&&dist<.95f)||(coopActive&&partner.dash<=0&&glm::distance(partner.position,vec2(king.x,king.z))<.95f&&
-  dungeon.clear(king.x,king.z,partner.position.x,partner.position.y,.09f)))hurtRook(king.x,king.z,1);
+ if(g.hp>0&&std::hypot(king.x-g.x,king.z-g.z)<.95f&&dungeon.clear(king.x,king.z,g.x,g.z,.09f))
+  hurtRook(king.x,king.z,1);
+ if(coopActive&&guestRook.hp>0&&glm::distance(partnerPosition(),vec2(king.x,king.z))<.95f&&
+    dungeon.clear(king.x,king.z,guestRook.x,guestRook.z,.09f))hurtPartner(king.x,king.z,1);
 }

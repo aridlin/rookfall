@@ -3,7 +3,7 @@
 static GLuint hitProgram,hitTexture,edgeTexture,edgeFramebuffer,captureFramebuffer,captureDepth;
 static bool captureSupported=false,writingCapture=false;
 static bool edgeReady=false,edgeSupported=false;
-static GLint hitFocus,hitPhase,hitAccent,hitLuminance;
+static GLint hitFocus,hitPhase,hitAccent,hitLuminance,hitDark;
 static bool latched=false;
 static int snapW=0,snapH=0;
 static void resetHit(){latched=false;}
@@ -14,15 +14,16 @@ static void initImpact(){
  void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);})";
  const char* fs=R"(#version 300 es
  precision highp float;precision highp int;
- uniform sampler2D capture;uniform sampler2D edges;uniform vec2 focus;uniform vec3 ink;uniform float inkLuminance;uniform int phase;out vec4 color;
+ uniform sampler2D capture;uniform sampler2D edges;uniform vec2 focus;uniform vec3 ink;uniform float inkLuminance;uniform int phase;uniform bool darkImpact;out vec4 color;
  vec3 palette(float value){
+  if(darkImpact){if(abs(value-.075)<.006||abs(value-.90)<.006)return vec3(value);return ink;}
   if(value==0.)return vec3(0.);
   if(value==1.)return vec3(1.);
   return ink;
  }
  float lum(ivec2 p){
   float red=texelFetch(capture,clamp(p,ivec2(0),textureSize(capture,0)-1),0).r;
-  return red>0.&&red<1.?inkLuminance:red;
+  return darkImpact?(abs(red-.075)<.006||abs(red-.90)<.006?red:inkLuminance):(red>0.&&red<1.?inkLuminance:red);
  }
  float edgeAt(ivec2 p,float scale){
   ivec2 x=ivec2(max(1,int(2.*scale)),0),y=x.yx;
@@ -43,13 +44,15 @@ static void initImpact(){
   float lane=(atan(d.y,d.x)+3.14159)*10.;float seed=fract(sin(floor(lane)*74.32)*2134.8);
   float ray=abs(fract(lane)-.5)<.055&&length(d)>(75.+seed*170.)*scale?1.:0.;
   float edge=phase>=2?texelFetch(edges,p,0).r:edgeAt(p,scale);
-  color=vec4(vec3(max(ray,edge)),1.);
+  float silhouette=max(ray,edge);
+  color=vec4(vec3(darkImpact?1.-silhouette:silhouette),1.);
  })";
  hitProgram=glCreateProgram();glAttachShader(hitProgram,compile(GL_VERTEX_SHADER,vs));glAttachShader(hitProgram,compile(GL_FRAGMENT_SHADER,fs));
  glLinkProgram(hitProgram);glUseProgram(hitProgram);glUniform1i(glGetUniformLocation(hitProgram,"capture"),1);
  glUniform1i(glGetUniformLocation(hitProgram,"edges"),2);
  hitAccent=glGetUniformLocation(hitProgram,"ink");
  hitLuminance=glGetUniformLocation(hitProgram,"inkLuminance");
+ hitDark=glGetUniformLocation(hitProgram,"darkImpact");
  hitFocus=glGetUniformLocation(hitProgram,"focus");hitPhase=glGetUniformLocation(hitProgram,"phase");
  glGenTextures(1,&hitTexture);glActiveTexture(GL_TEXTURE1);glBindTexture(GL_TEXTURE_2D,hitTexture);
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
@@ -60,8 +63,11 @@ static void initImpact(){
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
  glActiveTexture(GL_TEXTURE0);glUseProgram(prog);
 }
+static bool guestImpactView(){return coopActive&&onlineSeat==1;}
+static float impactAge(){return guestImpactView()?guestFlashAge:flashAge;}
+static bool hasHammerImpact(){return guestImpactView()?guestHammerImpact:hammerImpact;}
 static bool reuseImpact(){
- return hammerImpact&&flashAge<.082f&&latched&&snapW==fw&&snapH==fh;
+ return hasHammerImpact()&&impactAge()<.082f&&latched&&snapW==fw&&snapH==fh;
 }
 static void resizeImpactBuffers(){
  // White, black and the one accent already have distinct red values.
@@ -83,7 +89,7 @@ static void resizeImpactBuffers(){
  glActiveTexture(GL_TEXTURE1);snapW=fw;snapH=fh;
 }
 static void beginImpactCapture(){
- if(!hammerImpact||flashAge>=.082f)return;
+ if(!hasHammerImpact()||impactAge()>=.082f)return;
  if(snapW!=fw||snapH!=fh){
   glActiveTexture(GL_TEXTURE1);resizeImpactBuffers();glActiveTexture(GL_TEXTURE0);
  }
@@ -102,7 +108,7 @@ static void renderImpactEdges(){
  edgeReady=true;perf.calls++;perf.triangles++;
 }
 static void impact(const mat4& vp){
- if(!hammerImpact||flashAge>=.082f){latched=false;return;}
+ if(!hasHammerImpact()||impactAge()>=.082f){latched=false;return;}
  if(!reuseImpact()){
   glActiveTexture(GL_TEXTURE1);
   if(snapW!=fw||snapH!=fh)resizeImpactBuffers();
@@ -111,14 +117,16 @@ static void impact(const mat4& vp){
   else glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,fw,fh);
   glActiveTexture(GL_TEXTURE0);latched=true;
  }
- if(flashAge<.017f){glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);return;}
- glm::vec4 at=vp*glm::vec4(g.x+g.dirX*1.6f,.68f,g.z+g.dirZ*1.6f,1);
+ if(impactAge()<.017f){float flash=darkMode?1.f:0.f;glClearColor(flash,flash,flash,1);glClear(GL_COLOR_BUFFER_BIT);return;}
+ const Run& striker=guestImpactView()?guestRook:g;
+ glm::vec4 at=vp*glm::vec4(striker.x+striker.dirX*1.6f,.68f,striker.z+striker.dirZ*1.6f,1);
  glUseProgram(hitProgram);glDisable(GL_DEPTH_TEST);
  unsigned color=accents[accent].rgb;
  vec3 palette(((color>>16)&255)/255.f,((color>>8)&255)/255.f,(color&255)/255.f);
  glUniform3fv(hitAccent,1,glm::value_ptr(palette));
+ glUniform1i(hitDark,darkMode);
  glUniform1f(hitLuminance,glm::dot(palette,vec3(.21f,.72f,.07f)));
  if(edgeSupported&&!edgeReady)renderImpactEdges();
- glUniform2f(hitFocus,fw*(.5f+.5f*at.x/at.w),fh*(.5f+.5f*at.y/at.w));glUniform1i(hitPhase,(edgeReady?2:0)+(flashAge>.053f));
+ glUniform2f(hitFocus,fw*(.5f+.5f*at.x/at.w),fh*(.5f+.5f*at.y/at.w));glUniform1i(hitPhase,(edgeReady?2:0)+(impactAge()>.053f));
  perf.calls++;perf.triangles++;glDrawArrays(GL_TRIANGLES,0,3);glUseProgram(prog);
 }

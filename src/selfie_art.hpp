@@ -1,4 +1,5 @@
 #pragma once
+#include <glm/gtc/quaternion.hpp>
 
 // The selfie rig works in a small frame around the rook. Pick an open sightline
 // once per position so the stick points along a corridor instead of into a wall.
@@ -147,7 +148,9 @@ static void selfieStick(Mesh& m,vec3 grip,vec3 eye,bool onStick){
 
 static void drawSelfieScene(float age,int pose){
  const float aspect=float(fw)/fh;
- const bool onStick=age>=.80f,portrait=aspect<.9f;
+ constexpr float unfoldEnd=.70f;
+ const bool unfolding=age<=unfoldEnd,portrait=aspect<.9f;
+ const float transfer=smooth(unfoldEnd,1.18f,age);
  const mat4 stage=glm::rotate(glm::translate(mat4(1),{g.x,0,g.z}),selfieBearing(),vec3(0,1,0));
  float settle=sinf(age*2.4f)*.018f,lean=pose==0?.08f:pose==1?-.10f:.17f;
  vec3 bodyAt(portrait?.83f:1.27f,portrait?1.96f:1.60f,.015f);
@@ -156,14 +159,23 @@ static void drawSelfieScene(float age,int pose){
  body=glm::rotate(body,lean+settle,vec3(0,0,1));
  body=glm::rotate(body,pose==2?-.11f:.045f,vec3(1,0,0));
  vec3 grip=bodyAt+vec3(.39f,-.55f,1.19f);
- float extended=smooth(.03f,.70f,age);
+ float extended=smooth(.03f,unfoldEnd,age);
  vec3 eye=glm::mix(grip+vec3(-.06f,.12f,.76f),vec3(.43f,1.78f,3.8f),extended);
  vec3 target(portrait?.54f:.63f,portrait?1.51f:1.24f,0);
- vec3 origin=onStick?eye:worldAt(body,{-.02f,-.018f,.75f});
- vec3 aim=onStick?target:glm::mix(grip,eye,.60f)+vec3(0,-.16f,0);
- float fov=onStick?std::max(glm::radians(45.f),2.f*atanf(tanf(glm::radians(24.5f))/aspect)):glm::radians(77.f);
- vec3 worldEye=worldAt(stage,origin);
- mat4 vp=glm::perspective(fov,aspect,.065f,45.f)*glm::lookAt(worldEye,worldAt(stage,aim),vec3(0,1,0));
+ const vec3 selfieEye=worldAt(stage,eye),selfieTarget=worldAt(stage,target);
+ const mat4 entryView=glm::lookAt(selfieEntryEye,selfieEntryTarget,vec3(0,0,-1));
+ const mat4 stickView=glm::lookAt(selfieEye,selfieTarget,vec3(0,1,0));
+ const vec3 worldEye=glm::mix(selfieEntryEye,selfieEye,transfer);
+ const float selfieFov=std::max(glm::radians(45.f),2.f*atanf(tanf(glm::radians(24.5f))/aspect));
+ const float fov=glm::mix(CeilingRig::fieldOfView(aspect),selfieFov,transfer);
+ mat4 viewMatrix=entryView;
+ if(!unfolding){
+  const auto entryRotation=glm::quat_cast(glm::mat3(glm::transpose(entryView)));
+  const auto stickRotation=glm::quat_cast(glm::mat3(glm::transpose(stickView)));
+  const auto orientation=glm::slerp(entryRotation,stickRotation,transfer);
+  viewMatrix=glm::lookAt(worldEye,worldEye+orientation*vec3(0,0,-1),orientation*vec3(0,1,0));
+ }
+ mat4 vp=glm::perspective(fov,aspect,.055f,70.f)*viewMatrix;
  glViewport(0,0,fw,fh);glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);glDepthFunc(GL_LESS);
  float fill=paperClear();glClearColor(fill,fill,fill,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  usePalette();
@@ -189,8 +201,17 @@ static void drawSelfieScene(float age,int pose){
  contact(m,rook+vec3(0,.012f,0),.52f);
  piece(m,rook,worldEye,selfieBearing()-.30f,2,PieceSize::Rook,pose==1?-.065f:.032f,rookMaterial(equippedRook()),fractureStage(g.hp,float(court.maxHP())));
  size_t local=m.size();
- if(onStick)selfieHousing(m,body);
- selfieLegs(m,body,pose,age,grip);selfieStick(m,grip,eye,onStick);
- for(size_t i=local;i<m.size();++i)m[i].p=worldAt(stage,m[i].p);
+ if(unfolding){
+  const vec3 handle(.32f,-.27f,-.83f),tip(.12f,-.13f,-1.34f-extended*1.78f);
+  selfieLeg(m,{.77f,-.66f,-.51f},{.65f,-.17f,-.64f},handle+vec3(.11f,-.035f,0),handle);
+  selfieStick(m,handle,tip,false);
+  mat4 mount=glm::inverse(entryView);
+  for(size_t i=local;i<m.size();++i)m[i].p=worldAt(mount,m[i].p);
+ }else{
+  selfieHousing(m,body);
+  selfieLegs(m,body,pose,age,grip);
+  selfieStick(m,grip,eye,true);
+  for(size_t i=local;i<m.size();++i)m[i].p=worldAt(stage,m[i].p);
+ }
  drawMesh(1,m);
 }

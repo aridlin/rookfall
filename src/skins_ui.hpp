@@ -24,6 +24,7 @@ static void skinStage(float x,float y,float width,float height){
   case Cards:model=makeCardModel(false,skinPreview);break;
   case SpoolSlot:model=makeSpoolModel(skinPreview);break;
   case RivetSlot:drawRivetTool(model,{0,0,0},{1,0,0},skinPreview);break;
+  case ArcSlot:drawArcTool(model,{0,0,0},{1,0,0},skinPreview);break;
   }
   vec3 low(1e6f),high(-1e6f);
   for(auto& vertex:model){

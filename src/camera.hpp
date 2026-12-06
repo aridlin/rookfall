@@ -1,3 +1,6 @@
+static vec2 cameraRook(){
+ return coopActive&&onlineSeat==1?partnerPosition():vec2(g.x,g.z);
+}
 // North is fixed on the feed. A soft clearance envelope shortens the boom
 // before a blind corner, including obstacles just to the side of the sightline.
 struct CeilingRig {
@@ -10,16 +13,16 @@ struct CeilingRig {
  unsigned reachGeneration=0;
  float reachLength=0;
  float reach(){
-  vec2 origin(g.x,g.z);
+  const vec2 origin=cameraRook();
   if(reachGeneration==dungeon.generation&&origin==reachOrigin)return reachLength;
-  auto c=Dungeon::cell(g.x,g.z);float limit=4.15f;
+  auto c=Dungeon::cell(origin.x,origin.y);float limit=4.15f;
   constexpr float half=Dungeon::tile*.5f;
   for(int z=c.z-4;z<=c.z+5;z++)for(int x=c.x-4;x<=c.x+4;x++){
    if(dungeon.open(x,z))continue;
-   float dz=Dungeon::center(z)-g.z;
+   float dz=Dungeon::center(z)-origin.y;
    float ahead=std::max(0.f,dz-half-.30f);
    float behind=std::max(0.f,-dz-half-.30f);
-   float lateral=std::max(0.f,std::abs(Dungeon::center(x)-g.x)-half-.50f);
+   float lateral=std::max(0.f,std::abs(Dungeon::center(x)-origin.x)-half-.50f);
    limit=std::min(limit,ahead+1.65f*std::max(behind,lateral));
   }
   reachGeneration=dungeon.generation;reachOrigin=origin;reachLength=limit;
@@ -32,31 +35,35 @@ struct CeilingRig {
   vec2 behind=rook+vec2(0,boom);
   return clear(rook,behind)?behind:rook;
  }
+ vec2 route(vec2 from)const{
+  if(coopActive&&onlineSeat==1)return Dungeon::next(from.x,from.y,guestFlow.distance);
+  return dungeon.next(from.x,from.y);
+ }
  vec2 crawlTarget(vec2 rook,vec2 desired)const{
   if(clear(body,desired))return desired;
   if(clear(body,rook))return rook;
   // Follow the same floor flow field as the pieces. Ceiling barriers share
   // its walls, so a clear doorway is also a crawlable ceiling passage.
-  vec2 waypoint=dungeon.next(body.x,body.y);
+  vec2 waypoint=route(body);
   if(!clear(body,waypoint)){
    auto cell=Dungeon::cell(body.x,body.y);
    return {Dungeon::center(cell.x),Dungeon::center(cell.z)};
   }
   for(int i=0;i<3;++i){
-   vec2 next=dungeon.next(waypoint.x,waypoint.y);
+   vec2 next=route(waypoint);
    if(next==waypoint||!clear(body,next))break;
    waypoint=next;
   }
   return waypoint;
  }
  void reset(){
-  const vec2 rook(g.x,g.z);
+  const vec2 rook=cameraRook();
   body=perch(rook,reach());velocity=lookPull={};
   legDistance=legPresence=gait=0;
-  aim={g.x,.69f,g.z-.24f};
+  aim={rook.x,.69f,rook.y-.24f};
  }
  void step(float dt,bool steady=false){
-  const vec2 rook(g.x,g.z);
+  const vec2 rook=cameraRook();
   float boom=reach();
   const vec2 target=crawlTarget(rook,perch(rook,boom)),to=target-body;
   float distance=glm::length(to);
@@ -83,28 +90,27 @@ struct CeilingRig {
   float moving=std::min(travel/(2.2f*dt),1.f);
   legPresence=glm::mix(legPresence,moving,1.f-expf(-dt*12.f));
   gait=steady?0:legPresence*sinf(legDistance*6.f);
-  bool room=boom>1.65f&&dungeon.fits(g.x,g.z,.62f);
-  aim=glm::mix(aim,vec3(g.x,.71f,g.z-.28f),1-expf(-dt*(room?9.f:15.f)));
-  aim.x=glm::clamp(aim.x,g.x-(room?.46f:.12f),g.x+(room?.46f:.12f));
-  aim.z=glm::clamp(aim.z,g.z-(room?.66f:.40f),g.z+(room?.17f:-.13f));
+  bool room=boom>1.65f&&dungeon.fits(rook.x,rook.y,.62f);
+  aim=glm::mix(aim,vec3(rook.x,.71f,rook.y-.28f),1-expf(-dt*(room?9.f:15.f)));
+  aim.x=glm::clamp(aim.x,rook.x-(room?.46f:.12f),rook.x+(room?.46f:.12f));
+  aim.z=glm::clamp(aim.z,rook.y-(room?.66f:.40f),rook.y+(room?.17f:-.13f));
  }
  unsigned footfalls()const{return unsigned((legDistance+.44f)/legSpacing);}
  vec3 lens()const{return {body.x,3.8f+.008f*gait,body.y};}
  static float fieldOfView(float aspect){return glm::radians(aspect<1?79.f:65.f);}
- mat4 cameraMatrix(float aspect,vec2 pull)const{
-  vec3 eye=lens(),target=aim,upHint(0,0,-1);
-  if(coopActive){
-   vec2 offset=(partner.position-vec2(g.x,g.z))*.42f;
-   target.x+=offset.x;target.z+=offset.y;
-  }
+ vec3 lookTarget(float aspect,vec2 pull)const{
+  vec3 eye=lens(),target=aim;
   if(pull!=vec2(0)){
    vec3 forward=glm::normalize(aim-eye);
-   vec3 right=glm::normalize(glm::cross(forward,upHint));
+   vec3 right=glm::normalize(glm::cross(forward,vec3(0,0,-1)));
    vec3 up=glm::cross(right,forward);
    float viewHeight=glm::length(aim-eye)*tanf(fieldOfView(aspect)*.5f);
    target+=(right*(pull.x*aspect)-up*pull.y)*viewHeight;
   }
-  return glm::perspective(fieldOfView(aspect),aspect,.055f,70.f)*glm::lookAt(eye,target,upHint);
+  return target;
+ }
+ mat4 cameraMatrix(float aspect,vec2 pull)const{
+  return glm::perspective(fieldOfView(aspect),aspect,.055f,70.f)*glm::lookAt(lens(),lookTarget(aspect,pull),vec3(0,0,-1));
  }
  bool rookInFrame(float aspect,vec2 pull,float inset)const{
   const auto vp=cameraMatrix(aspect,pull);
@@ -115,7 +121,7 @@ struct CeilingRig {
    }
    return true;
   };
-  return fits({g.x,g.z})&&(!coopActive||fits(partner.position));
+  return fits(cameraRook());
  }
  void pullLook(float dt,float aspect,vec2 requested){
   if(requested==vec2(0)&&lookPull==vec2(0))return;

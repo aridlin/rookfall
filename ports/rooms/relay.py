@@ -7,7 +7,7 @@ from secrets import randbelow, randbits, token_urlsafe
 from threading import Lock
 from time import monotonic
 
-PROTOCOL = 4
+PROTOCOL = 5
 LOCK = Lock()
 ROOMS = {}
 
@@ -21,7 +21,7 @@ class RelayError(Exception):
 class Room:
     mode: int
     seed: int
-    protocol: int = 4
+    protocol: int = PROTOCOL
     input_seq: int = 0
     host: str = field(default_factory=lambda: token_urlsafe(24))
     guest: str = ""
@@ -39,6 +39,8 @@ def valid_action(parts):
         return 0 <= code <= 22 and 0 <= value <= 3
     if op == 2:
         return 0 <= code < 184 and value == 0
+    if op == 7:
+        return 0 <= code < 5 and value == 0
     if op in (3, 5, 6):
         return abs(code) <= 100 and abs(value) <= 100
     return op == 4 and code == value == 0
@@ -54,7 +56,7 @@ def relay(body):
     if not lines or len(lines) > 85:
         raise RelayError(HTTPStatus.BAD_REQUEST)
     head = lines[0].split()
-    if len(head) < 3 or head[0] not in ("3", str(PROTOCOL)):
+    if len(head) < 3 or head[0] not in ("3", "4", str(PROTOCOL)):
         raise RelayError(HTTPStatus.PRECONDITION_FAILED)
     version, operation, key, *tail = head
     version = int(version)
@@ -88,7 +90,7 @@ def relay(body):
             raise RelayError(HTTPStatus.FORBIDDEN)
         seat = int(tail[0] == room.guest)
         room.seen[seat] = now
-        if operation == "I" and version == 4 and seat == 1 and len(tail) == 2:
+        if operation == "I" and version >= 4 and seat == 1 and len(tail) == 2:
             batch = int(tail[1])
             if batch <= room.input_seq:
                 return "OK"

@@ -39,6 +39,11 @@ static void upgradeIcon(int id,float x,float y,float scale,int ink){
  case RivetGun: block(2,5,10,5);block(11,6,4,2);block(4,10,4,4);break;
  case BoredBarrel: stroke({2,8},{14,8},1.6f);block(4,5,2,6);block(8,5,2,6);block(12,5,2,6);break;
  case PneumaticBolt: block(2,7,9,3);stroke({10,4},{14,8},2);stroke({14,8},{10,12},2);break;
+ case ArcLance:case ArcBridge:case ArcFocus:
+  block(2,7,5,3);stroke({7,8},{10,4},1.6f);stroke({10,4},{11,8},1.6f);stroke({11,8},{14,5},1.6f);
+  if(id==ArcBridge)stroke({11,8},{14,12},1.6f);
+  if(id==ArcFocus)block(13,2,2,2);
+  break;
  case Counterplay: stroke({3,9},{7,13},2);stroke({7,13},{14,4},2);block(2,4,5,2);break;
  case Pomeranian: block(5,11,6,3);block(5,5,6,2);block(3,7,10,5);
   stroke({4,8},{4,3},2);stroke({12,8},{12,3},2);break;

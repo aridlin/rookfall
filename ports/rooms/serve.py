@@ -68,7 +68,7 @@ class Handler(SimpleHTTPRequestHandler):
             address = self.client_address[0]
             if self.path in ("/room-relay", "/room-input"):
                 data = raw.decode("ascii")
-                if data.startswith(("3 H ", "3 J ", "4 H ", "4 J ")):
+                if data.startswith(("3 H ", "3 J ", "4 H ", "4 J ", "5 H ", "5 J ")):
                     rate_limit(address, "room", 16, 45)
                 result = relay(data)
             elif wire:

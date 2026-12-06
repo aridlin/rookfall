@@ -17,7 +17,8 @@ static vec2 dogDestination(){
  vec2 player(g.x,g.z);
  const auto start=Dungeon::cell(dog.position.x,dog.position.y);
  const int origin=Dungeon::index(start.x,start.z);
- if(dungeon.distance[origin]<0||dungeon.distance[origin]>dogRange+2)return dungeon.next(dog.position.x,dog.position.y);
+ const auto& distance=fighterDistance();
+ if(distance[origin]<0||distance[origin]>dogRange+2)return Dungeon::next(dog.position.x,dog.position.y,distance);
  // Search only the tiles within the dog's leash. Keep the first step of
  // each route so it can head around a corner without ignoring collision.
  struct Route {int cell,first,depth;};
@@ -27,7 +28,7 @@ static vec2 dogDestination(){
  visited[origin]=true;
  for(size_t head=0,end=1;head<end;++head){
   const auto route=queue[head];
-  const int flow=dungeon.distance[route.cell];
+  const int flow=distance[route.cell];
   if(flow>=0&&flow<=dogRange){
    for(const auto& drop:drops){
     if(!dogCanFetch(drop))continue;
@@ -52,7 +53,7 @@ static vec2 dogDestination(){
    queue[end++]={next,route.depth==0?next:route.first,route.depth+1};
   }
  }
- if(!dungeon.clear(dog.position.x,dog.position.y,g.x,g.z,dogRadius))return dungeon.next(dog.position.x,dog.position.y);
+ if(!dungeon.clear(dog.position.x,dog.position.y,g.x,g.z,dogRadius))return Dungeon::next(dog.position.x,dog.position.y,distance);
  vec2 heel=player+vec2(cosf(g.heading)*.72f-sinf(g.heading)*.60f,-sinf(g.heading)*.72f-cosf(g.heading)*.60f);
  return dungeon.clear(dog.position.x,dog.position.y,heel.x,heel.y,dogRadius)?heel:player;
 }

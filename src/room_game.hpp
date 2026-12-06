@@ -30,7 +30,10 @@ static void startRoomGame(int seat,int mode,unsigned seed){
  onlineSeat=seat;onlineSeed=seed;roomStatus=RoomIdle;
  onlineDumbassMode=mode>=3;mode%=3;resetRoomPresentation();
  coopActive=mode==0;
- if(mode==0)beginRun();else if(mode==1)startDuel();else startCheckerBattle();
+ if(mode==0){
+  coopSkins={0,1};beginRun();
+  sendRoomInput(7,equippedRook(),0);
+ }else if(mode==1)startDuel();else startCheckerBattle();
 }
 static void applyRoomAction(int seat,int operation,int code,int value){
  if(!onlineMatch()||(seat!=0&&seat!=1))return;
@@ -39,7 +42,13 @@ static void applyRoomAction(int seat,int operation,int code,int value){
   if(seat==0&&code!=9&&code!=10)inputKey(code,value&1,value&2);
   if(seat==1&&code>=13&&code<=22&&code!=18&&code!=21&&pairedControls())inputKey(code,value&1,value&2);
  }else if(operation==2){
-  if(seat==0&&code>=0&&code<184)invoke(code);
+  if(coopChoiceScreen()){
+   if(seat==coopDraftSeat&&code>=0&&code<=(screen==Screen::Upgrade?4:2))invoke(code);
+  }else if(coopActive&&screen==Screen::Counter&&code>=80&&code<80+2*counterStockSize){
+   int choice=code-80;buyCoopCounterItem(seat,choice%counterStockSize,choice/counterStockSize);
+  }else if(coopActive&&screen==Screen::Play&&seat==1&&code>=2&&code<=4&&guestRook.hp>0){
+   GuestFighter fighter;invoke(code);
+  }else if(seat==0&&code>=0&&code<184)invoke(code);
   if(seat==1&&screen==Screen::CheckerBattle&&(code>=14&&code<18||code>=142&&code<184))invoke(code);
  }else if(operation==3&&seat==0){
   stick={std::clamp(code,-100,100)/100.f,std::clamp(value,-100,100)/100.f};
@@ -47,6 +56,8 @@ static void applyRoomAction(int seat,int operation,int code,int value){
   partnerStick={std::clamp(code,-100,100)/100.f,std::clamp(value,-100,100)/100.f};
  }else if(operation==6&&screen==Screen::Duel){
   matchInputs[seat].stick={std::clamp(code,-100,100)/100.f,std::clamp(value,-100,100)/100.f};
+ }else if(operation==7&&coopActive&&code>=0&&code<rookStyleCount&&value==0){
+  coopSkins[seat]=code;worldUploadNeeded=true;
  }else if(operation==4){
   auto& receiver=matchInputs[seat];receiver={};
   if(seat==0){std::fill(keys,keys+4,false);stick={};dragging=false;keyPress=-1;}
@@ -81,14 +92,14 @@ static void animateRoomGuest(float elapsed){
   if(roomSecondTick)roomReplay.pop_front();
   roomSecondTick=!roomSecondTick;
  }
- if(!coopActive||screen!=Screen::Play){roomPartnerVisualReady=false;return;}
- const vec2 authoritative=partner.position;
+ if(!coopActive||screen!=Screen::Play||guestRook.hp<=0){roomPartnerVisualReady=false;return;}
+ const vec2 authoritative=partnerPosition();
  if(!roomPartnerVisualReady||glm::distance(roomPartnerVisual,authoritative)>1.16f)roomPartnerVisual=authoritative;
  roomPartnerVisualReady=true;
  vec2 movement=roomLocalTouch+vec2(float(roomLocalDirections[1])-roomLocalDirections[0],
                                     float(roomLocalDirections[3])-roomLocalDirections[2]);
  if(glm::dot(movement,movement)>.01f){
-  movement=stayWithPartner(roomPartnerVisual,{g.x,g.z},glm::normalize(movement)*3.1f*dt);
+  movement=glm::normalize(movement)*(3.1f*(1+.12f*guestBuild.ranks[Boots])*dt);
   vec2 step=roomPartnerVisual;
   move(step.x,step.y,movement.x,movement.y,.30f);
   vec2 ahead=step-authoritative;
@@ -104,9 +115,17 @@ static void roomFocusLost(){
 }
 static void platformGameKey(int k,int down,int repeat){
  if(!onlineMatch()){inputKey(k,down,repeat);return;}
+ if(coopChoiceScreen()&&k!=5&&k!=9){
+  if(onlineSeat==coopDraftSeat)inputKey(k,down,repeat);
+  return;
+ }
  if(k==5&&down&&!repeat&&(onlineSeat==1||competitive(screen))){closeRoom();return;}
  if(k==9){inputKey(k,down,repeat);return;}
  if(k==10)return;
+ if(coopActive&&screen==Screen::Counter&&k!=5){
+  if(onlineSeat==0||k!=4||focused!=6)inputKey(k,down,repeat);
+  return;
+ }
  if(onlineSeat==0&&screen!=Screen::Play&&screen!=Screen::Puzzle&&!competitive(screen)){
   inputKey(k,down,repeat);return;
  }
@@ -114,6 +133,13 @@ static void platformGameKey(int k,int down,int repeat){
   if(k<4){roomLocalDirections[k]=down;k+=13;}
   else if(k==4)k=17;
   else if(k==18)k=19;
+  else if(k==12&&coopActive&&screen==Screen::Play){
+   if(down&&!repeat){
+    GuestFighter fighter;
+    sendRoomInput(2,nearTrial()?2:nearDiscovery()>=0?4:3,0);
+   }
+   return;
+  }
   else if(k==12)k=20;
   else if(k==21)k=22;
   else return;
@@ -122,6 +148,8 @@ static void platformGameKey(int k,int down,int repeat){
 }
 static void platformPointer(int event,float x,float y,int finger){
  if(!onlineMatch()){pointer(event,x,y,finger);return;}
+ if(coopChoiceScreen()){if(onlineSeat==coopDraftSeat)pointer(event,x,y,finger);return;}
+ if(coopActive&&screen==Screen::Counter){pointer(event,x,y,finger);return;}
  if(onlineSeat==1&&screen!=Screen::Play&&screen!=Screen::Duel&&screen!=Screen::CheckerBattle)return;
  const auto before=screen;
  const vec2 authoritative=stick;

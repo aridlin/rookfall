@@ -217,6 +217,11 @@ EMSCRIPTEN_KEEPALIVE float gameValue(int i){
   return goal?(i==18?goal->x:goal->z):(i==18?g.x:g.z);
  }
  if(i>=20&&i<23)return offers[i-20];
+ if(i>=33&&i<=39){
+  switch(i){case 33:return guestRook.x;case 34:return guestRook.z;case 35:return guestRook.hp;
+   case 36:return guestRook.level;case 37:return coopSkins[0];case 38:return coopSkins[1];
+   case 39:return float(std::count_if(enemyDoors.begin(),enemyDoors.end(),[](const EnemyDoor& door){return door.opening>.8f;}));}
+ }
  switch(i){case 0:return g.x;case 1:return g.z;case 2:return g.level;case 3:return g.swing;case 4:return g.kills;case 5:return rig.body.y;case 6:return g.serial;case 7:return g.weapon;case 8:return accent;case 9:return sound;case 10:return court.floor;case 11:return court.seals;case 12:return units[kingSlot].hp;case 13:return court.hits;case 14:return g.hp;case 15:return court.summoned;case 16:return court.defeated;case 17:return g.clock;case 23:return ditherCells[ditherIndex];case 24:return perf.enabled;case 25:return perf.count;case 26:return castleCooldown;case 27:return float(profile.awards&0xffff);case 28:return brassPartyAge;case 29:return court.bossPhase();case 30:return profile.brass;case 31:return lootGuide.age;case 32:return float(carriedRelics);default:return 0;}
 }
 }
@@ -237,7 +242,8 @@ EM_JS(void,bindInput,(),{
    if((digit&&_gameRoomDigit(+digit[1]))||(e.code==='Backspace'&&_gameRoomDigit(10))||
       (e.code==='Enter'&&_gameRoomDigit(11))){e.preventDefault();return;}
   }
-  const key=e.code==='Backquote'?96:e.code.startsWith('Key')?e.code.charCodeAt(3)+32:0;
+  const control={Backquote:96,Enter:13,NumpadEnter:13,Backspace:8,Escape:27,Space:32};
+  const key=control[e.code]||(e.code.startsWith('Key')?e.code.charCodeAt(3)+32:0);
   if(_gameChord(key,name==='keydown',e.repeat)){e.preventDefault();return;}
   const paired={ArrowLeft:13,ArrowRight:14,ArrowUp:15,ArrowDown:16,ShiftRight:17,KeyQ:18,Enter:19,KeyL:20,KeyR:21,KeyO:22};
   const soloActions={KeyQ:18,KeyR:21};
@@ -648,7 +654,8 @@ int main(int argc,char** argv){
      if(sym==SDLK_RETURN){invoke(21);continue;}
     }
     auto scan=e.key.keysym.scancode;
-    char chord=scan==SDL_SCANCODE_GRAVE?'`':scan>=SDL_SCANCODE_A&&scan<=SDL_SCANCODE_Z?char('a'+scan-SDL_SCANCODE_A):0;
+    char chord=scan==SDL_SCANCODE_GRAVE?'`':scan>=SDL_SCANCODE_A&&scan<=SDL_SCANCODE_Z?char('a'+scan-SDL_SCANCODE_A):
+     sym==SDLK_RETURN||sym==SDLK_KP_ENTER?'\r':sym==SDLK_BACKSPACE?'\b':sym==SDLK_ESCAPE?27:sym==SDLK_SPACE?' ':0;
     if(sandboxChordKey(chord,e.type==SDL_KEYDOWN,e.key.repeat))continue;
     if(sym==SDLK_F11&&e.type==SDL_KEYDOWN&&!e.key.repeat){borderless=!borderless;renderRequested=true;}
     switch(sym){case SDLK_e:k=12;break;case SDLK_h:k=11;break;case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;

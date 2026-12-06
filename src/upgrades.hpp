@@ -1,6 +1,6 @@
 #pragma once
 #include <bitset>
-enum Upgrade { Hammer, Chair, Cards, Boots, Spring, Plating, Aftershock, WideSweep, SplitDeck, Piercing, Recovery, SteelSpool, LongString, RatchetReturn, QuickCastle, MintDies, PatchKit, FieldCoil, Grounding, CrownBreaker, PileDriver, Counterweight, StraightFlush, ShortReel, RivetGun, BoredBarrel, PneumaticBolt, Counterplay, Overclock, Kukirin, Pomeranian, UpgradeCount };
+enum Upgrade { Hammer, Chair, Cards, Boots, Spring, Plating, Aftershock, WideSweep, SplitDeck, Piercing, Recovery, SteelSpool, LongString, RatchetReturn, QuickCastle, MintDies, PatchKit, FieldCoil, Grounding, CrownBreaker, PileDriver, Counterweight, StraightFlush, ShortReel, RivetGun, BoredBarrel, PneumaticBolt, Counterplay, Overclock, Kukirin, Pomeranian, ArcLance, ArcBridge, ArcFocus, UpgradeCount };
 enum class Rarity { Standard, Rare, Royal };
 struct UpgradeInfo {
  const char* title;
@@ -34,10 +34,13 @@ static constexpr UpgradeInfo catalog[]={
  {"COUNTERPLAY","CASTLE CHECKS READY WEAPONS",1,QuickCastle,Rarity::Royal},
  {"OVERCLOCK","ATTACK FASTER / SLOWER CASTLE",1,Spring,Rarity::Royal},
  {"KUKIRIN","ALWAYS ROLLING / REPLACES CASTLE",1,-1,Rarity::Royal},
- {"KIKO™","POMERANIAN / FETCHES XP, SEALS AND REPAIRS",1,-1,Rarity::Rare}
+ {"KIKO™","POMERANIAN / FETCHES XP, SEALS AND REPAIRS",1,-1,Rarity::Rare},
+ {"ARC LANCE","HOLDS A BEAM ON ONE PIECE",4,-1},
+ {"BRIDGE COIL","ARC JUMPS TO ONE NEARBY PIECE",1,ArcLance,Rarity::Rare},
+ {"HOT FOCUS","LATE PULSES DEAL AN EXTRA HIT",1,ArcLance,Rarity::Rare}
 };
 // Starter slots stay compact; upgrade IDs are stable across save versions.
-static constexpr int SpoolSlot=3,RivetSlot=4,weaponKinds=5;
+static constexpr int SpoolSlot=3,RivetSlot=4,ArcSlot=5,weaponKinds=6;
 static bool spoolUnlocked=false;
 static int offers[3], previousOffers[3],ranks[UpgradeCount];
 static constexpr int banishesPerRun=3;
@@ -46,13 +49,13 @@ static std::bitset<64> banishedUpgrades;
 static int banishesLeft(){return banishesPerRun-int(banishedUpgrades.count());}
 static int rankOf(int id){return id<3?int(g.levels[id]):ranks[id];}
 static constexpr int weaponSlotLimit=3;
-static constexpr int weaponUpgradeIds[]={Hammer,Chair,Cards,SteelSpool,RivetGun};
+static constexpr int weaponUpgradeIds[]={Hammer,Chair,Cards,SteelSpool,RivetGun,ArcLance};
 static bool canEquipUpgrade(int id){
  if(std::find(std::begin(weaponUpgradeIds),std::end(weaponUpgradeIds),id)==std::end(weaponUpgradeIds)||rankOf(id)>0)return true;
  return std::count_if(std::begin(weaponUpgradeIds),std::end(weaponUpgradeIds),[](int weapon){return rankOf(weapon)>0;})<weaponSlotLimit;
 }
 static int competingUpgrade(int id){
- constexpr int forks[][2]={{Aftershock,PileDriver},{WideSweep,Counterweight},{SplitDeck,StraightFlush},{LongString,ShortReel},{BoredBarrel,PneumaticBolt},{Counterplay,Overclock}};
+ constexpr int forks[][2]={{Aftershock,PileDriver},{WideSweep,Counterweight},{SplitDeck,StraightFlush},{LongString,ShortReel},{BoredBarrel,PneumaticBolt},{ArcBridge,ArcFocus},{Counterplay,Overclock}};
  for(const auto& fork:forks){
   if(id==fork[0])return fork[1];
   if(id==fork[1])return fork[0];

@@ -1,29 +1,33 @@
 #pragma once
 
-// A shared feed and shared health bar keep the two players in the same fight.
-struct CoopPartner {
- vec2 position{},facing{0,-1},dashDirection{};
- float cooldown=0,dash=0,dashCooldown=0,swing=0;
-};
-static bool coopActive=false;
-static CoopPartner partner;
-static constexpr float coopLeash=2.65f;
+static bool coopActive=false,guestFighterActive=false;
+static Run guestRook{};
 static vec2 partnerMove{},partnerStick{};
 static bool partnerDash=false;
+static int coopDraftSeat=0;
+static std::array<int,2> coopSkins{};
+static vec2 partnerPosition(){return {guestRook.x,guestRook.z};}
 
-static void resetPartner(){
- partner={};
- partner.position={g.x+.55f,g.z};
- if(!dungeon.fits(partner.position.x,partner.position.y,.30f))partner.position={g.x,g.z};
+static void resetPartnerPosition(){
+ guestRook.x=g.x+.55f;guestRook.z=g.z;
+ if(!dungeon.fits(guestRook.x,guestRook.z,.35f))guestRook.x=g.x;
  partnerMove=partnerStick={};partnerDash=false;
 }
-static vec2 stayWithPartner(vec2 position,vec2 other,vec2 movement){
- vec2 separation=position-other;
- float distance=glm::length(separation);
- if(distance>coopLeash-.12f){
-  vec2 outward=separation/distance;
-  float away=glm::dot(movement,outward);
-  if(away>0)movement-=outward*away*std::clamp((distance-coopLeash+.12f)/.12f,0.f,1.f);
+
+struct GuestFlow {
+ std::array<short,Dungeon::area> distance{};
+ std::array<int,Dungeon::area> queue{};
+ int source=-1,count=0;
+ unsigned generation=0;
+ void update(){
+  auto cell=Dungeon::cell(guestRook.x,guestRook.z);
+  int at=Dungeon::index(cell.x,cell.z);
+  if(generation==dungeon.generation&&at==source)return;
+  generation=dungeon.generation;source=at;
+  dungeon.flood(source,distance,queue,count);
  }
- return movement;
+};
+static GuestFlow guestFlow;
+static const std::array<short,Dungeon::area>& fighterDistance(){
+ return guestFighterActive?guestFlow.distance:dungeon.distance;
 }

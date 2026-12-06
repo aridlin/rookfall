@@ -133,18 +133,25 @@ struct Dungeon {
   return rooms[4];
  }
  static constexpr int offsets[4]={1,-1,side,-side};
- void updateFlow(float x,float z){
-  Cell c=cell(x,z);int start=index(c.x,c.z);if(source==start)return;
-  source=start;distance.fill(-1);distance[start]=0;queue[0]=start;reachable=1;
-  for(int i=0;i<reachable;i++)for(int offset:offsets){int at=queue[i]+offset;
-   if(floor[at]&&distance[at]<0){distance[at]=distance[queue[i]]+1;queue[reachable++]=at;}
+ void flood(int start,std::array<short,area>& range,std::array<int,area>& cells,int& count)const{
+  range.fill(-1);range[start]=0;cells[0]=start;count=1;
+  for(int i=0;i<count;++i)for(int offset:offsets){
+   int at=cells[i]+offset;
+   if(floor[at]&&range[at]<0){range[at]=range[cells[i]]+1;cells[count++]=at;}
   }
  }
- vec2 next(float x,float z)const{
+ void updateFlow(float x,float z){
+  Cell c=cell(x,z);int start=index(c.x,c.z);if(source==start)return;
+  source=start;flood(start,distance,queue,reachable);
+ }
+ static vec2 next(float x,float z,const std::array<short,area>& range){
   Cell c=cell(x,z);int at=index(c.x,c.z),best=at;
-  for(int off:offsets)if(distance[at+off]>=0&&distance[at+off]<distance[best])best=at+off;
+  if(c.x<=0||c.z<=0||c.x>=side-1||c.z>=side-1)return {x,z};
+  for(int off:offsets)if(range[at+off]>=0&&range[at+off]<range[best])best=at+off;
   return {center(best%side),center(best/side)};
  }
+ vec2 next(float x,float z)const{return next(x,z,distance);}
+
 };
 #include "district.hpp"
 static Dungeon dungeon;
