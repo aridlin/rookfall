@@ -1,7 +1,5 @@
 #pragma once
 
-// The item age already follows play time and is stored with each drop.
-static constexpr float guideArrowDelay=30.f, guideLineDelay=60.f;
 struct LootGuide {
  Loot type=Loot::Shard;
  float age=0;
@@ -13,23 +11,6 @@ struct LootGuide {
  size_t firstVisible=0;
 };
 static LootGuide lootGuide;
-
-static const Drop* overdueObjective(){
- const Drop* best=nullptr;
- int bestDistance=0,bestPriority=-1;
- for(const auto& drop:drops){
-  if(drop.age<guideArrowDelay||(drop.type!=Loot::Seal&&drop.type!=Loot::Crown))continue;
-  auto at=Dungeon::cell(drop.x,drop.z);
-  if(!dungeon.open(at.x,at.z))continue;
-  int distance=dungeon.distance[Dungeon::index(at.x,at.z)];
-  if(distance<0)continue;
-  int priority=(drop.type==Loot::Crown?2:0)+int(drop.age>=guideLineDelay);
-  if(priority>bestPriority||(priority==bestPriority&&distance<bestDistance)){
-   best=&drop;bestPriority=priority;bestDistance=distance;
-  }
- }
- return best;
-}
 
 static vec2 guideCellCenter(int index){
  return {Dungeon::center(index%Dungeon::side),Dungeon::center(index/Dungeon::side)};

@@ -37,7 +37,9 @@ A run has three weapon slots. Each weapon has a fork in its upgrades. For exampl
 
 Each floor has a **Brass Mint**, marked on the minimap. Hold the pressure plate for five seconds to mint four brass. When one half is marked, move to the other before the die falls. Leaving the plate winds it back.
 
-Starting on floor two, look for a **Trial** plate in a side chamber. Press E or tap the prompt to stake one health. Capture the marked number of pieces before the timer expires to earn an upgrade draft.
+Starting on floor two, look for a **Trial** plate in a side chamber. Press E or tap the prompt to stake one health. Capture 10 pieces in 14 seconds on early floors or 12 in 16 seconds from floor five. Higher difficulty tiers raise the target. Reinforcements arrive during the trial, and a win earns an upgrade draft.
+
+Explore the corner rooms for a **Brass Stash** and a **Field Cache** on each floor. Press E or tap the nearby prompt. The stash holds two brass. The field cache restores one health or awards two XP if your health is full.
 
 On floor three, **the Arbiter** challenges you to three chess positions. Play White and find checkmate in one or two moves. Tap a piece and its destination or use the arrow keys and Enter. Press H or tap Hint for help. Completed rounds are saved.
 
@@ -47,7 +49,7 @@ The ceiling camera also carries a **selfie stick**. Press C during a run or choo
 
 Level 3 Throwing Cards and Marked Cards unlock **Bank Shot**. The first wall rebound marks a card with an accent corner. It hits harder and can hit a piece it already passed through.
 
-Choose lo-fi, The Rush, breakcore, jazz, or Off under Music in Settings. Breakcore is the default. Selecting a track plays it immediately so you can audition it. The standalone downloads include all five tracks for offline play. The four soundtrack choices use 24 kb/s Ogg Opus. The browser loads just the selected track and uses MP3 on browsers without Ogg Opus support. To use a personal MP3 for the Adventure Line, open **Settings → Music → Import Line Music** on Windows, Android, or in the browser. On Linux choose **Open Line Music Folder** and put the file there as `adventurelinemusic.mp3`. Replacing an imported track on Linux or Android takes effect after a restart. The line track loops while the route is active, even with regular music set to Off. Master Audio still mutes the game. [Track credits and licenses](public/CREDITS.txt)
+Choose lo-fi, The Rush, breakcore, jazz, or Off under Music in Settings. Breakcore is the default. Selecting a track plays it immediately so you can audition it. The standalone downloads include all five tracks for offline play. The four soundtrack choices use 24 kb/s Ogg Opus. The browser loads just the selected track and uses MP3 on browsers without Ogg Opus support. To use a personal MP3 for the Adventure Line, open **Settings → Music → Import Line Music** on Windows, Android, or in the browser. On Linux choose **Open Line Music Folder** and put the file there as `adventurelinemusic.mp3`. Replacing an imported track on Linux or Android takes effect after a restart. The line track loops while the route is active, even with regular music set to Off. The regular soundtrack and Adventure Line cue resume from their own playback positions when the game switches between them. Master Audio still mutes the game. [Track credits and licenses](public/CREDITS.txt)
 
 The browser checks for a new build while on the title screen. Standalone desktop builds check for signed updates at launch and replace the executable for the next launch when its folder is writable. Linux updates use system curl and OpenSSL. Set `ROOKFALL_DISABLE_UPDATES=1` to skip desktop update checks. Android checks at launch and offers the APK download for installation through Android.
 

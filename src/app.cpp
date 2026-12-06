@@ -108,7 +108,10 @@ static void refreshSoundtrack(bool focusedWindow=true){
 static void show(Screen next,int focus=0){
  worldUploadNeeded=true;screen=next;selectBanish=false;screenAge=0;shopPulse=redrawPulse=0;focused=focus;
  settingsList=-1;previewSoundtrack=false;buttons.clear();clearInput();accumulator=0;
- if(next!=Screen::Play&&next!=Screen::Paused)lineMusicActive=false;
+ if(next==Screen::Play){
+  const auto* objective=overdueObjective();
+  lineMusicActive=objective&&objective->age>=guideLineDelay;
+ }else if(next!=Screen::Paused)lineMusicActive=false;
  refreshSoundtrack();
 }
 static Bytes savedRun;
@@ -388,6 +391,15 @@ static void invoke(int id){
   if(id==0)pauseRun();
   else if(id==1)castle(stick);
   else if(id==2&&beginTrial()){if(sound)playClip(Bass,.55f);checkpoint();}
+  else if(id==3){
+   auto reward=claimDiscovery();
+   if(reward==DiscoveryReward::None)break;
+   if(reward==DiscoveryReward::Brass){brassGained=cacheBrass;brassPulse=.85f;}
+   else if(reward==DiscoveryReward::Health){hpGain=1;hpPulse=.68f;}
+   else {xpGain=2;xpPulse=.32f;}
+   if(sound)playClip(reward==DiscoveryReward::Health?RepairPickup:SealPickup,.45f);
+   checkpoint(true);
+  }
   break;
  }
 }
@@ -414,7 +426,7 @@ static void inputKey(int k,bool down,bool repeat){
   if(k<4)keys[k]=down;
   if(k==4&&down&&!repeat)castle({float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y});
   if(k==5&&down&&!repeat)pauseRun();
-  if(k==12&&down&&!repeat)invoke(2);
+  if(k==12&&down&&!repeat)invoke(nearDiscovery()<0?2:3);
   return;
  }
  if(k==4){
@@ -769,12 +781,13 @@ static void chair(Mesh&m,mat4 pose){
 #include "court_art.hpp"
 #include "arsenal_art.hpp"
 #include "mint_art.hpp"
+#include "discovery_art.hpp"
 static void drawTrial(Mesh& m){
  mat4 frame=glm::translate(mat4(1),vec3(trialCenter.x,0,trialCenter.y));
  frame=glm::rotate(frame,Pi*.25f,{0,1,0});
  int face=trial.phase==TrialPhase::Running?6:5;
- b(m,frame,{0,.029f,0},{1.35f,.04f,1.35f},1,7);
- b(m,frame,{0,.053f,0},{1.16f,.02f,1.16f},1,face);
+ b(m,frame,{0,.029f,0},{1.35f,.04f,1.35f},.84f,8);
+ b(m,frame,{0,.053f,0},{1.16f,.02f,1.16f},.88f,face);
  for(float x:{-.40f,.40f})for(float z:{-.40f,.40f})b(m,frame,{x,.12f,z},{.13f,.19f,.13f},1,7);
  b(m,frame,{0,.070f,0},{.21f,.028f,.88f},1,7);
  b(m,frame,{0,.074f,0},{.63f,.030f,.18f},1,7);
@@ -835,7 +848,7 @@ static void worldActors(const mat4& vp){
   if(active!=lineMusicActive){lineMusicActive=active;refreshSoundtrack();}
   drawLootGuide(m,view);
  }
- royalBoard(m);drawLoot(m,view);
+ royalBoard(m);drawLoot(m,view);drawDiscoveries(m,view);
  if(view.containsSphere({mintCenter.x,.4f,mintCenter.y},2.4f))drawMint(m);
  if(court.floor>=2&&trial.phase<=TrialPhase::Running&&view.containsSphere({trialCenter.x,.15f,trialCenter.y},1.1f))drawTrial(m);
  contact(m,p+vec3(0,.01,0),.55f);
@@ -1362,10 +1375,19 @@ static void hud(){
     std::min(trialTarget(),court.captures-trial.captures),trialTarget(),int(std::ceil(trial.time)));
    rect(x,y,108,16,black);label(x+6,y+4,trialLabel,.88f,paper);
   }else if(g.hp>1){
-   button(2,x,y-9,108,touch?"TRIAL / 1 HP":"E / TRIAL / 1 HP");
-   label(x+9,y-18,"TIMED CAPTURES / UPGRADE",.68f,black);
+   button(2,x,y-9,108,touch?"TIMED CAPTURE / 1 HP":"E / TRIAL / 1 HP");
+   char trialOffer[40];snprintf(trialOffer,sizeof trialOffer,"%d CAPTURES / %d SEC",trialTarget(),int(trialDuration()));
+   label(x+9,y-18,trialOffer,.68f,black);
   }else{
    rect(x,y,108,16,black);label(x+6,y+4,"TRIAL / NEED 2 HP",.88f,paper);
+  }
+ }
+ if(screen==Screen::Play){
+  int nearby=nearDiscovery();
+  if(nearby>=0){
+   float x=uw*.5f-54,y=bottom-(trial.phase==TrialPhase::Running?87:50);
+   button(3,x,y-5,108,nearby==0?(touch?"OPEN BRASS STASH":"E / BRASS STASH"):
+                                    (touch?"OPEN FIELD CACHE":"E / FIELD CACHE"));
   }
  }
  if(checkAge<.62f){
