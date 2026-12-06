@@ -78,7 +78,7 @@ static void stepPomeranian(float dt){
   else g.xp+=drop.value;
   drops[i]=drops.back();drops.pop_back();
   dog.fetchFlash=.24f;dog.search=0;
-  if(seal&&++court.seals==court.quota())summonKing();
+  if(seal)creditSeal();
   if(g.mode!=1)return;
  }
 }

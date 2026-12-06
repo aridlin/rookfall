@@ -37,6 +37,7 @@ static Unit units[N]; static Shot shots[P]; static Run g;static unsigned rng;sta
 static float random01(){rng=rng*1664525u+1013904223u;return (rng>>8)/16777216.f;}
 #include "upgrades.hpp"
 #include "relics.hpp"
+#include "trade.hpp"
 struct SpoolState { float x,z,endX,endZ; unsigned long long outbound,returning; };
 static SpoolState spool;
 static unsigned spoolStrikes,cardStrikes;
@@ -51,6 +52,17 @@ static void move(float &x,float &z,float dx,float dz,float radius){
 #include "castle.hpp"
 #include "scooter.hpp"
 #include "pomeranian.hpp"
+static bool buyCounterItem(int slot){
+ if(g.mode!=counterMode||slot<0||slot>=counterStockSize)return false;
+ const int item=counterItemAt(court.floor,court.seed,slot);
+ const auto& offer=counterOffers[item];
+ if(ownsCounterItem(item)||!counterItemCompatible(item)||marks<offer.price)return false;
+ marks-=offer.price;
+ if(item==ScooterItem){ranks[Kukirin]=1;mountScooter();}
+ else if(item==KikoItem){ranks[Pomeranian]=1;callPomeranian();}
+ else carriedRelics|=1u<<(CounterRatchet+item);
+ return true;
+}
 static int pieceHealth(const Unit& unit,int floor,float clock,int difficulty){
  int base=elite(unit)?6:unit.kind==2?4:unit.kind?2:1;
  return base+floor/2+int(clock/120)+difficulty/2;
@@ -82,7 +94,7 @@ static void addUnit(){
 #include "discoveries.hpp"
 #include "landmarks.hpp"
 extern "C" {
-void start(int weapon,unsigned seed,int difficulty=0){runWon=false;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};dog={};g={};rivetShot={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
+void start(int weapon,unsigned seed,int difficulty=0){runWon=false;marks=0;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};dog={};g={};rivetShot={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
  court=Court{};court.seed=seed;drops.clear();dungeon.generate(seed);mint={};trial={};discoveries={};placeMint();placeTrial();placeDiscoveries();placeLandmarks();spawnCount=0;guardTimer=0;echoAt=-1;
  std::fill(ranks,ranks+UpgradeCount,0);std::fill(previousOffers,previousOffers+3,-1);std::fill(offers,offers+3,-1);
  recoil=0;g.hp=6;g.z=0;g.goal=3;g.level=1;g.mode=1;g.phase=5;
@@ -102,13 +114,7 @@ void pick(int slot){
  if(id==Recovery)g.hp=std::min(g.hp+2,float(court.maxHP()));
  g.mode=1;
 }
-void promote(int choice){
- if(g.mode!=5||choice<0||choice>2)return;
- int id=relicOffer(court.seed,choice);
- if(id==IronSigil)++court.temper;
- else if(id==Heartwood)++court.vitality;
- else if(id==Lodestone)++court.magnet;
- else carriedRelics|=1u<<id;
+static void advanceFloor(){
  resetCastle();resetBursts();scooter.wallTime=0;++court.floor;court.captures=court.seals=court.issued=court.beat=0;
  court.summoned=court.defeated=false;court.warning=court.strike=court.hurt=court.block=0;
  court.arrival=1.5f;court.target.clear();drops.clear();
@@ -119,11 +125,27 @@ void promote(int choice){
  g.hp=std::min(float(court.maxHP()),g.hp+(hasRelic(AmberVial)?3:1));guardTimer=recoil=0;echoAt=-1;spawn=.9f;
  for(float &v:cool)v=0;for(int i=0;i<4;i++)addUnit();
 }
+void promote(int choice){
+ if(g.mode!=5||choice<0||choice>2)return;
+ int id=relicOffer(court.seed,choice);
+ if(id==IronSigil)++court.temper;
+ else if(id==Heartwood)++court.vitality;
+ else if(id==Lodestone)++court.magnet;
+ else carriedRelics|=1u<<id;
+ if(counterFloor(court.floor))g.mode=counterMode;
+ else advanceFloor();
+}
 void pauseGame(){if(g.mode==1)g.mode=4;else if(g.mode==4)g.mode=1;}
 }
 static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bool checked=false){
  if(u.hp<=0)return;
  amount+=court.temper;
+ if(hasRelic(CounterKnuckle)||hasRelic(CounterLongglass)){
+  float dx=u.x-g.x,dz=u.z-g.z;
+  bool close=dx*dx+dz*dz<2.1f*2.1f;
+  bool preferred=close==hasRelic(CounterKnuckle);
+  amount=std::max(1,amount+(preferred?2:-1));
+ }
  if(u.kind==4){
   amount+=ranks[CrownBreaker]+(hasRelic(KingBrand)?2:0);
   if(court.gatekeeper()&&court.warning>0)amount=std::max(1,(amount+2)/3);
@@ -146,6 +168,11 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
  if(!braced){u.wind=u.burst=0;u.vx=dx*push;u.vz=dz*push;u.stun=.38f+.035f*push;u.vy=lift;u.y=lift>0?.015f:0;}
  if(u.hp<=0){u.dead=1.2f;g.kills++;g.score+=u.kind?150:100;++court.captures;
   if(elite(u))++eliteCaptures;
+  earnMarks((elite(u)?3:1)+int(hasRelic(CounterDividend)));
+  if(hasRelic(CounterRatchet)&&court.captures%6==0){
+   for(float& wait:cool)wait-=.70f;
+   emitBurst(BurstKind::Check,g.x,.47f,g.z);
+  }
   leaveDrop(Loot::Shard,u.x,u.z,elite(u)?6:u.kind?2:1);
   if(court.issued<court.quota()&&court.captures>=(court.issued+1)*court.capturesPerSeal()){leaveDrop(Loot::Seal,u.x,u.z);++court.issued;}
   if(court.captures%10==0)leaveDrop(Loot::Repair,u.x,u.z);}

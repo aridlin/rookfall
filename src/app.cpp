@@ -22,7 +22,7 @@ static void chooseLineMusic();
 #include "soundtrack.hpp"
 void savePrefs();
 extern "C" unsigned runSeed();
-enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty,Intro};
+enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty,Intro,Counter,Index};
 #ifdef __EMSCRIPTEN__
 static constexpr int titleButtons=4;
 #else
@@ -34,10 +34,29 @@ static bool frameSync=true,borderless=true;
 #else
 static constexpr int settingsBack=6,settingsStep=29;
 #endif
-static Screen screen=Screen::Title,settingsParent=Screen::Title;
+static constexpr int titleIndex=titleButtons,titleDifficulty=titleIndex+1;
+static Screen screen=Screen::Title,settingsParent=Screen::Title,indexParent=Screen::Title;
+static int counterSelection=0,indexTab=0,indexPage=0;
+static constexpr int indexRows=4;
+struct FieldNote {const char* name;const char* detail;};
+static constexpr FieldNote fieldNotes[]={
+ {"MARKS","CAPTURES, DROPPED SEALS AND CROWNS PAY SPENDABLE MARKS."},
+ {"RELIC COUNTER","AFTER EVERY FOURTH FLOOR, SPEND MARKS ON RELICS, KUKIRIN OR KIKO."},
+ {"BRASS","EARN WORKSHOP BRASS FROM MINTS, STASHES AND YOUR FINAL WIN."},
+ {"SEALS","COLLECT THE FLOOR QUOTA TO SUMMON ITS BOSS."},
+ {"CROWNS","DEFEAT THE BOSS, TAKE ITS CROWN AND CHOOSE A ROYAL RELIC."},
+ {"CASTLE","DASH WITH SPACE OR A SECOND FINGER. INTERRUPT A WIND-UP TO CHECK THE ENEMY."},
+ {"ASCENSION","WIN AT YOUR HIGHEST TIER TO UNLOCK THE NEXT DIFFICULTY."},
+ {"ACCESSIBILITY","GRAY DITHER AND A STEADIER CAMERA ARE AVAILABLE IN SETTINGS."}
+};
+static int indexPages(){
+ int entries=indexTab==0?int(UpgradeCount):indexTab==1?int(CounterRatchet)+int(ScooterItem):int(std::size(fieldNotes));
+ return (entries+indexRows-1)/indexRows;
+}
 static int settingsList=-1;
 static constexpr int accessibilitySetting=settingsBack-1;
 static bool accessibilityMode=false;
+#include "tutorial.hpp"
 static constexpr int settingsItem=32,settingsDismiss=63;
 static Screen selfieParent=Screen::Play;
 static int selfiePose=0;
@@ -79,7 +98,11 @@ static int fw=960,fh=540;
 static float bottomInsetPx=0;
 static float uw=480,uh=270,accumulator=0,flashAge=10,landWait=0,menuTime=0;
 static bool keys[4]{};
-static bool dragging=false;
+static bool dragging=false,movementHeld=false;
+static vec2 heldForward(0,-1);
+static vec2 cameraInput(vec2 input,vec2 forward){
+ return vec2(-forward.y,forward.x)*input.x-forward*input.y;
+}
 static vec2 stick{},anchor{};
 static CeilingRig rig;
 static Mesh mapMesh,actorsMesh,actorSprites,ui,rookOutline;
@@ -106,7 +129,7 @@ static void toggleGraph(){
 struct Button{float x,y,w,h;int id;};
 static std::vector<Button> buttons;
 static int hovered=-1, pointerPress=-1, keyPress=-1;
-static void clearInput(){renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);stick={};dragging=false;}
+static void clearInput(){renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);stick={};dragging=movementHeld=false;}
 static void refreshSoundtrack(bool focusedWindow=true){
  bool playing=screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Upgrade||
               screen==Screen::Promotion||(screen==Screen::Settings&&previewSoundtrack);
@@ -195,17 +218,18 @@ static bool buyRedraw(){
  return false;
 }
 static void checkpoint(bool immediate=false){
- if(g.hp<=0||!(screen==Screen::Play||screen==Screen::Paused||screen==Screen::Loadout||screen==Screen::Selfie||screen==Screen::Promotion||screen==Screen::Victory||screen==Screen::Upgrade||screen==Screen::Puzzle||(screen==Screen::Settings&&settingsParent==Screen::Paused)))return;
+ if(g.hp<=0||!(screen==Screen::Play||screen==Screen::Paused||screen==Screen::Loadout||screen==Screen::Selfie||screen==Screen::Promotion||screen==Screen::Victory||screen==Screen::Upgrade||screen==Screen::Puzzle||screen==Screen::Counter||(screen==Screen::Index&&indexParent==Screen::Paused)||(screen==Screen::Settings&&settingsParent==Screen::Paused)))return;
  saveProgress(captureRun(),immediate);saveClock=0;
 }
 static void irisCut(void (*cut)(),float duration);
 #include "arbiter.hpp"
 static void resumeRun(){
  if(!unpack(savedRun,true))return;
- rig.reset();flashAge=10;landWait=saveClock=0;
+ dodgeLesson={};rig.reset();flashAge=10;landWait=saveClock=0;
  hpPulse=xpPulse=sealPulse=0;
  if(g.mode==6)openArbiter();
  else if(g.mode==7)show(Screen::Victory,1);
+ else if(g.mode==counterMode){counterSelection=0;show(Screen::Counter);}
  else {runIris=g.mode==1;show(g.mode==2?Screen::Upgrade:g.mode==5?Screen::Promotion:Screen::Play);}
 }
 static float irisElapsed=0,irisDuration=0;
@@ -221,7 +245,7 @@ static void beginRun(){
   return;
  }
  cardCueWait=pickedPulse=castleReadyPulse=0;
- start(starting,runSeed(),selectedDifficulty);
+ dodgeLesson={};start(starting,runSeed(),selectedDifficulty);
  applyStartingStock();
  Profile next=profile;next.claimed=0;
  recordProgress(next,captureRun());
@@ -250,7 +274,7 @@ static void cycleStarter(int direction){
  while(starting==SpoolSlot&&!spoolUnlocked);
 }
 static void castle(vec2 direction){
- if(!launchCastle(direction))return;
+ if(!launchCastle(cameraInput(direction,movementHeld?heldForward:rig.groundForward())))return;
  worldUploadNeeded=true;
  emitBurst(BurstKind::Dust,g.x,.08f,g.z,-castleDirection);
  if(sound)playClip(CastleCue,.75f);
@@ -347,7 +371,8 @@ static void invoke(int id){
   break;
  case Screen::Awards:if(id==1)awardPage=(awardPage+1)%((AwardCount+awardsPerPage-1)/awardsPerPage);else show(Screen::Workshop,shopAwardsButton);break;
  case Screen::Title:
-  if(id==titleButtons&&savedRun.empty()){previewDifficulty=selectedDifficulty;show(Screen::Difficulty,3);}
+  if(id==titleIndex){indexParent=screen;indexTab=indexPage=0;show(Screen::Index,1);break;}
+  if(id==titleDifficulty&&savedRun.empty()){previewDifficulty=selectedDifficulty;show(Screen::Difficulty,3);}
   if(id==0){if(savedRun.empty())cycleStarter(1);else show(Screen::Replace,1);}
   if(id==1){if(savedRun.empty())beginRun();else resumeRun();}
   if(id==2){settingsParent=screen;show(Screen::Settings);}
@@ -374,11 +399,12 @@ static void invoke(int id){
   if(id==0||id==1)previewDifficulty=std::clamp(previewDifficulty+(id==0?-1:1),0,profile.highestDifficulty);
   else{
    if(id==3)selectedDifficulty=previewDifficulty;
-   show(Screen::Title,titleButtons);
+   show(Screen::Title,titleDifficulty);
   }
   break;
  case Screen::Paused:
   if(id==4)show(Screen::Loadout);
+  if(id==5){indexParent=screen;indexTab=indexPage=0;show(Screen::Index,1);}
   if(id==3)openSelfie();
   if(id==0){pauseGame();runIris=false;show(Screen::Play);}
   if(id==1){settingsParent=screen;show(Screen::Settings);}
@@ -389,6 +415,9 @@ static void invoke(int id){
   irisCut([]{
    int id=relicOffer(court.seed,choice);
    promote(choice);
+   if(g.mode==counterMode){
+    counterSelection=0;show(Screen::Counter);checkpoint(true);return;
+   }
    if(court.floor>=6)unlockAward(DeepCourt);
    pickedName=relics[id].name;pickedIcon=relics[id].icon;pickedPulse=1.02f;
    emitBurst(BurstKind::Royal,g.x,.34f,g.z);
@@ -396,6 +425,28 @@ static void invoke(int id){
    castleReadyPulse=0;rig.reset();flashAge=10;runIris=false;show(Screen::Play);checkpoint();
   });
   break;}
+ case Screen::Index:
+  if(id==0||id==1){indexTab=(indexTab+(id==0?2:1))%3;indexPage=0;}
+  if(id==2||id==3)indexPage=(indexPage+indexPages()+(id==2?-1:1))%indexPages();
+  if(id==4)show(indexParent,indexParent==Screen::Title?titleIndex:5);
+  renderRequested=true;
+  break;
+ case Screen::Counter:
+  if(id>=0&&id<counterStockSize){counterSelection=id;focused=id;renderRequested=true;break;}
+  if(id==5){
+   if(buyCounterItem(counterSelection)){
+    if(sound)playClip(MintCashCue,.68f);
+    checkpoint(true);
+   }else if(sound)playClip(MenuOpenCue,.30f);
+   renderRequested=true;
+  }
+  if(id==6)irisCut([]{
+   advanceFloor();
+   if(court.floor>=6)unlockAward(DeepCourt);
+   castleReadyPulse=0;rig.reset();flashAge=10;runIris=false;show(Screen::Play);checkpoint(true);
+  });
+  if(id==7){checkpoint(true);if(!saveError)show(Screen::Title,1);}
+  break;
  case Screen::Upgrade:{
   if(id==4){
    if(banishesLeft()>0&&std::any_of(offers,offers+3,[](int card){return card>=0&&card!=Recovery;}))
@@ -436,6 +487,7 @@ static void invoke(int id){
    int health=int(g.hp),xp=int(g.xp);
    int room=useLandmark();
    if(room<0)break;
+   finishLesson(FindLesson);
    auto kind=landmarks[room].kind;
    if(g.hp>health){hpGain=int(g.hp)-health;hpPulse=.68f;}
    if(g.xp>xp){xpGain=int(g.xp)-xp;xpPulse=.32f;}
@@ -448,6 +500,7 @@ static void invoke(int id){
   }else if(id==4){
    auto reward=claimDiscovery();
    if(reward==DiscoveryReward::None)break;
+   finishLesson(FindLesson);
    if(reward==DiscoveryReward::Brass){brassGained=cacheBrass;brassPulse=.85f;}
    else if(reward==DiscoveryReward::Health){hpGain=1;hpPulse=.68f;}
    else {xpGain=2;xpPulse=.32f;}
@@ -502,11 +555,19 @@ static void inputKey(int k,bool down,bool repeat){
  }
  if(!down||repeat)return;
  hovered=pointerPress=keyPress=-1;
- if(k==5){if(screen==Screen::Intro){invoke(1);return;}if(screen==Screen::Difficulty){invoke(2);return;}if(screen==Screen::Upgrade&&selectBanish){selectBanish=false;return;}if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Awards||screen==Screen::Loadout||screen==Screen::RunLog){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
+ if(k==5){if(screen==Screen::Index){invoke(4);return;}if(screen==Screen::Counter){invoke(7);return;}if(screen==Screen::Intro){invoke(1);return;}if(screen==Screen::Difficulty){invoke(2);return;}if(screen==Screen::Upgrade&&selectBanish){selectBanish=false;return;}if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Awards||screen==Screen::Loadout||screen==Screen::RunLog){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
  if(k>=6&&k<9){if(screen==Screen::Upgrade||screen==Screen::Promotion)invoke(k-6);else if(screen==Screen::Title)starting=k-6;return;}
- int count=screen==Screen::Settings?settingsBack+1:screen==Screen::Title?titleButtons+int(savedRun.empty()):(screen==Screen::Over||screen==Screen::Victory)?2:3;
+ int count=screen==Screen::Settings?settingsBack+1:screen==Screen::Title?titleDifficulty+int(savedRun.empty()):(screen==Screen::Over||screen==Screen::Victory)?2:3;
  if(screen==Screen::Upgrade)count=banishesLeft()>0?5:4;
- if(screen==Screen::Paused)count=5;
+ if(screen==Screen::Paused)count=6;
+ if(screen==Screen::Index){
+  count=5;
+  if(k==0||k==1){invoke(k);return;}
+ }
+ if(screen==Screen::Counter){
+  count=8;
+  if(k==0||k==1){invoke((counterSelection+counterStockSize+(k==0?-1:1))%counterStockSize);return;}
+ }
  if(screen==Screen::Loadout||screen==Screen::RunLog)count=1;
  if(screen==Screen::Intro)count=2;
  if(screen==Screen::Difficulty){
@@ -637,7 +698,13 @@ static void tickFrame(float elapsed){
   unsigned bumps=scooterBumps,shotBefore=rivetShot.serial,elites=eliteCaptures,reelHits=spoolStrikes,cardHits=cardStrikes,checks=castleChecks;bool hadBoss=court.summoned;
   bool castleWasCharging=castleCooldown>0.f;
   ageBursts(step);
-  tick(step,float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y);
+  vec2 input(float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y);
+  bool steering=glm::dot(input,input)>.0025f;
+  if(steering&&!movementHeld)heldForward=rig.groundForward();
+  movementHeld=steering;
+  vec2 movement=cameraInput(input,heldForward);
+  tick(step,movement.x,movement.y);
+  stepLessons(seals);
   if(castleWasCharging&&castleCooldown==0.f)castleReadyPulse=.47f;
   if(g.hp>health){hpGain=int(g.hp)-health;hpPulse=.68f;if(sound)playClip(RepairPickup,.61f);}
   if(g.xp>xp){xpGain=int(g.xp)-xp;xpPulse=.32f;}
@@ -931,6 +998,7 @@ static void drawCards(bool upload){
 #include "loot_guide.hpp"
 #include "burst_art.hpp"
 #include "scooter_art.hpp"
+#include "tutorial_art.hpp"
 static void worldActors(const mat4& vp){
  auto &m=actorsMesh;m.clear();actorSprites.clear();vec3 eye=rig.lens(),p(g.x,0,g.z);
  float phase=g.phase,load=g.serial>0&&phase<.23f?sinf(Pi*phase/.23f):0;
@@ -940,6 +1008,7 @@ static void worldActors(const mat4& vp){
   bool active=lootGuide.age>=guideLineDelay;
   if(active!=lineMusicActive){lineMusicActive=active;refreshSoundtrack();}
   drawLootGuide(m,view);
+  drawLessonCues(m,view);
  }
  royalBoard(m);drawLoot(m,view);drawDiscoveries(m,view);drawWorldBursts(m,view);
  for(const auto& site:landmarks)if(site.kind==ObservationCell&&view.containsSphere({site.center.x,.5f,site.center.y-1.45f},1.6f)){
@@ -972,7 +1041,7 @@ static void worldActors(const mat4& vp){
   rider+=vec3(-heading.x*.25f,.31f,-heading.y*.25f);
  }
  piece(actorSprites,rider,eye,ridingScooter()?scooter.yaw:g.heading,2,PieceSize::Rook,-.12f*load,
-       !accessibilityMode&&court.hurt>.48f?21:14,fractureStage(g.hp,float(court.maxHP())));
+       !accessibilityMode&&court.hurt>.48f?21:22,fractureStage(g.hp,float(court.maxHP())));
  rookOutline.assign(actorSprites.end()-6,actorSprites.end());for(auto &v:rookOutline)v.kind=20;
  if(ranks[Pomeranian]){
   vec3 companion(dog.position.x,.012f,dog.position.y);
@@ -1132,6 +1201,20 @@ static void label(float x,float y,const char* s,float scale,int ink){
  }
  uiIndexedThrough=ui.size();
 }
+static float labelWidth(const char* text,float scale){
+ float width=0;
+ for(;*text;++text){
+  unsigned ch=static_cast<unsigned char>(*text);
+  if(ch<32||ch>90)ch=32;
+  width+=glyphs[ch-32].advance*7.6f*scale/capUnits+.36f*scale;
+ }
+ return width;
+}
+static void fitLabel(float x,float y,float maxWidth,const char* text,float scale,int ink){
+ float natural=labelWidth(text,scale);
+ float fitted=natural>maxWidth?scale*std::max(0.f,maxWidth)/natural:scale;
+ if(fitted>0)label(x,y+3.8f*(scale-fitted),text,fitted,ink);
+}
 static int uploadUi(int buffer){
  indexPlainUi();
  glBindVertexArray(vertexArrays[buffer]);
@@ -1166,7 +1249,12 @@ static void button(int id,float x,float y,float w,const char* name,bool primary=
   constexpr int weapons[]={Hammer,Chair,Cards,SteelSpool};
   upgradeIcon(weapons[starting],x+8,y+5,.8f,textInk);
  }
- label(x+(selector?25:9),y+7.5f,name,1,textInk);
+ const bool dropdown=screen==Screen::Settings&&settingsChoices(id);
+ const bool arrowSpace=w>=68.f;
+ const bool arrow=arrowSpace&&(active||primary||selector);
+ float textLeft=selector?25.f:8.f;
+ float textRight=selector?37.f:dropdown||arrowSpace?18.f:6.f;
+ fitLabel(x+textLeft,y+7.5f,w-textLeft-textRight,name,1,textInk);
  if(selector){
   for(int i=0;i<weaponKinds;++i){
    if(i==SpoolSlot&&!spoolUnlocked)continue;
@@ -1174,9 +1262,9 @@ static void button(int id,float x,float y,float w,const char* name,bool primary=
   }
  }
  float cx=x+w-12+(pressed?1:0);
- if(screen==Screen::Settings&&settingsChoices(id)){
+ if(dropdown){
   tri(ui,{cx-3,y+10,0},{cx+3,y+10,0},{cx,y+14,0},1,textInk);
- }else if(active||primary||selector){
+ }else if(arrow){
   rect(cx-3,y+11,6,1.5f,textInk);
   for(int i=0;i<3;i++){rect(cx+i,y+8.5f+i,1.5f,1.5f,textInk);rect(cx+i,y+13.5f-i,1.5f,1.5f,textInk);}
  }
@@ -1190,7 +1278,7 @@ static float coverScan(){
 static void coverRook(float cx,float cy,float size){
  // Reuse the game's azimuth/elevation atlas as a printed cover illustration.
  float x=cx-size/2,y=cy-size/2;
- quad(ui,{x,y,0},{x+size,y,0},{x+size,y+size,0},{x,y+size,0},(2*tiers+1)*16+coverView(),14);
+ quad(ui,{x,y,0},{x+size,y,0},{x+size,y+size,0},{x,y+size,0},(2*tiers+1)*16+coverView(),22);
  vec2 uv[6]={{0,0},{1,0},{1,1},{0,0},{1,1},{0,1}};
  for(int j=0;j<6;j++)ui[ui.size()-6+j].setSpriteCorner(uv[j]);
 }
@@ -1275,12 +1363,13 @@ static void title(){
  button(0,x,row+12,w-(tierPicker?68:0),savedRun.empty()?names[starting]:"NEW RUN");
  if(tierPicker){
   char tier[24];snprintf(tier,sizeof tier,"+%d / %dF",selectedDifficulty,campaignLength(selectedDifficulty));
-  button(titleButtons,x+w-64,row+12,64,tier);
+  button(titleDifficulty,x+w-64,row+12,64,tier);
  }
  button(1,x,row+44,w,savedRun.empty()?"ENTER DUNGEON":"CONTINUE",true);
- float half=(w-4)*.5f;
- button(2,x,row+75,half,"SETTINGS");
- button(3,x+half+4,row+75,half,"WORKSHOP");
+ float third=(w-8)/3;
+ button(2,x,row+75,third,"SETTINGS");
+ button(3,x+third+4,row+75,third,"WORKSHOP");
+ button(titleIndex,x+2*third+8,row+75,third,"INDEX");
  if(titleButtons>4)button(4,x,row+107,w,"QUIT");
  label(x,row+111+quitSpace,touch?"DRAG TO MOVE":"WASD / ARROWS TO MOVE",1,black);
  label(x,row+122+quitSpace,touch?"TAP SECOND FINGER TO CASTLE":"SPACE TO CASTLE",1,black);
@@ -1324,7 +1413,7 @@ static void settingsDropdown(float x,float anchor,float width){
   case 6:text=i?"WINDOWED":"BORDERLESS";break;
   }
   if(i==selected)rect(x+8,at+8,5,5,red);
-  label(x+20,at+6,text,1,ink);
+  fitLabel(x+20,at+6,width-27,text,1,ink);
   if(!active&&i+1<count)rect(x+8,at+row-.5f,width-16,.5f,black);
   buttons.push_back({x+2,at,width-4,row,id});
  }
@@ -1478,8 +1567,8 @@ static void panel(){
    label(stampX+2,faceY+6,tierInk,.59f,paper);
    if(!touch){char digit[]={char('1'+i),0};label(cardX+w-18,faceY+20,digit,.64f,black);}
    int competing=royal?-1:competingUpgrade(id);
-   label(cardX+37,faceY+4,s,.91f,black);
-   label(cardX+37,faceY+(competing<0&&(royal||id!=Kukirin)?19:14),royal?relics[id].detail:detailOf(id),.74f,black);
+   fitLabel(cardX+37,faceY+4,stampX-cardX-41,s,.91f,black);
+   fitLabel(cardX+37,faceY+(competing<0&&(royal||id!=Kukirin)?19:14),w-59,royal?relics[id].detail:detailOf(id),.74f,black);
    if(!royal&&id==Kukirin)label(cardX+37,faceY+23,"STEER TO TURN / NO BRAKES",.60f,red);
    if(competing>=0){
     snprintf(s,sizeof s,"LOCKS %s",catalog[competing].title);
@@ -1529,7 +1618,8 @@ static void panel(){
   button(1,x+10,y+75,half,"SETTINGS");
   button(2,x+14+half,y+75,half,"SAVE AND QUIT");
   button(3,x+10,y+107,w-20,"SELFIE CAMERA");
-  button(4,x+10,y+139,w-20,"LOADOUT");
+  button(4,x+10,y+139,half,"LOADOUT");
+  button(5,x+14+half,y+139,half,"INDEX");
   if(saveError)label(x+10,y+173,"SAVE FAILED / TRY AGAIN",1,red);
  }else{
   snprintf(s,sizeof s,"%d CAPTURES / BEST %d",int(g.kills),best);label(x+10,y+47,s,1,black);
@@ -1539,8 +1629,8 @@ static void panel(){
  }
 }
 static void lootGuideHud(){
- if(screen!=Screen::Play||lootGuide.age<guideArrowDelay)return;
- vec2 direction=lootGuide.direction;
+ if(screen!=Screen::Play||(!lootGuide.teaching&&lootGuide.age<guideArrowDelay))return;
+ vec2 direction=rig.screenVector(lootGuide.direction);
  float distance=glm::length(direction);
  if(distance<.025f)return;
  direction/=distance;
@@ -1569,6 +1659,8 @@ static void lootGuideHud(){
 static void hud(){
  float bottom=uh-uh*bottomInsetPx/fh;
  rect(7,7,75,14,black);rect(11,11,5,5,red);label(20,11,"CAM 01",1,paper);
+ char balance[20];snprintf(balance,sizeof balance,"%d MARKS",marks);
+ rect(83,23,49,10,black);label(87,25,balance,.72f,paper);
  int maxHP=court.maxHP();float cell=std::min(8.f,72.f/maxHP);
  for(int i=0;i<maxHP;i++)rect(8+i*cell,24,std::max(.4f,cell-1),4,i<int(g.hp)?red:black);
  if(hpPulse>0&&court.hurt<=0){
@@ -1581,7 +1673,7 @@ static void hud(){
  if(court.hurt>0){
   float life=court.hurt/.74f,edge=accessibilityMode?1.5f:1+4*life;
   rect(0,0,uw,edge,red);rect(0,uh-edge,uw,edge,red);rect(0,0,edge,uh,red);rect(uw-edge,0,edge,uh,red);
-  vec2 bearing(court.bearingX,court.bearingZ);
+  vec2 bearing=rig.screenVector({court.bearingX,court.bearingZ});
   if(life>.62f){
    const float strength=(life-.62f)/.38f;
    const bool lateral=std::abs(bearing.x)>=std::abs(bearing.y);
@@ -1775,6 +1867,9 @@ static void hud(){
 #include "arbiter_ui.hpp"
 #include "transitions.hpp"
 #include "brass_secret.hpp"
+#include "index_ui.hpp"
+#include "counter_art.hpp"
+#include "counter_ui.hpp"
 static void render(){
  perf.calls=perf.triangles=0;
  glViewport(0,0,fw,fh);usePalette();
@@ -1788,6 +1883,10 @@ static void render(){
  buttons.clear();clearUi();
  if(screen==Screen::Puzzle){
   arbiterScene();
+ }else if(screen==Screen::Counter){
+  counterScreen();
+ }else if(screen==Screen::Index){
+  fieldIndex();
  }else if(screen==Screen::Selfie){
   drawSelfieScene(screenAge,selfiePose);
   selfieControls();
@@ -1815,7 +1914,7 @@ static void render(){
   if(useHitFrame)impact(vp);
   if(screen!=Screen::Victory)hud();
  }else if(screen==Screen::Title)title();else if(screen==Screen::Intro)openingTape();else if(screen!=Screen::Workshop)mast();
- if(screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Selfie&&screen!=Screen::Puzzle)panel();
+ if(screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Selfie&&screen!=Screen::Puzzle&&screen!=Screen::Counter&&screen!=Screen::Index)panel();
  if(screen==Screen::Puzzle&&irisDuration==0)irisOpen({uw*.5f,uh*.5f},arbiter.boardAge/.34f);
  else if(screen==Screen::Play&&runIris)irisOpen({uw*.5f,uh*.60f},screenAge/.41f);
  else if(screen==Screen::Upgrade||screen==Screen::Promotion)cutToCards(screenAge);
@@ -1845,7 +1944,7 @@ static bool runFrame(float elapsed){
  int oldView=onTitle?coverView():0;
  float oldScan=onTitle?coverScan():-1.f;
  tickFrame(elapsed);
- const bool live=brassPartyAge>=0||screen==Screen::Play||screen==Screen::Intro||screen==Screen::Selfie||awardRead<awardWrite
+ const bool live=brassPartyAge>=0||screen==Screen::Play||screen==Screen::Intro||screen==Screen::Selfie||(screen==Screen::Counter&&!accessibilityMode)||awardRead<awardWrite
   ||(screen==Screen::Puzzle&&(arbiter.turn!=ArbiterTurn::White||arbiter.markAge>0||arbiter.hintNotice>0||arbiter.moveAge<.21f||arbiter.boardAge<.42f))
   ||(onTitle&&(oldView!=coverView()||oldScan!=coverScan()));
  const bool cardTransition=draftScreen()&&screenAge<.85f;

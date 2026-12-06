@@ -17,7 +17,7 @@ static void requestQuit(){ANativeActivity_finish(activity->activity);}
 static std::filesystem::path mobilePath(const char* name){return std::filesystem::path(activity->activity->internalDataPath)/name;}
 static std::filesystem::path slotPath(){return mobilePath("run.rf");}
 unsigned runSeed(){return unsigned(std::chrono::steady_clock::now().time_since_epoch().count());}
-void savePrefs(){std::ofstream f(mobilePath("settings"));f<<accent<<' '<<sound<<' '<<best<<' '<<ditherIndex<<' '<<perf.enabled<<' '<<soundtrack<<' '<<accessibilityMode;}
+void savePrefs(){std::ofstream f(mobilePath("settings"));f<<accent<<' '<<sound<<' '<<best<<' '<<ditherIndex<<' '<<perf.enabled<<' '<<soundtrack<<' '<<accessibilityMode<<' '<<learnedCues;}
 static AAsset* trackAssets[soundtrackCount+1]{};
 static MusicBytes trackBytes[soundtrackCount+1]{};
 static MusicBytes musicBytes(int track){
@@ -185,7 +185,7 @@ void android_main(android_app* app){
  ANativeActivity_setWindowFlags(app->activity,AWINDOW_FLAG_FULLSCREEN,0);
  show(Screen::Title,1);touch=true;
  std::ifstream prefs(mobilePath("settings"));int a,b,hi,d;
- if(prefs>>a>>b>>hi>>d){accent=std::clamp(a,0,accentCount-1);sound=b;best=hi;ditherIndex=std::clamp(d,0,5);int graph=0;if(prefs>>graph)perf.enabled=graph!=0;int m=1;if(prefs>>m)soundtrack=loadSoundtrack(m);int access=0;if(prefs>>access)accessibilityMode=access!=0;}
+ if(prefs>>a>>b>>hi>>d){accent=std::clamp(a,0,accentCount-1);sound=b;best=hi;ditherIndex=std::clamp(d,0,5);int graph=0;if(prefs>>graph)perf.enabled=graph!=0;int m=1;if(prefs>>m)soundtrack=loadSoundtrack(m);int access=0;if(prefs>>access)accessibilityMode=access!=0;unsigned lessons=0;if(prefs>>lessons)learnedCues=lessons&lessonMask;}
  loadSlot();
  using Clock=std::chrono::steady_clock;auto last=Clock::now();
  int wait=0;

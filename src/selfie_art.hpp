@@ -187,7 +187,7 @@ static void drawSelfieScene(float age,int pose){
  glClear(GL_DEPTH_BUFFER_BIT);m.clear();
  vec3 rook(g.x,0,g.z);
  contact(m,rook+vec3(0,.012f,0),.52f);
- piece(m,rook,worldEye,selfieBearing()-.30f,2,PieceSize::Rook,pose==1?-.065f:.032f,14,fractureStage(g.hp,float(court.maxHP())));
+ piece(m,rook,worldEye,selfieBearing()-.30f,2,PieceSize::Rook,pose==1?-.065f:.032f,22,fractureStage(g.hp,float(court.maxHP())));
  size_t local=m.size();
  if(onStick)selfieHousing(m,body);
  selfieLegs(m,body,pose,age,grip);selfieStick(m,grip,eye,onStick);

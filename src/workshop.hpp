@@ -19,13 +19,13 @@ static void workshop(float x,float y,float w){
   rect(x+11,face+1,w-24,28,paper);
   rect(x+11,face+1,25,28,black);
   upgradeIcon(item.icon,x+15,face+7,1,paper);
-  label(x+41,face+5,item.name,.91f,black);
-  label(x+41,face+17,item.detail,.73f,black);
+  fitLabel(x+41,face+5,w-87,item.name,.91f,black);
+  fitLabel(x+41,face+17,w-57,item.detail,.73f,black);
   if(profile.kit==i)snprintf(line,sizeof line,"FITTED");
   else if(owned)snprintf(line,sizeof line,i>=VanguardKit?"EQUIP":"OWNED");
   else snprintf(line,sizeof line,"%d BRASS",item.cost);
   rect(x+w-42,face+5,28,9,owned?black:red);
-  label(x+w-40,face+6,line,.53f,paper);
+  fitLabel(x+w-40,face+6,24,line,.53f,paper);
  }
  if(shopPulse>0&&receipt>=0){
   if(saveError)snprintf(line,sizeof line,"SAVE FAILED / TRY AGAIN");

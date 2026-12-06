@@ -116,7 +116,7 @@ static bool lineMusicAvailable(){return true;}
 static void chooseLineMusic(){webLineMusic(1,lineMusicLimit);}
 EM_JS(int,readPref,(int n),{try{return Number(localStorage.getItem('rookfall.cpp.'+n)?? (n===1?1:n===5?-1:0))|0;}catch(e){return n===1?1:n===5?-1:0;}});
 EM_JS(void,writePref,(int n,int value),{try{localStorage.setItem('rookfall.cpp.'+n,value);}catch(e){}});
-void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);writePref(6,accessibilityMode);}
+void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);writePref(6,accessibilityMode);writePref(7,int(learnedCues));}
 EM_JS(int,slotLength,(),{
  try{
   let hex=localStorage.getItem('rookfall.run.1')||"";
@@ -182,6 +182,10 @@ EMSCRIPTEN_KEEPALIVE float gameValue(int i){
   return goal?(i==18?goal->x:goal->z):(i==18?g.x:g.z);
  }
  if(i>=20&&i<23)return offers[i-20];
+ if(i==33||i==34){
+  const vec2 forward=movementHeld?heldForward:rig.groundForward();
+  return i==33?forward.x:forward.y;
+ }
  switch(i){case 0:return g.x;case 1:return g.z;case 2:return g.level;case 3:return g.swing;case 4:return g.kills;case 5:return rig.body.y;case 6:return g.serial;case 7:return g.weapon;case 8:return accent;case 9:return sound;case 10:return court.floor;case 11:return court.seals;case 12:return units[kingSlot].hp;case 13:return court.hits;case 14:return g.hp;case 15:return court.summoned;case 16:return court.defeated;case 17:return g.clock;case 23:return ditherCells[ditherIndex];case 24:return perf.enabled;case 25:return perf.count;case 26:return castleCooldown;case 27:return float(profile.awards&0xffff);case 28:return brassPartyAge;case 29:return court.bossPhase();case 30:return profile.brass;case 31:return lootGuide.age;case 32:return float(carriedRelics);default:return 0;}
 }
 }
@@ -254,7 +258,7 @@ int main(){
  emscripten_webgl_make_context_current(webContext);
  emscripten_set_webglcontextlost_callback("#canvas",nullptr,false,loseWebContext);
  emscripten_set_webglcontextrestored_callback("#canvas",nullptr,false,restoreWebContext);
- accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;soundtrack=loadSoundtrack(readPref(5));accessibilityMode=readPref(6)!=0;int di=readPref(3);if(di>=1&&di<=6)ditherIndex=di-1;
+ accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;soundtrack=loadSoundtrack(readPref(5));accessibilityMode=readPref(6)!=0;learnedCues=unsigned(readPref(7))&lessonMask;int di=readPref(3);if(di>=1&&di<=6)ditherIndex=di-1;
  touch=EM_ASM_INT({return navigator.maxTouchPoints>0;});initGame();loadSlot();bindInput();webLineMusic(0,lineMusicLimit);fw=0;
  emscripten_request_animation_frame_loop(frameWeb,nullptr);return 0;
 }
@@ -410,7 +414,7 @@ static void chooseLineMusic(){
 #endif
 void savePrefs(){
  if(FILE* f=fopen(prefs().c_str(),"w")){
-  fprintf(f,"%d %d %d %d %d %d %d %d %d\n",accent,sound,best,ditherIndex,perf.enabled,soundtrack,frameSync,borderless,accessibilityMode);
+  fprintf(f,"%d %d %d %d %d %d %d %d %d %u\n",accent,sound,best,ditherIndex,perf.enabled,soundtrack,frameSync,borderless,accessibilityMode,learnedCues);
   fclose(f);
  }
 }
@@ -441,9 +445,10 @@ static void printLaunchInfo(const char* body){
 static void loadDesktopPrefs(){
  if(FILE* f=fopen(prefs().c_str(),"r")){
   int a,s,b,d=1,graph=0,m=defaultSoundtrack,sync=1,full=1,access=0;
-  if(fscanf(f,"%d%d%d%d%d%d%d%d%d",&a,&s,&b,&d,&graph,&m,&sync,&full,&access)>=3){
+  unsigned lessons=0;
+  if(fscanf(f,"%d%d%d%d%d%d%d%d%d%u",&a,&s,&b,&d,&graph,&m,&sync,&full,&access,&lessons)>=3){
    accent=std::clamp(a,0,accentCount-1);sound=s!=0;best=b;ditherIndex=std::clamp(d,0,5);
-   perf.enabled=graph!=0;soundtrack=loadSoundtrack(m);frameSync=sync!=0;borderless=full!=0;accessibilityMode=access!=0;
+   perf.enabled=graph!=0;soundtrack=loadSoundtrack(m);frameSync=sync!=0;borderless=full!=0;accessibilityMode=access!=0;learnedCues=lessons&lessonMask;
   }
   fclose(f);
  }

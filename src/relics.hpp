@@ -1,7 +1,8 @@
 #pragma once
 
 enum Relic { IronSigil, Heartwood, Lodestone, ClockSpring, LongStep, QuietBell,
-             KingBrand, RedThread, AmberVial, RelicCount };
+             KingBrand, RedThread, AmberVial, CounterRatchet, CounterLocket, CounterKnuckle,
+             CounterLongglass, CounterSpine, CounterDividend, RelicCount };
 struct RelicInfo { const char* name; const char* detail; int icon; };
 static constexpr RelicInfo relics[]={
  {"IRON SIGIL","+1 DAMAGE TO EVERY WEAPON",Aftershock},
@@ -19,9 +20,10 @@ static uint32_t carriedRelics=0;
 static bool hasRelic(Relic id){return (carriedRelics&(1u<<id))!=0;}
 static int relicOffer(unsigned seed,int slot){
  // Rotate the list each floor. The same saved crown always offers the same relics.
- unsigned start=(seed>>8)%RelicCount;
- for(unsigned offset=0;offset<RelicCount;++offset){
-  int id=int((start+offset)%RelicCount);
+ constexpr int crownRelicCount=CounterRatchet;
+ unsigned start=(seed>>8)%crownRelicCount;
+ for(unsigned offset=0;offset<crownRelicCount;++offset){
+  int id=int((start+offset)%crownRelicCount);
   if(id>=ClockSpring&&hasRelic(Relic(id)))continue;
   if(ridingScooter()&&(id==LongStep||id==RedThread))continue;
   if(slot--==0)return id;

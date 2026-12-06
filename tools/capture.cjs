@@ -72,7 +72,7 @@ async function capture(page, tmp) {
     '-pix_fmt', 'yuv420p', video], { stdio: ['pipe', 'ignore', 'inherit'] });
   const finished = once(enc, 'close');
   let held = new Set(), dwell = 0, afterPromotion = 0, frames = 0;
-  let sawHit = false, sawUpgrade = false, sawKing = false, sawPromotion = false, savedDraft = false;
+  let sawCombat = false, sawUpgrade = false, sawKing = false, sawPromotion = false, savedDraft = false;
   try {
     for (let f = 0; f < fps * 85; f++) {
       if (f === 15) {
@@ -114,17 +114,21 @@ async function capture(page, tmp) {
         advance();
         const value = Module._gameValue;
         return { screen: Module._gameScreen(), x: value(0), z: value(1), floor: value(10),
-          hits: value(13), hp: value(14), king: value(15), defeated: value(16),
-          lootX: value(18), lootZ: value(19), offers: [20, 21, 22].map(i => value(i)) };
+          hits: value(13), swings: value(3), captures: value(4), hp: value(14), king: value(15), defeated: value(16),
+          lootX: value(18), lootZ: value(19), forwardX: value(33), forwardZ: value(34),
+          offers: [20, 21, 22].map(i => value(i)) };
       }, f);
       const next = new Set();
       if (state.screen === 1) {
         if (state.floor > 1 && afterPromotion === 10) await page.keyboard.press('Space');
         dwell = 0;
-        sawHit ||= state.hits > 0;
+        sawCombat ||= state.hits > 0 || state.swings > 0 || state.captures > 0;
         if (!state.king || state.defeated || state.hp <= 2) {
-          if (Math.abs(state.x - state.lootX) > .27) next.add(state.x < state.lootX ? 'd' : 'a');
-          if (Math.abs(state.z - state.lootZ) > .27) next.add(state.z < state.lootZ ? 's' : 'w');
+          const dx = state.lootX - state.x, dz = state.lootZ - state.z;
+          const horizontal = -dx * state.forwardZ + dz * state.forwardX;
+          const vertical = -dx * state.forwardX - dz * state.forwardZ;
+          if (Math.abs(horizontal) > .27) next.add(horizontal > 0 ? 'd' : 'a');
+          if (Math.abs(vertical) > .27) next.add(vertical > 0 ? 's' : 'w');
         }
       } else if (state.screen === 3 && ++dwell > 18) {
         const choice = [0, 20, 6, 5, 2, 1, 4, 3].map(id => state.offers.indexOf(id)).find(i => i >= 0) ?? 0;
@@ -165,8 +169,8 @@ async function capture(page, tmp) {
     () => ({ audioEvents, musicEvents, clips, sampleRate: window.captureSampleRate }));
   if (!musicEvents.some(([, file]) => /^music-breakcore\.(ogg|mp3)$/.test(file)))
     throw Error('Capture did not play the default soundtrack');
-  if (!fs.existsSync(path.join(media, 'selfie.png')) || !fs.existsSync(path.join(media, 'workshop.png')) || !fs.existsSync(path.join(media, 'achievements.png')) || !fs.existsSync(path.join(media, 'settings.png')) || !savedDraft || !sawHit || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
-    throw Error('Incomplete gameplay capture: '+JSON.stringify({savedDraft,sawHit,sawUpgrade,sawKing,sawPromotion,afterPromotion,sounds:audioEvents.length}));
+  if (!fs.existsSync(path.join(media, 'selfie.png')) || !fs.existsSync(path.join(media, 'workshop.png')) || !fs.existsSync(path.join(media, 'achievements.png')) || !fs.existsSync(path.join(media, 'settings.png')) || !savedDraft || !sawCombat || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
+    throw Error('Incomplete gameplay capture: '+JSON.stringify({savedDraft,sawCombat,sawUpgrade,sawKing,sawPromotion,afterPromotion,sounds:audioEvents.length}));
   const pcm = new Float32Array(2 * Math.round(frames * sampleRate / fps));
   for (const [frame, sample, gain] of audioEvents) {
     const at = 2 * Math.round(frame * sampleRate / fps);

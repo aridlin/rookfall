@@ -6,7 +6,7 @@ struct LootGuide {
  int source=-1,generation=-1;
  vec2 target{},direction{};
  vec2 placardNdc{};
- bool placardVisible=false;
+ bool placardVisible=false,teaching=false;
  std::vector<vec2> turns;
  size_t firstVisible=0;
 };
@@ -46,8 +46,9 @@ static void traceLootGuide(int goal){
 }
 static void updateLootGuide(const mat4& vp){
  auto& guide=lootGuide;
- guide.placardVisible=false;
+ guide.placardVisible=guide.teaching=false;
  const Drop* drop=overdueObjective();
+ if(!drop){drop=firstLessonSeal();guide.teaching=drop!=nullptr;}
  if(!drop){guide.age=0;return;}
  const vec2 target(drop->x,drop->z),rook(g.x,g.z);
  if(guide.source!=dungeon.source||guide.generation!=int(dungeon.generation)||guide.target!=target){
@@ -56,7 +57,7 @@ static void updateLootGuide(const mat4& vp){
   traceLootGuide(Dungeon::index(cell.x,cell.z));
  }
  guide.age=drop->age;guide.type=drop->type;guide.firstVisible=0;
- if(guide.turns.empty()){guide.age=0;return;}
+ if(guide.turns.empty()){guide.age=0;guide.teaching=false;return;}
  // Aim through the next walkable turn rather than through the nearest wall.
  while(guide.firstVisible+1<guide.turns.size()){
   vec2 next=guide.turns[guide.firstVisible+1];

@@ -34,7 +34,7 @@ static constexpr UpgradeInfo catalog[]={
  {"COUNTERPLAY","CASTLE CHECKS READY WEAPONS",1,QuickCastle,Rarity::Royal},
  {"OVERCLOCK","ATTACK FASTER / SLOWER CASTLE",1,Spring,Rarity::Royal},
  {"KUKIRIN","ALWAYS ROLLING / REPLACES CASTLE",1,-1,Rarity::Royal},
- {"POMERANIAN","FETCHES XP AND DROPPED SEALS",1,-1,Rarity::Rare}
+ {"KIKO","POMERANIAN / FETCHES XP AND SEALS",1,-1,Rarity::Rare}
 };
 // Starter slots stay compact; upgrade IDs are stable across save versions.
 static constexpr int SpoolSlot=3,RivetSlot=4,weaponKinds=5;

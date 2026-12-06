@@ -75,6 +75,16 @@ static void hurtRook(float x,float z,int amount){
  emitBurst(BurstKind::Hurt,g.x,.79f,g.z,{g.x-x,g.z-z});
  court.lastLoss=std::min(amount,int(g.hp));
  g.hp-=court.lastLoss;court.hurt=.74f;++court.hits;
+ if(hasRelic(CounterSpine)){
+  emitBurst(BurstKind::Check,g.x,.45f,g.z);
+  for(auto& unit:units){
+   if(unit.hp<=0||unit.kind==4)continue;
+   vec2 offset(unit.x-g.x,unit.z-g.z);float range=glm::length(offset);
+   if(range<.01f||range>2.9f||!dungeon.clear(g.x,g.z,unit.x,unit.z,.03f))continue;
+   unit.vx=offset.x/range*6;unit.vz=offset.y/range*6;
+   unit.stun=std::max(.32f,unit.stun);unit.wind=unit.burst=0;
+  }
+ }
  vec2 delta(x-g.x,z-g.z);float d=glm::length(delta);
  court.bearingX=d>.01f?delta.x/d:0;court.bearingZ=d>.01f?delta.y/d:1;
  if(g.hp<=0)g.mode=3;
@@ -98,6 +108,11 @@ static void summonKing(){
  emitBurst(BurstKind::Royal,king.x,.42f,king.z);
  if(court.arbiter()){court.beat=0;g.mode=6;}
 }
+static void creditSeal(){
+ earnMarks(2);
+ if(hasRelic(CounterLocket))g.hp=std::min(float(court.maxHP()),g.hp+1);
+ if(++court.seals==court.quota())summonKing();
+}
 static void gather(float dt){
  for(size_t i=0;i<drops.size();){
   auto &d=drops[i];d.age+=dt;
@@ -115,8 +130,9 @@ static void gather(float dt){
   switch(d.type){
    case Loot::Shard:g.xp+=d.value;break;
    case Loot::Repair:g.hp=std::min(float(court.maxHP()),g.hp+1+ranks[PatchKit]);break;
-   case Loot::Seal:if(++court.seals==court.quota())summonKing();break;
+   case Loot::Seal:creditSeal();break;
    case Loot::Crown:
+    earnMarks(8);
     if(court.floor==runFinalFloor&&!runWon){runWon=true;g.mode=7;}
     else g.mode=5;
     break;

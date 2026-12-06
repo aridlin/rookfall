@@ -258,7 +258,8 @@ void main(){
       if(tone>.12&&!dyed&&ditherThreshold()>.14)discard;
       outColor=vec4(accent,1);return;
     }
-    vec3 pigment=dyed?accent:grayInk(tone);
+    float rookInk=tone<.02?.78:tone<.36?.32:tone<.88?.19:.035;
+    vec3 pigment=dyed?accent:grayInk(kind==22?rookInk:tone);
     outColor=vec4(pigment,1);return;
   }
 #endif
@@ -275,14 +276,33 @@ void main(){
   float shade=level;
   if(kind==11){
     float along=cellId>.5?pos.x:pos.z;
-    float seam=abs(fract(along*.25+.5)-.5)*4.;
-    float edge=min(pos.y,4.2-pos.y);
-    shade=edge<.029 || seam<.013 ? 0.:mix(1.30,2.,smoothstep(.0,.54,edge));
-    // A single outlined service hatch gives each fourth wall panel a landmark.
-    vec2 hatch=abs(vec2(mod(along+8.,12.)-6.,pos.y-1.10))-vec2(.52,1.10);
-    float outline=max(hatch.x,hatch.y);
-    if(abs(outline)<.022)shade=0.;
-    if(outline<0. && hatch.x>-.065)shade=1.55;
+    float plane=cellId>.5?pos.z:pos.x;
+    float segment=floor(along*.25+.5);
+    float local=(fract(along*.25+.5)-.5)*4.;
+    float seam=abs(local),y=pos.y;
+    float edge=min(y,4.2-y);
+    shade=edge<.029 || seam>1.972 ? 0.:mix(1.30,2.,smoothstep(.0,.54,edge));
+    if(y>.16&&y<.245)shade=min(shade,1.34);
+    if(y>3.64&&y<3.86)shade=min(shade,1.58);
+    if(y>3.65&&y<3.85&&abs(abs(local)-1.77)<.041)shade=.60;
+    // Rotate service details by segment and wall plane without storing trim meshes.
+    float fitting=mod(segment+floor(plane*.74+.5)*3.,8.);
+    if(fitting<1.){
+      vec2 hatch=abs(vec2(local,y-1.10))-vec2(.52,1.06);
+      float outline=max(hatch.x,hatch.y);
+      if(abs(outline)<.026)shade=.36;
+      if(outline<0. && hatch.x>-.078)shade=1.48;
+      if(abs(local-.29)<.057&&abs(y-1.12)<.126)shade=.42;
+    }else if(fitting<2.){
+      vec2 vent=abs(vec2(local,y-2.95))-vec2(.68,.30);
+      if(abs(max(vent.x,vent.y))<.035)shade=.50;
+      if(vent.x<-.09&&vent.y<-.045&&abs(fract(y*16.)-.5)<.22)shade=.67;
+    }else if(fitting<3.){
+      float track=abs(abs(local)-.42);
+      if(y>.3&&y<3.42&&track<.048)shade=min(shade,1.24);
+      if(abs(y-1.25)<.065&&abs(local)<.58)shade=.68;
+      if(abs(y-2.97)<.065&&abs(local)<.58)shade=.68;
+    }
   }
   if(kind==12){
     vec2 tile=abs(fract(pos.xz*.5+.5)-.5);
