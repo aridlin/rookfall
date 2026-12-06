@@ -179,20 +179,20 @@ static Mesh makeLootModel(Loot type){
   const vec3 corners[]={{-.12f,0,0},{0,0,.12f},{.12f,0,0},{0,0,-.12f}};
   for(int j=0;j<4;j++){
    tri(model,top,corners[j],corners[(j+1)%4],.15,j==0?6:8);
-   tri(model,bottom,corners[j],corners[(j+1)%4],.28,8);
+   tri(model,bottom,corners[j],corners[(j+1)%4],.44f,8);
   }
   break;
  }
  case Loot::Repair:
-  box(model,{0,0,0},{.40f,.13f,.37f},.15,8);
+  box(model,{0,0,0},{.40f,.13f,.37f},.56f,8);
   box(model,{0,.075f,0},{.25f,.03f,.085f},1,6);
   box(model,{0,.078f,0},{.085f,.03f,.25f},1,6);break;
  case Loot::Seal:
-  tube(model,{0,-.06f,0},{0,.045f,0},.28f,.28f,8,.11f,8);
+  tube(model,{0,-.06f,0},{0,.045f,0},.28f,.28f,8,.54f,8);
   tube(model,{0,.049f,0},{0,.072f,0},.235f,.235f,8,1,6);
   box(model,{0,.087f,0},{.23f,.025f,.075f},1,5);break;
  case Loot::Crown:
-  tube(model,{0,-.045f,0},{0,.065f,0},.39f,.50f,10,.12f,8);
+  tube(model,{0,-.045f,0},{0,.065f,0},.39f,.50f,10,.52f,8);
   tube(model,{0,.065f,0},{0,.14f,0},.50f,.49f,10,1,6);
   tube(model,{0,.14f,0},{0,.22f,0},.49f,.52f,10,.27f,8);
   for(int j=0;j<5;++j){

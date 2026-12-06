@@ -8,9 +8,9 @@ struct TrialState {
 };
 static TrialState trial;
 static vec2 trialCenter;
-static constexpr float trialDuration=24.f,trialReach=1.55f;
-
-static int trialTarget(){return court.floor<5?6:8;}
+static constexpr float legacyTrialDuration=24.f,trialReach=1.55f;
+static float trialDuration(){return court.floor<5?14.f:16.f;}
+static int trialTarget(){return (court.floor<5?10:12)+std::min(4,runDifficulty/2);}
 static void placeTrial(){
  int first=int((court.seed>>17)&3u);
  for(int offset=0;offset<4;++offset){
@@ -26,8 +26,8 @@ static bool nearTrial(){
 static bool beginTrial(){
  if(g.mode!=1||g.hp<=1||!nearTrial())return false;
  --g.hp;
- trial={TrialPhase::Running,trialDuration,court.captures};
- for(int i=0;i<3;i++)addUnit();
+ trial={TrialPhase::Running,trialDuration(),court.captures};
+ for(int i=0;i<4;i++)addUnit();
  return true;
 }
 static void stepTrial(float dt){
@@ -35,5 +35,12 @@ static void stepTrial(float dt){
  if(court.captures-trial.captures>=trialTarget()){
   trial.phase=TrialPhase::Won;
   g.xp+=g.goal;
- }else if((trial.time=std::max(0.f,trial.time-dt))==0.f)trial.phase=TrialPhase::Expired;
+  return;
+ }
+ const float before=trial.time;
+ trial.time=std::max(0.f,before-dt);
+ if(trial.time==0.f){trial.phase=TrialPhase::Expired;return;}
+ if(!court.defeated)for(float remaining:{9.f,5.f})if(before>remaining&&trial.time<=remaining){
+  addUnit();addUnit();
+ }
 }

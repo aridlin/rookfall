@@ -5,7 +5,7 @@ static void drawMint(Mesh &m){
  if(mintTurned)frame=glm::rotate(frame,Pi*.5f,{0,1,0});
  auto block=[&](vec3 at,vec3 size,int ink){b(m,frame,at,size,1,ink);};
  // Two die beds separated by a raised brass seam.
- block({0,.028f,0},{2.59f,.04f,2.59f},7);
+ block({0,.028f,0},{2.59f,.04f,2.59f},8);
  for(int side:{-1,1}){
   bool live=mintSide()==side&&(mint.warning>0||mintStrike>0);
   float x=.625f*side;
@@ -21,7 +21,7 @@ static void drawMint(Mesh &m){
   block({side*.99f,.4f,-1.30f},{.16f,.8f,.17f},7);
   block({side*.99f,.46f,-1.30f},{.075f,.57f,.19f},5);
  }
- block({0,.87f,-1.30f},{2.20f,.22f,.28f},7);
+ block({0,.87f,-1.30f},{2.20f,.22f,.28f},8);
  block({0,.89f,-1.30f},{1.94f,.065f,.30f},6);
  for(int side:{-1,1}){
   float slide=side==mintSide()?std::min(1.f,mintStrike/.055f):0.f;

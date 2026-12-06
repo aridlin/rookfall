@@ -109,7 +109,10 @@ static void refreshSoundtrack(bool focusedWindow=true){
 static void show(Screen next,int focus=0){
  worldUploadNeeded=true;screen=next;selectBanish=false;screenAge=0;shopPulse=redrawPulse=0;focused=focus;
  settingsList=-1;previewSoundtrack=false;buttons.clear();clearInput();accumulator=0;
- if(next!=Screen::Play&&next!=Screen::Paused)lineMusicActive=false;
+ if(next==Screen::Play){
+  const auto* objective=overdueObjective();
+  lineMusicActive=objective&&objective->age>=guideLineDelay;
+ }else if(next!=Screen::Paused)lineMusicActive=false;
  refreshSoundtrack();
 }
 static Bytes savedRun;
@@ -309,8 +312,12 @@ static void invoke(int id){
   if(id==shopBackButton){show(Screen::Title,3);break;}
   if(id==shopAwardsButton){show(Screen::Awards);break;}
   if(id==shopLogButton){show(Screen::RunLog);break;}
-  if(id==shopPageButton){workshopPage=(workshopPage+1)%shopPageCount;shopPulse=0;clearInput();break;}
-  if(id>=0&&id<shopPageSize){
+  if(id==shopPageButton){
+   workshopPage=(workshopPage+1)%shopPageCount;
+   if(focused<shopPageSize)focused=std::min(focused,workshopRows(workshopPage)-1);
+   shopPulse=0;clearInput();break;
+  }
+  if(id>=0&&id<workshopRows(workshopPage)){
    int item=workshopPage*shopPageSize+id;
    receipt=item;shopPulse=1.5f;
    if(item>=VanguardKit&&ownedStock(item)){
@@ -411,6 +418,14 @@ static void invoke(int id){
     playClip(cue,.53f);
    }
    worldUploadNeeded=true;checkpoint();
+  }else if(id==4){
+   auto reward=claimDiscovery();
+   if(reward==DiscoveryReward::None)break;
+   if(reward==DiscoveryReward::Brass){brassGained=cacheBrass;brassPulse=.85f;}
+   else if(reward==DiscoveryReward::Health){hpGain=1;hpPulse=.68f;}
+   else {xpGain=2;xpPulse=.32f;}
+   if(sound)playClip(reward==DiscoveryReward::Health?RepairPickup:SealPickup,.45f);
+   checkpoint(true);
   }
   break;
  }
@@ -438,7 +453,7 @@ static void inputKey(int k,bool down,bool repeat){
   if(k<4)keys[k]=down;
   if(k==4&&down&&!repeat)castle({float(keys[1])-keys[0]+stick.x,float(keys[3])-keys[2]+stick.y});
   if(k==5&&down&&!repeat)pauseRun();
-  if(k==12&&down&&!repeat)invoke(nearTrial()?2:3);
+  if(k==12&&down&&!repeat)invoke(nearTrial()?2:nearDiscovery()>=0?4:3);
   return;
  }
  if(k==4){
@@ -488,7 +503,7 @@ static void inputKey(int k,bool down,bool repeat){
   int direction=k==2?-1:1;
   do {focused=(focused+count+direction)%count;}
   while((screen==Screen::Upgrade&&((focused<3&&(offers[focused]<0||(selectBanish&&offers[focused]==Recovery)))||(focused==3&&selectBanish)))||
-        (screen==Screen::Workshop&&focused<shopPageSize&&workshopPage*shopPageSize+focused>=StockCount));
+        (screen==Screen::Workshop&&focused<shopPageSize&&focused>=workshopRows(workshopPage)));
  }
  if(screen==Screen::Title&&(k==0||k==1))cycleStarter(k==0?-1:1);
 
@@ -803,12 +818,13 @@ static void chair(Mesh&m,mat4 pose){
 #include "court_art.hpp"
 #include "arsenal_art.hpp"
 #include "mint_art.hpp"
+#include "discovery_art.hpp"
 static void drawTrial(Mesh& m){
  mat4 frame=glm::translate(mat4(1),vec3(trialCenter.x,0,trialCenter.y));
  frame=glm::rotate(frame,Pi*.25f,{0,1,0});
  int face=trial.phase==TrialPhase::Running?6:5;
- b(m,frame,{0,.029f,0},{1.35f,.04f,1.35f},1,7);
- b(m,frame,{0,.053f,0},{1.16f,.02f,1.16f},1,face);
+ b(m,frame,{0,.029f,0},{1.35f,.04f,1.35f},.84f,8);
+ b(m,frame,{0,.053f,0},{1.16f,.02f,1.16f},.88f,face);
  for(float x:{-.40f,.40f})for(float z:{-.40f,.40f})b(m,frame,{x,.12f,z},{.13f,.19f,.13f},1,7);
  b(m,frame,{0,.070f,0},{.21f,.028f,.88f},1,7);
  b(m,frame,{0,.074f,0},{.63f,.030f,.18f},1,7);
@@ -869,7 +885,7 @@ static void worldActors(const mat4& vp){
   if(active!=lineMusicActive){lineMusicActive=active;refreshSoundtrack();}
   drawLootGuide(m,view);
  }
- royalBoard(m);drawLoot(m,view);
+ royalBoard(m);drawLoot(m,view);drawDiscoveries(m,view);
  for(const auto& site:landmarks)if(site.kind==ObservationCell&&view.containsSphere({site.center.x,.5f,site.center.y-1.45f},1.6f)){
   unsigned index=unsigned(&site-landmarks.data());
   float search=.68f*sinf(g.clock*1.6f);
@@ -1227,7 +1243,7 @@ static void settingsDropdown(float x,float anchor,float width){
 #endif
    break;
   case 5:text=i?"UNCAPPED":"SYNC";break;
-  case 6:text=i?"WINDOWED":"BORDERLESS FULLSCREEN";break;
+  case 6:text=i?"WINDOWED":"BORDERLESS";break;
   }
   if(i==selected)rect(x+8,at+8,5,5,red);
   label(x+20,at+6,text,1,ink);
@@ -1329,7 +1345,7 @@ static void panel(){
   snprintf(s,sizeof s,"MUSIC / %s",soundtracks[soundtrack].label);option(4,s);
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
   option(5,frameSync?"FRAME RATE / SYNC":"FRAME RATE / UNCAPPED");
-  option(6,borderless?"DISPLAY / BORDERLESS FULLSCREEN":"DISPLAY / WINDOWED");
+  option(6,borderless?"DISPLAY / BORDERLESS":"DISPLAY / WINDOWED");
 #endif
   option(settingsBack,"BACK");
   if(settingsList>=0)settingsDropdown(x+10,y+37+settingsStep*settingsList,w-20);
@@ -1478,13 +1494,14 @@ static void hud(){
     std::min(trialTarget(),court.captures-trial.captures),trialTarget(),int(std::ceil(trial.time)));
    rect(x,y,108,16,black);label(x+6,y+4,trialLabel,.88f,paper);
   }else if(g.hp>1){
-   button(2,x,y-9,108,touch?"TRIAL / 1 HP":"E / TRIAL / 1 HP");
-   label(x+9,y-18,"TIMED CAPTURES / UPGRADE",.68f,black);
+   button(2,x,y-9,108,touch?"TIMED CAPTURE / 1 HP":"E / TRIAL / 1 HP");
+   char trialOffer[40];snprintf(trialOffer,sizeof trialOffer,"%d CAPTURES / %d SEC",trialTarget(),int(trialDuration()));
+   label(x+9,y-18,trialOffer,.68f,black);
   }else{
    rect(x,y,108,16,black);label(x+6,y+4,"TRIAL / NEED 2 HP",.88f,paper);
   }
  }
- if(screen==Screen::Play&&trial.phase!=TrialPhase::Running){
+ if(screen==Screen::Play&&trial.phase!=TrialPhase::Running&&nearDiscovery()<0){
   int room=landmarkAt(2.92f);
   int notice=landmarkNoticeTime>0?landmarkNotice:-1;
   if(notice>=0||room>=0){
@@ -1512,6 +1529,14 @@ static void hud(){
      }
     }
    }
+  }
+ }
+ if(screen==Screen::Play){
+  int nearby=nearDiscovery();
+  if(nearby>=0){
+   float x=uw*.5f-54,y=bottom-(trial.phase==TrialPhase::Running?87:50);
+   button(4,x,y-5,108,nearby==0?(touch?"OPEN BRASS STASH":"E / BRASS STASH"):
+                                    (touch?"OPEN FIELD CACHE":"E / FIELD CACHE"));
   }
  }
  if(checkAge<.62f){

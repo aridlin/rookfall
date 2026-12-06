@@ -40,6 +40,8 @@ static constexpr uint32_t profileWithAwards=0x32504652, profileWithDifficulty=0x
 static constexpr size_t profileHeaderSize=36+sizeof(RunHistory);
 static constexpr int finalFloorBrass=40,redrawBrass=4;
 static constexpr int shopPageSize=4,shopPageCount=(StockCount+shopPageSize-1)/shopPageSize,shopPageButton=4,shopAwardsButton=5,shopLogButton=6,shopBackButton=7;
+static_assert(sizeof stockItems/sizeof stockItems[0]==StockCount);
+static int workshopRows(int page){return std::min(shopPageSize,StockCount-page*shopPageSize);}
 static constexpr int brassLimit=1000000000;
 static bool ownedStock(int item){return item>=0&&item<StockCount&&(profile.stock&(1<<item));}
 static void applyStartingStock(){
@@ -54,13 +56,13 @@ static void applyStartingStock(){
  case VanguardKit:ranks[Plating]=1;break;
  case PressKit:ranks[MintDies]=1;break;
  case QuartermasterKit:carriedRelics|=1u<<LongStep;break;
- case PinKit:if(starting==Cards)ranks[Piercing]=1;else ranks[Spring]=std::max(ranks[Spring],1);break;
+ case PinKit:if(g.weapon==Cards)ranks[Piercing]=1;else ranks[Spring]=std::max(ranks[Spring],1);break;
  case RamKit:ranks[Counterplay]=1;break;
  case GambitKit:g.xp=g.goal-1;g.hp-=2;break;
  }
 
 }
-static int runBrass(){return mint.brass+(runWon?finalFloorBrass:0);}
+static int runBrass(){return mint.brass+discoveries.brass+(runWon?finalFloorBrass:0);}
 static Profile bankBrass(Profile balance,int earned){
  balance.brass=std::min(brassLimit,balance.brass+std::max(0,earned-balance.claimed));
  balance.claimed=std::max(earned,balance.claimed);
