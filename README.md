@@ -1,6 +1,6 @@
 # Rookfall
 
-A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile chess pieces. Start with a pneumatic hammer, steel chair, or throwing cards. Break the Iron King’s formation, take his crown, and descend. On the next floor the Glass Regent cuts files across the board and commits to a sweeping slide.
+A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile chess pieces. Start with a pneumatic hammer, steel chair, throwing cards, or a rivet gun. Break the Iron King’s formation, take his crown, and descend. On the next floor the Glass Regent cuts files across the board and commits to a sweeping slide.
 
 **[Play in your browser](https://aridlin.pl/rookfall/)** · **[Linux executable](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Linux-x64)** · **[Windows EXE](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Windows-x64.exe)** · **[Android APK](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Android.apk)** · **[Watch the gameplay demo with sound](media/demo.mp4)**
 
@@ -31,9 +31,13 @@ A seal or crown that has been on the floor for 30 seconds gains a direction arro
 
 Castle **into a winding-up enemy** to interrupt it. The first piece you catch takes damage and gets knocked back, and your castle recharges in half the usual time.
 
+A standard run has five floors. Claim the Hollow Knight's crown to win, earn 40 brass, and choose whether to finish or enter endless mode. Winning at your highest unlocked difficulty opens the next + tier. Choose a tier on the title screen before starting a new run.
+
+A run has three weapon slots. Each weapon has a fork in its upgrades. For example, Hammer can gain a delayed area hit with Aftershock or concentrate its damage in a narrow arc with Pile Driver. The Workshop's new starter kits are equipped one at a time.
+
 Each floor has a **Brass Mint**, marked on the minimap. Hold the pressure plate for five seconds to mint four brass. When one half is marked, move to the other before the die falls. Leaving the plate winds it back.
 
-On every third floor, **the Arbiter** challenges you to three chess positions. Play White and find checkmate in one or two moves. Tap a piece and its destination or use the arrow keys and Enter. Press H or tap Hint for help. Completed rounds are saved.
+On floor three, **the Arbiter** challenges you to three chess positions. Play White and find checkmate in one or two moves. Tap a piece and its destination or use the arrow keys and Enter. Press H or tap Hint for help. Completed rounds are saved.
 
 The ceiling camera also carries a **selfie stick**. Press C during a run or choose Selfie Camera from Pause. Cycle the pose with Left/Right or tap its name, then press Enter on Snap or tap the shutter to save the picture. The dungeon waits while the spider gets the shot. Desktop saves PNGs in Pictures/Rookfall. The browser downloads the PNG, Android 10 and later adds it to the photo library, and Android 8–9 opens the system save dialog.
 
@@ -45,7 +49,7 @@ Choose lo-fi, The Rush, breakcore, jazz, or Off under Music in Settings. Breakco
 
 The browser checks for a new build while on the title screen. Standalone desktop builds check for signed updates at launch and replace the executable for the next launch when its folder is writable. Linux updates use system curl and OpenSSL. Set `ROOKFALL_DISABLE_UPDATES=1` to skip desktop update checks. Android checks at launch and offers the APK download for installation through Android.
 
-On the title screen, tap the weapon or use Left/Right to cycle the loadout. Use Up/Down to focus a button and release Enter or Space to select it. Press F3 for frame timings, or enable the graph under Settings. Open the **Accent** or **Dither** row to choose a value. Use Up/Down and Enter or tap an option, and use Escape or tap outside to close the list. On desktop, the **Display** dropdown and F11 switch between a resizable window and a borderless window sized to the monitor. Windows leaves a one-pixel gap at the bottom to avoid fullscreen detection. On Wayland, the compositor maximizes the borderless window. **Frame Rate / Uncapped** requests presentation without sync.
+On the title screen, tap the weapon or use Left/Right to cycle the loadout. Use Up/Down to focus a button and release Enter or Space to select it. Press F3 for frame timings, or enable the graph under Settings. Open the **Accent** or **Dither** row to choose a value. Use Up/Down and Enter or tap an option, and use Escape or tap outside to close the list. On desktop, the **Display** dropdown and F11 switch between a resizable window and a borderless window sized to the monitor. On Wayland, the compositor maximizes the borderless window. **Frame Rate / Uncapped** requests presentation without sync.
 
 ## Build
 

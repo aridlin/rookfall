@@ -3,7 +3,7 @@ static void workshop(float x,float y,float w){
  char line[64];
  rect(x+10,y+38,w-20,15,black);
  snprintf(line,sizeof line,"%d BRASS",profile.brass);label(x+15,y+42,line,1,paper);
- snprintf(line,sizeof line,"GEAR %d / 2",workshopPage+1);label(x+w-58,y+42,line,.76f,paper);
+ snprintf(line,sizeof line,"GEAR %d / %d",workshopPage+1,shopPageCount);label(x+w-58,y+42,line,.76f,paper);
  for(int row=0;row<shopPageSize;++row){
   int i=workshopPage*shopPageSize+row;
   const auto& item=stockItems[i];
@@ -20,19 +20,20 @@ static void workshop(float x,float y,float w){
   upgradeIcon(item.icon,x+15,face+7,1,paper);
   label(x+41,face+5,item.name,.91f,black);
   label(x+41,face+17,item.detail,.73f,black);
-  if(owned)snprintf(line,sizeof line,"OWNED");
+  if(profile.kit==i)snprintf(line,sizeof line,"FITTED");
+  else if(owned)snprintf(line,sizeof line,i>=VanguardKit?"EQUIP":"OWNED");
   else snprintf(line,sizeof line,"%d BRASS",item.cost);
   rect(x+w-42,face+5,28,9,owned?black:red);
   label(x+w-40,face+6,line,.53f,paper);
  }
  if(shopPulse>0&&receipt>=0){
   if(saveError)snprintf(line,sizeof line,"SAVE FAILED / TRY AGAIN");
-  else if(ownedStock(receipt))snprintf(line,sizeof line,"FITTED / AVAILABLE ON NEW RUNS");
+  else if(ownedStock(receipt))snprintf(line,sizeof line,receipt>=VanguardKit&&profile.kit==0?"KIT REMOVED":"FITTED / AVAILABLE ON NEW RUNS");
   else snprintf(line,sizeof line,"NEED %d MORE BRASS",stockItems[receipt].cost-profile.brass);
- }else snprintf(line,sizeof line,"BOSS CAPTURE / +%d BRASS",bossBrass);
+ }else snprintf(line,sizeof line,"BRASS FROM MINTS AND FINAL VICTORY");
  label(x+11,y+201,line,.85f,black);
  float width=(w-28)/3;
- button(shopPageButton,x+10,y+216,width,workshopPage?"GEAR 1":"GEAR 2");
+ button(shopPageButton,x+10,y+216,width,"NEXT");
  button(shopAwardsButton,x+14+width,y+216,width,"AWARDS");
  button(shopBackButton,x+18+2*width,y+216,width,"BACK");
 }

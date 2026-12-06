@@ -1,7 +1,7 @@
 #pragma once
 
 enum Award { FirstCapture, FirstCastle, FirstMint, RoyalCapture, PuzzleMate, DeepCourt,
-             WorkshopFit, FullWorkshop, GateBroken, KnightFallen, AwardCount };
+             WorkshopFit, FullWorkshop, GateBroken, KnightFallen, FinalCrown, Ascendant, FlawlessCourt, MasterMinter, FullArsenal, AwardCount };
 struct AwardInfo { const char* name; const char* goal; int icon; };
 static constexpr AwardInfo awards[]={
  {"FIRST CAPTURE","TAKE YOUR FIRST PIECE",Hammer},
@@ -13,7 +13,12 @@ static constexpr AwardInfo awards[]={
  {"FITTED OUT","BUY A WORKSHOP ITEM",Spring},
  {"FULL WORKSHOP","OWN EVERY WORKSHOP ITEM",SteelSpool},
  {"OPEN THE GATES","DEFEAT THE GATEKEEPER",WideSweep},
- {"GROUNDED","DEFEAT THE HOLLOW KNIGHT",Grounding}
+ {"GROUNDED","DEFEAT THE HOLLOW KNIGHT",Grounding},
+ {"FINAL CROWN","COMPLETE THE STANDARD RUN",CrownBreaker},
+ {"ASCENDANT","WIN AT DIFFICULTY +1 OR HIGHER",QuickCastle},
+ {"FLAWLESS COURT","WIN WITHOUT LOSING HEALTH",Plating},
+ {"MASTER MINTER","FINISH EVERY CAMPAIGN MINT",MintDies},
+ {"FULL ARSENAL","FILL ALL THREE WEAPON SLOTS",SteelSpool}
 };
 static_assert(std::size(awards)==AwardCount&&AwardCount<32);
 static int awardQueue[AwardCount],awardRead=0,awardWrite=0;

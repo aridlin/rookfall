@@ -1,7 +1,7 @@
 #pragma once
 static constexpr float spoolLaunch=.065f,spoolTurn=.33f,spoolReturn=.39f,spoolCatch=.65f;
-static int weaponRank(int slot){return slot==SpoolSlot?ranks[SteelSpool]:int(g.levels[slot]);}
-static float spoolReach(){return 4.1f+.85f*ranks[LongString];}
+static int weaponRank(int slot){return rankOf(weaponUpgradeIds[slot]);}
+static float spoolReach(){return 4.1f+.85f*ranks[LongString]-1.15f*ranks[ShortReel];}
 
 static void castSpool(){
  spool={g.x,g.z,g.x,g.z,0,0};
@@ -46,7 +46,7 @@ static void stepSpool(float previous,float phase){
   if(glm::dot(offset,offset)>.27f||!dungeon.clear(contact.x,contact.y,u.x,u.z,.025f))continue;
   if(!touched)++spoolStrikes;
   touched|=bit;
-  int amount=1+(ranks[SteelSpool]+1)/3+(back?ranks[RatchetReturn]:0);
+  int amount=1+(ranks[SteelSpool]+1)/3+(back?ranks[RatchetReturn]+2*ranks[ShortReel]:0);
   damage(u,amount,direction.x,direction.y,back?2.4f:1.55f,0);
  }
 }

@@ -1,8 +1,9 @@
 #pragma once
 static void achievementLog(float x,float y,float w){
- for(int i=0;i<AwardCount;++i){
+ for(int row=0;row<awardsPerPage&&awardPage*awardsPerPage+row<AwardCount;++row){
+  int i=awardPage*awardsPerPage+row;
   auto& a=awards[i];bool earned=unlockedAward(i);
-  float top=y+42+17*i;
+  float top=y+42+17*row;
   rect(x+10,top,w-20,15,earned?black:paper);
   rect(x+10,top+14.5f,w-20,.5f,black);
   if(earned)upgradeIcon(a.icon,x+12,top+2,.65f,paper);
@@ -10,7 +11,9 @@ static void achievementLog(float x,float y,float w){
   label(x+26,top+2,a.name,.77f,earned?paper:black);
   label(x+26,top+9,a.goal,.56f,earned?paper:black);
  }
- button(0,x+10,y+216,w-20,"BACK");
+ float half=(w-24)*.5f;
+ button(0,x+10,y+216,half,"BACK");
+ button(1,x+14+half,y+216,half,awardPage?"PAGE 1":"PAGE 2");
 }
 static void achievementToast(){
  if(awardRead==awardWrite)return;

@@ -24,7 +24,7 @@ function setupCapture() {
   };
   const getRandom = crypto.getRandomValues.bind(crypto);
   crypto.getRandomValues = a => {
-    if (a instanceof Uint32Array && a.length === 1) { a[0] = 707; return a; }
+    if (a instanceof Uint32Array && a.length === 1) { a[0] = 717; return a; }
     return getRandom(a);
   };
   window.audioEvents = [];
@@ -99,6 +99,7 @@ async function capture(page, tmp) {
         await page.keyboard.press('Enter');
       }
       if (f === 108 || f === 116) await page.keyboard.press('Escape');
+      if (f === 120) await page.keyboard.press('3');
       if (f === 122) await page.keyboard.down('Enter');
       if (f === 126) { await page.keyboard.up('Enter'); await page.waitForTimeout(100); }
       if (f === 139) await page.keyboard.press('c');
@@ -126,7 +127,7 @@ async function capture(page, tmp) {
           if (Math.abs(state.z - state.lootZ) > .27) next.add(state.z < state.lootZ ? 's' : 'w');
         }
       } else if (state.screen === 3 && ++dwell > 18) {
-        const choice = [2, 0, 1, 6, 4, 3].map(id => state.offers.indexOf(id)).find(i => i >= 0) ?? 0;
+        const choice = [0, 20, 6, 5, 2, 1, 4, 3].map(id => state.offers.indexOf(id)).find(i => i >= 0) ?? 0;
         await page.keyboard.press(String(choice + 1));
         sawUpgrade = true;
         dwell = 0;
@@ -165,7 +166,7 @@ async function capture(page, tmp) {
   if (!musicEvents.some(([, file]) => file === 'music-breakcore.mp3'))
     throw Error('Capture did not play the default soundtrack');
   if (!fs.existsSync(path.join(media, 'selfie.png')) || !fs.existsSync(path.join(media, 'workshop.png')) || !fs.existsSync(path.join(media, 'settings.png')) || !savedDraft || !sawHit || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
-    throw Error('Capture did not reach the second floor with combat, upgrades and recorded audio');
+    throw Error('Incomplete gameplay capture: '+JSON.stringify({savedDraft,sawHit,sawUpgrade,sawKing,sawPromotion,afterPromotion,sounds:audioEvents.length}));
   const pcm = new Float32Array(2 * Math.round(frames * sampleRate / fps));
   for (const [frame, sample, gain] of audioEvents) {
     const at = 2 * Math.round(frame * sampleRate / fps);

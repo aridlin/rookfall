@@ -49,7 +49,7 @@ static void winArbiter(){
  unlockAward(PuzzleMate);unlockAward(RoyalCapture);
  leaveDrop(Loot::Crown,g.x,g.z);
  g.inv=std::max(g.inv,1.5f);g.mode=1;
- flashAge=10;runIris=true;
+ flashAge=10;runIris=false;
  show(Screen::Play);
  checkpoint();
 }
@@ -65,17 +65,18 @@ static void advanceArbiter(float dt){
  if(a.turn==ArbiterTurn::White||(a.wait-=dt)>0)return;
  renderRequested=true;
  if(a.turn==ArbiterTurn::Mate){
-  if(++court.beat==arbiterRounds){winArbiter();return;}
+  if(court.beat+1==arbiterRounds){irisCut(winArbiter,.16f);return;}
+  ++court.beat;
   resetArbiter();
   checkpoint();
- }else if(a.turn==ArbiterTurn::Retry)resetArbiter();
+ }else if(a.turn==ArbiterTurn::Retry)irisCut(resetArbiter,.085f);
  else{
   if(a.reply.from>=0){
    a.board=chessPuzzle::play(a.board,a.reply);a.last=a.reply;a.moveAge=0;
    if(sound)playClip(BoardReply,.55f);
   }
   if(a.reply.from<0||chessPuzzle::solution(a.board,a.remaining).from<0){
-   a.turn=ArbiterTurn::Retry;a.wait=1.10f;
+   a.turn=ArbiterTurn::Retry;a.wait=.20f;
   }else a.turn=ArbiterTurn::White;
  }
 }

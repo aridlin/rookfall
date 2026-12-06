@@ -1,4 +1,8 @@
 #pragma once
+static constexpr int finalFloor=5, maximumDifficulty=20;
+static int runDifficulty=0;
+static bool runWon=false;
+
 enum class Loot { Shard, Repair, Seal, Crown };
 struct Drop { Loot type; float x,z,age; int value; };
 static std::vector<Drop> drops;
@@ -65,6 +69,7 @@ static void summonKing(){
  auto &king=units[kingSlot];king={};king.kind=4;king.x=Dungeon::center(spawnCell%Dungeon::side);
  king.z=Dungeon::center(spawnCell/Dungeon::side);int depth=std::min(court.floor-1,80);
  court.kingHealth=12+8*depth+3*std::max(0,depth-1)*std::max(0,depth-1);
+ court.kingHealth+=court.kingHealth*runDifficulty/10;
  king.phase=float(court.bossPhase());
  king.hp=court.kingHealth;court.summoned=true;court.timer=1.6f;
  if(court.arbiter()){court.beat=0;g.mode=6;}
@@ -84,10 +89,13 @@ static void gather(float dt){
    case Loot::Shard:g.xp+=d.value;break;
    case Loot::Repair:g.hp=std::min(float(court.maxHP()),g.hp+1+ranks[PatchKit]);break;
    case Loot::Seal:if(++court.seals==court.quota())summonKing();break;
-   case Loot::Crown:g.mode=5;break;
+   case Loot::Crown:
+    if(court.floor==finalFloor&&!runWon){runWon=true;g.mode=7;}
+    else g.mode=5;
+    break;
   }
   drops[i]=drops.back();drops.pop_back();
-  if(g.mode==5)return;
+  if(g.mode!=1)return;
  }
 }
 // The regent alternates a cut through the player's file with a committed

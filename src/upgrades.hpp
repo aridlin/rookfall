@@ -1,5 +1,5 @@
 #pragma once
-enum Upgrade { Hammer, Chair, Cards, Boots, Spring, Plating, Aftershock, WideSweep, SplitDeck, Piercing, Recovery, SteelSpool, LongString, RatchetReturn, QuickCastle, MintDies, PatchKit, FieldCoil, Grounding, CrownBreaker, UpgradeCount };
+enum Upgrade { Hammer, Chair, Cards, Boots, Spring, Plating, Aftershock, WideSweep, SplitDeck, Piercing, Recovery, SteelSpool, LongString, RatchetReturn, QuickCastle, MintDies, PatchKit, FieldCoil, Grounding, CrownBreaker, PileDriver, Counterweight, StraightFlush, ShortReel, RivetGun, BoredBarrel, PneumaticBolt, UpgradeCount };
 enum class Rarity { Standard, Rare, Royal };
 struct UpgradeInfo {
  const char* title;
@@ -22,13 +22,34 @@ static constexpr UpgradeInfo catalog[]={
  {"PATCH KIT","REPAIR DROPS HEAL 1 MORE HP",2,-1},
  {"FIELD COIL","PULL SHARDS AND SEALS FARTHER",2,-1},
  {"GROUNDING STRAP","GUARD RECHARGES 2 SEC SOONER",2,Plating,Rarity::Rare},
- {"CROWN BREAKER","+1 DAMAGE TO BOSSES",2,-1,Rarity::Royal}
+ {"CROWN BREAKER","+1 DAMAGE TO BOSSES",2,-1,Rarity::Royal},
+ {"PILE DRIVER","NARROW HAMMER / +3 DIRECT HIT",1,Hammer,Rarity::Rare},
+ {"COUNTERWEIGHT","NARROW CHAIR / +2 DAMAGE",1,Chair,Rarity::Rare},
+ {"STRAIGHT FLUSH","TIGHT VOLLEY / EXTRA PIERCE",1,Cards,Rarity::Rare},
+ {"SHORT REEL","SHORT THROW / HARD RETURN",1,SteelSpool,Rarity::Rare},
+ {"RIVET GUN","WIND UP AND FIRE A STRAIGHT SHOT",4,-1},
+ {"BORED BARREL","PIERCE UP TO THREE TARGETS",1,RivetGun,Rarity::Rare},
+ {"PNEUMATIC BOLT","LONG SHOT / HARD FIRST HIT",1,RivetGun,Rarity::Rare}
 };
 // Starter slots stay compact; upgrade IDs are stable across save versions.
-static constexpr int SpoolSlot=3;
+static constexpr int SpoolSlot=3,RivetSlot=4,weaponKinds=5;
 static bool spoolUnlocked=false;
 static int offers[3], previousOffers[3],ranks[UpgradeCount];
 static int rankOf(int id){return id<3?int(g.levels[id]):ranks[id];}
+static constexpr int weaponSlotLimit=3;
+static constexpr int weaponUpgradeIds[]={Hammer,Chair,Cards,SteelSpool,RivetGun};
+static bool canEquipUpgrade(int id){
+ if(std::find(std::begin(weaponUpgradeIds),std::end(weaponUpgradeIds),id)==std::end(weaponUpgradeIds)||rankOf(id)>0)return true;
+ return std::count_if(std::begin(weaponUpgradeIds),std::end(weaponUpgradeIds),[](int weapon){return rankOf(weapon)>0;})<weaponSlotLimit;
+}
+static bool compatibleUpgrade(int id){
+ constexpr int forks[][2]={{Aftershock,PileDriver},{WideSweep,Counterweight},{SplitDeck,StraightFlush},{LongString,ShortReel},{BoredBarrel,PneumaticBolt}};
+ for(const auto& fork:forks){
+  if(id==fork[0])return rankOf(fork[1])==0;
+  if(id==fork[1])return rankOf(fork[0])==0;
+ }
+ return true;
+}
 static bool bankShotUnlocked(){return rankOf(Cards)>=3&&rankOf(Piercing)>=1;}
 static const char* detailOf(int id){
  if(id==Piercing&&!bankShotUnlocked())return "PIERCE +1 / BANK SHOT AT CARDS 3";
@@ -43,7 +64,7 @@ static void draft(){
   const auto& opt=catalog[id];
   if(id==SteelSpool&&!spoolUnlocked&&!ranks[SteelSpool])continue;
   if(id==Recovery){if(g.hp<=3)pool[n++]=id;continue;}
-  if(rankOf(id)<opt.cap&&(opt.requires<0||rankOf(opt.requires)>0))pool[n++]=id;
+  if(compatibleUpgrade(id)&&canEquipUpgrade(id)&&rankOf(id)<opt.cap&&(opt.requires<0||rankOf(opt.requires)>0))pool[n++]=id;
  }
  // Shuffle each rarity and prefer fresh cards within it. One weighted
  // rarity roll per slot keeps standard gear frequent even in short runs.
@@ -56,7 +77,13 @@ static void draft(){
   const float roll=random01();
   const float royalChance=g.level>=3?.09f:.028f;
   Rarity wanted=roll<royalChance?Rarity::Royal:roll<.34f?Rarity::Rare:Rarity::Standard;
-  int* first=std::find_if(pool,pool+n,[wanted](int id){return catalog[id].rarity==wanted;});
+  auto supportsBuild=[](int id){
+   return catalog[id].requires>=0||
+          (rankOf(id)>0&&std::find(std::begin(weaponUpgradeIds),std::end(weaponUpgradeIds),id)!=std::end(weaponUpgradeIds));
+  };
+  int* first=std::find_if(pool,pool+n,[&](int id){return catalog[id].rarity==wanted&&(i!=0||supportsBuild(id));});
+  if(first==pool+n&&i==0)first=std::find_if(pool,pool+n,supportsBuild);
+  if(first==pool+n)first=std::find_if(pool,pool+n,[wanted](int id){return catalog[id].rarity==wanted;});
   if(first==pool+n)first=pool;
   offers[i]=*first;
   std::move(first+1,pool+n,first);

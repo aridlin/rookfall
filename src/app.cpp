@@ -22,7 +22,7 @@ static void chooseLineMusic();
 #include "soundtrack.hpp"
 void savePrefs();
 extern "C" unsigned runSeed();
-enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards};
+enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory};
 #ifdef __EMSCRIPTEN__
 static constexpr int titleButtons=4;
 #else
@@ -41,6 +41,7 @@ static Screen selfieParent=Screen::Play;
 static int selfiePose=0;
 static const char* photoStatus=nullptr;
 static float shutterAge=5.f,checkAge=5.f;
+static int selectedDifficulty=0;
 static int starting=0,accent=0,best=0,focused=1;
 static bool sound=true,touch=false,previewSoundtrack=false;
 static int soundtrack=defaultSoundtrack;
@@ -48,7 +49,8 @@ static bool lineMusicActive=false;
 static float screenAge=0,brassPulse=0,shopPulse=0;
 static float cardCueWait=0,brassPartyAge=-1;
 static constexpr uint32_t brassPartySeen=1u<<31;
-static int receipt=-1,brassGained=0,workshopPage=0;
+static int receipt=-1,brassGained=0,workshopPage=0,awardPage=0;
+static constexpr int awardsPerPage=10;
 static float bossIntro=0,redrawPulse=0;
 static bool redrawSuccess=false;
 static float bankNotice=0;
@@ -63,7 +65,7 @@ static constexpr Accent accents[]={
  {0x147f64,"JADE"},{0x626e80,"SLATE"}
 };
 static constexpr int accentCount=sizeof accents/sizeof accents[0];
-static constexpr const char* names[]={"PNEUMATIC HAMMER","STEEL CHAIR","THROWING CARDS","STEEL YO-YO"};
+static constexpr const char* names[]={"PNEUMATIC HAMMER","STEEL CHAIR","THROWING CARDS","STEEL YO-YO","RIVET GUN"};
 static int fw=960,fh=540;
 static float bottomInsetPx=0;
 static float uw=480,uh=270,accumulator=0,flashAge=10,landWait=0,menuTime=0;
@@ -147,6 +149,7 @@ static bool storeProfile(Profile next,const Bytes& run){
 static bool buyStock(int id){
  if(id<0||id>=StockCount||ownedStock(id)||profile.brass<stockItems[id].cost)return false;
  Profile next=profile;next.brass-=stockItems[id].cost;next.stock|=1<<id;
+ if(id>=VanguardKit)next.kit=id;
  return storeProfile(next,savedRun);
 }
 // A transient storage failure keeps the current run and its earned brass
@@ -180,20 +183,28 @@ static bool buyRedraw(){
  return false;
 }
 static void checkpoint(bool immediate=false){
- if(g.hp<=0||!(screen==Screen::Play||screen==Screen::Paused||screen==Screen::Selfie||screen==Screen::Promotion||screen==Screen::Upgrade||screen==Screen::Puzzle||(screen==Screen::Settings&&settingsParent==Screen::Paused)))return;
+ if(g.hp<=0||!(screen==Screen::Play||screen==Screen::Paused||screen==Screen::Selfie||screen==Screen::Promotion||screen==Screen::Victory||screen==Screen::Upgrade||screen==Screen::Puzzle||(screen==Screen::Settings&&settingsParent==Screen::Paused)))return;
  saveProgress(captureRun(),immediate);saveClock=0;
 }
+static void irisCut(void (*cut)(),float duration);
 #include "arbiter.hpp"
 static void resumeRun(){
  if(!unpack(savedRun,true))return;
  rig.reset();flashAge=10;landWait=saveClock=0;
  hpPulse=xpPulse=sealPulse=0;
  if(g.mode==6)openArbiter();
+ else if(g.mode==7)show(Screen::Victory,1);
  else {runIris=g.mode==1;show(g.mode==2?Screen::Upgrade:g.mode==5?Screen::Promotion:Screen::Play);}
+}
+static float irisElapsed=0,irisDuration=0;
+static void (*irisMidpoint)()=nullptr;
+static void irisCut(void (*cut)(),float duration=.22f){
+ irisMidpoint=cut;irisElapsed=0;irisDuration=duration;renderRequested=true;clearInput();
 }
 static void beginRun(){
  cardCueWait=0;
  start(starting,runSeed());
+ runDifficulty=selectedDifficulty;
  applyStartingStock();
  Profile next=profile;next.claimed=0;
  recordProgress(next,captureRun());
@@ -217,7 +228,10 @@ static void takeSelfie(){
  photoStatus=exportPhoto();shutterAge=0;
  if(sound)playClip(Shutter,.74f);
 }
-static int starters(){return spoolUnlocked?4:3;}
+static void cycleStarter(int direction){
+ do{starting=(starting+weaponKinds+direction)%weaponKinds;}
+ while(starting==SpoolSlot&&!spoolUnlocked);
+}
 static void castle(vec2 direction){
  if(!launchCastle(direction))return;
  worldUploadNeeded=true;
@@ -284,11 +298,14 @@ static void invoke(int id){
  case Screen::Workshop:
   if(id==shopBackButton){show(Screen::Title,3);break;}
   if(id==shopAwardsButton){show(Screen::Awards);break;}
-  if(id==shopPageButton){workshopPage=1-workshopPage;shopPulse=0;clearInput();break;}
+  if(id==shopPageButton){workshopPage=(workshopPage+1)%shopPageCount;shopPulse=0;clearInput();break;}
   if(id>=0&&id<shopPageSize){
    int item=workshopPage*shopPageSize+id;
    receipt=item;shopPulse=1.5f;
-   if(buyStock(item)){
+   if(item>=VanguardKit&&ownedStock(item)){
+    Profile next=profile;next.kit=next.kit==item?0:item;
+    storeProfile(next,savedRun);
+   }else if(buyStock(item)){
     if(item==YoYoStock)starting=SpoolSlot;
     bool newAward=unlockAward(WorkshopFit);
     if(profile.stock==(1<<StockCount)-1)newAward|=unlockAward(FullWorkshop);
@@ -297,9 +314,10 @@ static void invoke(int id){
    }else if(sound)playClip(Wood,.24f);
   }
   break;
- case Screen::Awards:show(Screen::Workshop,shopAwardsButton);break;
+ case Screen::Awards:if(id==1)awardPage=(awardPage+1)%((AwardCount+awardsPerPage-1)/awardsPerPage);else show(Screen::Workshop,shopAwardsButton);break;
  case Screen::Title:
-  if(id==0){if(savedRun.empty())starting=(starting+1)%starters();else show(Screen::Replace,1);}
+  if(id==titleButtons&&savedRun.empty())selectedDifficulty=(selectedDifficulty+1)%(profile.highestDifficulty+1);
+  if(id==0){if(savedRun.empty())cycleStarter(1);else show(Screen::Replace,1);}
   if(id==1){if(savedRun.empty())beginRun();else resumeRun();}
   if(id==2){settingsParent=screen;show(Screen::Settings);}
   if(id==3)show(Screen::Workshop);
@@ -307,7 +325,7 @@ static void invoke(int id){
   if(id==4)requestQuit();
 #endif
   break;
- case Screen::Replace:if(id==0)beginRun();else if(id==1)show(Screen::Title,1);else starting=(starting+1)%starters();break;
+ case Screen::Replace:if(id==0)beginRun();else if(id==1)show(Screen::Title,1);else cycleStarter(1);break;
  case Screen::Settings:
   if(settingsList>=0){
    if(id==settingsDismiss)closeSettingsList();
@@ -325,20 +343,29 @@ static void invoke(int id){
   if(id==1){settingsParent=screen;show(Screen::Settings);}
   if(id==2){checkpoint(true);if(!saveError)show(Screen::Title,1);}
   break;
- case Screen::Promotion:promote(id);if(court.floor>=6)unlockAward(DeepCourt);rig.reset();flashAge=10;runIris=true;show(Screen::Play);checkpoint();break;
+ case Screen::Promotion:{
+  static int choice;choice=id;
+  irisCut([]{promote(choice);if(court.floor>=6)unlockAward(DeepCourt);rig.reset();flashAge=10;runIris=false;show(Screen::Play);checkpoint();});
+  break;}
  case Screen::Upgrade:{
   if(id==3){redrawSuccess=buyRedraw();redrawPulse=1.2f;if(redrawSuccess){screenAge=0;focused=0;}break;}
   bool owned=bankShotUnlocked();
   pick(id);if(g.mode==1){
+   if(std::count_if(std::begin(weaponUpgradeIds),std::end(weaponUpgradeIds),[](int weapon){return rankOf(weapon)>0;})==weaponSlotLimit)unlockAward(FullArsenal);
    if(!owned&&bankShotUnlocked())bankNotice=1.6f;
    runIris=false;show(Screen::Play);checkpoint();
   }
   break;}
+ case Screen::Victory:
+  if(id==0){g.mode=5;show(Screen::Promotion);checkpoint(true);}
+  else if(id==1){saveProgress({},true);selectedDifficulty=profile.highestDifficulty;show(Screen::Title,1);}
+  break;
  case Screen::Over:if(id==0)beginRun();else show(Screen::Title,1);break;
  case Screen::Play:if(id==0)pauseRun();else if(id==1)castle(stick);break;
  }
 }
 static void inputKey(int k,bool down,bool repeat){
+ if(irisDuration>0)return;
  if(brassPartyAge>=0){
   if(down&&!repeat&&k==5){brassPartyAge=-1;clearInput();}
   return;
@@ -382,13 +409,13 @@ static void inputKey(int k,bool down,bool repeat){
  hovered=pointerPress=keyPress=-1;
  if(k==5){if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Awards){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
  if(k>=6&&k<9){if(screen==Screen::Upgrade||screen==Screen::Promotion)invoke(k-6);else if(screen==Screen::Title)starting=k-6;return;}
- int count=screen==Screen::Settings?settingsBack+1:screen==Screen::Title?titleButtons:screen==Screen::Over?2:3;
+ int count=screen==Screen::Settings?settingsBack+1:screen==Screen::Title?titleButtons+int(savedRun.empty()&&profile.highestDifficulty>0):(screen==Screen::Over||screen==Screen::Victory)?2:3;
  if(screen==Screen::Upgrade||screen==Screen::Paused)count=4;
  if(screen==Screen::Workshop){
   count=shopBackButton+1;
   if(k==0||k==1){invoke(shopPageButton);return;}
  }
- if(screen==Screen::Awards)count=1;
+ if(screen==Screen::Awards)count=2;
  if(screen==Screen::Settings&&settingsChoices(focused)&&(k==0||k==1)){
   openSettingsList(focused);
   return;
@@ -403,10 +430,11 @@ static void inputKey(int k,bool down,bool repeat){
   do {focused=(focused+count+direction)%count;}
   while(screen==Screen::Upgrade&&focused<3&&offers[focused]<0);
  }
- if(screen==Screen::Title&&(k==0||k==1))starting=(starting+(k==0?starters()-1:1))%starters();
+ if(screen==Screen::Title&&(k==0||k==1))cycleStarter(k==0?-1:1);
 
 }
 static void pointer(int phase,float nx,float ny,bool finger){
+ if(irisDuration>0)return;
  if(brassPartyAge>=0){
   if(phase==2&&brassPartyAge>.5f){brassPartyAge=-1;clearInput();}
   return;
@@ -445,6 +473,15 @@ static void resizeGame(int w,int h){
 }
 static void tickFrame(float elapsed){
  float dt=std::min(std::max(elapsed,0.f),.1f);
+ if(irisDuration>0){
+  irisElapsed=std::min(irisDuration*2,irisElapsed+dt);
+  if(irisMidpoint&&irisElapsed>=irisDuration){
+   auto cut=irisMidpoint;irisMidpoint=nullptr;irisElapsed=irisDuration;cut();
+  }
+  if(irisElapsed>=irisDuration*2){irisDuration=0;if(screen==Screen::Puzzle)arbiter.boardAge=std::max(arbiter.boardAge,.34f);}
+  renderRequested=true;
+  return;
+ }
  if((shopPulse>0&&shopPulse<=dt)||(redrawPulse>0&&redrawPulse<=dt))renderRequested=true;
  menuTime+=dt;screenAge+=dt;shutterAge+=dt;checkAge+=dt;redrawPulse=std::max(0.f,redrawPulse-dt);shopPulse=std::max(0.f,shopPulse-dt);brassPulse=std::max(0.f,brassPulse-dt);
  if(brassPartyAge>=0){
@@ -499,6 +536,7 @@ static void tickFrame(float elapsed){
   if(sound&&beat!=court.beat)playClip(Bass,.55f);
   if(hits!=court.hits&&sound)playClip(Hurt,.68f);
   flashAge+=step;landWait-=step;
+  if(g.weapon==RivetSlot&&g.serial>0&&g.phase>=rivetFireTime&&g.phase<rivetFireTime+step&&sound)playClip(HammerDrive,.39f);
   if(serial!=g.serial&&g.weapon==Cards&&sound)playClip(CardCut,.72f);
   if(swing!=g.swing){
    flashAge=0;resetHit();hammerImpact=g.weapon==Hammer;
@@ -508,8 +546,16 @@ static void tickFrame(float elapsed){
    if(sound)playClip(Landing,.23f);landWait=.12f;
   }
   rig.step(step);worldUploadNeeded=true;
-  if(g.mode==6){openArbiter();checkpoint();}
+  if(g.mode==6){checkpoint();irisCut(openArbiter,.16f);break;}
   if(g.mode==5){show(Screen::Promotion);checkpoint();}
+  if(g.mode==7){
+   unlockAward(FinalCrown);
+   if(runDifficulty>0)unlockAward(Ascendant);
+   if(court.hits==0)unlockAward(FlawlessCourt);
+   if(mint.brass>=mintPayout*finalFloor)unlockAward(MasterMinter);
+   if(runDifficulty==profile.highestDifficulty&&runDifficulty<maximumDifficulty)++profile.highestDifficulty;
+   show(Screen::Victory,1);checkpoint(true);
+  }
   if(g.mode==2){show(Screen::Upgrade);checkpoint();}
   if(screen==Screen::Play&&(saveClock+=step)>=2.f)checkpoint();
   if(g.mode==3){saveProgress({});best=std::max(best,int(g.score));savePrefs();show(Screen::Over);}
@@ -746,6 +792,19 @@ static void worldActors(const mat4& vp){
   piece(actorSprites,base,eye,e.heading,int(e.kind),e.kind?PieceSize::Opponent:PieceSize::Pawn,side*(fall*1.35f+.035f*std::min(5.f,e.stun*glm::length(vec2(e.vx,e.vz)))),e.crack?16:14);
  }
  if(g.serial>0&&g.weapon==SpoolSlot&&phase<spoolCatch)drawSpool(m);
+ if(g.serial>0&&g.weapon==RivetSlot&&phase<.44f){
+  vec3 direction(g.dirX,0,g.dirZ),side(-g.dirZ,0,g.dirX);
+  vec3 grip=p+vec3(0,1.02f,0)+side*.32f+direction*.10f;
+  vec3 tip=grip+direction*.78f;
+  tube(m,grip,tip,.115f,.080f,8,.64f,8);
+  tube(m,tip-direction*.16f,tip+direction*.055f,.102f,.094f,8,.17f,8);
+  tube(m,grip+direction*.18f,grip+direction*.28f,.12f,.115f,8,1,6);
+  if(phase>=rivetFireTime&&phase<.29f){
+   float reach=.4f;
+   while(reach<rivetReach()&&dungeon.clear(g.x,g.z,g.x+g.dirX*(reach+.15f),g.z+g.dirZ*(reach+.15f),.03f))reach+=.15f;
+   tube(m,tip,grip+direction*std::max(.85f,reach),.023f,.009f,5,1,6);
+  }
+ }
  if(g.serial>0&&phase<.61f&&g.weapon<2){
   // Remap the original authored pose so its contact lands on the simulation hit tick.
   float t=phase<=.23f?4.34f+phase*(.94f/.23f):5.28f+(phase-.23f)*(.89f/.38f);
@@ -860,7 +919,10 @@ static void button(int id,float x,float y,float w,const char* name,bool primary=
  }
  label(x+(selector?25:9),y+7.5f,name,1,textInk);
  if(selector){
-  for(int i=0;i<starters();i++)rect(x+w-33+i*4,y+(i==starting?8:11),2,i==starting?7:4,textInk);
+  for(int i=0;i<weaponKinds;++i){
+   if(i==SpoolSlot&&!spoolUnlocked)continue;
+   rect(x+w-33+i*4,y+(i==starting?8:11),2,i==starting?7:4,textInk);
+  }
  }
  float cx=x+w-12+(pressed?1:0);
  if(screen==Screen::Settings&&settingsChoices(id)){
@@ -926,7 +988,10 @@ static void title(){
  label(x,y,"ROOKFALL",titleScale,black);
  rect(x,y+titleScale*7+5,w,2,red);float row=y+titleScale*7+15;
  label(x,row,savedRun.empty()?"STARTING WEAPON":"SAVED RUN",1,black);
- button(0,x,row+12,w,savedRun.empty()?names[starting]:"NEW RUN");button(1,x,row+44,w,savedRun.empty()?"ENTER DUNGEON":"CONTINUE",true);
+ bool tierPicker=savedRun.empty()&&profile.highestDifficulty>0;
+ button(0,x,row+12,w-(tierPicker?52:0),savedRun.empty()?names[starting]:"NEW RUN");
+ if(tierPicker){char tier[16];snprintf(tier,sizeof tier,"+%d",selectedDifficulty);button(titleButtons,x+w-48,row+12,48,tier);}
+ button(1,x,row+44,w,savedRun.empty()?"ENTER DUNGEON":"CONTINUE",true);
  float half=(w-4)*.5f;
  button(2,x,row+75,half,"SETTINGS");
  button(3,x+half+4,row+75,half,"WORKSHOP");
@@ -981,7 +1046,7 @@ static void settingsDropdown(float x,float anchor,float width){
 static void panel(){
  float ph=screen==Screen::Paused?177.f:screen==Screen::Settings?71.f+settingsStep*settingsBack:(screen==Screen::Workshop||screen==Screen::Awards)?248.f:screen==Screen::Upgrade?191.f:158.f;float w=std::min(224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
  rect(x-3,y-3,w+6,ph+6,red);rect(x-1,y-1,w+2,ph+2,black);rect(x,y,w,ph,paper);
- const char* title=screen==Screen::Workshop?"WORKSHOP":screen==Screen::Awards?"ACHIEVEMENTS":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"ROYAL RELICS":screen==Screen::Upgrade?"UPGRADE":screen==Screen::Paused?"PAUSED":"RUN OVER";
+ const char* title=screen==Screen::Workshop?"WORKSHOP":screen==Screen::Awards?"ACHIEVEMENTS":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"ROYAL RELICS":screen==Screen::Upgrade?"UPGRADE":screen==Screen::Paused?"PAUSED":screen==Screen::Victory?"VICTORY":"RUN OVER";
  label(x+10,y+11,title,2.4f,black);rect(x+10,y+34,w-20,1,black);
  char s[64];
  if(screen==Screen::Workshop){
@@ -1035,6 +1100,13 @@ static void panel(){
    }else snprintf(s,sizeof s,"REDRAW / 4 BRASS    BANK %d",profile.brass);
    button(3,x+8,y+151,w-16,s);
   }
+ }else if(screen==Screen::Victory){
+  snprintf(s,sizeof s,"FINAL FLOOR CLEARED / +%d BRASS",finalFloorBrass);
+  label(x+10,y+47,s,.84f,black);
+  snprintf(s,sizeof s,"HIGHEST DIFFICULTY / +%d",profile.highestDifficulty);
+  label(x+10,y+62,s,.84f,red);
+  button(0,x+10,y+76,w-20,"CONTINUE ENDLESS");
+  button(1,x+10,y+110,w-20,"END RUN",true);
  }else if(screen==Screen::Paused){
   float half=(w-24)*.5f;
   button(0,x+10,y+43,w-20,"RESUME",true);
@@ -1111,7 +1183,8 @@ static void hud(){
  char objective[64];
  if(court.defeated)snprintf(objective,sizeof objective,"TAKE THE CROWN");
  else if(court.summoned)snprintf(objective,sizeof objective,"%s",court.bossName());
- else snprintf(objective,sizeof objective,"F%d  SEALS %d/%d",court.floor,court.seals,court.quota());
+ else if(court.floor>finalFloor)snprintf(objective,sizeof objective,"ENDLESS F%d  SEALS %d/%d",court.floor,court.seals,court.quota());
+ else snprintf(objective,sizeof objective,"F%d/%d  SEALS %d/%d",court.floor,finalFloor,court.seals,court.quota());
  float ow=strlen(objective)*6+10;
  rect((uw-ow)/2,bottom-19,ow,14,black);label((uw-ow)/2+5,bottom-16,objective,1,paper);
  if(sealPulse>0){
@@ -1226,13 +1299,17 @@ static void render(){
    worldUploadNeeded=false;
   }
   if(screen==Screen::Play)impact(vp);
-  hud();
+  if(screen!=Screen::Victory)hud();
  }else if(screen==Screen::Title)title();else if(screen!=Screen::Workshop)mast();
  if(screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Selfie&&screen!=Screen::Puzzle)panel();
- if(screen==Screen::Puzzle)irisOpen({uw*.5f,uh*.5f},arbiter.boardAge/.34f);
+ if(screen==Screen::Puzzle&&irisDuration==0)irisOpen({uw*.5f,uh*.5f},arbiter.boardAge/.34f);
  else if(screen==Screen::Play&&runIris)irisOpen({uw*.5f,uh*.60f},screenAge/.41f);
  else if(screen==Screen::Upgrade||screen==Screen::Promotion)cutToCards(screenAge);
  if(brassPartyAge>=0)brassParty();else achievementToast();
+ if(irisDuration>0){
+  float aperture=std::abs(irisElapsed/irisDuration-1.f);
+  irisOpen({uw*.5f,uh*.5f},aperture);
+ }
  glDisable(GL_DEPTH_TEST);
  mat4 ortho=glm::ortho(0.f,uw,uh,0.f);
  if(screen==Screen::Title){

@@ -3,6 +3,7 @@
 // One layer of flat ink over the feed. Keep the centre readable first.
 static void irisOpen(vec2 center,float progress){
  if(progress>=1.f)return;
+ if(progress<=0.f){rect(0,0,uw,uh,black);return;}
  const auto& circle=unitCircle(40);
  float reach=glm::length(vec2(std::max(center.x,uw-center.x),std::max(center.y,uh-center.y)));
  float radius=(reach+3.f)*(1.f-(1.f-progress)*(1.f-progress)*(1.f-progress));
