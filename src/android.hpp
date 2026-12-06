@@ -20,7 +20,21 @@ unsigned runSeed(){return unsigned(std::chrono::steady_clock::now().time_since_e
 void savePrefs(){std::ofstream f(mobilePath("settings"));f<<accent<<' '<<sound<<' '<<best<<' '<<ditherIndex<<' '<<perf.enabled<<' '<<soundtrack;}
 static AAsset* trackAssets[soundtrackCount]{};
 static MusicBytes trackBytes[soundtrackCount]{};
-static MusicBytes musicBytes(int track){return trackBytes[track];}
+static MusicBytes musicBytes(int track){return track==lineTrack?lineMusicBytes():trackBytes[track];}
+static void chooseLineMusic(){
+ JavaVM* vm=activity->activity->vm;JNIEnv* env=nullptr;
+ bool attached=vm->GetEnv(reinterpret_cast<void**>(&env),JNI_VERSION_1_6)!=JNI_OK;
+ if(attached&&vm->AttachCurrentThread(&env,nullptr)!=JNI_OK)return;
+ jobject owner=activity->activity->clazz;
+ jclass klass=env->GetObjectClass(owner);
+ if(klass){
+  jmethodID method=env->GetMethodID(klass,"importLineMusic","()V");
+  if(method)env->CallVoidMethod(owner,method);
+  env->DeleteLocalRef(klass);
+ }
+ if(env->ExceptionCheck())env->ExceptionClear();
+ if(attached)vm->DetachCurrentThread();
+}
 static void openTrackAssets(AAssetManager* manager){
  if(!manager)return;
  for(int i=1;i<soundtrackCount;i++){
@@ -140,7 +154,7 @@ static void command(android_app*,int32_t cmd){
  switch(cmd){
  case APP_CMD_INIT_WINDOW:
   if(activity->window&&!attachWindow()){__android_log_print(ANDROID_LOG_ERROR,"Rookfall","EGL initialization failed: %x",eglGetError());releaseWindow();ANativeActivity_finish(activity->activity);}break;
- case APP_CMD_GAINED_FOCUS:focusedActivity=renderRequested=true;bottomInsetPx=systemBottom();refreshSoundtrack();break;
+ case APP_CMD_GAINED_FOCUS:focusedActivity=renderRequested=true;bottomInsetPx=systemBottom();loadLineMusic(mobilePath(lineMusicFile));refreshSoundtrack();break;
  case APP_CMD_CONTENT_RECT_CHANGED:renderRequested=true;bottomInsetPx=systemBottom();break;
  case APP_CMD_LOST_FOCUS:case APP_CMD_PAUSE:focusedActivity=false;mobilePause();break;
  case APP_CMD_TERM_WINDOW:mobilePause();releaseWindow();break;

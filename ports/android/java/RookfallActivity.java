@@ -12,11 +12,14 @@ import android.widget.Toast;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 
 public final class RookfallActivity extends NativeActivity {
-    private static final int EXPORT_PHOTO = 41;
+    private static final int EXPORT_PHOTO = 41, IMPORT_LINE_MUSIC = 42;
+    private static final int LINE_MUSIC_LIMIT = 12 * 1024 * 1024;
     private File pending;
 
     // Called on the native game thread after the shutter has rendered a clean frame.
@@ -67,6 +70,42 @@ public final class RookfallActivity extends NativeActivity {
         }
     }
 
+    public void importLineMusic() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE).setType("audio/mpeg");
+        runOnUiThread(() -> {
+            try { startActivityForResult(pick, IMPORT_LINE_MUSIC); }
+            catch (RuntimeException e) { toast("Could not open the file picker"); }
+        });
+    }
+
+    private void saveLineMusic(Uri source) {
+        File temporary = null;
+        File track = new File(getFilesDir(), "adventurelinemusic.mp3");
+        try {
+            temporary = File.createTempFile("line-music-", ".mp3", getFilesDir());
+            try (InputStream in = getContentResolver().openInputStream(source);
+                 OutputStream out = new FileOutputStream(temporary)) {
+                if (in == null) throw new IOException("Unable to read music");
+                byte[] buffer = new byte[16384];
+                int total = 0;
+                for (int count; (count = in.read(buffer)) != -1;) {
+                    total += count;
+                    if (total > LINE_MUSIC_LIMIT) throw new IOException("Music file too large");
+                    out.write(buffer, 0, count);
+                }
+                if (total == 0) throw new IOException("Empty music file");
+            }
+            Files.move(temporary.toPath(), track.toPath(),
+                       StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            toast("Line music saved");
+        } catch (IOException | RuntimeException e) {
+            toast("Could not import line music");
+        } finally {
+            if (temporary != null) temporary.delete();
+        }
+    }
+
     private synchronized void discardPending() {
         if (pending != null) pending.delete();
         pending = null;
@@ -84,6 +123,10 @@ public final class RookfallActivity extends NativeActivity {
     }
     @Override protected synchronized void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == IMPORT_LINE_MUSIC) {
+            if (result == RESULT_OK && data != null && data.getData() != null) saveLineMusic(data.getData());
+            return;
+        }
         if (request != EXPORT_PHOTO || pending == null) return;
         try {
             if (result != RESULT_OK || data == null || data.getData() == null) return;

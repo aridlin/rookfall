@@ -49,12 +49,13 @@ EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume),{
   }else player.volume=volume;
   player.rookfallVolume=volume;
  }
- if(file!==Module.trackFile){
-  Module.trackFile=file;
+ const source=file==='@line'?Module.lineMusicUrl:file;
+ if(source!==Module.trackFile){
+  Module.trackFile=source;
   player.pause();
-  if(file){
+  if(source){
    const base=document.querySelector('script[src$="rook-runtime.js"]').src;
-   player.src=new URL(file,base).href;
+   player.src=new URL(source,base).href;
   }else{player.removeAttribute("src");player.load();}
  }
  if(playing&&player.paused)player.play().catch(()=>{});
@@ -62,8 +63,42 @@ EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume),{
 });
 static void setSoundtrack(int track,bool playing){
  if(playing)webWake();
- webSoundtrack(soundtracks[track].file,playing,soundtrackGain);
+ webSoundtrack(track==lineTrack?"@line":soundtracks[track].file,playing,soundtrackGain);
 }
+EM_JS(void,webLineMusic,(int choose,int limit),{
+ const apply=file=>{
+  if(!file||!file.size||file.size>limit)return;
+  if(Module.lineMusicUrl)URL.revokeObjectURL(Module.lineMusicUrl);
+  Module.lineMusicUrl=URL.createObjectURL(file);
+  _gameWake();
+ };
+ const open=()=>new Promise((resolve,reject)=>{
+  const request=indexedDB.open('rookfall-line-music',1);
+  request.onupgradeneeded=()=>request.result.createObjectStore('audio');
+  request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+ });
+ if(!choose){
+  open().then(db=>{
+   const read=db.transaction('audio').objectStore('audio').get('line');
+   read.onsuccess=()=>{if(!Module.lineMusicUrl)apply(read.result);db.close();};
+   read.onerror=()=>db.close();
+  }).catch(()=>{});
+  return;
+ }
+ const input=document.createElement('input');input.type='file';input.accept='audio/mpeg,.mp3';
+ input.onchange=()=>{
+  const file=input.files[0];
+  if(!file||!file.size||file.size>limit)return;
+  apply(file);
+  open().then(db=>{
+   const write=db.transaction('audio','readwrite');write.objectStore('audio').put(file,'line');
+   write.oncomplete=write.onerror=()=>db.close();
+  }).catch(()=>{});
+ };
+ input.click();
+});
+static bool lineMusicAvailable(){return EM_ASM_INT({return !!Module.lineMusicUrl;});}
+static void chooseLineMusic(){webLineMusic(1,lineMusicLimit);}
 EM_JS(int,readPref,(int n),{try{return Number(localStorage.getItem('rookfall.cpp.'+n)?? (n===1?1:n===5?-1:0))|0;}catch(e){return n===1?1:n===5?-1:0;}});
 EM_JS(void,writePref,(int n,int value),{try{localStorage.setItem('rookfall.cpp.'+n,value);}catch(e){}});
 void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);}
@@ -205,7 +240,7 @@ int main(){
  emscripten_set_webglcontextlost_callback("#canvas",nullptr,false,loseWebContext);
  emscripten_set_webglcontextrestored_callback("#canvas",nullptr,false,restoreWebContext);
  accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;soundtrack=loadSoundtrack(readPref(5));int di=readPref(3);if(di>=1&&di<=6)ditherIndex=di-1;
- touch=EM_ASM_INT({return navigator.maxTouchPoints>0;});initGame();loadSlot();bindInput();fw=0;
+ touch=EM_ASM_INT({return navigator.maxTouchPoints>0;});initGame();loadSlot();bindInput();webLineMusic(0,lineMusicLimit);fw=0;
  emscripten_request_animation_frame_loop(frameWeb,nullptr);return 0;
 }
 #elif defined(__ANDROID__)
@@ -223,6 +258,7 @@ extern const unsigned char rook_music_lofi[],rook_music_rush[],rook_music_breakc
 extern const int rook_music_lofi_size,rook_music_rush_size,rook_music_breakcore_size,rook_music_jazz_size;
 }
 static MusicBytes musicBytes(int track){
+ if(track==lineTrack)return lineMusicBytes();
  const MusicBytes sources[]={
   {},{rook_music_lofi,rook_music_lofi_size},{rook_music_rush,rook_music_rush_size},
   {rook_music_breakcore,rook_music_breakcore_size},{rook_music_jazz,rook_music_jazz_size},
@@ -289,6 +325,20 @@ static std::string prefs(){
  std::string path=std::string(dir)+"settings";SDL_free(dir);return path;
 }
 static std::filesystem::path slotPath(){auto f=prefs();if(f.empty())return {};return std::filesystem::u8path(f).parent_path()/"run.rf";}
+static std::filesystem::path lineMusicPath(){
+ auto file=slotPath();return file.empty()?file:file.parent_path()/lineMusicFile;
+}
+static void chooseLineMusic(){
+ auto folder=lineMusicPath().parent_path().generic_u8string();
+ if(folder.empty())return;
+ std::string url=folder.front()=='/'?"file://":"file:///";
+ for(unsigned char c:folder){
+  constexpr char hex[]="0123456789ABCDEF";
+  if(std::isalnum(c)||c=='/'||c==':'||c=='-'||c=='_'||c=='.')url+=c;
+  else{url+='%';url+=hex[c>>4];url+=hex[c&15];}
+ }
+ SDL_OpenURL(url.c_str());
+}
 void savePrefs(){
  if(FILE* f=fopen(prefs().c_str(),"w")){
   fprintf(f,"%d %d %d %d %d %d %d %d\n",accent,sound,best,ditherIndex,perf.enabled,soundtrack,frameSync,borderless);
@@ -397,7 +447,7 @@ int main(int argc,char** argv){
  if(!loadGL()){SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Rookfall","OpenGL 3.3 is required.",win);return 1;}
 #endif
  setWindowIcon(win);
- initGame();loadSlot();touch=SDL_GetNumTouchDevices()>0;
+ initGame();loadSlot();loadLineMusic(lineMusicPath());touch=SDL_GetNumTouchDevices()>0;
  const double frequency=SDL_GetPerformanceFrequency();
  auto presentInterval=[&]{
   SDL_DisplayMode mode{};
@@ -428,7 +478,7 @@ int main(int argc,char** argv){
     renderRequested=true;
     if(e.window.event==SDL_WINDOWEVENT_DISPLAY_CHANGED)interval=presentInterval();
     if(e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){fingers.clear();hasPrimaryFinger=false;clearInput();pauseRun();refreshSoundtrack(false);}
-    if(e.window.event==SDL_WINDOWEVENT_FOCUS_GAINED)refreshSoundtrack();
+    if(e.window.event==SDL_WINDOWEVENT_FOCUS_GAINED){loadLineMusic(lineMusicPath());refreshSoundtrack();}
    }
    if(e.type==SDL_KEYDOWN||e.type==SDL_KEYUP){
     int sym=e.key.keysym.sym,k=-1;

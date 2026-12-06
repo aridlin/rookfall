@@ -17,6 +17,8 @@ static void requestQuit();
 void audioWake();
 void playClip(int id,float gain);
 static void setSoundtrack(int track,bool playing);
+static bool lineMusicAvailable();
+static void chooseLineMusic();
 #include "soundtrack.hpp"
 void savePrefs();
 extern "C" unsigned runSeed();
@@ -42,6 +44,7 @@ static float shutterAge=5.f,checkAge=5.f;
 static int starting=0,accent=0,best=0,focused=1;
 static bool sound=true,touch=false,previewSoundtrack=false;
 static int soundtrack=defaultSoundtrack;
+static bool lineMusicActive=false;
 static float screenAge=0,brassPulse=0,shopPulse=0;
 static float cardCueWait=0,brassPartyAge=-1;
 static constexpr uint32_t brassPartySeen=1u<<31;
@@ -96,11 +99,14 @@ static void clearInput(){renderRequested=true;hovered=pointerPress=keyPress=-1;s
 static void refreshSoundtrack(bool focusedWindow=true){
  bool playing=screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Upgrade||
               screen==Screen::Promotion||(screen==Screen::Settings&&previewSoundtrack);
- setSoundtrack(soundtrack,focusedWindow&&sound&&playing&&soundtrack>0);
+ bool lineScreen=screen==Screen::Play||screen==Screen::Paused;
+ int track=lineScreen&&lineMusicActive&&soundtrack>0&&lineMusicAvailable()?lineTrack:soundtrack;
+ setSoundtrack(track,focusedWindow&&sound&&playing&&track>0);
 }
 static void show(Screen next,int focus=0){
  worldUploadNeeded=true;screen=next;screenAge=0;shopPulse=redrawPulse=0;focused=focus;
  settingsList=-1;previewSoundtrack=false;buttons.clear();clearInput();accumulator=0;
+ if(next!=Screen::Play&&next!=Screen::Paused)lineMusicActive=false;
  refreshSoundtrack();
 }
 static Bytes savedRun;
@@ -221,7 +227,7 @@ static void castle(vec2 direction){
 static int settingsChoices(int id){
  if(id==0)return accentCount;
  if(id==2)return std::size(ditherCells);
- if(id==4)return soundtrackCount;
+ if(id==4)return soundtrackCount+1;
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
  if(id==5||id==6)return 2;
 #endif
@@ -250,6 +256,7 @@ static void chooseSettingsValue(int choice){
  bool changed=choice!=settingsValue(id);
  closeSettingsList();
  if(id==4){
+  if(choice==soundtrackCount){chooseLineMusic();return;}
   soundtrack=choice;previewSoundtrack=true;refreshSoundtrack();
   if(changed)savePrefs();
   return;
@@ -690,7 +697,12 @@ static void worldActors(const mat4& vp){
  auto &m=actorsMesh;m.clear();actorSprites.clear();vec3 eye=rig.lens(),p(g.x,0,g.z);
  float phase=g.phase,load=g.serial>0&&phase<.23f?sinf(Pi*phase/.23f):0;
  const ViewVolume view(vp);
- if(screen==Screen::Play){updateLootGuide(vp);drawLootGuide(m,view);}
+ if(screen==Screen::Play){
+  updateLootGuide(vp);
+  bool active=lootGuide.age>=guideLineDelay;
+  if(active!=lineMusicActive){lineMusicActive=active;refreshSoundtrack();}
+  drawLootGuide(m,view);
+ }
  royalBoard(m);drawLoot(m,view);
  if(view.containsSphere({mintCenter.x,.4f,mintCenter.y},2.4f))drawMint(m);
  contact(m,p+vec3(0,.01,0),.55f);
@@ -948,7 +960,12 @@ static void settingsDropdown(float x,float anchor,float width){
   switch(settingsList){
   case 0:text=accents[i].name;break;
   case 2:snprintf(pixels,sizeof pixels,"%d PX",ditherCells[i]);text=pixels;break;
-  case 4:text=soundtracks[i].title;break;
+  case 4:
+#if defined(__EMSCRIPTEN__) || defined(__ANDROID__)
+   text=i==soundtrackCount?"IMPORT LINE MUSIC":soundtracks[i].title;break;
+#else
+   text=i==soundtrackCount?"OPEN LINE MUSIC FOLDER":soundtracks[i].title;break;
+#endif
   case 5:text=i?"UNCAPPED":"SYNC";break;
   case 6:text=i?"WINDOWED":"BORDERLESS FULLSCREEN";break;
   }

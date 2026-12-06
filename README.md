@@ -41,7 +41,7 @@ The ceiling camera also carries a **selfie stick**. Press C during a run or choo
 
 Level 3 Throwing Cards and Marked Cards unlock **Bank Shot**. The first wall rebound marks a card with an accent corner. It hits harder and can hit a piece it already passed through.
 
-Choose lo-fi, The Rush, breakcore, jazz, or Off under Music in Settings. Breakcore is the default. Selecting a track plays it immediately so you can audition it. The standalone downloads include all four tracks for offline play. The browser loads just the selected track. [Track credits and licenses](public/CREDITS.txt)
+Choose lo-fi, The Rush, breakcore, jazz, or Off under Music in Settings. Breakcore is the default. Selecting a track plays it immediately so you can audition it. The standalone downloads include all four tracks for offline play. The browser loads just the selected track. To use a personal MP3 for the Adventure Line, open **Settings → Music → Import Line Music** in the browser or Android app. On desktop choose **Open Line Music Folder** and put the file there as `adventurelinemusic.mp3`. Replacing an imported track on desktop or Android takes effect after a restart. The line track loops while the route is active. [Track credits and licenses](public/CREDITS.txt)
 
 The browser checks for a new build while on the title screen. Standalone desktop builds check for signed updates at launch and replace the executable for the next launch when its folder is writable. Linux updates use system curl and OpenSSL. Set `ROOKFALL_DISABLE_UPDATES=1` to skip desktop update checks. Android checks at launch and offers the APK download for installation through Android.
 
