@@ -2,7 +2,7 @@
 
 A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile chess pieces. Start with a pneumatic hammer, steel chair, throwing cards, or a rivet gun. Break the Iron King’s formation, take his crown, and descend. On the next floor the Glass Regent cuts files across the board and commits to a sweeping slide.
 
-**[Play in your browser](https://aridlin.pl/rookfall/)** · **[Linux executable](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Linux-x64)** · **[Windows EXE](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Windows-x64.exe)** · **[Android APK](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Android.apk)** · **[Watch the gameplay demo with sound](media/demo.mp4)** · **[Watch the 0.9.9 trailer](https://github.com/aridlin/rookfall/releases/download/v0.9.9/rookfall-099-trailer.mp4)**
+**[Play in your browser](https://aridlin.pl/rookfall/)** · **[Linux executable](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Linux-x64)** · **[Windows EXE](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Windows-x64.exe)** · **[Android APK](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Android.apk)** · **[Watch the gameplay demo with sound](media/demo.mp4)** · **[Watch multiplayer gameplay](https://github.com/aridlin/rookfall/releases/download/v0.10.0/rookfall-multiplayer-preview.mp4)**
 
 [![Gameplay from the current demo showing the Iron King encounter](media/iron-king.png)](media/demo.mp4)
 
@@ -19,7 +19,7 @@ A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile che
 
 [![The expanded workshop](media/workshop-gear.png)](media/demo.mp4) · [Achievement log](media/achievements.png) · [Adventure Line](media/adventure-line.png) · [Pomeranian fetching a seal](media/pomeranian.png) · [KuKirin](media/kukirin.png)
 
-[Unlockable skins](media/skins.png) · [Dark Mode](media/dark-mode.png) · [Sandbox mod menu](media/sandbox.png)
+[Weapon model gallery](https://github.com/aridlin/rookfall/releases/download/v0.10.0/rookfall-weapon-skins.png) · [Unlockable skins](media/skins.png) · [Dark Mode](media/dark-mode.png) · [Sandbox mod menu](media/sandbox.png)
 
 [Relic Counter](media/relic-counter.png) · [Accessibility mode](media/accessibility.png) · [Hallway camera](media/hallway-camera.png) · [Spider leg in frame](media/spider-feed.png) · [Workshop in portrait](media/workshop-portrait.png)
 
@@ -98,7 +98,7 @@ The Linux download embeds SDL and uses glibc 2.29 or newer and the system's Open
 
 Buy **Brass Rating** in the Workshop for 36 Brass to see contextual ratings in solo upgrade drafts. It weighs recent health loss, healing, crowd pressure, and build synergies separately from rarity.
 
-## Multiplayer preview
+## Multiplayer
 
 - **Dungeon Co-op** gives two players a shared health bar, loot, and level-up decisions. Both can collect drops and fight. Stay together to keep both pieces on the spider's feed. Co-op runs preserve your solo campaign.
 - **Piece Duel** is first to three rounds. Choose Pawn, Bishop, Pin Bishop, Sentry, Hopper, or Iron King. Space triggers the dungeon enemy’s own attack. Watch the wind-up, marked path, and recovery.
@@ -115,11 +115,11 @@ Build the web runtime with `./build.sh web`, then run:
 python3 ports/rooms/serve.py --cloud-dir /path/to/private/rookfall-saves
 ```
 
-Open `http://127.0.0.1:8765/` in a browser. In **Multiplayer → Online Rooms**, select a mode to get a six-digit code. Enter it in **Join by Code** on the other client. Browser, Linux, Windows, and Android use the same room relay.
+Open `http://127.0.0.1:8765/` in a browser. In **Multiplayer → Online Rooms**, select a mode to get a six-digit code. Enter it in **Join by Code** on the other client. Browser, Linux, Windows, and Android use the same room relay. The downloads use the public Rookfall service by default.
 
 Desktop builds use the `ROOKFALL_SERVER` environment variable to override the service address. Use `http://127.0.0.1:8765/` for a loopback test. Android uses the `rookfall_server` launch intent extra for an alternate HTTPS address. Linux uses the system libcurl runtime for cloud features.
 
-For a remote deployment, use an HTTPS reverse proxy and keep the cloud slot directory on persistent storage outside the web root. The room relay and cloud saves use the same origin. The standalone Python server is intended for development and private testing.
+To self-host, use HTTPS and keep the cloud slot directory on persistent storage outside the web root. On Apache with PHP, route `room-relay`, `cloud-slot`, and `cloud-save` to `ports/rooms/apache-service.php`. Set `ROOKFALL_DATA_DIR` to a private, PHP-writable directory. The room relay and cloud saves use the same origin. The standalone Python server is intended for development and private testing.
 
 In **Settings → Cloud Save**, create a cloud slot after starting a solo run. Copy the private recovery key to link that slot on another device. Linked devices upload changes automatically. If two devices change the same slot, the older revision is rejected. Restoring from the cloud first saves a local backup. Keep the server data directory and recovery key to retain access.
 

@@ -1,0 +1,277 @@
+<?php
+declare(strict_types=1);
+
+// Apache/PHP adapter for the same wire format as the development service.
+// Install in a versioned directory under public_html/rookfall and route
+// room-relay, cloud-slot, and cloud-save to this file.
+const PROTOCOL = 3;
+const ROOM_LIMIT = 24576;
+const CLOUD_LIMIT = 143360;
+
+final class RequestError extends RuntimeException {}
+
+function reject(int $status): void {
+    throw new RequestError('', $status);
+}
+
+function token(int $length): string {
+    return rtrim(strtr(base64_encode(random_bytes($length)), '+/', '-_'), '=');
+}
+
+function integer(string $value): int {
+    if (!preg_match('/\A-?[0-9]{1,10}\z/', $value)) reject(400);
+    return (int)$value;
+}
+
+function fields(string $line): array {
+    $line = trim($line);
+    return $line === '' ? [] : preg_split('/[ \t]+/', $line);
+}
+
+function state(string $path, callable $change, bool $readOnly = false) {
+    $lock = fopen($path . '.lock', 'c');
+    if ($lock === false || !flock($lock, $readOnly ? LOCK_SH : LOCK_EX)) reject(503);
+    try {
+        $current = is_file($path) ? json_decode(file_get_contents($path), true, 32, JSON_THROW_ON_ERROR) : [];
+        $result = $change($current);
+        if (!$readOnly) {
+            $temporary = tempnam(dirname($path), '.rook-');
+            if ($temporary === false) reject(503);
+            try {
+                if (file_put_contents($temporary, json_encode($current, JSON_THROW_ON_ERROR)) === false ||
+                    !rename($temporary, $path)) reject(503);
+            } finally {
+                if (is_file($temporary)) unlink($temporary);
+            }
+        }
+        return $result;
+    } finally {
+        fclose($lock);
+    }
+}
+
+function rate(string $root, string $kind, int $limit, int $period): void {
+    $key = hash('sha256', $_SERVER['REMOTE_ADDR'] ?? 'unknown');
+    state($root . '/rate-' . $kind . '-' . $key[0] . '.json',
+        function (array &$accounts) use ($key, $limit, $period): void {
+            $earliest = time() - $period;
+            foreach ($accounts as $id => $history) {
+                $accounts[$id] = array_values(array_filter($history, static fn($at) => $at > $earliest));
+                if (!$accounts[$id]) unset($accounts[$id]);
+            }
+            $history = $accounts[$key] ?? [];
+            if (count($history) >= $limit) reject(429);
+            $history[] = time();
+            $accounts[$key] = $history;
+        });
+}
+
+function roomPath(string $root, int $code): string {
+    return $root . '/room-' . ($code % 32) . '.json';
+}
+
+function pruneRooms(array &$rooms, int $now): void {
+    foreach ($rooms as $code => $room) {
+        if ($room['guest'] === '' ? $now - $room['created'] > 180 : $now - min($room['seen']) > 18) {
+            unset($rooms[$code]);
+        }
+    }
+}
+
+function replyRoom(array $room, int $code, int $seat): string {
+    return implode(' ', [
+        $room['guest'] === '' ? 'W' : 'P', $code,
+        $seat === 0 ? $room['host'] : $room['guest'], $room['mode'], $room['seed']
+    ]);
+}
+
+function validAction(array $parts): bool {
+    if (count($parts) !== 3) return false;
+    [$op, $code, $value] = $parts;
+    switch ($op) {
+        case 1: return $code >= 0 && $code <= 22 && $value >= 0 && $value <= 3;
+        case 2: return $code >= 0 && $code < 184 && $value === 0;
+        case 3: case 5: case 6: return abs($code) <= 100 && abs($value) <= 100;
+        default: return $op === 4 && $code === 0 && $value === 0;
+    }
+}
+
+function relay(string $root, string $body): string {
+    $lines = preg_split('/\r?\n/', rtrim($body, "\r\n"));
+    if (!$lines || count($lines) > 85) reject(400);
+    $head = fields(array_shift($lines));
+    if (count($head) < 3 || $head[0] !== (string)PROTOCOL) reject(412);
+    $operation = $head[1];
+    $number = integer($head[2]);
+    $now = time();
+    if ($operation === 'H') {
+        if (count($head) !== 3 || $lines || $number < 0 || $number > 2) reject(400);
+        rate($root, 'rooms', 16, 45);
+        for ($attempt = 0; $attempt < 8; ++$attempt) {
+            $code = random_int(100000, 999999);
+            $result = state(roomPath($root, $code), function (array &$rooms) use ($code, $number, $now): string {
+                pruneRooms($rooms, $now);
+                if (isset($rooms[$code]) || count($rooms) >= 12) return '';
+                $room = ['mode'=>$number, 'seed'=>random_int(0,4294967295), 'host'=>token(24),
+                    'guest'=>'', 'created'=>$now, 'seen'=>[$now,$now], 'frames'=>[], 'inputs'=>[]];
+                $rooms[$code] = $room;
+                return replyRoom($room, $code, 0);
+            });
+            if ($result !== '') return $result;
+        }
+        reject(503);
+    }
+    if ($number < 100000 || $number > 999999) reject(404);
+    if ($operation === 'J' && count($head) === 3 && !$lines) rate($root, 'rooms', 16, 45);
+    return state(roomPath($root, $number), function (array &$rooms) use ($operation, $head, $number, $lines, $now): string {
+        pruneRooms($rooms, $now);
+        if (!isset($rooms[$number])) reject(404);
+        $room =& $rooms[$number];
+        if ($operation === 'J' && count($head) === 3 && !$lines) {
+            if ($room['guest'] !== '') reject(409);
+            $room['guest'] = token(24);
+            $room['seen'] = [$now,$now];
+            return replyRoom($room, $number, 1);
+        }
+        $access = $head[3] ?? '';
+        if ($access === '') reject(403);
+        if (hash_equals($room['host'], $access)) $seat = 0;
+        elseif ($room['guest'] !== '' && hash_equals($room['guest'], $access)) $seat = 1;
+        else reject(403);
+        if ($operation === 'L' && count($head) === 4 && !$lines) {
+            unset($rooms[$number]);
+            return 'OK';
+        }
+        if ($operation !== 'P' || count($head) !== 5) reject(400);
+        $sequence = integer($head[4]);
+        if ($sequence < 0) reject(400);
+        $room['seen'][$seat] = $now;
+        $first = replyRoom($room, $number, $seat);
+        if ($room['guest'] === '') return $first;
+        if ($seat === 0) {
+            $tail = end($room['frames']);
+            $last = $tail === false ? 0 : $tail[0];
+            foreach ($lines as $line) {
+                $events = array_map('integer', fields($line));
+                if (array_shift($events) !== ++$last || count($events) % 4 || count($events) > 120) reject(400);
+                for ($i=0; $i<count($events); $i+=4) {
+                    if (($events[$i] !== 0 && $events[$i] !== 1) || !validAction(array_slice($events,$i+1,3))) reject(400);
+                }
+                $room['frames'][] = [$last, $line];
+            }
+            $room['frames'] = array_slice($room['frames'], -150);
+            $out = [$first];
+            foreach ($room['inputs'] as $action) $out[] = 'A ' . $action;
+            $room['inputs'] = [];
+            return implode("\n", $out);
+        }
+        if ($room['frames'] && $sequence < $room['frames'][0][0] - 1) reject(409);
+        foreach ($lines as $line) {
+            if (!validAction(array_map('integer', fields($line)))) reject(400);
+            $room['inputs'][] = $line;
+        }
+        $room['inputs'] = array_slice($room['inputs'], -140);
+        $out = [$first];
+        foreach ($room['frames'] as [$frame,$line]) {
+            if ($frame > $sequence) $out[] = 'F ' . $line;
+        }
+        return implode("\n", $out);
+    });
+}
+
+function validatedSnapshot($snapshot): array {
+    if (!is_array($snapshot) || !is_string($snapshot['save'] ?? null) || !is_array($snapshot['prefs'] ?? null)) reject(400);
+    $hex = $snapshot['save'];
+    $prefs = $snapshot['prefs'];
+    if (count($prefs) !== 12 || array_keys($prefs) !== range(0,11) || strlen($hex) < 48 ||
+        strlen($hex) > 128000 || strlen($hex) % 2 || !ctype_xdigit($hex) || strtolower($hex) !== $hex) reject(400);
+    foreach ($prefs as $pref) {
+        if ($pref !== null && (!is_string($pref) || !preg_match('/\A-?[0-9]{1,10}\z/', $pref))) reject(400);
+    }
+    $raw = hex2bin($hex);
+    $header = unpack('Vversion/Vsize/Vhash', $raw);
+    $known = [0x31504652,0x32504652,0x33504652,0x34504652];
+    if ((!in_array($header['version'], $known, true) && ($header['version'] < 1 || $header['version'] > 99)) ||
+        $header['size'] !== strlen($raw) ||
+        $header['hash'] !== hexdec(hash('fnv1a32',substr($raw,12)))) reject(400);
+    return ['save'=>$hex,'prefs'=>$prefs];
+}
+
+function cloudSave(string $root, array $request): array {
+    $op = $request['op'] ?? '';
+    if ($op === 'create') {
+        rate($root, 'cloud', 5, 600);
+        $snapshot = validatedSnapshot($request['snapshot'] ?? null);
+        $space = disk_free_space($root);
+        if ($space !== false && $space < 67108864) reject(503);
+        $key = token(32);
+        state($root . '/cloud-' . hash('sha256',$key) . '.json',
+            function (array &$record) use ($snapshot): void {
+                $record = ['revision'=>1,'snapshot'=>$snapshot];
+            });
+        return ['token'=>$key,'revision'=>1];
+    }
+    $key = $request['token'] ?? '';
+    if (!is_string($key) || !preg_match('/\A[a-zA-Z0-9_-]{43}\z/',$key)) reject(404);
+    $path = $root . '/cloud-' . hash('sha256',$key) . '.json';
+    if (!is_file($path)) reject(404);
+    if ($op === 'load') return state($path, static fn(array &$record) => $record, true);
+    if ($op !== 'upload') reject(400);
+    return state($path, function (array &$record) use ($request): array {
+        if (($request['revision'] ?? null) !== $record['revision']) reject(409);
+        $record = ['revision'=>$record['revision']+1,'snapshot'=>validatedSnapshot($request['snapshot'] ?? null)];
+        return ['revision'=>$record['revision']];
+    });
+}
+
+function cloudWire(string $root, string $body): string {
+    $lines = preg_split('/\r?\n/',rtrim($body,"\r\n"));
+    $head = fields($lines[0] ?? '');
+    $action = $head[0] ?? '';
+    if (($action === 'C' && count($head) === 1) || ($action === 'U' && count($head) === 3)) {
+        if (count($lines) !== 3) reject(400);
+        $prefs = array_map(static fn(string $x) => $x === '-' ? null : $x, fields($lines[2]));
+        $request = ['op'=>$action==='C'?'create':'upload','snapshot'=>['save'=>$lines[1],'prefs'=>$prefs]];
+        if ($action === 'U') {$request['token']=$head[1];$request['revision']=integer($head[2]);}
+        $result = cloudSave($root,$request);
+        return (isset($result['token']) ? $result['token'].' ' : '') . $result['revision'];
+    }
+    if ($action !== 'R' || count($head) !== 2 || count($lines) !== 1) reject(400);
+    $result = cloudSave($root,['op'=>'load','token'=>$head[1]]);
+    $snapshot = $result['snapshot'];
+    return $result['revision']."\n".$snapshot['save']."\n".implode(' ',array_map(static fn($v)=>$v??'-',$snapshot['prefs']));
+}
+
+$route = basename(parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?? '');
+$json = $route === 'cloud-save';
+header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+header('Content-Type: '.($json ? 'application/json' : 'text/plain; charset=us-ascii'));
+try {
+    if (!in_array($route,['room-relay','cloud-save','cloud-slot'],true)) reject(404);
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {header('Allow: POST');reject(405);}
+    if ($json && strtolower(trim(explode(';',$_SERVER['CONTENT_TYPE'] ?? '')[0])) !== 'application/json') reject(415);
+    $limit = $route === 'room-relay' ? ROOM_LIMIT : CLOUD_LIMIT;
+    $body = file_get_contents('php://input',false,null,0,$limit+1);
+    if (!$body || strlen($body)>$limit) reject(413);
+    umask(0077);
+    $root = getenv('ROOKFALL_DATA_DIR') ?: dirname(__DIR__,3) . '/.rookfall-service-v3';
+    if (!is_dir($root) && !mkdir($root,0700,true) && !is_dir($root)) reject(503);
+    if ($route === 'room-relay') echo relay($root,$body);
+    elseif ($route === 'cloud-slot') echo cloudWire($root,$body);
+    else {
+        $request = json_decode($body,true,16,JSON_THROW_ON_ERROR);
+        if (!is_array($request)) reject(400);
+        echo json_encode(cloudSave($root,$request),JSON_THROW_ON_ERROR);
+    }
+} catch (RequestError $error) {
+    http_response_code($error->getCode());
+    if ($json) echo '{}';
+} catch (JsonException $error) {
+    http_response_code(400);
+    if ($json) echo '{}';
+} catch (Throwable $error) {
+    error_log('Rookfall service: ' . get_class($error));
+    http_response_code(503);
+    if ($json) echo '{}';
+}
