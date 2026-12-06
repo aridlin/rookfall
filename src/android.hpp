@@ -162,7 +162,35 @@ static void command(android_app*,int32_t cmd){
  case APP_CMD_SAVE_STATE:checkpoint();break;
  }
 }
+static int androidPadIds[]={-1,-1};
+static unsigned androidPadKeys[2]{},androidPadAxes[2]{};
+static int androidPadSlot(int id){
+ for(int i=0;i<2;++i)if(androidPadIds[i]==id)return i;
+ for(int i=0;i<2;++i)if(androidPadIds[i]<0){androidPadIds[i]=id;return i;}
+ return -1;
+}
 static int32_t androidInput(android_app*,AInputEvent* e){
+ int source=AInputEvent_getSource(e);
+ if((source&AINPUT_SOURCE_GAMEPAD)==AINPUT_SOURCE_GAMEPAD||
+    (source&AINPUT_SOURCE_JOYSTICK)==AINPUT_SOURCE_JOYSTICK){
+  int slot=androidPadSlot(AInputEvent_getDeviceId(e));
+  if(slot<0)return 0;
+  if(AInputEvent_getType(e)==AINPUT_EVENT_TYPE_MOTION){
+   float x=AMotionEvent_getAxisValue(e,AMOTION_EVENT_AXIS_X,0),y=AMotionEvent_getAxisValue(e,AMOTION_EVENT_AXIS_Y,0);
+   float hatX=AMotionEvent_getAxisValue(e,AMOTION_EVENT_AXIS_HAT_X,0),hatY=AMotionEvent_getAxisValue(e,AMOTION_EVENT_AXIS_HAT_Y,0);
+   androidPadAxes[slot]=(x<-.53f||hatX<-.5f?1u:0)|(x>.53f||hatX>.5f?2u:0)|(y<-.53f||hatY<-.5f?4u:0)|(y>.53f||hatY>.5f?8u:0);
+  }else if(AInputEvent_getType(e)==AINPUT_EVENT_TYPE_KEY){
+   constexpr int actions[]={AKEYCODE_DPAD_LEFT,AKEYCODE_DPAD_RIGHT,AKEYCODE_DPAD_UP,AKEYCODE_DPAD_DOWN,
+    AKEYCODE_BUTTON_A,AKEYCODE_BUTTON_B,AKEYCODE_BUTTON_X,AKEYCODE_BUTTON_Y,AKEYCODE_BUTTON_START};
+   auto* found=std::find(std::begin(actions),std::end(actions),AKeyEvent_getKeyCode(e));
+   if(found==std::end(actions))return 0;
+   unsigned bit=1u<<(found-actions);
+   if(AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN)androidPadKeys[slot]|=bit;
+   else androidPadKeys[slot]&=~bit;
+  }
+  updatePad(slot,androidPadAxes[slot]|androidPadKeys[slot],localPadInput);
+  return 1;
+ }
  if(AInputEvent_getType(e)==AINPUT_EVENT_TYPE_KEY&&AKeyEvent_getKeyCode(e)==AKEYCODE_BACK){
   if(AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_UP){if(screen==Screen::Title)requestQuit();else inputKey(5,true,false);}
   return 1;

@@ -211,7 +211,8 @@ async function capture(page, tmp) {
 
 async function main() {
   const files = { '/': ['index.html', 'text/html'], '/rook-runtime.js': ['rook-runtime.js', 'text/javascript'],
-    '/rook-runtime.wasm': ['rook-runtime.wasm', 'application/wasm'], '/icon.svg': ['icon.svg', 'image/svg+xml'] };
+    '/rook-runtime.wasm': ['rook-runtime.wasm', 'application/wasm'],
+    '/rooms.js': ['rooms.js', 'text/javascript'], '/cloud.js': ['cloud.js', 'text/javascript'], '/icon.svg': ['icon.svg', 'image/svg+xml'] };
   const server = http.createServer((req, res) => {
     const music = /^\/music-[a-z]+\.(ogg|mp3)$/.exec(req.url);
     const asset = files[req.url] || (music ? [req.url.slice(1), music[1] === 'ogg' ? 'audio/ogg' : 'audio/mpeg'] : null);

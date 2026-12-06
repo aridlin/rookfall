@@ -5,7 +5,7 @@ static constexpr unsigned lessonMask=SealLesson|DodgeLesson|FindLesson;
 static unsigned learnedCues=0;
 struct DodgeLessonState {bool tracking=false,escaped=false;int hits=0;};
 static DodgeLessonState dodgeLesson;
-static bool needsLesson(Lesson id){return !sandboxRun&&(learnedCues&id)==0;}
+static bool needsLesson(Lesson id){return !sandboxRun&&!coopActive&&(learnedCues&id)==0;}
 static void finishLesson(Lesson id){
  if(!needsLesson(id))return;
  learnedCues|=id;savePrefs();

@@ -21,6 +21,8 @@ static void stepCastle(float dt,float mx,float mz){
  if(castleTime<=0)return;
  float slice=std::min(dt,castleTime);
  float speed=(4.f+8.f*castleTime/castleDuration)*(hasRelic(LongStep)?1.33f:1.f);
- move(g.x,g.z,castleDirection.x*speed*slice,castleDirection.y*speed*slice,.35f);
+ vec2 travel=castleDirection*(speed*slice);
+ if(coopActive)travel=stayWithPartner({g.x,g.z},partner.position,travel);
+ move(g.x,g.z,travel.x,travel.y,.35f);
  castleTime-=slice;
 }

@@ -4,3 +4,5 @@
 /media/source-revision.txt
 /node_modules/
 /public/rook-runtime.*
+
+__pycache__/

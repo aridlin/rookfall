@@ -96,6 +96,29 @@ Native builds fetch checksum-pinned Opus, opusfile and libogg source archives on
 
 The Linux download embeds SDL and uses glibc 2.29 or newer and the system's OpenGL ES driver. Make it executable after downloading with `chmod +x Rookfall-Linux-x64`, then run `./Rookfall-Linux-x64`. To reproduce the standalone build, set `SDL2_SOURCE` to the extracted SDL2 2.32.10 source and run `ports/linux/build-standalone.sh` with CMake, Python 3, and the Linux display, audio, and GLES development headers. Use `--version` to identify a desktop build and `--licenses` to read its bundled third-party notices.
 
+## Multiplayer preview
+
+- **Dungeon Co-op** gives two players a shared health bar, loot, and level-up decisions. Both can collect drops and fight. Stay together to keep both pieces on the spider's feed. Co-op runs preserve your solo campaign.
+- **Piece Duel** is first to three rounds. Choose from six pieces with different attack patterns, then ready up. Watch the attack markings or dodge during a wind-up.
+- **Checker Siege** has two 3D boards. Build and improve six chess towers, then spend Marks to send Scout, Stack, or Crown checkers through the opposing defenses. Sends also raise recurring income. Choose **Split-screen Checker Siege** to play on one device.
+- The **Enemies** section of the Index animates enemy attacks and shows how to dodge or punish them.
+
+Use WASD and Space for P1. Use arrow keys and right Shift for P2 in local matches. In Piece Duel or Checker Siege, use Q/Enter for the secondary action, E/L to change piece or tower, and R/O to select checker type. On a standard controller, use the stick or D-pad to move, A for the primary action, B for the secondary action or Back, X to change piece or tower, Y to select checker type, and Start to pause or leave. In an online room, each player can use the P1 controls on their own device.
+
+### Run rooms and cloud saves
+
+Build the web runtime with `./build.sh web`, then run:
+
+```sh
+python3 ports/rooms/serve.py --cloud-dir /path/to/private/rookfall-saves
+```
+
+Open `http://127.0.0.1:8765/` in two browser profiles. In **Multiplayer → Online Rooms**, select a mode to get a six-digit code. Enter it in **Join by Code** in the other profile. This preview uses WebRTC and a shared fixed-tick simulation. Room codes work with the web preview. Native builds support local multiplayer and mapped controllers.
+
+For a remote deployment, use an HTTPS reverse proxy and keep the cloud slot directory outside the web root. Set `ROOKFALL_ICE_SERVERS` to an ICE server array with a TURN relay to cover connections where direct WebRTC fails. Keep the backend slot directory on persistent storage. The standalone Python server is intended for development and private testing.
+
+In browser **Settings → Cloud Save**, create a cloud slot after starting a solo run. Keep the private recovery key to link that slot on another browser. Linked devices upload changes automatically. If two devices change the same slot, the older revision is rejected. Restoring from the cloud first saves a local backup. Keep the server data directory and recovery key to retain access.
+
 ## Benchmark on Linux
 
 With EGL, GLES, SDL2, and the same C++ build prerequisites, compile the benchmark with `c++ -O2 -std=c++17 -Iinclude bench.cpp -lEGL -lGLESv2 -lSDL2 -o bench`. Run `./bench /dev/dri/card0 baseline.csv` for the seeded 720p campaign, or `./bench /dev/dri/card0 crowded.csv graph stress` for the 1080p crowded-room benchmark with the in-game graph. Set the DRM path to the device under test. Mesa software rendering can be exercised with `LIBGL_ALWAYS_SOFTWARE=1 ./bench surfaceless crowded.csv stress`. On multi-vendor GLVND systems, select the Mesa vendor JSON with `__EGL_VENDOR_LIBRARY_FILENAMES` and confirm that the benchmark prints llvmpipe.

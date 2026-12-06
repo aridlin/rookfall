@@ -1,0 +1,34 @@
+#pragma once
+
+// Standard D-pad/left-stick directions and south, east, west, north, start.
+static constexpr int padButtons=9;
+struct PadState { unsigned mask=0;std::array<int,padButtons> routed{}; };
+static PadState pads[2];
+
+static void updatePad(int slot,unsigned mask,void(*send)(int,int,int)){
+ if(slot<0||slot>=2)return;
+ auto& pad=pads[slot];
+ unsigned changed=pad.mask^mask;
+ pad.mask=mask;
+ const bool paired=pairedControls()&&!onlineMatch();
+ const bool arena=competitive(screen);
+ int mapping[padButtons]={0,1,2,3,4,5,12,21,5};
+ if(screen==Screen::Play&&paired&&slot==1){
+  const int second[]={13,14,15,16,17,17,-1,-1,5};
+  std::copy(std::begin(second),std::end(second),mapping);
+ }else if(arena){
+  mapping[5]=18;
+  if(paired&&slot==1){
+   const int second[]={13,14,15,16,17,19,20,22,5};
+   std::copy(std::begin(second),std::end(second),mapping);
+  }
+ }else if(slot==1&&screen==Screen::Play)return;
+ for(int bit=0;bit<padButtons;++bit){
+  if(!(changed&(1u<<bit)))continue;
+  bool down=(mask&(1u<<bit))!=0;
+  if(down)pad.routed[bit]=mapping[bit];
+  int key=pad.routed[bit];
+  if(key>=0)send(key,down,0);
+ }
+}
+static void localPadInput(int key,int down,int repeat){inputKey(key,down,repeat);}

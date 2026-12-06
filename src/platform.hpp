@@ -116,7 +116,8 @@ static bool lineMusicAvailable(){return true;}
 static void chooseLineMusic(){webLineMusic(1,lineMusicLimit);}
 EM_JS(int,readPref,(int n),{try{return Number(localStorage.getItem('rookfall.cpp.'+n)?? (n===1?1:n===5?-1:0))|0;}catch(e){return n===1?1:n===5?-1:0;}});
 EM_JS(void,writePref,(int n,int value),{try{localStorage.setItem('rookfall.cpp.'+n,value);}catch(e){}});
-void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);writePref(6,accessibilityMode);writePref(7,int(learnedCues));writePref(8,darkMode);writePref(9,rookStyle);writePref(10,int(weaponStylesPacked));writePref(11,mouseLook);}
+EM_JS(void,cloudPreferencesChanged,(),{globalThis.rookCloud?.changed();});
+void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);writePref(6,accessibilityMode);writePref(7,int(learnedCues));writePref(8,darkMode);writePref(9,rookStyle);writePref(10,int(weaponStylesPacked));writePref(11,mouseLook);cloudPreferencesChanged();}
 EM_JS(int,slotLength,(),{
  try{
   let hex=localStorage.getItem('rookfall.run.1')||"";
@@ -143,7 +144,7 @@ EM_JS(int,slotWrite,(const unsigned char* src,int n),{
    for(let i=0;i<n;i++)encoded[i]=table[bytes[i]];
    hex=encoded.join("");
   }
-  localStorage.setItem(key,hex);Module.slotHex=hex;return 1;
+  localStorage.setItem(key,hex);Module.slotHex=hex;globalThis.rookCloud?.changed();return 1;
  }catch(e){return 0;}
 });
 static Bytes readSlot(){int n=slotLength();if(n<=0||n>int(saveLimit))return {};Bytes b(n);slotRead(b.data(),n);return b;}
@@ -163,14 +164,109 @@ static bool restoreWebContext(int,const void*,void*){
  webContextLost=false;
  return true;
 }
+EM_JS(void,cloudAction,(int action),{globalThis.rookCloud?.action(action);});
+EM_JS(void,createRoom,(int mode),{globalThis.rookRooms?.host(mode);});
+EM_JS(void,joinRoom,(int code),{globalThis.rookRooms?.join(code);});
+EM_JS(void,closeRoom,(),{globalThis.rookRooms?.leave();});
+EM_JS(void,sendRoomInput,(int operation,int code,int value),{globalThis.rookRooms?.input(operation,code,value);});
+EM_JS(void,pumpRoom,(float dt),{globalThis.rookRooms?.pump(dt);});
+
 extern "C" {
 EMSCRIPTEN_KEEPALIVE int gameChord(int key,int down,int repeat){return !webContextLost&&sandboxChordKey(char(key),down,repeat);}
-EMSCRIPTEN_KEEPALIVE void gameKey(int k,int down,int repeat){if(!webContextLost)inputKey(k,down,repeat);}
-EMSCRIPTEN_KEEPALIVE void gamePointer(int event,float x,float y,int finger){if(!webContextLost)pointer(event,x,y,finger);}
+EMSCRIPTEN_KEEPALIVE int gamePairedControls(){return pairedControls()&&!onlineMatch();}
+EMSCRIPTEN_KEEPALIVE int gameOnline(){return onlineMatch();}
+EMSCRIPTEN_KEEPALIVE void gameCloudStatus(int status,int linked,int backup){
+ cloudStatus=std::clamp(status,0,9);cloudLinked=linked!=0;cloudBackup=backup!=0;renderRequested=true;
+}
+EMSCRIPTEN_KEEPALIVE int gameRoomDigit(int value){
+ if(screen!=Screen::Rooms||!enteringCode)return false;
+ invoke(10+value);
+ return true;
+}
+EMSCRIPTEN_KEEPALIVE void gameKey(int k,int down,int repeat){
+ if(webContextLost)return;
+ if(!onlineMatch()){inputKey(k,down,repeat);return;}
+ if(k==5&&down&&!repeat&&(onlineSeat==1||competitive(screen))){closeRoom();return;}
+ if(k==9){inputKey(k,down,repeat);return;}
+ if(k==10)return;
+ if(onlineSeat==1){
+  if(k<4)k+=13;
+  else if(k==4)k=17;
+  else if(k==18)k=19;
+  else if(k==12)k=20;
+  else if(k==21)k=22;
+  else return;
+ }
+ sendRoomInput(1,k,down|(repeat<<1));
+}
+EMSCRIPTEN_KEEPALIVE void gamePad(int slot,int mask){updatePad(slot,unsigned(mask),gameKey);}
+EMSCRIPTEN_KEEPALIVE void gamePointer(int event,float x,float y,int finger){
+ if(webContextLost)return;
+ vec2 previous=stick;
+ pointer(event,x,y,finger);
+ if(onlineMatch()&&(screen==Screen::Play||screen==Screen::Duel)&&event!=4){
+  int quantizedX=int(std::round(stick.x*100.f));
+  int quantizedY=int(std::round(stick.y*100.f));
+  if(screen==Screen::Duel)sendRoomInput(6,quantizedX,quantizedY);
+  else sendRoomInput(onlineSeat==0?3:5,quantizedX,quantizedY);
+  if(onlineSeat==0)stick=previous;
+ }
+}
 EMSCRIPTEN_KEEPALIVE void gameResize(double width,double height){webWidth=width;webHeight=height;}
 EMSCRIPTEN_KEEPALIVE void gameWake(){renderRequested=true;refreshSoundtrack();}
-EMSCRIPTEN_KEEPALIVE void gameBlur(){cancelSandboxChord();clearInput();pauseRun();refreshSoundtrack(false);}
+EMSCRIPTEN_KEEPALIVE void gameBlur(){
+ cancelSandboxChord();
+ if(onlineMatch())sendRoomInput(4,0,0);
+ else{clearInput();pauseRun();}
+ refreshSoundtrack(false);
+}
 EMSCRIPTEN_KEEPALIVE int gameScreen(){return int(screen);}
+EMSCRIPTEN_KEEPALIVE void gameRoomStatus(int status,int code){
+ if(status<RoomIdle||status>RoomEnded)return;
+ if(onlineMatch()&&status>=RoomMissing){
+  onlineSeat=-1;applyingOnlineFrame=false;coopActive=false;
+  starting=onlineOldStarter;selectedDifficulty=onlineOldDifficulty;spoolUnlocked=onlineOldSpool;
+  enterRoomMenu();
+ }
+ roomStatus=static_cast<RoomStatus>(status);roomCode=code;
+ if(roomStatus==RoomOpening||roomStatus==RoomWaiting||roomStatus==RoomConnecting)focused=4;
+ else if(!enteringCode)focused=0;
+ renderRequested=true;
+}
+EMSCRIPTEN_KEEPALIVE void gameRoomStart(int seat,int mode,unsigned seed){
+ if((seat!=0&&seat!=1)||mode<0||mode>2||screen!=Screen::Rooms)return;
+ onlineOldStarter=starting;onlineOldDifficulty=selectedDifficulty;onlineOldSpool=spoolUnlocked;
+ starting=Hammer;selectedDifficulty=0;spoolUnlocked=false;
+ onlineSeat=seat;onlineSeed=seed;roomStatus=RoomIdle;
+ coopActive=mode==0;
+ if(mode==0)beginRun();else if(mode==1)startDuel();else startCheckerBattle();
+}
+EMSCRIPTEN_KEEPALIVE void gameRoomAction(int seat,int operation,int code,int value){
+ if(!onlineMatch()||(seat!=0&&seat!=1))return;
+ applyingOnlineFrame=true;
+ if(operation==1&&code>=0&&code<=22&&value>=0&&value<=3){
+  if(seat==0&&code!=9&&code!=10)inputKey(code,value&1,value&2);
+  if(seat==1&&code>=13&&code<=22&&code!=18&&code!=21&&pairedControls())inputKey(code,value&1,value&2);
+ }else if(operation==2){
+  if(seat==0&&code>=0&&code<184)invoke(code);
+  if(seat==1&&screen==Screen::CheckerBattle&&(code>=14&&code<18||code>=142&&code<184))invoke(code);
+ }else if(operation==3&&seat==0){
+  stick={std::clamp(code,-100,100)/100.f,std::clamp(value,-100,100)/100.f};
+ }else if(operation==5&&seat==1&&coopActive){
+  partnerStick={std::clamp(code,-100,100)/100.f,std::clamp(value,-100,100)/100.f};
+ }else if(operation==6&&screen==Screen::Duel){
+  matchInputs[seat].stick={std::clamp(code,-100,100)/100.f,std::clamp(value,-100,100)/100.f};
+ }else if(operation==4){
+  auto& receiver=matchInputs[seat];receiver={};
+  if(seat==0){std::fill(keys,keys+4,false);stick={};dragging=false;keyPress=-1;}
+  else{std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;}
+ }
+ applyingOnlineFrame=false;
+}
+EMSCRIPTEN_KEEPALIVE void gameRoomTick(){
+ if(!onlineMatch())return;
+ applyingOnlineFrame=true;tickFrame(1.f/60);applyingOnlineFrame=false;
+}
 EMSCRIPTEN_KEEPALIVE float gameValue(int i){
  if(i==18||i==19){
   const Drop* goal=nullptr;float bestDistance=1e6f;
@@ -198,9 +294,18 @@ EM_JS(void,bindInput,(),{
  reportSize();
  let codes={KeyA:0,ArrowLeft:0,KeyD:1,ArrowRight:1,KeyW:2,ArrowUp:2,KeyS:3,ArrowDown:3,Enter:4,Space:4,Escape:5,KeyP:5,Digit1:6,Digit2:7,Digit3:8,F3:9,KeyC:10,KeyH:11,KeyE:12};
  for(let name of ['keydown','keyup'])window.addEventListener(name,e=>{
+  if(name==='keydown'&&!e.repeat){
+   const digit=/^(?:Digit|Numpad)([0-9])$/.exec(e.code);
+   if((digit&&_gameRoomDigit(+digit[1]))||(e.code==='Backspace'&&_gameRoomDigit(10))||
+      (e.code==='Enter'&&_gameRoomDigit(11))){e.preventDefault();return;}
+  }
   const key=e.code==='Backquote'?96:e.code.startsWith('Key')?e.code.charCodeAt(3)+32:0;
   if(_gameChord(key,name==='keydown',e.repeat)){e.preventDefault();return;}
-  if(e.code in codes){e.preventDefault();_gameKey(codes[e.code],name==='keydown',e.repeat);}
+  const paired={ArrowLeft:13,ArrowRight:14,ArrowUp:15,ArrowDown:16,ShiftRight:17,KeyQ:18,Enter:19,KeyL:20,KeyR:21,KeyO:22};
+  const soloActions={KeyQ:18,KeyR:21};
+  const action=_gamePairedControls()&&e.code in paired?paired[e.code]:
+   _gameOnline()&&e.code in soloActions?soloActions[e.code]:codes[e.code];
+  if(action!==undefined){e.preventDefault();_gameKey(action,name==='keydown',e.repeat);}
  });
  for(let [n,event] of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'].entries()){
   c.addEventListener(event,e=>{
@@ -244,13 +349,35 @@ EM_JS(void,bindInput,(),{
   setInterval(check,60000);
  }
 });
+EM_JS(void,pollBrowserPads,(),{
+ const pads=Array.from(navigator.getGamepads?.()||[]).filter(gamepad=>gamepad?.mapping==='standard');
+ const slots=Module.padSlots||(Module.padSlots=[null,null]);
+ for(let i=0;i<2;i++)if(!pads.some(pad=>pad.index===slots[i]))slots[i]=null;
+ for(const pad of pads){
+  const free=slots.indexOf(null);
+  if(free>=0&&!slots.includes(pad.index))slots[free]=pad.index;
+ }
+ for(let slot=0;slot<2;slot++){
+  const pad=pads.find(pad=>pad.index===slots[slot]);
+  const down=index=>Boolean(pad?.buttons[index]?.pressed);
+  const x=pad?.axes[0]||0,y=pad?.axes[1]||0;
+  const buttons=[x<-.53||down(14),x>.53||down(15),y<-.53||down(12),y>.53||down(13),
+   down(0),down(1),down(2),down(3),down(9)];
+  let mask=0;
+  buttons.forEach((state,index)=>{if(state)mask|=1<<index;});
+  _gamePad(slot,mask);
+ }
+});
 static bool frameWeb(double now,void*){
  static double prev=now;
  if(webContextLost){prev=now;return true;}
  if(webWidth>0&&webHeight>0){float scale=emscripten_get_device_pixel_ratio();
  int newW=std::max(1,int(std::round(webWidth*scale))),newH=std::max(1,int(std::round(webHeight*scale)));
  if(newW!=fw||newH!=fh){emscripten_set_canvas_element_size("#canvas",newW,newH);resizeGame(newW,newH);}
- runFrame((now-prev)*.001);}prev=now;return true;
+ pollBrowserPads();
+ const float elapsed=(now-prev)*.001;
+ if(onlineMatch())pumpRoom(elapsed);
+ runFrame(elapsed);}prev=now;return true;
 }
 int main(){
  EmscriptenWebGLContextAttributes attrs;emscripten_webgl_init_context_attributes(&attrs);attrs.majorVersion=2;attrs.alpha=false;attrs.antialias=false;attrs.depth=true;attrs.stencil=false;
@@ -498,7 +625,7 @@ int main(int argc,char** argv){
  }
  SDL_SetMainReady();
  SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR,"0");
- if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO)<0){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
+ if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO|SDL_INIT_GAMECONTROLLER)<0){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
  loadDesktopPrefs();
 #ifdef _WIN32
  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_CORE);
@@ -538,6 +665,15 @@ int main(int argc,char** argv){
  std::vector<SDL_FingerID> fingers;
  SDL_FingerID primaryFinger=0;bool hasPrimaryFinger=false;
  int wait=0;
+ SDL_GameController* gamepads[2]{};
+ auto connectPad=[&](int device){
+  if(!SDL_IsGameController(device))return;
+  SDL_JoystickID id=SDL_JoystickGetDeviceInstanceID(device);
+  for(auto* gamepad:gamepads)
+   if(gamepad&&SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(gamepad))==id)return;
+  for(auto& gamepad:gamepads)if(!gamepad){gamepad=SDL_GameControllerOpen(device);return;}
+ };
+ for(int device=0;device<SDL_NumJoysticks();++device)connectPad(device);
  while(running){
   if(wait<0)SDL_WaitEvent(nullptr);
   else if(wait>0)SDL_WaitEventTimeout(nullptr,wait);
@@ -550,6 +686,12 @@ int main(int argc,char** argv){
   int w,h,lw,lh;SDL_GL_GetDrawableSize(win,&w,&h);SDL_GetWindowSize(win,&lw,&lh);resizeGame(w,h);
   SDL_Event e;while(SDL_PollEvent(&e)){
    if(e.type==SDL_QUIT)running=false;
+   if(e.type==SDL_CONTROLLERDEVICEADDED)connectPad(e.cdevice.which);
+   if(e.type==SDL_CONTROLLERDEVICEREMOVED)for(auto& gamepad:gamepads){
+    if(gamepad&&SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(gamepad))==e.cdevice.which){
+     SDL_GameControllerClose(gamepad);gamepad=nullptr;
+    }
+   }
    if(e.type==SDL_WINDOWEVENT){
     renderRequested=true;
     if(e.window.event==SDL_WINDOWEVENT_DISPLAY_CHANGED)interval=presentInterval();
@@ -566,6 +708,13 @@ int main(int argc,char** argv){
     switch(sym){case SDLK_e:k=12;break;case SDLK_h:k=11;break;case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
     case SDLK_w:case SDLK_UP:k=2;break;case SDLK_s:case SDLK_DOWN:k=3;break;case SDLK_SPACE:case SDLK_RETURN:k=4;break;
     case SDLK_ESCAPE:case SDLK_p:k=5;break;case SDLK_1:case SDLK_2:case SDLK_3:k=6+sym-SDLK_1;break;}
+    if(pairedControls()){
+     switch(sym){
+     case SDLK_LEFT:k=13;break;case SDLK_RIGHT:k=14;break;
+     case SDLK_UP:k=15;break;case SDLK_DOWN:k=16;break;case SDLK_RSHIFT:k=17;break;case SDLK_q:k=18;break;case SDLK_RETURN:k=19;break;
+     case SDLK_l:k=20;break;case SDLK_r:k=21;break;case SDLK_o:k=22;break;
+     }
+    }
     if(k>=0)inputKey(k,e.type==SDL_KEYDOWN,e.key.repeat);
    }
    if(e.type==SDL_MOUSEBUTTONDOWN||e.type==SDL_MOUSEBUTTONUP){if(e.button.which!=SDL_TOUCH_MOUSEID&&e.button.button==SDL_BUTTON_LEFT)pointer(e.type==SDL_MOUSEBUTTONDOWN?0:2,float(e.button.x)/lw,float(e.button.y)/lh,false);}
@@ -608,6 +757,19 @@ int main(int argc,char** argv){
   }
   double elapsed=suspended||(wait!=0&&preceding!=screen)?0:(now-last)/frequency;
   if(suspended){suspended=false;renderRequested=true;nextPresent=now;}
+  for(int slot=0;slot<2;++slot){
+   auto* pad=gamepads[slot];
+   auto held=[&](SDL_GameControllerButton button){return pad&&SDL_GameControllerGetButton(pad,button);};
+   int dx=pad?SDL_GameControllerGetAxis(pad,SDL_CONTROLLER_AXIS_LEFTX):0;
+   int dy=pad?SDL_GameControllerGetAxis(pad,SDL_CONTROLLER_AXIS_LEFTY):0;
+   bool buttons[]={dx<-17000||held(SDL_CONTROLLER_BUTTON_DPAD_LEFT),dx>17000||held(SDL_CONTROLLER_BUTTON_DPAD_RIGHT),
+    dy<-17000||held(SDL_CONTROLLER_BUTTON_DPAD_UP),dy>17000||held(SDL_CONTROLLER_BUTTON_DPAD_DOWN),
+    held(SDL_CONTROLLER_BUTTON_A),held(SDL_CONTROLLER_BUTTON_B),held(SDL_CONTROLLER_BUTTON_X),
+    held(SDL_CONTROLLER_BUTTON_Y),held(SDL_CONTROLLER_BUTTON_START)};
+   unsigned mask=0;
+   for(int bit=0;bit<padButtons;++bit)if(buttons[bit])mask|=1u<<bit;
+   updatePad(slot,mask,localPadInput);
+  }
   bool presented=runFrame(elapsed);last=now;
   if(presented){
    bool measurePresent=frameLog||(perf.enabled&&screen==Screen::Play&&frameCost.interval>0);
@@ -643,6 +805,7 @@ int main(int argc,char** argv){
  saveQueue.reset();
 #endif
  if(frameLog)fclose(frameLog);
+ for(auto* pad:gamepads)if(pad)SDL_GameControllerClose(pad);
  SDL_Quit();return 0;
 }
 #endif

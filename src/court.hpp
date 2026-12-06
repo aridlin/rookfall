@@ -127,11 +127,14 @@ static void gather(float dt){
   auto &d=drops[i];d.age+=dt;
   bool crown=d.type==Loot::Crown,repair=d.type==Loot::Repair;
   if(d.age<(crown?.65f:.20f)||(repair&&g.hp>=court.maxHP())){++i;continue;}
-  float dx=g.x-d.x,dz=g.z-d.z;
+  vec2 collector(g.x,g.z),where(d.x,d.z);
+  if(coopActive&&glm::distance(partner.position,where)<glm::distance(collector,where)&&
+     dungeon.clear(d.x,d.z,partner.position.x,partner.position.y,.03f))collector=partner.position;
+  float dx=collector.x-d.x,dz=collector.y-d.z;
   float radius=crown?.86f:repair?.58f:(d.type==Loot::Seal?2.45f:2.f)+.7f*court.magnet+.60f*ranks[FieldCoil];
   if(std::abs(dx)>radius||std::abs(dz)>radius){++i;continue;}
   float dist=std::hypot(dx,dz);
-  if(dist>radius||!dungeon.clear(d.x,d.z,g.x,g.z,.03f)){++i;continue;}
+  if(dist>radius||!dungeon.clear(d.x,d.z,collector.x,collector.y,.03f)){++i;continue;}
   if(!crown&&!repair&&dist>.48f){
    float step=std::min(dist,dt*7);d.x+=dx*step/dist;d.z+=dz*step/dist;++i;continue;
   }
@@ -247,6 +250,15 @@ static void markBoard(Unit& king){
  }
  court.warning=reach==2?.82f:1.04f;
 }
+static bool onRoyalMark(){
+ auto rook=Dungeon::cell(g.x,g.z);
+ auto other=Dungeon::cell(partner.position.x,partner.position.y);
+ for(auto cell:court.target){
+  if(rook.x==cell.x&&rook.z==cell.z)return true;
+  if(coopActive&&partner.dash<=0&&other.x==cell.x&&other.z==cell.z)return true;
+ }
+ return false;
+}
 static void stepKing(Unit &king,float dt,bool sight,float dist){
  king.stun=std::max(0.f,king.stun-dt);
  bool resting=court.warning>0||court.strike>0;
@@ -262,14 +274,10 @@ static void stepKing(Unit &king,float dt,bool sight,float dist){
    king.z=king.az+(Dungeon::center(end.z)-king.az)*ease;
    if(knightLeap()){
     king.y=std::sin(t*3.14159265f)*1.5f;
-    if(t>=1.f){king.y=0;auto at=Dungeon::cell(g.x,g.z);
-     for(auto cell:court.target)if(at.x==cell.x&&at.z==cell.z){hurtRook(king.x,king.z,2);break;}
-    }
-   }else if(std::hypot(king.x-g.x,king.z-g.z)<.83f)hurtRook(king.x,king.z,2);
-  }else{
-   auto at=Dungeon::cell(g.x,g.z);
-   for(auto cell:court.target)if(at.x==cell.x&&at.z==cell.z){hurtRook(king.x,king.z,2);break;}
-  }
+    if(t>=1.f){king.y=0;if(onRoyalMark())hurtRook(king.x,king.z,2);}
+   }else if(std::hypot(king.x-g.x,king.z-g.z)<.83f||
+     (coopActive&&partner.dash<=0&&glm::distance(partner.position,vec2(king.x,king.z))<.83f))hurtRook(king.x,king.z,2);
+  }else if(onRoyalMark())hurtRook(king.x,king.z,2);
   court.strike-=dt;
   if(court.strike<=0){court.target.clear();court.timer=court.gatekeeper()?2.25f:royalRush()?2.10f:(king.hp<=court.kingHealth*.5f?1.25f:1.8f);}
  }
@@ -280,5 +288,6 @@ static void stepKing(Unit &king,float dt,bool sight,float dist){
  vec2 delta=target-vec2(king.x,king.z);float d=glm::length(delta);
  if(d>.04f&&dist>.85f){float speed=king.hp<=court.kingHealth*.5f?1.35f:1.10f;
   move(king.x,king.z,delta.x/d*speed*dt,delta.y/d*speed*dt,.30f);}
- if(sight&&dist<.95f)hurtRook(king.x,king.z,1);
+ if((sight&&dist<.95f)||(coopActive&&partner.dash<=0&&glm::distance(partner.position,vec2(king.x,king.z))<.95f&&
+  dungeon.clear(king.x,king.z,partner.position.x,partner.position.y,.09f)))hurtRook(king.x,king.z,1);
 }

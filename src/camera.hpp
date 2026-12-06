@@ -93,6 +93,10 @@ struct CeilingRig {
  static float fieldOfView(float aspect){return glm::radians(aspect<1?79.f:65.f);}
  mat4 cameraMatrix(float aspect,vec2 pull)const{
   vec3 eye=lens(),target=aim,upHint(0,0,-1);
+  if(coopActive){
+   vec2 offset=(partner.position-vec2(g.x,g.z))*.42f;
+   target.x+=offset.x;target.z+=offset.y;
+  }
   if(pull!=vec2(0)){
    vec3 forward=glm::normalize(aim-eye);
    vec3 right=glm::normalize(glm::cross(forward,upHint));
@@ -104,11 +108,14 @@ struct CeilingRig {
  }
  bool rookInFrame(float aspect,vec2 pull,float inset)const{
   const auto vp=cameraMatrix(aspect,pull);
-  for(float y:{.16f,1.22f}){
-   auto point=vp*glm::vec4(g.x,y,g.z,1);
-   if(point.w<=0||std::abs(point.x)>inset*point.w||std::abs(point.y)>inset*point.w)return false;
-  }
-  return true;
+  auto fits=[&](vec2 center){
+   for(float y:{.16f,1.22f}){
+    auto point=vp*glm::vec4(center.x,y,center.y,1);
+    if(point.w<=0||std::abs(point.x)>inset*point.w||std::abs(point.y)>inset*point.w)return false;
+   }
+   return true;
+  };
+  return fits({g.x,g.z})&&(!coopActive||fits(partner.position));
  }
  void pullLook(float dt,float aspect,vec2 requested){
   if(requested==vec2(0)&&lookPull==vec2(0))return;

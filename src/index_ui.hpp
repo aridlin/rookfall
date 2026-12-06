@@ -15,17 +15,35 @@ static void readingLine(float x,float y,float width,const char* text,float scale
  if(!line.empty())label(x,y,line.c_str(),scale,ink);
 }
 
+#include "enemy_index.hpp"
+static int indexPages(){
+ if(indexTab==3)return std::size(enemyEntries);
+ int entries=indexTab==0?int(UpgradeCount)-2:indexTab==1?int(CounterRatchet)+int(std::size(counterOffers)):int(std::size(fieldNotes));
+ return (entries+indexRows-1)/indexRows;
+}
 static void fieldIndex(){
- constexpr const char* tabs[]={"UPGRADES","RELICS","FIELD GUIDE"};
+ constexpr const char* tabs[]={"UPGRADES","RELICS","FIELD GUIDE","ENEMIES"};
  const float width=std::min(260.f,uw-24),x=(uw-width)*.5f,y=(uh-240)*.5f;
- rect(x-2,y-2,width+4,244,black);rect(x,y,width,240,paper);
+ if(indexTab==3)attackPreview(x+10,y+89,width-20,73);
+ else rect(x,y,width,240,paper);
+ matchFrame(x-2,y-2,width+4,244,black);
+ if(indexTab==3){
+  rect(x,y,width,89,paper);rect(x,y+163,width,77,paper);
+  rect(x,y+89,10,74,paper);rect(x+width-10,y+89,10,74,paper);
+ }
  label(x+12,y+10,"INDEX",2.4f,black);
  rect(x+10,y+34,width-20,1,black);
  label(x+12,y+42,tabs[indexTab],1.16f,black);
  float half=(width-22)*.5f;
  button(0,x+10,y+57,half,"PREV SECTION");
  button(1,x+12+half,y+57,half,"NEXT SECTION");
- for(int row=0;row<indexRows;++row){
+ if(indexTab==3){
+  const auto& enemy=enemyEntries[indexPage];
+  matchFrame(x+10,y+89,width-20,74,black);
+  fitLabel(x+12,y+170,width-24,enemy.name,1.10f,black);
+  readingLine(x+12,y+186,width-24,enemy.lesson,.74f,black);
+ }
+ for(int row=0;row<indexRows&&indexTab!=3;++row){
   int id=indexPage*indexRows+row;
   const char* name=nullptr;
   const char* detail=nullptr;

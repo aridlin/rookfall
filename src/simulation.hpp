@@ -47,6 +47,7 @@ static void move(float &x,float &z,float dx,float dz,float radius){
  if(dx!=0&&dungeon.fits(x+dx,z,radius))x+=dx;
  if(dz!=0&&dungeon.fits(x,z+dz,radius))z+=dz;
 }
+#include "coop.hpp"
 #include "bursts.hpp"
 #include "court.hpp"
 #include "castle.hpp"
@@ -134,6 +135,7 @@ void start(int weapon,unsigned seed,int difficulty=0){runWon=false;marks=0;disab
  if(g.weapon>=SpoolSlot)ranks[weaponUpgradeIds[int(g.weapon)]]=1;else g.levels[int(g.weapon)]=1;
  spawn=.75f;
  for(int i=0;i<5;i++)addUnit();
+ if(coopActive){++court.vitality;g.hp=float(court.maxHP());resetPartner();}
 }
 void pick(int slot){
  if(g.mode!=2||slot<0||slot>=3||offers[slot]<0)return;
@@ -151,7 +153,7 @@ static void advanceFloor(){
  court.seed=court.seed*1664525u+1013904223u;dungeon.generateDistrict(court.seed,court.floor);
  int mintBrass=mint.brass;mint={};mint.brass=mintBrass;trial={};discoveries.opened=0;placeMint();placeTrial();placeDiscoveries();placeLandmarks();
  for(auto &u:units)u={};for(auto &s:shots)s={};
- spool={};rivetShot={};g.x=g.z=0;callPomeranian();g.inv=1.3f;g.freeze=0;g.phase=5;g.mode=1;
+ spool={};rivetShot={};g.x=g.z=0;if(coopActive)resetPartner();callPomeranian();g.inv=1.3f;g.freeze=0;g.phase=5;g.mode=1;
  g.hp=std::min(float(court.maxHP()),g.hp+(hasRelic(AmberVial)?3:1));guardTimer=recoil=0;echoAt=-1;spawn=.9f;
  for(float &v:cool)v=0;for(int i=0;i<4;i++)addUnit();
 }
@@ -323,6 +325,43 @@ static void stepCards(float dt){
   }
  }
 }
+static void stepPartner(float dt){
+ partner.cooldown=std::max(0.f,partner.cooldown-dt);
+ partner.dashCooldown=std::max(0.f,partner.dashCooldown-dt);
+ partner.swing=std::max(0.f,partner.swing-dt);
+ vec2 movement=partnerMove;
+ float length=glm::length(movement);
+ if(length>0.f){movement/=length;partner.facing=movement;}
+ if(partnerDash){
+  partnerDash=false;
+  if(partner.dashCooldown==0){
+   partner.dashDirection=partner.facing;partner.dash=.17f;partner.dashCooldown=2.f;
+   emitBurst(BurstKind::Dust,partner.position.x,.08f,partner.position.y,-partner.facing);
+  }
+ }
+ if(partner.dash>0){
+  partner.dash=std::max(0.f,partner.dash-dt);
+  movement=partner.dashDirection*8.6f;
+ }else movement*=3.1f;
+ movement=stayWithPartner(partner.position,{g.x,g.z},movement);
+ move(partner.position.x,partner.position.y,movement.x*dt,movement.y*dt,.30f);
+ if(partner.cooldown>0)return;
+
+ Unit* target=nullptr;
+ vec2 facing{};
+ float nearest=2.10f;
+ for(auto& unit:units){
+  if(unit.hp<=0)continue;
+  vec2 offset=vec2(unit.x,unit.z)-partner.position;
+  float distance=glm::length(offset);
+  if(distance>=nearest||!dungeon.clear(partner.position.x,partner.position.y,unit.x,unit.z,.045f))continue;
+  nearest=distance;target=&unit;facing=distance>.001f?offset/distance:partner.facing;
+ }
+ if(!target)return;
+ partner.cooldown=.94f;partner.swing=.24f;partner.facing=facing;
+ damage(*target,2,facing.x,facing.y,3.8f,.14f);
+ emitBurst(BurstKind::Check,target->x,.48f,target->z,facing);
+}
 extern "C" void tick(float dt,float mx,float mz){
  if(g.mode!=1)return;
  court.hurt=std::max(0.f,court.hurt-dt);court.block=std::max(0.f,court.block-dt);
@@ -344,13 +383,18 @@ extern "C" void tick(float dt,float mx,float mz){
   float pace=clamp(1.26f-g.clock*.009f-(court.floor-1)*.12f,.39f,1.26f);
   spawn=pace*(court.summoned?1.35f:1.f)*(pressure?.70f:1.f)/(1.f+.045f*runDifficulty);
  }
+ if(coopActive){
+  vec2 movement=stayWithPartner({g.x,g.z},partner.position,{mx,mz});
+  mx=movement.x;mz=movement.y;
+ }
  if(ridingScooter())stepScooter(dt,mx,mz);
  else{
   vec2 beforeCastle(g.x,g.z);bool castling=castleTime>0;
   stepCastle(dt,mx,mz);
   if(castling)checkCharge(beforeCastle);
-  float mag=sqrtf_(mx*mx+mz*mz);if(mag>0){move(g.x,g.z,mx*3.1f*(1+.12f*ranks[Boots])*dt/mag,mz*3.1f*(1+.12f*ranks[Boots])*dt/mag,.35f);if(g.phase>.6f)g.heading=atan2f(mx,mz);}
+  float mag=sqrtf_(mx*mx+mz*mz);if(mag>0){float scale=3.1f*(1+.12f*ranks[Boots])*dt/(coopActive?std::max(1.f,mag):mag);move(g.x,g.z,mx*scale,mz*scale,.35f);if(g.phase>.6f)g.heading=atan2f(mx,mz);}
  }
+ if(coopActive)stepPartner(dt);
  dungeon.updateFlow(g.x,g.z);gather(dt);if(g.mode!=1)return;
  stepPomeranian(dt);if(g.mode!=1)return;
  stepMint(dt);if(g.mode!=1)return;
@@ -362,10 +406,19 @@ extern "C" void tick(float dt,float mx,float mz){
  bool sight=d<8&&dungeon.clear(u.x,u.z,g.x,g.z,.09f);
  if(sight&&d<nearest){nearest=d;ax=-dx/d;az=-dz/d;}
  if(u.kind==4){stepKing(u,dt,sight,d);if(g.mode==3)return;continue;}
+ vec2 player(g.x,g.z);
+ bool targetPartner=false;
+ if(coopActive){
+  vec2 to=partner.position-vec2(u.x,u.z);
+  float distance=glm::length(to)+.0001f;
+  if(distance<8.f&&(!sight||distance<d)&&dungeon.clear(u.x,u.z,partner.position.x,partner.position.y,.09f)){
+   player=partner.position;dx=to.x;dz=to.y;d=distance;sight=targetPartner=true;
+  }
+ }
  u.stun=clamp(u.stun-dt,0,2);
  if(u.stun<=0){
- vec2 target(g.x,g.z);
- if(!sight||!dungeon.clear(u.x,u.z,g.x,g.z,.29f))target=dungeon.next(u.x,u.z);
+ vec2 target=player;
+ if(!sight||!dungeon.clear(u.x,u.z,player.x,player.y,.29f))target=dungeon.next(u.x,u.z);
  float sx=target.x-u.x,sz=target.y-u.z,dist=sqrtf_(sx*sx+sz*sz)+.001f;
  float speed=u.kind==0?1.32f:u.kind==1?.99f:u.kind==2?.82f:1.04f;
  speed*=1.f+.045f*std::min(6,court.floor-1);
@@ -394,7 +447,7 @@ extern "C" void tick(float dt,float mx,float mz){
  if(pin&&u.burst>0){
   u.burst-=dt;u.vx=u.vz=0;
   float along=dx*u.ax+dz*u.az,across=std::abs(dx*u.az-dz*u.ax);
-  if(along>=0&&along<pinRange(u)&&across<pinWidth(u)&&sight)hurtRook(u.x,u.z,2);
+  if(along>=0&&along<pinRange(u)&&across<pinWidth(u)&&sight&&(!targetPartner||partner.dash<=0))hurtRook(u.x,u.z,2);
   if(g.mode==3)return;
  }else if(u.burst>0){
   u.burst-=dt;float ramSpeed=u.kind==1?6.6f:u.kind==2?(elite(u)?8.f:7.f):5.45f;
@@ -405,7 +458,7 @@ extern "C" void tick(float dt,float mx,float mz){
  for(int j=0;j<N;j++)if(j!=i&&units[j].hp>0){float rx=u.x-units[j].x,rz=u.z-units[j].z,rr=rx*rx+rz*rz;if(rr>.0001f&&rr<.44f){float f=(.66f-sqrtf_(rr))*2.8f/sqrtf_(rr);vx+=rx*f;vz+=rz*f;}}
  u.vx+=(vx-u.vx)*dt*5;u.vz+=(vz-u.vz)*dt*5;}
  u.heading=atan2f(u.wind>0?u.ax:u.vx,u.wind>0?u.az:u.vz);
- if(d<.60f&&sight&&u.wind<=0&&(u.y<.4f||(u.kind==3&&u.burst>0))){hurtRook(u.x,u.z,u.burst>0&&(u.kind==2||u.kind==3)?2:1);if(g.mode==3)return;}
+ if(d<.60f&&sight&&(!targetPartner||partner.dash<=0)&&u.wind<=0&&(u.y<.4f||(u.kind==3&&u.burst>0))){hurtRook(u.x,u.z,u.burst>0&&(u.kind==2||u.kind==3)?2:1);if(g.mode==3)return;}
  }}
  move(u.x,u.z,u.vx*dt,u.vz*dt,.28f);
  if(u.stun>0||u.hp<=0){float drag=1/(1+dt*4.4f);u.vx*=drag;u.vz*=drag;}
