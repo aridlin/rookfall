@@ -5,12 +5,12 @@ import os
 from pathlib import Path
 from random import Random
 
-from collector import initialize, store, validate
+from collector import COUNT_FIELDS, VECTOR_LENGTHS, initialize, store, validate
 
 
 def sample(run_number, floor_number=1):
     return {
-        "schema": 1, "rules": 2, "game": "fixture-v1", "run": f"{run_number:032x}",
+        "schema": 1, "scope": "party", "rules": 2, "game": "fixture-v1", "run": f"{run_number:032x}",
         "seq": floor_number-1, "platform": "linux", "mode": "campaign", "players": 1,
         "difficulty": 0, "starter": 0, "stock": 0, "kit": 0, "floor": floor_number, "level": 1,
         "build": 1, "relics": 0, "outcome": "floor", "resumed": 0, "synthetic": 1,
@@ -19,6 +19,17 @@ def sample(run_number, floor_number=1):
         "damage": [0] * 8, "boss_damage": [0] * 8, "kills": [0] * 8,
         "enemies": [0] * 5, "received": [0] * 7, "levels": [], "drafts": [],
     }
+
+
+def guest_choices(world, run_id):
+    """Independent synthetic guest stream for testing attribution and denominators."""
+    guest = dict(world, scope="guest_choices", run=run_id, players=2, starter=1, build=2)
+    guest.update(dict.fromkeys(COUNT_FIELDS, 0))
+    guest.update({key: [0]*n for key, n in VECTOR_LENGTHS.items()})
+    guest["drafts"] = [[level, at, 2, relics, elapsed, action, selected, offers, 2, eligible, 1]
+                       for level, at, build, relics, elapsed, action, selected, offers, held, eligible, seat
+                       in world["drafts"]]
+    return guest
 
 
 def generate(count):
@@ -33,7 +44,7 @@ def generate(count):
         level = 1
         for floor in range(1, floors + 1):
             batch = sample(run + 1, floor)
-            batch.update(starter=starter, difficulty=run % 3, outcome=outcome if floor == floors else "floor",
+            batch.update(starter=starter, players=2 if run % 5 == 4 else 1, difficulty=run % 3, outcome=outcome if floor == floors else "floor",
                          active_ms=rng.randint(30, 95)*1000, xp=rng.randint(20, 70), healed=rng.randrange(3),
                          castles=rng.randint(4, 8), checks=rng.randint(1, 4), pressure=[rng.randrange(500), 50])
             batch["received"][0] = rng.randrange(10)
@@ -51,7 +62,7 @@ def generate(count):
                     selected = rng.choice(offers)[0]
                     elapsed = rng.randint(1250, 6000)
                     batch["drafts"].append([level, clock, build, 0, elapsed, 0, selected, offers, held,
-                                            sum(1 << x[0] for x in offers)])
+                                            sum(1 << x[0] for x in offers), 0])
                     batch["menu_ms"] += elapsed
                     if selected in (2, 11):
                         build |= 1 << (3 if selected == 11 else 2)
@@ -59,6 +70,10 @@ def generate(count):
             batch.update(build=build, level=level)
             validate(batch, synthetic=True)
             yield batch
+            if batch["players"] == 2:
+                guest = guest_choices(batch, f"{100001+run:032x}")
+                validate(guest, synthetic=True)
+                yield guest
 
 
 def main():

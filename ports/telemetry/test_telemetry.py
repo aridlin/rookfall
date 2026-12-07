@@ -11,7 +11,7 @@ import threading
 import unittest
 
 from collector import BODY_LIMIT, RETENTION_SECONDS, Rates, Rejected, Server, decode, expire, initialize, store
-from fixtures import generate, sample
+from fixtures import generate, guest_choices, sample
 from report import report
 
 
@@ -124,9 +124,37 @@ class Contract(unittest.TestCase):
         campaigns = report(self.path)["cohorts"]
         self.assertEqual([(c["players"], c["runs"]) for c in campaigns], [(1, 1), (2, 1)])
         self.assertEqual(campaigns[1]["combat_and_xp_scope"], "both rooks combined")
-        self.assertEqual(campaigns[1]["build_level_health_and_choice_scope"], "primary rook")
+        self.assertEqual(campaigns[1]["party_build_level_health_scope"], "primary rook")
         endless, = report(self.path, mode="endless")["cohorts"]
         self.assertEqual((endless["runs"], endless["mode"]), (1, "endless"))
+
+    def test_guest_observations(self):
+        party = deepcopy(self.body)
+        party.update(players=2, xp=100, outcome="victory")
+        # Early schema-1 batches retain their implicit party scope / primary seat.
+        del party["scope"]
+        store(self.path, decode(json.dumps(party).encode()))
+        first = party["drafts"][0]
+        other = guest_choices(dict(party, drafts=[[*first, 0]]), "e"*32)
+        store(self.path, decode(json.dumps(other).encode()))
+        couch = deepcopy(party)
+        couch.update(run="f"*32, outcome="leave", xp=50)
+        # Player two can have a higher level than player one in the same game.
+        couch["drafts"] = [[*first, 0], [25, *first[1:], 1]]
+        store(self.path, decode(json.dumps(couch).encode()))
+        cohort, = report(self.path, players=2)["cohorts"]
+        self.assertEqual((cohort["runs"], cohort["batches"], cohort["fresh_terminal_sessions"]), (2, 2, 2))
+        self.assertEqual(cohort["independent_guest_choice_streams"], 1)
+        self.assertEqual((cohort["floors"][1]["xp"], cohort["floors"][1]["observed_runs"]), (150, 2))
+        self.assertEqual(cohort["last_observed_outcome"], {"victory": 1, "leave": 1})
+        self.assertEqual(cohort["draft_views_by_source"],
+                         {"primary": {"pick": 2}, "couch_partner": {"pick": 1}, "room_guest": {"pick": 1}})
+        self.assertEqual(cohort["room_guest_level_interval_seconds"]["n"], 1)
+        self.assertEqual(cohort["interval_seconds"]["level"]["n"], 2)
+        for override in ({"players": 1}, {"xp": 2}, {"damage": [1]*8}, {"drafts": [first]},
+                         {"drafts": [[*first, 0]]}, {"health": [2, 3, 5]}):
+            with self.subTest(override=override), self.assertRaises(Rejected):
+                decode(json.dumps(dict(other, **override)).encode())
 
     def test_synthetic_isolation(self):
         for row in generate(8):

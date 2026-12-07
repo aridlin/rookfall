@@ -123,6 +123,11 @@ class Cohort:
         self.decision_s = []
         self.first_major_s = []
         self.automatic = Counter()
+        self.guest_level_s = []
+        self.guest_automatic = Counter()
+        self.guest_streams = self.guest_batches = 0
+        self.choice_source_views = defaultdict(Counter)
+        self.choice_source_options = defaultdict(Counter)
         self.times = Counter()
         self.combat = Counter()
         self.dealt = Counter()
@@ -138,10 +143,15 @@ class Cohort:
         self.by_spec = defaultdict(Counter)
 
     def observe(self, rows):
-        self.runs += 1
-        self.segments += len(rows)
         last = rows[-1]
         contiguous = rows[0]["seq"] == 0 and all(b["seq"] == a["seq"] + 1 for a, b in zip(rows, rows[1:]))
+        self.observe_choices(rows, contiguous)
+        if last.get("scope", "party") == "guest_choices":
+            self.guest_streams += 1
+            self.guest_batches += len(rows)
+            return
+        self.runs += 1
+        self.segments += len(rows)
         self.outcomes[last["outcome"]] += 1
         if not contiguous:
             self.censoring["missing_batches"] += 1
@@ -156,7 +166,6 @@ class Cohort:
             self.loadouts[loadouts(last["build"])][end] += 1
         self.frequency[loadouts(last["build"])] += 1
         floors = defaultdict(list)
-        previous_major = None
         for row in rows:
             floors[row["floor"]].append(row)
             self.times.update({k: row[k] for k in ("active_ms", "menu_ms", "paused_ms")})
@@ -165,23 +174,38 @@ class Cohort:
                 counter.update(dict(zip(WEAPONS, row[k])))
             self.enemies.update(dict(enumerate(row["enemies"])))
             self.received.update(dict(enumerate(row["received"])))
+        for floor_number, batches in floors.items():
+            self.floors[floor_number].observe(batches, contiguous and not last["resumed"])
+
+    def observe_choices(self, rows, contiguous):
+        previous = {}
+        guest = rows[0].get("scope", "party") == "guest_choices"
+        intervals = self.guest_level_s if guest else self.level_s
+        grants = self.guest_automatic if guest else self.automatic
+        for row in rows:
             for _, interval, grant in row["levels"]:
                 if interval >= 0:
-                    self.level_s.append(interval/1000)
+                    intervals.append(interval/1000)
                 if grant >= 0:
-                    self.automatic[grant] += 1
-            for level, at, build, relics, elapsed, action, selected, offers, held, eligible in row["drafts"]:
-                self.views[("pick", "redraw", "banish", "unfinished")[action]] += 1
+                    grants[grant] += 1
+            for hand in row["drafts"]:
+                level, at, build, relics, elapsed, action, selected, offers, held, eligible = hand[:10]
+                seat = hand[10] if len(hand) == 11 else 0
+                source = "room_guest" if guest else "couch_partner" if seat else "primary"
+                event = ("pick", "redraw", "banish", "unfinished")[action]
+                self.choice_source_views[source][event] += 1
+                self.views[event] += 1
                 if action != 3:
                     self.decision_s.append(elapsed/1000)
                 # A Royal Relic promotion and successive redraws are not new milestone levels.
+                previous_major = previous.get(seat)
                 if contiguous and offers[0][0] < 128 and (not previous_major or previous_major[0] != level):
                     if previous_major is None:
-                        if not last["resumed"]:
+                        if not row["resumed"]:
                             self.first_major_s.append(at/1000)
                     elif at >= previous_major[1]:
                         self.major_s.append((at - previous_major[1])/1000)
-                    previous_major = (level, at)
+                    previous[seat] = (level, at)
                 namespace = 128 if offers[0][0] >= 128 else 0
                 self.eligible.update(namespace + bit for bit in set_bits(eligible))
                 held_ids = tuple(set_bits(held))
@@ -189,12 +213,11 @@ class Cohort:
                     observation = {"offered": 1, "picked": int(action == 0 and key == selected),
                                    "banished": int(action == 2 and key == selected),
                                    "offered_on_pick_views": int(action == 0)}
+                    self.choice_source_options[(source, key)].update(observation)
                     self.options[(key, rank, rarity)].update(observation)
                     self.by_build[(key, build)].update(observation)
                     for existing in held_ids:
                         self.by_spec[(key, existing)].update(observation)
-        for floor_number, batches in floors.items():
-            self.floors[floor_number].observe(batches, contiguous and not last["resumed"])
 
     def report(self):
         plays = sum(self.times.values())
@@ -202,6 +225,8 @@ class Cohort:
         total_kills = sum(self.kills.values())
         return {
             "runs": self.runs, "batches": self.segments, "last_observed_outcome": self.outcomes,
+            "independent_guest_choice_streams": self.guest_streams,
+            "guest_choice_batches": self.guest_batches,
             "fresh_terminal_sessions": len(self.end_levels),
             "excluded_from_completion": self.runs - len(self.end_levels),
             "coverage_flags": self.censoring, "final_level_fresh_observed_runs": percentiles(self.end_levels),
@@ -216,7 +241,11 @@ class Cohort:
                             "other_damage": self.dealt[w]-self.boss_damage[w], "kills": self.kills[w],
                             "damage_share": proportion(self.dealt[w], total_damage),
                             "kill_share": proportion(self.kills[w], total_kills)} for w in WEAPONS},
-            "draft_views": self.views, "automatic_grants": self.automatic,
+            "draft_views": self.views, "draft_views_by_source": self.choice_source_views,
+            "automatic_grants": self.automatic, "guest_automatic_grants": self.guest_automatic,
+            "room_guest_level_interval_seconds": percentiles(self.guest_level_s),
+            "offers_by_seat_source": [{"source": source, "id": uid, **choice_counts(c)}
+                                      for (source, uid), c in sorted(self.choice_source_options.items())],
             "eligible_views_by_id": self.eligible,
             "offers": [{"id": uid, "prior_rank": rank, "rarity": rarity, **choice_counts(c)}
                        for (uid, rank, rarity), c in sorted(self.options.items())],
@@ -244,13 +273,14 @@ def report(path, *, game=None, rules=None, mode="campaign", players=None, diffic
                 context = tuple(data[k] for k in ("game", "rules", "mode", "players", "difficulty"))
                 filters = (game, rules, mode, players, difficulty)
                 if all(value is None or value == actual for value, actual in zip(filters, context)):
-                    groups[context].append(data)
-            for context, rows in groups.items():
+                    groups[(context, data.get("scope", "party"))].append(data)
+            for (context, _scope), rows in groups.items():
                 cohorts[context].observe(rows)
     return {"data": "SYNTHETIC TEST FIXTURES" if synthetic else "opt-in gameplay observations",
             "cohorts": [{"game": g, "rules": r, "mode": m, "players": p, "difficulty": d,
                          "combat_and_xp_scope": "both rooks combined" if p == 2 else "solo",
-                         "build_level_health_and_choice_scope": "primary rook" if p == 2 else "solo",
+                         "party_build_level_health_scope": "primary rook" if p == 2 else "solo",
+                         "draft_scope": "observed seats, pre-choice contexts" if p == 2 else "solo",
                          **v.report()}
                         for (g, r, m, p, d), v in sorted(cohorts.items())]}
 

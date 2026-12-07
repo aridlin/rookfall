@@ -52,7 +52,9 @@ def upgrade(value):
 
 
 def validate(batch, *, synthetic=False):
-    require(type(batch) is dict and batch.keys() == KEYS)
+    require(type(batch) is dict and batch.keys() in (KEYS, KEYS | {"scope"}))
+    scope = batch.get("scope", "party")
+    require(scope in ("party", "guest_choices"))
     number(batch["schema"], 1, 1)
     number(batch["rules"], 1, 65535)
     number(batch["synthetic"], int(synthetic), int(synthetic))
@@ -79,6 +81,10 @@ def validate(batch, *, synthetic=False):
         array(batch[name], length, length)
         for value in batch[name]:
             number(value, 0, UINT32)
+    if scope == "guest_choices":
+        require(batch["players"] == 2)
+        require(not any(batch[k] for k in COUNT_FIELDS))
+        require(not any(any(batch[k]) for k in VECTOR_LENGTHS))
     # These are relationships between counters at the same authority, including co-op.
     require(all(boss <= total for boss, total in zip(batch["boss_damage"], batch["damage"])))
     require(sum(batch["kills"]) == sum(batch["enemies"]))
@@ -92,10 +98,12 @@ def validate(batch, *, synthetic=False):
         number(automatic, -2, 63)
     array(batch["drafts"], 0, 64)
     for row in batch["drafts"]:
-        array(row, 10, 10)
-        level, at, build, relics, elapsed, action, selected, offers, held, eligible = row
+        array(row, 10, 11)
+        level, at, build, relics, elapsed, action, selected, offers, held, eligible = row[:10]
+        seat = row[10] if len(row) == 11 else 0
+        number(seat, int(scope == "guest_choices"), batch["players"] - 1)
         # An open milestone is the next earned level until its choice is confirmed.
-        number(level, 1, batch["level"] + 1)
+        number(level, 1, 1_000_000_000 if scope == "party" and seat else batch["level"] + 1)
         number(at, 0, UINT32)
         number(build, 0, 127)
         number(relics, 0, UINT32)
