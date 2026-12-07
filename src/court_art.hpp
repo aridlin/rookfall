@@ -110,14 +110,19 @@ static void enemyTell(Mesh& m,const Unit& enemy,vec3 base){
  }
 }
 static void royalBoard(Mesh& m){
- if(court.warning<=0&&court.strike<=0)return;
+ if(court.defeated||(court.warning<=0&&court.strike<=0))return;
  for(auto cell:court.target){
   float x=Dungeon::center(cell.x),z=Dungeon::center(cell.z),h=Dungeon::tile*.5f-.045f;
   auto mark=[&](float a,float b,float w,float d,float height,int ink,float tone){
    quad(m,{a,height,b},{a+w,height,b},{a+w,height,b+d},{a,height,b+d},tone,ink);
   };
-  if(court.strike>0)mark(x-h,z-h,2*h,2*h,.025,royalRush()?10:6,royalRush()?.36f:1.f);
-  else{
+  if(court.strike>0){
+   if(accessibilityMode){
+    // Retain every dangerous square with a stable hatched fill and dark bars.
+    mark(x-h,z-h,2*h,2*h,.025f,10,.34f);
+    for(float lane:{-.52f,0.f,.52f})mark(x+h*lane-.034f,z-h,.068f,2*h,.032f,7,1);
+   }else mark(x-h,z-h,2*h,2*h,.025,royalRush()?10:6,royalRush()?.36f:1.f);
+  }else{
    mark(x-h,z-h,2*h,2*h,.021,10,.12);
    for(float sign:{-1.f,1.f}){
     mark(x-h,z+sign*(h-.025f)-.025f,2*h,.05f,.029,6,1);
@@ -142,11 +147,41 @@ static void royalBoard(Mesh& m){
   }
  }
 }
+// The four broken plates retain this monarch's silhouette and surface detail.
+// Separate the die immediately on the lethal tick, then clear the center for the crown.
+static void brokenRoyal(Mesh& mesh,const Mesh& model,const Unit& boss){
+ const float age=std::max(0.f,bossBreakDuration-boss.dead);
+ const float split=accessibilityMode?1.f:smooth(0.f,.31f,age);
+ const float flatten=accessibilityMode?1.f:smooth(.045f,.46f,age);
+ const float remain=accessibilityMode?1.f:1.f-smooth(.53f,.91f,age);
+ if(remain<=0)return;
+ const vec3 directions[]={{1,0,0},{-1,0,0},{0,0,1},{0,0,-1}};
+ std::array<mat4,4> poses;
+ for(int i=0;i<4;i++){
+  const vec3 outward=directions[i],hinge(outward.z,0,-outward.x);
+  const float arc=accessibilityMode?0.f:.21f*std::sin(split*Pi);
+  const vec3 root=vec3(boss.x,.025f+arc,boss.z)+outward*(.38f+.52f*split);
+  mat4 pose=glm::translate(mat4(1),root);
+  pose=glm::scale(pose,vec3(remain,remain*(.77f-.58f*flatten),remain));
+  poses[i]=glm::rotate(pose,.35f+flatten*(i%2?.87f:1.04f),hinge);
+ }
+ // Assign whole triangles to plates so the cross, battlements and knight's
+ // visor actually part. No debris entities or temporary mesh are needed.
+ for(size_t n=0;n+2<model.size();n+=3){
+  const vec3 center=model[n].p+model[n+1].p+model[n+2].p;
+  const int plate=std::abs(center.x)>std::abs(center.z)?(center.x>=0?0:1):(center.z>=0?2:3);
+  for(unsigned j=0;j<3;j++){
+   auto v=model[n+j];v.p=worldAt(poses[plate],v.p);
+   if(v.kind==6){v.kind=8;v.tone=.30f;}
+   mesh.push_back(v);
+  }
+ }
+}
 static void royalPiece(Mesh& m,const Unit& king){
  static const Mesh iron=makeIronKing(),glass=makeGlassRegent(),gate=makeGatekeeper(),knight=makeHollowKnight();
  const Mesh& model=court.gatekeeper()?gate:court.hollowKnight()?knight:court.regent()?glass:iron;
- float fall=king.hp<=0?1-king.dead/1.2f:0;
- mat4 t=glm::translate(mat4(1),{king.x,.02f+king.y-.3f*fall,king.z});
+ if(king.hp<=0){brokenRoyal(m,model,king);return;}
+ mat4 t=glm::translate(mat4(1),{king.x,.02f+king.y,king.z});
  float wind=std::clamp(1.f-court.warning,0.f,1.f);
  float charge=court.warning>0?wind*wind:0;
  float snap=court.strike>0?sinf(Pi*std::clamp(court.strike/royalStrikeTime(),0.f,1.f)):0;
@@ -156,7 +191,7 @@ static void royalPiece(Mesh& m,const Unit& king){
  }
  t=glm::rotate(t,facing+(court.regent()?.38f*charge:0),vec3(0,1,0));
  t=glm::rotate(t,charge*-.12f+snap*.17f,vec3(1,0,0));
- t=glm::scale(t,vec3(1+.085f*charge,1-.16f*charge+.10f*snap,1+.085f*charge));t=glm::rotate(t,fall*1.35f,vec3(0,0,1));
+ t=glm::scale(t,vec3(1+.085f*charge,1-.16f*charge+.10f*snap,1+.085f*charge));
  int fracture=fractureStage(king.hp,float(court.kingHealth));
  for(auto v:model){
   if(fracture>0){
@@ -213,13 +248,23 @@ static void drawLoot(Mesh& m,const ViewVolume& view){
  static const Mesh models[]={makeLootModel(Loot::Shard),makeLootModel(Loot::Repair),
    makeLootModel(Loot::Seal),makeLootModel(Loot::Crown)};
  for(const auto& d:drops){
-  if(!view.containsSphere({d.x,.25f,d.z},d.type==Loot::Crown?.98f:.82f))continue;
+  const bool crown=d.type==Loot::Crown;
+  if(!view.containsSphere({d.x,crown?.9f:.25f,d.z},crown?1.4f:.82f))continue;
   vec3 center(d.x,.15f+.045f*sinf(g.clock*3+d.x),d.z);
+  if(crown){
+   const float t=std::clamp(d.age/crownSettleTime,0.f,1.f);
+   // Lift free of the broken shell, land precisely when collection unlocks.
+   center.y=accessibilityMode?.24f:.17f+(1-t)*(1.02f+2.35f*t);
+  }
   for(auto vertex:models[static_cast<int>(d.type)]){
    vertex.p+=center;
    m.push_back(vertex);
   }
-  if(d.type==Loot::Crown)
-   ring(m,{d.x,.025f,d.z},.58f+.045f*sinf(4*g.clock),.045f,0,2*Pi,1,6);
+  if(crown){
+   const float land=accessibilityMode?1.f:smooth(.15f,crownSettleTime,d.age);
+   const float radius=.65f+.35f*(1.f-land);
+   const int ink=d.age<crownSettleTime?7:6;
+   ring(m,{d.x,.025f,d.z},radius,.045f,0,2*Pi,1,ink);
+  }
  }
 }

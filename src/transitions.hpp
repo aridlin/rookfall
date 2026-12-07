@@ -17,10 +17,7 @@ static void irisOpen(vec2 center,float progress){
  }
 }
 static void cutToCards(float age){
- if(age>=.23f)return;
- float reach=(1.f-smooth(0,.23f,age))*34;
- rect(0,0,uw,reach,blackout);
- rect(0,uh-reach,uw,reach,blackout);
- rect(0,reach,uw,1,red);
- rect(0,uh-reach-1,uw,1,red);
+ if(age>=.17f)return;
+ float settle=1.f-smooth(0.f,.17f,age);
+ registrationCorners(3.f+settle*3,3.f+settle*3,uw-6-settle*6,uh-6-settle*6,5+15*settle,red);
 }

@@ -54,8 +54,11 @@ static void openArbiter(){
  if(sound)playClip(IrisSlide,.64f);
 }
 static void winArbiter(){
- auto& judge=units[kingSlot];judge.hp=0;judge.dead=0;
+ auto& judge=units[kingSlot];judge.hp=0;judge.dead=bossBreakDuration;
+ court.warning=court.strike=0;court.target.clear();
+ if(sound)playClip(RoyalShearCue,.64f);
  court.defeated=true;
+ if(balance::recording){++balance::floor.kills[7];++balance::floor.enemies[4];}
  g.kills++;g.score+=1500*court.floor;
  if(!checkerThrow.active)unlockAward(PuzzleMate);
  checkerThrow={};unlockAward(RoyalCapture);
@@ -125,7 +128,7 @@ static void advanceCheckerThrow(float dt){
  if(before<checkerThrowDuration&&checkerThrow.flight>=checkerThrowDuration){
   if(sound)playClip(checkerThrow.hit?BoardMate:RookDamageCue,.76f);
   if(!checkerThrow.hit){
-   g.hp=std::max(0.f,g.hp-1.f);++court.hits;court.lastLoss=1;
+   g.hp=std::max(0.f,g.hp-1.f);++court.hits;court.lastLoss=1;balance::received(4,1);
    if(g.hp>0)checkpoint(true);
   }
  }
@@ -148,7 +151,7 @@ static void arbiterPress(int square){
   if(g.hp<=1.f){a.hintNotice=1.6f;return;}
   auto hint=chessPuzzle::solution(a.board,a.remaining);
   if(hint.from<0)return;
-  a.hint=hint;g.hp-=1.f;++court.hits;
+  a.hint=hint;g.hp-=1.f;++court.hits;balance::received(6,1);
   if(sound)playClip(Hurt,.63f);
   checkpoint(true);
   return;

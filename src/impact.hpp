@@ -5,6 +5,7 @@ static bool captureSupported=false,writingCapture=false;
 static bool edgeReady=false,edgeSupported=false;
 static GLint hitFocus,hitPhase,hitAccent,hitLuminance,hitDark;
 static bool latched=false;
+static unsigned latchedContact=0;
 static int snapW=0,snapH=0;
 static void resetHit(){latched=false;}
 static void initImpact(){
@@ -63,11 +64,24 @@ static void initImpact(){
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
  glActiveTexture(GL_TEXTURE0);glUseProgram(prog);
 }
-static bool guestImpactView(){return coopActive&&onlineSeat==1;}
-static float impactAge(){return guestImpactView()?guestFlashAge:flashAge;}
-static bool hasHammerImpact(){return guestImpactView()?guestHammerImpact:hammerImpact;}
+static bool contactVisible(const HammerContact& contact,float length){
+ return contact.pending||contact.age<length;
+}
+static int impactSeat(){
+ if(!coopActive)return 0;
+ if(onlineSeat>=0)return onlineSeat;
+ // Couch partners share the camera. Either rook can strike the contact frame.
+ return hammerContact[1].age<hammerContact[0].age?1:0;
+}
+static bool hasHammerImpact(){
+ const int lead=impactSeat();
+ const auto& contact=hammerContact[lead];
+ const auto& partner=hammerContact[1-lead];
+ if(coopActive&&onlineSeat<0&&partner.lethal&&contactVisible(partner,hammerStampTime))return false;
+ return !accessibilityMode&&!contact.lethal&&contactVisible(contact,hammerStop);
+}
 static bool reuseImpact(){
- return hasHammerImpact()&&impactAge()<.082f&&latched&&snapW==fw&&snapH==fh;
+ return hasHammerImpact()&&latched&&latchedContact==hammerContact[impactSeat()].sequence&&snapW==fw&&snapH==fh;
 }
 static void resizeImpactBuffers(){
  // White, black and the one accent already have distinct red values.
@@ -89,7 +103,7 @@ static void resizeImpactBuffers(){
  glActiveTexture(GL_TEXTURE1);snapW=fw;snapH=fh;
 }
 static void beginImpactCapture(){
- if(!hasHammerImpact()||impactAge()>=.082f)return;
+ if(!hasHammerImpact())return;
  if(snapW!=fw||snapH!=fh){
   glActiveTexture(GL_TEXTURE1);resizeImpactBuffers();glActiveTexture(GL_TEXTURE0);
  }
@@ -108,18 +122,18 @@ static void renderImpactEdges(){
  edgeReady=true;perf.calls++;perf.triangles++;
 }
 static void impact(const mat4& vp){
- if(!hasHammerImpact()||impactAge()>=.082f){latched=false;return;}
+ if(!hasHammerImpact()){latched=false;return;}
+ auto& contact=hammerContact[impactSeat()];
  if(!reuseImpact()){
   glActiveTexture(GL_TEXTURE1);
   if(snapW!=fw||snapH!=fh)resizeImpactBuffers();
   edgeReady=false;
   if(writingCapture){glBindFramebuffer(GL_FRAMEBUFFER,0);writingCapture=false;}
   else glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,fw,fh);
-  glActiveTexture(GL_TEXTURE0);latched=true;
+  glActiveTexture(GL_TEXTURE0);latched=true;latchedContact=contact.sequence;
  }
- if(impactAge()<.017f){float flash=darkMode?1.f:0.f;glClearColor(flash,flash,flash,1);glClear(GL_COLOR_BUFFER_BIT);return;}
- const Run& striker=guestImpactView()?guestRook:g;
- glm::vec4 at=vp*glm::vec4(striker.x+striker.dirX*1.6f,.68f,striker.z+striker.dirZ*1.6f,1);
+ // The first presented image is the inked pose even after a long frame.
+ glm::vec4 at=vp*glm::vec4(contact.point,1.f);
  glUseProgram(hitProgram);glDisable(GL_DEPTH_TEST);
  unsigned color=accents[accent].rgb;
  vec3 palette(((color>>16)&255)/255.f,((color>>8)&255)/255.f,(color&255)/255.f);
@@ -127,6 +141,7 @@ static void impact(const mat4& vp){
  glUniform1i(hitDark,darkMode);
  glUniform1f(hitLuminance,glm::dot(palette,vec3(.21f,.72f,.07f)));
  if(edgeSupported&&!edgeReady)renderImpactEdges();
- glUniform2f(hitFocus,fw*(.5f+.5f*at.x/at.w),fh*(.5f+.5f*at.y/at.w));glUniform1i(hitPhase,(edgeReady?2:0)+(impactAge()>.053f));
+ glUniform2f(hitFocus,fw*(.5f+.5f*at.x/at.w),fh*(.5f+.5f*at.y/at.w));glUniform1i(hitPhase,(edgeReady?2:0)+(!contact.pending&&contact.age>.053f));
  perf.calls++;perf.triangles++;glDrawArrays(GL_TRIANGLES,0,3);glUseProgram(prog);
+ contact.pending=false;
 }

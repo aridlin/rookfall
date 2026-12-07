@@ -5,8 +5,17 @@ static constexpr int padButtons=9;
 struct PadState { unsigned mask=0;std::array<int,padButtons> routed{}; };
 static PadState pads[2];
 
-static void updatePad(int slot,unsigned mask,void(*send)(int,int,int)){
+static void updatePad(int slot,unsigned mask,vec2 axes,void(*send)(int,int,int)){
  if(slot<0||slot>=2)return;
+ // Keep D-pad movement digital. The stick stays proportional in combat and
+ // becomes four navigation keys in menus. Rescale outside the radial dead zone.
+ bool walking=screen==Screen::Play&&!roomDraftVisible()&&!roomSettingsOpen()&&
+              !debugConsoleOpen&&(slot==0||(coopActive&&!networkCoop));
+ const float magnitude=glm::length(axes);
+ padTravel[slot]=walking&&magnitude>.18f?axes*(std::min(1.f,(magnitude-.18f)/.82f)/magnitude):vec2(0);
+ if(!walking){
+  mask|=(axes.x<-.53f?1u:0)|(axes.x>.53f?2u:0)|(axes.y<-.53f?4u:0)|(axes.y>.53f?8u:0);
+ }
  auto& pad=pads[slot];
  unsigned changed=pad.mask^mask;
  pad.mask=mask;

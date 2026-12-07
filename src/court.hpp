@@ -6,6 +6,7 @@ static int runFinalFloor=campaignLength(0);
 static int runDifficulty=0;
 static bool runWon=false;
 
+static constexpr float bossBreakDuration=1.2f,crownSettleTime=.65f;
 enum class Loot { Shard, Repair, Seal, Crown };
 struct Drop { Loot type; float x,z,age; int value; };
 static std::vector<Drop> drops;
@@ -70,12 +71,27 @@ static void leaveDrop(Loot type,float x,float z,int value=1){
 }
 static bool guardEquipped(){return ranks[Plating]||hasRelic(QuietBell);}
 static float guardPeriod(){return 9.f-2.f*ranks[Grounding]-(ranks[Plating]&&hasRelic(QuietBell)?2.f:0.f);}
-static void hurtRook(float x,float z,int amount){
+static void hurtRook(float x,float z,int amount,int source=4){
  if(g.inv>0||g.hp<=0)return;
  g.inv=1.1f;
- if(guardEquipped()&&guardTimer<=0){guardTimer=guardPeriod();court.block=.52f;++court.blocked;emitBurst(BurstKind::Check,g.x,.73f,g.z);return;}
+ if(guardEquipped()&&guardTimer<=0){
+  guardTimer=guardPeriod();court.block=.52f;++court.blocked;
+  emitBurst(BurstKind::Guard,g.x,.73f,g.z);
+  if(hasRelic(QuietBell)){
+   int marked=0;
+   for(auto& unit:units){
+    if(unit.kind==4||unit.hp<=0||unit.wind<=0)continue;
+    const vec2 gap(unit.x-g.x,unit.z-g.z);
+    if(glm::dot(gap,gap)>2.8f*2.8f||!dungeon.clear(g.x,g.z,unit.x,unit.z,.045f))continue;
+    unit.wind=0;unit.wait=std::max(unit.wait,1.15f);
+    if(marked++<4)emitBurst(BurstKind::Check,unit.x,.70f,unit.z);
+   }
+  }
+  return;
+ }
  emitBurst(BurstKind::Hurt,g.x,.79f,g.z,{g.x-x,g.z-z});
  court.lastLoss=std::min(amount,int(g.hp));
+ balance::received(source,court.lastLoss);
  g.hp-=court.lastLoss;court.hurt=.74f;++court.hits;
  if(hasRelic(CounterSpine)){
   emitBurst(BurstKind::Check,g.x,.45f,g.z);
@@ -118,13 +134,13 @@ static void summonKing(){
 }
 static void creditSeal(){
  earnMarks(hasRelic(CounterChit)?8:2);
- if(hasRelic(CounterLocket))g.hp=std::min(float(court.maxHP()),g.hp+1);
+ if(hasRelic(CounterLocket))balance::heal(g.hp,std::min(float(court.maxHP()),g.hp+1));
  if(++court.seals==court.quota())summonKing();
 }
 static void applyRepair(){
- g.hp=std::min(float(court.maxHP()),g.hp+1+ranks[PatchKit]+(g.hp<=2&&hasRelic(CounterTriage)?2:0));
+ balance::heal(g.hp,std::min(float(court.maxHP()),g.hp+1+ranks[PatchKit]+(g.hp<=2&&hasRelic(CounterTriage)?2:0)));
 }
-static void hurtPartner(float x,float z,int amount);
+static void hurtPartner(float x,float z,int amount,int source=4);
 static bool guestNeedsRepair();
 static void repairPartner();
 static float guestPickupRange(Loot type);
@@ -132,7 +148,7 @@ static void gather(float dt){
  for(size_t i=0;i<drops.size();){
   auto &d=drops[i];d.age+=dt;
   bool crown=d.type==Loot::Crown,repair=d.type==Loot::Repair;
-  if(d.age<(crown?.65f:.20f)){++i;continue;}
+  if(d.age<(crown?crownSettleTime:.20f)){++i;continue;}
   const vec2 rook(g.x,g.z),where(d.x,d.z);
   const float radius=crown?.86f:repair?.58f:(d.type==Loot::Seal?2.45f:2.f)+.7f*court.magnet+.60f*ranks[FieldCoil];
   const float selfDistance=glm::distance(rook,where);
@@ -146,9 +162,12 @@ static void gather(float dt){
   if(!crown&&!repair&&dist>.48f){
    float step=std::min(dist,dt*7);d.x+=dx*step/dist;d.z+=dz*step/dist;++i;continue;
   }
-  if(d.type!=Loot::Shard)emitBurst(repair?BurstKind::Repair:BurstKind::Royal,g.x,.34f,g.z);
+  if(d.type!=Loot::Shard){
+   const vec2 collector=byGuest?partnerPosition():rook;
+   emitBurst(repair?BurstKind::Repair:crown?BurstKind::Royal:BurstKind::Seal,collector.x,.34f,collector.y);
+  }
   switch(d.type){
-   case Loot::Shard:(byGuest?guestRook:g).xp+=d.value;break;
+   case Loot::Shard:(byGuest?guestRook:g).xp+=d.value;balance::gainedXp(d.value);break;
    case Loot::Repair:if(byGuest)repairPartner();else applyRepair();break;
    case Loot::Seal:creditSeal();break;
    case Loot::Crown:

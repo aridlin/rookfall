@@ -15,10 +15,11 @@ static void workshop(float x,float y,float w){
   const bool pressed=(pointerPress==row&&hovered==row)||keyPress==row;
   buttons.push_back({x+10,top,w-20,32,row});
   rect(x+12,top+2,w-22,30,black);
-  float face=top+(pressed?2:0);
+  float face=top+(pressed?2.f:menuContact.recoil(row));
   rect(x+10,face,w-22,30,focus?red:black);
   rect(x+11,face+1,w-24,28,paper);
   rect(x+11,face+1,25,28,black);
+  if(focus)rect(x+11,face+1,2,28,red);
   upgradeIcon(item.icon,x+15,face+7,1,paper);
   fitLabel(x+41,face+5,w-87,item.name,.91f,black);
   fitLabel(x+41,face+17,w-57,item.detail,.73f,black);

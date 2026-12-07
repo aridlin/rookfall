@@ -42,6 +42,7 @@ static std::string androidServiceCall(const char* method,const std::string* firs
  return answer;
 }
 #endif
+static constexpr char rookfallServiceRoot[]="https://aridlin.pl/rookfall/";
 static std::string cloudEndpoint(){
 #ifdef __ANDROID__
  std::string address=androidServiceCall("serviceAddress");
@@ -49,7 +50,7 @@ static std::string cloudEndpoint(){
  const char* setting=std::getenv("ROOKFALL_SERVER");
  std::string address=setting?setting:"";
 #endif
- if(address.empty())address="https://aridlin.pl/rookfall/";
+ if(address.empty())address=rookfallServiceRoot;
  if(address.back()!='/')address+='/';
  if(address.find_first_of("\r\n?#@")!=std::string::npos)return {};
  if(address.rfind("https://",0)!=0&&address.rfind("http://127.0.0.1:",0)!=0&&address.rfind("http://localhost:",0)!=0)return {};
@@ -74,6 +75,10 @@ static ServiceReply nativePost(const std::string& url,const std::string& data){
  auto flags=parts.nScheme==INTERNET_SCHEME_HTTPS?WINHTTP_FLAG_SECURE:0;
  HttpHandle request{WinHttpOpenRequest(connection.value,L"POST",path.c_str(),nullptr,nullptr,nullptr,flags)};
  if(!request.value)return {};
+ if(url.size()>=12&&url.compare(url.size()-12,12,"telemetry-v1")==0){
+  DWORD disabled=WINHTTP_DISABLE_COOKIES;
+  if(!WinHttpSetOption(request.value,WINHTTP_OPTION_DISABLE_FEATURE,&disabled,sizeof disabled))return {};
+ }
  WinHttpSetTimeouts(request.value,3000,3000,4000,4000);
  DWORD redirects=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
  WinHttpSetOption(request.value,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof redirects);
@@ -103,7 +108,7 @@ static ServiceReply nativePost(const std::string& url,const std::string& data){
 // headers. A missing runtime library only affects the optional online features.
 enum CurlOption {
  CurlWriteData=10001,CurlUrl=10002,CurlWrite=20011,CurlPostFields=10015,CurlPostSize=60,
- CurlNoSignal=99,CurlTimeout=155,CurlConnectTimeout=156
+ CurlNoSignal=99,CurlTimeout=155,CurlConnectTimeout=156,CurlHeaders=10023
 };
 static size_t curlBody(char* bytes,size_t size,size_t count,void* context){
  auto& body=*static_cast<std::string*>(context);
@@ -120,6 +125,8 @@ static ServiceReply nativePost(const std::string& url,const std::string& data){
   int (*info)(void*,int,...)=library?reinterpret_cast<int(*)(void*,int,...)>(dlsym(library,"curl_easy_getinfo")):nullptr;
   int (*run)(void*)=library?reinterpret_cast<int(*)(void*)>(dlsym(library,"curl_easy_perform")):nullptr;
   void (*release)(void*)=library?reinterpret_cast<void(*)(void*)>(dlsym(library,"curl_easy_cleanup")):nullptr;
+  void* (*appendHeader)(void*,const char*)=library?reinterpret_cast<void*(*)(void*,const char*)>(dlsym(library,"curl_slist_append")):nullptr;
+  void (*freeHeaders)(void*)=library?reinterpret_cast<void(*)(void*)>(dlsym(library,"curl_slist_free_all")):nullptr;
   bool ready=global&&init&&set&&info&&run&&release&&global(3L)==0;
  };
  static const Curl curl;
@@ -130,12 +137,21 @@ static ServiceReply nativePost(const std::string& url,const std::string& data){
   void (*release)(void*)=nullptr;
   ~Connection(){if(value)release(value);}
  };
- static Connection relay,control,cloud;
+ struct HeaderList {
+  void* value;
+  void (*release)(void*);
+  ~HeaderList(){if(value&&release)release(value);}
+ };
+ static Connection relay,control,cloud,telemetry;
  const auto suffix=url.substr(url.find_last_of('/')+1);
- auto& handle=suffix=="room-relay"?relay:suffix=="room-input"?control:cloud;
+ auto& handle=suffix=="room-relay"?relay:suffix=="room-input"?control:suffix=="telemetry-v1"?telemetry:cloud;
  std::lock_guard<std::mutex> guard(handle.mutex);
  if(!handle.value){handle.value=curl.init();handle.release=curl.release;}
  if(!handle.value)return {};
+ if(suffix=="telemetry-v1"){
+  static const HeaderList headers{curl.appendHeader&&curl.freeHeaders?curl.appendHeader(nullptr,"Content-Type: application/json"):nullptr,curl.freeHeaders};
+  if(!headers.value||curl.set(handle.value,CurlHeaders,headers.value))return {};
+ }
  ServiceReply response;
  if(curl.set(handle.value,CurlUrl,url.c_str())||
     curl.set(handle.value,CurlPostFields,data.c_str())||

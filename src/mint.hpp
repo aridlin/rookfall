@@ -44,8 +44,8 @@ static void stepMint(float dt){
   mint.warning=std::max(0.f,mint.warning-dt);
   if(mint.warning==0){
    mintStrike=.22f;
-   if(onPlate&&p.x*mintSide()>=0)hurtRook(mintCenter.x,mintCenter.y,2);
-   if(allyOnPlate&&ally.x*mintSide()>=0)hurtPartner(mintCenter.x,mintCenter.y,2);
+   if(onPlate&&p.x*mintSide()>=0)hurtRook(mintCenter.x,mintCenter.y,2,5);
+   if(allyOnPlate&&ally.x*mintSide()>=0)hurtPartner(mintCenter.x,mintCenter.y,2,5);
   }
  }
  if(g.mode!=1)return;

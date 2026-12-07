@@ -18,7 +18,7 @@ static void readingLine(float x,float y,float width,const char* text,float scale
 #include "enemy_index.hpp"
 static int indexPages(){
  if(indexTab==3)return std::size(enemyEntries);
- int entries=indexTab==0?int(UpgradeCount)-2:indexTab==1?int(CounterRatchet)+int(std::size(counterOffers)):int(std::size(fieldNotes));
+ int entries=indexTab==0?int(UpgradeCount):indexTab==1?int(CounterRatchet)+int(std::size(counterOffers)):int(std::size(fieldNotes));
  return (entries+indexRows-1)/indexRows;
 }
 static void fieldIndex(){
@@ -47,7 +47,7 @@ static void fieldIndex(){
   int id=indexPage*indexRows+row;
   const char* name=nullptr;
   const char* detail=nullptr;
-  if(indexTab==0&&id<UpgradeCount-2){
+  if(indexTab==0&&id<UpgradeCount){
    name=catalog[id].title;detail=catalog[id].detail;
   }else if(indexTab==1&&id<CounterRatchet+int(std::size(counterOffers))){
    if(id<CounterRatchet){name=relics[id].name;detail=relics[id].detail;}
@@ -57,6 +57,13 @@ static void fieldIndex(){
   }
   if(!name)continue;
   float at=y+90+row*27;
+  if(indexTab==0||(indexTab==1&&id<CounterRatchet)){
+   rect(x+12,at-2,21,21,black);
+   upgradeIcon(indexTab==0?id:UpgradeCount+id,x+15,at+.5f,.95f,paper);
+   fitLabel(x+38,at,width-50,name,.92f,black);
+   readingLine(x+38,at+10,width-49,detail,.72f,black);
+   continue;
+  }
   rect(x+12,at,2,18,red);
   label(x+19,at,name,.92f,black);
   readingLine(x+19,at+10,width-33,detail,.72f,black);

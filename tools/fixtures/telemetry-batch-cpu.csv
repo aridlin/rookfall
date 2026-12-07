@@ -1,0 +1,15 @@
+encode,workload,levels,hands,last_batch_bytes,cpu_us_per_batch
+encode,observed,6,2,829,5.316
+encode,observed,6,2,829,2.496
+encode,observed,6,2,829,2.414
+encode,observed,6,2,830,2.102
+encode,observed,6,2,830,2.168
+encode,observed,6,2,830,2.199
+encode,observed,6,2,830,2.156
+encode,synthetic-capacity,64,64,6114,26.766
+encode,synthetic-capacity,64,64,6114,22.891
+encode,synthetic-capacity,64,64,6114,24.625
+encode,synthetic-capacity,64,64,6114,23.445
+encode,synthetic-capacity,64,64,6114,22.473
+encode,synthetic-capacity,64,64,6114,21.422
+encode,synthetic-capacity,64,64,6114,20.957

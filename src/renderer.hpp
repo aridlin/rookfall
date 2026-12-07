@@ -196,10 +196,10 @@ static void hammerTool(Mesh& mesh,const mat4& pose,int style){
  }();
  appendPosedWeapon(mesh,models[style],pose);
 }
-void drawHammer(Mesh&m,vec3 p,float t,int finish=0){
+void drawHammer(Mesh&m,vec3 p,float t,int finish=0,bool trails=true){
     if(t<4.34f || t>=6.17f)return;
     const mat4 tool=hammerPose(p,t);
-    if(t>=5.10f && t<5.279f){
+    if(trails&&t>=5.10f && t<5.279f){
       // Three tapering strokes follow actual recent positions of the striking face.
       std::array<mat4,8> smearPoses;
       for(int section=0;section<=7;section++){
@@ -446,7 +446,7 @@ static vec3 spriteRight(1,0,0);
 static int pieceElevation(float degrees){
  return degrees>=80.f?tiers:std::clamp(int(std::round((degrees-10)/20)),0,tiers-1);
 }
-void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,PieceSize size,float tilt,int state=14,int fracture=0){
+void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,PieceSize size,float tilt,int state=14,int fracture=0,float squash=0){
   float scale=pieceScales[int(size)];
   vec3 ray=glm::normalize(eye-(p+vec3(0,.8f,0)));
   vec3 right=glm::normalize(spriteRight-ray*glm::dot(ray,spriteRight));
@@ -461,6 +461,8 @@ void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,PieceSize size,float ti
   auto bounds=spriteBounds[tile];
   const float u0=bounds.left/float(tileSize),u1=bounds.right/float(tileSize);
   const float v0=bounds.top/float(tileSize),v1=bounds.bottom/float(tileSize);
+  // Scale about the contact point, preserving the grounded silhouette.
+  if(squash!=0){right*=1.f+squash;up*=1.f-squash;}
   vec3 left=p-right*(tileSize*.5f)*scale-up*29.f*scale;
   vec3 across=tileSize*scale*right,rise=tileSize*scale*up;
   left+=across*u0+rise*(1.f-v1);

@@ -78,7 +78,7 @@ static void stepPomeranian(float dt){
   bool seal=drop.type==Loot::Seal,repair=drop.type==Loot::Repair;
   if(seal)emitBurst(BurstKind::Royal,drop.x,.28f,drop.z);
   else if(repair){applyRepair();emitBurst(BurstKind::Repair,g.x,.34f,g.z);}
-  else g.xp+=drop.value;
+  else {g.xp+=drop.value;balance::gainedXp(drop.value);}
   drops[i]=drops.back();drops.pop_back();
   dog.fetchFlash=.24f;dog.search=0;
   if(seal)creditSeal();

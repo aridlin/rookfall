@@ -92,7 +92,9 @@ struct CeilingRig {
   legPresence=glm::mix(legPresence,moving,1.f-expf(-dt*12.f));
   gait=steady?0:legPresence*sinf(legDistance*6.f);
   bool room=boom>1.65f&&dungeon.fits(rook.x,rook.y,.62f);
-  aim=glm::mix(aim,vec3(rook.x,.71f,rook.y-.28f),1-expf(-dt*(room?9.f:15.f)));
+  vec2 rookVelocity=networkCoop&&roomPartnerVisualReady?roomLocalVelocity:coopActive&&onlineSeat==1?guestBuild.walkVelocity:walkVelocity;
+  const vec2 anticipation=room&&!steady?glm::clamp(rookVelocity*.065f,vec2(-.24f),vec2(.24f)):vec2(0);
+  aim=glm::mix(aim,vec3(rook.x+anticipation.x,.71f,rook.y-.28f+anticipation.y),1-expf(-dt*(room?9.f:15.f)));
   aim.x=glm::clamp(aim.x,rook.x-(room?.46f:.12f),rook.x+(room?.46f:.12f));
   aim.z=glm::clamp(aim.z,rook.y-(room?.66f:.40f),rook.y+(room?.17f:-.13f));
  }

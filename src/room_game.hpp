@@ -63,6 +63,7 @@ static void applyRoomWorkshop(int seat,int stock,int packed){
  int kit=packed/weaponKinds;
  if(!isKit(kit)||!(stock&(1<<kit)))kit=0;
  roomWorkshop[seat]={stock,kit,packed%weaponKinds};
+ if(balance::active&&seat==onlineSeat){balance::workshop=stock;balance::kit=kit;balance::starter=roomWorkshop[seat].weapon;}
  equipRoomWorkshop(seat);
  roomLoadouts|=1u<<seat;worldUploadNeeded=true;
 }
@@ -142,6 +143,8 @@ static void updateRoomView(float elapsed){
    selectBanish=false;focused=0;
    if(!roomSettingsOpen())pointerPress=keyPress=-1;
   }
+  if(roomDraftVisible()&&!roomSettingsOpen())
+   draftSounds(roomDraftAge,dt,false,onlineSeat==1?guestBuild.offers:offers);
   roomDraftAge+=dt;
  }
  if(networkCoop&&screen==Screen::Play&&!roomDraftVisible()&&!roomSettingsOpen()){
@@ -159,7 +162,7 @@ static void updateRoomView(float elapsed){
  }
 }
 static void roomFocusLost(){
- roomLocalDirections={};roomLocalTouch={};localCastlePress=false;touchDashWait=0;bombDashTap={};dragging=false;pointerPress=-1;mouseAim={};
+ padTravel={};roomLocalDirections={};roomLocalTouch={};localCastlePress=false;touchDashWait=0;bombDashTap={};dragging=false;pointerPress=-1;mouseAim={};
  if(onlineMatch())sendRoomInput(4,0,0);
 }
 static void toggleRoomSettings(){

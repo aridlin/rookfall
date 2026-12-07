@@ -17,6 +17,7 @@ extern "C" void closeRoom();
 extern "C" void sendRoomInput(int operation,int code,int value);
 static bool roomPartnerVisualReady=false;
 static float roomLocalHeading=0;
+static vec2 roomLocalVelocity{};
 static bool roomRemoteVisualReady=false;
 static vec2 roomRemoteVisual{};
 static vec2 roomPartnerVisual{},roomLocalTouch{};

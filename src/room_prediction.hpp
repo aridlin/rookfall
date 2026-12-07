@@ -15,7 +15,7 @@ static unsigned predictionFloor=0;
 static vec2 roomCorrection{};
 
 struct PredictedRook {
- vec2 position{},travel{0,-1},castleDirection{0,-1},recoilDirection{};
+ vec2 position{},walkVelocity{},travel{0,-1},castleDirection{0,-1},recoilDirection{};
  float heading=0,cooldown=0,dash=0,freeze=0,recoil=0,weaponPhase=0;
  float castleRecharge=0,castleScale=1,steer=1;
  int boots=0;
@@ -35,7 +35,7 @@ static void resetRoomMotion(){
 }
 static vec2 localMovement(){
  if(roomDraftVisible()||roomSettingsOpen())return {};
- return glm::clamp(roomLocalTouch+vec2(float(roomLocalDirections[1])-roomLocalDirections[0],
+ return glm::clamp(padTravel[0]+roomLocalTouch+vec2(float(roomLocalDirections[1])-roomLocalDirections[0],
                                     float(roomLocalDirections[3])-roomLocalDirections[2]),vec2(-1),vec2(1));
 }
 static int packMotion(vec2 move,bool dash){
@@ -88,7 +88,7 @@ static void finishRoomMotionTick(){
 static PredictedRook snapshotLocalRook(){
  GuestFighter fighter(onlineSeat==1);
  PredictedRook result;
- result.position={g.x,g.z};
+ result.position={g.x,g.z};result.walkVelocity=walkVelocity;
  result.heading=ridingScooter()?scooter.yaw:g.heading;
  result.travel=travelDirection;result.castleDirection=castleDirection;
  result.cooldown=castleCooldown;result.dash=castleTime;
@@ -128,10 +128,8 @@ static void predictRook(PredictedRook& state,vec2 movement,bool castling,float d
   slide(state.castleDirection*((4.f+8.f*state.dash/castleDuration)*state.castleScale*slice));
   state.dash-=slice;
  }
- if(length>0){
-  slide(movement*(3.1f*(1+.12f*state.boots)*dt/std::max(1.f,length)));
-  if(state.weaponPhase>.6f)state.heading=atan2f(movement.x,movement.y);
- }
+ walkRook(state.position.x,state.position.y,state.walkVelocity,movement,state.boots,dt);
+ if(length>0&&state.weaponPhase>.6f)state.heading=atan2f(movement.x,movement.y);
  state.weaponPhase+=dt;
 }
 static void replayRoomMove(PredictedRook& rook,int command){
@@ -182,7 +180,7 @@ static void updateLocalMovement(float dt){
   localMoveClock-=moveInterval;
   const int packed=packMotion(intent,localCastlePress&&!roomDraftVisible());
   localCastlePress=false;
-  if(packed==packMotion({},false)&&!roomPrediction.scooter&&roomPrediction.dash<=0&&localMoveHistory.empty())continue;
+  if(packed==packMotion({},false)&&!roomPrediction.scooter&&roomPrediction.dash<=0&&roomPrediction.walkVelocity==vec2(0)&&localMoveHistory.empty())continue;
   if(localMoveHistory.size()>=90)localMoveHistory.pop_front();
   localMoveHistory.push_back({++localMoveSequence,packed});
   sendRoomInput(8,localMoveSequence,packed);
@@ -193,5 +191,5 @@ static void updateLocalMovement(float dt){
  roomCorrection*=std::exp(-dt*21.f);
  vec2 displayed=preview.position+roomCorrection;
  roomPartnerVisual=dungeon.fits(displayed.x,displayed.y,.35f)?displayed:preview.position;
- roomLocalHeading=preview.heading;roomPartnerVisualReady=true;
+ roomLocalVelocity=preview.walkVelocity;roomLocalHeading=preview.heading;roomPartnerVisualReady=true;
 }
