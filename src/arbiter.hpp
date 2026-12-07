@@ -54,7 +54,9 @@ static void openArbiter(){
  if(sound)playClip(IrisSlide,.64f);
 }
 static void winArbiter(){
- auto& judge=units[kingSlot];judge.hp=0;judge.dead=0;
+ auto& judge=units[kingSlot];judge.hp=0;judge.dead=bossBreakDuration;
+ court.warning=court.strike=0;court.target.clear();
+ if(sound)playClip(RoyalShearCue,.64f);
  court.defeated=true;
  if(balance::recording){++balance::floor.kills[7];++balance::floor.enemies[4];}
  g.kills++;g.score+=1500*court.floor;

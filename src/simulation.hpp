@@ -6,6 +6,7 @@ static float sqrtf_(float a){return __builtin_sqrtf(a);}
 static float absf(float x){return x<0?-x:x;}
 static float clamp(float x,float low,float high){return x<low?low:x>high?high:x;}
 static const int N=38, P=48;
+static constexpr float unitDeathHold=1.2f;
 struct Unit {float x,z,kind,hp,vx,vz,y,vy,stun,dust,maxHp,heading,dead,phase,wait,wind,burst,ax,az;};
 struct Shot {float x,z,vx,vz,life,bounces,pierce; unsigned long long touched;};
 // Spare bits travel with the saved projectile. Cards already airborne on upgrade
@@ -290,17 +291,17 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
   }
   if(!continuous||u.hp<=0)emitBurst(u.hp<=0?BurstKind::Royal:BurstKind::Heavy,u.x,.90f+u.y,u.z,{dx,dz});
   if(u.hp<=0){court.defeated=true;court.warning=court.strike=0;court.target.clear();
-   u.dead=1.2f;g.kills++;g.score+=1500*court.floor;leaveDrop(Loot::Crown,u.x,u.z);}
+   u.dead=bossBreakDuration;g.kills++;g.score+=1500*court.floor;leaveDrop(Loot::Crown,u.x,u.z);}
   return;
  }
  if(u.maxHp<=0)u.maxHp=u.hp;
  balance::hit(source,int(u.kind),amount,int(u.hp));
   u.hp-=amount;u.dust=.37f;
- auto spark=checked?BurstKind::Check:u.hp<=0?BurstKind::Shatter:push>=4.f?BurstKind::Heavy:BurstKind::Steel;
+ auto spark=u.hp<=0?BurstKind::Shatter:checked?BurstKind::Check:push>=4.f?BurstKind::Heavy:BurstKind::Steel;
  if(!continuous||u.hp<=0)emitBurst(spark,u.x,.68f+u.y,u.z,{dx,dz});
  const bool braced=elite(u)&&u.kind==2&&(u.wind>0||u.burst>0)&&!checked&&u.hp>0;
  if(!continuous&&!braced){u.wind=u.burst=0;u.vx=dx*push;u.vz=dz*push;u.stun=.38f+.035f*push;u.vy=lift;u.y=lift>0?.015f:0;}
- if(u.hp<=0){u.dead=1.2f;g.kills++;g.score+=u.kind?150:100;++court.captures;
+ if(u.hp<=0){u.wind=u.burst=0;u.dead=unitDeathHold;g.kills++;g.score+=u.kind?150:100;++court.captures;
   if(elite(u))++eliteCaptures;
   earnMarks((elite(u)?3:1)+int(hasRelic(CounterDividend)));
   if(hasRelic(CounterRatchet)&&court.captures%6==0){

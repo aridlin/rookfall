@@ -7,7 +7,7 @@ enum Clip { HammerHit, ChairHit, CardThrow, Landing, Hurt, Wood, Bass, Tine, Ree
  Shutter=FirstNote+12, BoardMove, BoardReply, BoardMate, RepairPickup, SealPickup, IrisSlide,
  HammerDrive, ChairClang, CardCut, CardStick, CastleCue, AwardCue, RivetShotCue, RivetHitCue, DraftSlamCue, DraftCardCue, RoyalCardCue, DraftLockCue,
  CastleCheckCue, RookDamageCue, RookGuardCue, BossArriveCue, BossBreakCue,
- MintCashCue, RoomFindCue, TrialWinCue, SpoolImpactCue, MenuOpenCue, CeilingTing, CeilingTingAlt, BombBlastCue, ClownHornCue, MenuDetentCue, MinorLevelCue, ArcContactCue, AirPistonCue, SpringCatchCue, BankCutCue, ClipCount };
+ MintCashCue, RoomFindCue, TrialWinCue, SpoolImpactCue, MenuOpenCue, CeilingTing, CeilingTingAlt, BombBlastCue, ClownHornCue, MenuDetentCue, MinorLevelCue, ArcContactCue, AirPistonCue, SpringCatchCue, BankCutCue, CaptureSnapCue, CaptureScatterCue, RoyalShearCue, ClipCount };
 static std::vector<float> clips[ClipCount];
 static constexpr int cueSamples(float milliseconds){
  return int(milliseconds*audioSampleRate/1000.f+.5f);
@@ -140,6 +140,12 @@ static void decodeRecordings(){
  layer(BossArriveCue,Bass,0,240,.74f,.85f);
  layer(BossArriveCue,Reel,28,101,.72f,.66f);
  layer(BossArriveCue,HammerHit,49,135,.81f,.46f);
+ // The collar shears, then two separated masses strike the floor.
+ layer(RoyalShearCue,Reel,0,66,.77f,.61f);
+ layer(RoyalShearCue,ChairHit,0,112,.70f,.74f);
+ layer(RoyalShearCue,Bass,18,168,.69f,.63f);
+ layer(RoyalShearCue,HammerHit,105,98,.86f,.53f);
+ layer(RoyalShearCue,Stamp,183,77,.82f,.35f);
  layer(BossBreakCue,HammerHit,0,134,.94f,.66f);
  layer(BossBreakCue,ChairHit,12,100,.84f,.72f);
  layer(BossBreakCue,Tine,47,158,.74f,.56f);
@@ -176,6 +182,15 @@ static void decodeRecordings(){
  layer(SpringCatchCue,Stamp,19,26,1.61f,.41f);
  layer(BankCutCue,CardThrow,0,43,1.64f,.48f);
  layer(BankCutCue,Tine,9,47,1.75f,.39f);
+ // A piece separates on the dry crack. The off-beat taps are the loose
+ // fragments landing, distinct from the weapon striking at the same instant.
+ layer(CaptureSnapCue,Wood,0,31,1.76f,.72f);
+ layer(CaptureSnapCue,Stamp,5,21,1.49f,.43f);
+ layer(CaptureSnapCue,Tine,37,43,1.78f,.34f);
+ layer(CaptureScatterCue,CaptureSnapCue,0,80,1.f,.88f);
+ layer(CaptureScatterCue,ChairHit,20,45,1.28f,.42f);
+ layer(CaptureScatterCue,Wood,57,38,1.04f,.46f);
+ layer(CaptureScatterCue,Tine,89,55,1.34f,.31f);
  for(int id:{CeilingTing,CeilingTingAlt}){
   float low=0;
   for(float& sample:clips[id]){

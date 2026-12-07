@@ -6,6 +6,7 @@ static int runFinalFloor=campaignLength(0);
 static int runDifficulty=0;
 static bool runWon=false;
 
+static constexpr float bossBreakDuration=1.2f,crownSettleTime=.65f;
 enum class Loot { Shard, Repair, Seal, Crown };
 struct Drop { Loot type; float x,z,age; int value; };
 static std::vector<Drop> drops;
@@ -147,7 +148,7 @@ static void gather(float dt){
  for(size_t i=0;i<drops.size();){
   auto &d=drops[i];d.age+=dt;
   bool crown=d.type==Loot::Crown,repair=d.type==Loot::Repair;
-  if(d.age<(crown?.65f:.20f)){++i;continue;}
+  if(d.age<(crown?crownSettleTime:.20f)){++i;continue;}
   const vec2 rook(g.x,g.z),where(d.x,d.z);
   const float radius=crown?.86f:repair?.58f:(d.type==Loot::Seal?2.45f:2.f)+.7f*court.magnet+.60f*ranks[FieldCoil];
   const float selfDistance=glm::distance(rook,where);

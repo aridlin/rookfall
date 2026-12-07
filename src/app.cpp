@@ -125,7 +125,7 @@ static std::array<MinorReceipt,2> minorReceipts{};
 static constexpr float minorHold=1.35f;
 static const char* pickedName=nullptr;
 static int pickedIcon=0;
-static float cardCueWait=0,brassPartyAge=-1;
+static float cardCueWait=0,captureCueWait=0,brassPartyAge=-1;
 static constexpr uint32_t brassPartySeen=1u<<31,introSeen=1u<<30;
 static int introPage=0;
 static int receipt=-1,brassGained=0,workshopPage=0,awardPage=0;
@@ -336,7 +336,7 @@ static void resumeRun(){
  if(g.mode!=7)balance::startRun(true,runWon);
  resetEnemyDoors();
  dodgeLesson={};upgradeFit=guestUpgradeFit={};rig.reset();flashAge=10;landWait=saveClock=0;
- minorReceipts={};hpPulse=xpPulse=sealPulse=0;
+ minorReceipts={};hpPulse=xpPulse=sealPulse=captureCueWait=0;
  if(g.mode==6)openArbiter();
  else if(g.mode==7)show(Screen::Victory,1);
  else if(g.mode==counterMode){counterSelection=counterShelf=0;show(Screen::Counter);}
@@ -373,7 +373,7 @@ static void beginRun(){
   Profile next=profile;next.claimed=0;
   recordProgress(next,captureRun());
  }
- minorReceipts={};hpPulse=xpPulse=sealPulse=0;
+ minorReceipts={};hpPulse=xpPulse=sealPulse=captureCueWait=0;
  flashAge=guestFlashAge=10;landWait=saveClock=0;runIris=true;rig.reset();show(Screen::Play);
 }
 static void leaveCoop(){
@@ -1238,6 +1238,8 @@ static void tickFrame(float elapsed){
   bool airborne[N];for(int i=0;i<N;i++)airborne[i]=units[i].y>0;
   int oldMintBrass=mint.brass,strokes=mint.strokes;float oldMintWarning=mint.warning;
   int hits=court.hits,blocked=court.blocked,earned=runBrass(),beat=court.beat,seals=court.seals;
+  const int capturesBefore=court.captures;
+  const float beforeRoyalWreck=units[kingSlot].dead;
   bool hadVictory=court.defeated,trialActive=trial.phase==TrialPhase::Running;
   int health=int(g.hp),xp=int(g.xp),kills=int(g.kills);
   unsigned bumps=scooterBumps,shotBefore=rivetShot.serial,elites=eliteCaptures,reelHits=spoolStrikes,cardHits=cardStrikes,checks=castleChecks;bool hadBoss=court.summoned;
@@ -1280,6 +1282,16 @@ static void tickFrame(float elapsed){
    hearBlast(beforeBomb,bomb,ranks[Overclock]);
    if(coopActive)hearBlast(beforeGuestBomb,guestBuild.bomb,guestBuild.ranks[Overclock]);
   }
+  captureCueWait=std::max(0.f,captureCueWait-step);
+  const int captures=court.captures-capturesBefore;
+  if(sound&&captures>0&&captureCueWait==0&&court.defeated==hadVictory){
+   // One cracking sound for the whole strike. Let the crown take precedence.
+   const bool localHit=onlineSeat==1?guestRook.kills>guestKills:g.kills>kills;
+   const float distance=coopActive&&!localHit?glm::distance(partnerPosition(),vec2(g.x,g.z)):0.f;
+   const bool crowd=captures>1;
+   playClip(crowd?CaptureScatterCue:CaptureSnapCue,(crowd?.64f:.50f)/(1.f+.13f*distance));
+   captureCueWait=crowd?.17f:.09f;
+  }
   soundImpactMarks(burstStart,step);
   if(sound&&enemyDoorSound>doorCue&&std::any_of(enemyDoors.begin(),enemyDoors.end(),[](const EnemyDoor& door){
    return door.queued>0&&glm::distance(door.wall,cameraRook())<8.f;
@@ -1320,8 +1332,15 @@ static void tickFrame(float elapsed){
    if(sound)playClip(MintCashCue,.75f);
    unlockAward(FirstMint);award=true;
   }
+  if(sound&&hadVictory&&beforeRoyalWreck>bossBreakDuration-crownSettleTime&&
+     (units[kingSlot].dead<=bossBreakDuration-crownSettleTime||g.mode==5||g.mode==7))
+   playClip(FirstNote+9,.47f);
   if(court.defeated&&!hadVictory){
-   if(sound)playClip(BossBreakCue,.78f);
+   if(sound){
+    const auto& boss=units[kingSlot];
+    float distance=glm::distance(vec2(boss.x,boss.z),cameraRook());
+    playClip(RoyalShearCue,.82f/(1.f+.06f*distance));
+   }
    award|=unlockAward(RoyalCapture);
    if(court.gatekeeper())award|=unlockAward(GateBroken);
    if(court.hollowKnight())award|=unlockAward(KnightFallen);
@@ -1355,7 +1374,7 @@ static void tickFrame(float elapsed){
    flashAge=0;if(!coopActive||onlineSeat!=1)resetHit();hammerImpact=g.weapon==Hammer;
    if(sound)playClip(hammerImpact?HammerDrive:ChairClang,.72f);
   }
-  for(int i=0;i<N&&landWait<=0;i++)if(airborne[i]&&units[i].y==0){
+  for(int i=0;i<N&&landWait<=0;i++)if(airborne[i]&&units[i].hp>0&&units[i].y==0){
    emitBurst(BurstKind::Dust,units[i].x,.075f,units[i].z);
    if(sound)playClip(Landing,.39f);landWait=.12f;
   }
@@ -1548,7 +1567,7 @@ static void initGame(){
  glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,tileSize*views,tileSize*atlasActors,0,GL_RGB,GL_UNSIGNED_BYTE,overhead.data());
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
  glActiveTexture(GL_TEXTURE0);
- initCards();initImpact();glDisable(GL_DITHER);actorsMesh.reserve(20000);ui.reserve(21000);
+ initCards();initImpact();glDisable(GL_DITHER);actorsMesh.reserve(20000);actorSprites.reserve(18*kingSlot+24);ui.reserve(21000);
 }
 static void drawMesh(int buffer,const Mesh& m,bool upload=true){
  if(m.empty())return;
@@ -1856,6 +1875,7 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
   float a=atan2f(g.dirZ,g.dirX)-.87f;
   ring(m,p+vec3(0,.035,0),r,.08f*(1-age/.32f),a,1.74f,1,6);}
 }
+#include "capture_art.hpp"
 static void worldActors(const mat4& vp){
  auto &m=actorsMesh;m.clear();actorSprites.clear();bombSmoke.clear();vec3 eye=rig.lens();
  const ViewVolume view(vp);
@@ -1889,22 +1909,17 @@ static void worldActors(const mat4& vp){
   vec3 base(e.x,.008f,e.z);
   float limit=e.wind>0||e.burst>0?8.f:3.5f+e.y;
   if(!view.containsSphere(base+vec3(0,1,0),limit))continue;
-  contact(m,base,.36f);
-  if(e.kind==4){royalPiece(m,e);continue;}
-  enemyTell(m,e,base);
-  if(i==driven.slot||(coopActive&&i==guestBuild.driven.slot)){
-   const vec2 velocity(e.vx,e.vz);
-   const float speed=glm::length(velocity);
-   if(speed>.05f){
-    vec3 dir(e.vx/speed,0,e.vz/speed),across(dir.z,0,-dir.x);
-    vec3 at=base+vec3(0,.15f+e.y,0);
-    const float length=accessibilityMode?.32f:std::min(1.34f,.18f*speed);
-    for(float side:{-1.f,1.f}){
-     vec3 edge=at+across*(.18f*side);
-     tri(m,edge-across*.062f,edge+across*.062f,edge-dir*length,1,6);
-    }
-   }
+  if(e.kind==4){
+   if(e.hp>0)contact(m,base,.36f);
+   royalPiece(m,e);continue;
   }
+  if(i==driven.slot||(coopActive&&i==guestBuild.driven.slot))drivenTrail(m,e,base,accessibilityMode);
+  if(e.hp<=0){
+   captureFragments(actorSprites,e,i,base,eye,accessibilityMode);
+   continue;
+  }
+  contact(m,base,.36f);
+  enemyTell(m,e,base);
   if(e.dust>0&&e.y<.03f&&!accessibilityMode){
    float age=1-glm::clamp(e.dust/.52f,0.f,1.f),r=.18f+.53f*age;
    static const auto fan=[]{
@@ -1923,11 +1938,9 @@ static void worldActors(const mat4& vp){
           base+vec3(r*edge.x,.019f,r*edge.y),base+vec3(r*edge.z,.019f,r*edge.w),.38f*(1-age),10);
    }
   }
-  float fall=e.hp<=0?smooth(.13f,.61f,1.2f-e.dead):0;
-  if(!accessibilityMode&&e.dead>0&&e.dead<.25f&&int(e.dead*28)%2==0)continue;
-  base.y+=e.y+.20f*fall;
+  base.y+=e.y;
   float side=glm::dot(vec2(e.vx,e.vz),glm::normalize(vec2(eye.z-e.z,e.x-eye.x)+vec2(.0001f)))>=0?1:-1;
-  piece(actorSprites,base,eye,e.heading,int(e.kind),e.kind?PieceSize::Opponent:PieceSize::Pawn,side*(fall*1.35f+.035f*std::min(5.f,e.stun*glm::length(vec2(e.vx,e.vz)))),14,fractureStage(e.hp,e.maxHp));
+  piece(actorSprites,base,eye,e.heading,int(e.kind),e.kind?PieceSize::Opponent:PieceSize::Pawn,side*.035f*std::min(5.f,e.stun*glm::length(vec2(e.vx,e.vz))),14,fractureStage(e.hp,e.maxHp));
  }
 }
 
@@ -2526,7 +2539,7 @@ static void panel(){
   if(sandboxRun)button(6,x+10,y+172,w-20,"MOD MENU");
   else if(saveError)label(x+10,y+173,"SAVE FAILED / TRY AGAIN",1,red);
  }else{
-  snprintf(s,sizeof s,"%d CAPTURES / BEST %d",int(g.kills),best);label(x+10,y+47,s,1,black);
+  snprintf(s,sizeof s,"%d CAPTURES / BEST SCORE %d",int(g.kills),best);fitLabel(x+10,y+47,w-20,s,1,black);
   if(saveError)snprintf(s,sizeof s,"SAVE FAILED / TRY AGAIN");
   else if(coopActive)snprintf(s,sizeof s,"CO-OP RUN");
   else if(sandboxRun)snprintf(s,sizeof s,"SANDBOX RUN");
@@ -2708,7 +2721,9 @@ static void hud(){
   rect(8,33-lift,32,12,black);label(11,35-lift,"CHECK!",.9f,paper);
  }
  char objective[64];
- if(court.defeated)snprintf(objective,sizeof objective,"TAKE THE CROWN");
+ if(court.defeated&&units[kingSlot].dead>bossBreakDuration-crownSettleTime)
+  snprintf(objective,sizeof objective,"%s / DEFEATED",court.bossName());
+ else if(court.defeated)snprintf(objective,sizeof objective,"TAKE THE CROWN");
  else if(court.summoned)snprintf(objective,sizeof objective,"%s",court.bossName());
  else if(court.floor>runFinalFloor)snprintf(objective,sizeof objective,"ENDLESS F%d  SEALS %d/%d",court.floor,court.seals,court.quota());
  else snprintf(objective,sizeof objective,"F%d/%d  SEALS %d/%d",court.floor,runFinalFloor,court.seals,court.quota());

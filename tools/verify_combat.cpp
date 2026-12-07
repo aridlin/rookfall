@@ -1,6 +1,7 @@
 #include "renderer.hpp"
 #include "simulation.hpp"
 #include "save.hpp"
+#include "capture_art.hpp"
 #include <cassert>
 
 static constexpr float frame=1.f/60;
@@ -170,7 +171,40 @@ static void royals(){
  vec2 before(g.x,g.z);stepCastle(frame,0,0);checkCharge(before);
  assert(castleChecks==1&&cool[Hammer]<=0&&guardTimer==0&&bomb.cooldown==0);
 }
+static void captureReadability(){
+ arena(ArcSlot);
+ // Each of the four ordinary types has a three-part cue. A nonlethal hit
+ // leaves the full actor available; even a continuous lethal pulse clears
+ // the old bishop line and never awards another capture on a later pulse.
+ spriteBounds.fill({16,12,96,98});
+ const vec3 eye(0,3.8f,4);
+ for(int kind=0;kind<4;++kind){
+  auto& unit=piece(kind,1,0,4);unit.kind=kind;unit.wind=.54f;
+  damage(unit,1,0,1,0,0,false,true,ArcSlot);
+  Mesh fragments;captureFragments(fragments,unit,kind,{},eye,false);
+  assert(fragments.empty()&&unit.hp==3&&unit.wind>0);
+  const float kills=g.kills;
+  damage(unit,3,0,1,0,0,true,true,ArcSlot);
+  assert(g.kills==kills+1&&unit.wind==0&&unit.burst==0&&unit.dead==unitDeathHold);
+  assert(worldBursts[(nextWorldBurst-1)%worldBursts.size()].kind==BurstKind::Shatter);
+  damage(unit,4,0,1,0,0);
+  assert(g.kills==kills+1);
+  captureFragments(fragments,unit,kind,{},eye,false);
+  assert(fragments.size()==18);
+  for(auto& vertex:fragments)assert(vertex.variant==static_cast<uint8_t>(PieceSize::Flat));
+  Mesh reduced,next;
+  captureFragments(reduced,unit,kind,{},eye,true);
+  unit.dead-=.09f;
+  captureFragments(next,unit,kind,{},eye,true);
+  assert(next.size()==18&&next.size()==reduced.size());
+  for(size_t j=0;j<next.size();++j)assert(next[j].p==reduced[j].p);
+  unit.dead=unitDeathHold-.35f;
+  fragments.clear();captureFragments(fragments,unit,kind,{},eye,false);
+  captureFragments(fragments,unit,kind,{},eye,true);
+  assert(fragments.empty()&&unit.dead>0);
+ }
+}
 int main(){
- drive();foldAndSweep();bank();tetherAndStaple();chargeAndFuses();royals();
- std::puts("Seven weapon specialties, bounded chains, co-op ownership, in-flight checkpoint and Royals passed.");
+ drive();foldAndSweep();bank();tetherAndStaple();chargeAndFuses();royals();captureReadability();
+ std::puts("Seven weapon specialties, bounded chains, co-op ownership, in-flight checkpoint Royals and capture readability passed.");
 }
