@@ -1,6 +1,6 @@
 """Private, versioned cloud slots for the Rookfall browser build."""
 
-from hashlib import sha256
+from hashlib import scrypt, sha256
 from http import HTTPStatus
 import json
 import os
@@ -9,6 +9,7 @@ import re
 import secrets
 from tempfile import NamedTemporaryFile
 from threading import Lock
+from time import time
 
 
 class CloudError(Exception):
@@ -17,6 +18,10 @@ class CloudError(Exception):
 
 
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
+USERNAME = re.compile(r"[a-z0-9_]{3,20}")
+PIN = re.compile(r"[0-9]{8,12}")
+SESSION_AGE = 90 * 86400
+AUTH_LIMITS = {}
 PROFILE = re.compile(r"[0-9a-f]{24,131072}")
 LOCK = Lock()
 MAX_BODY = 140 * 1024
@@ -62,10 +67,98 @@ def atomic_write(path, data):
             temporary.unlink(missing_ok=True)
 
 
-def cloud(data, directory):
+def account_path(directory, username):
+    return directory / ("account-" + sha256(username.encode()).hexdigest())
+
+
+def limit_auth(bucket, subject, limit):
+    now = time()
+    for key, history in list(AUTH_LIMITS.items()):
+        if history[-1] <= now - 600:
+            del AUTH_LIMITS[key]
+    history = [at for at in AUTH_LIMITS.get((bucket, subject), []) if at > now - 600]
+    if len(history) >= limit:
+        raise CloudError(HTTPStatus.TOO_MANY_REQUESTS)
+    AUTH_LIMITS[bucket, subject] = history + [now]
+
+
+def authenticate(data, directory, peer):
+    username, pin = data.get("username"), data.get("pin")
+    if not isinstance(username, str) or not USERNAME.fullmatch(username) or not isinstance(pin, str) or not PIN.fullmatch(pin):
+        raise CloudError(HTTPStatus.BAD_REQUEST)
+    register = data["op"] == "register"
+    limit_auth(data["op"], peer, 8 if register else 20)
+    path = account_path(directory, username)
+    if register:
+        if path.is_file():
+            raise CloudError(HTTPStatus.CONFLICT)
+        legacy = data.get("legacy")
+        snapshot = None
+        if legacy is not None:
+            if not isinstance(legacy, str) or not TOKEN.fullmatch(legacy):
+                raise CloudError(HTTPStatus.BAD_REQUEST)
+            legacy_path = directory / sha256(legacy.encode()).hexdigest()
+            if not legacy_path.is_file():
+                raise CloudError(HTTPStatus.NOT_FOUND)
+            snapshot = json.loads(legacy_path.read_text(encoding="utf-8"))["snapshot"]
+        elif data.get("snapshot") is not None:
+            snapshot = validate_snapshot(data["snapshot"])
+            if not snapshot["save"]:
+                raise CloudError(HTTPStatus.BAD_REQUEST)
+        salt = secrets.token_bytes(16)
+        digest = scrypt(pin.encode(), salt=salt, n=16384, r=8, p=2).hex()
+        account = {"salt": salt.hex(), "pin": digest, "revision": int(snapshot is not None),
+                   "snapshot": snapshot, "sessions": {}}
+    else:
+        limit_auth("username", username, 8)
+        if not path.is_file():
+            raise CloudError(HTTPStatus.UNAUTHORIZED)
+        account = json.loads(path.read_text(encoding="utf-8"))
+        digest = scrypt(pin.encode(), salt=bytes.fromhex(account["salt"]), n=16384, r=8, p=2).hex()
+        if not secrets.compare_digest(account["pin"], digest):
+            raise CloudError(HTTPStatus.UNAUTHORIZED)
+    now = int(time())
+    sessions = [(key, expiry) for key, expiry in account["sessions"].items() if expiry > now]
+    secret = secrets.token_urlsafe(32)
+    account["sessions"] = dict(sessions[-15:])
+    account["sessions"][sha256(secret.encode()).hexdigest()] = now + SESSION_AGE
+    atomic_write(path, account)
+    return {"token": f"{username}.{secret}", "revision": account["revision"],
+            "restore": account["revision"] > 0 and (not register or data.get("legacy") is not None)}
+
+
+def account_command(data, directory, username, secret):
+    path = account_path(directory, username)
+    if not path.is_file():
+        raise CloudError(HTTPStatus.UNAUTHORIZED)
+    account = json.loads(path.read_text(encoding="utf-8"))
+    session = sha256(secret.encode()).hexdigest()
+    if account["sessions"].get(session, 0) <= time():
+        raise CloudError(HTTPStatus.UNAUTHORIZED)
+    if data["op"] == "load":
+        return {"revision": account["revision"], "snapshot": account["snapshot"]}
+    if data["op"] == "logout":
+        del account["sessions"][session]
+    elif data["op"] == "upload":
+        if type(data.get("revision")) is not int or data["revision"] != account["revision"]:
+            raise CloudError(HTTPStatus.CONFLICT)
+        snapshot = validate_snapshot(data.get("snapshot"))
+        if not snapshot["save"]:
+            raise CloudError(HTTPStatus.BAD_REQUEST)
+        account["snapshot"] = snapshot
+        account["revision"] += 1
+    else:
+        raise CloudError(HTTPStatus.BAD_REQUEST)
+    atomic_write(path, account)
+    return {"revision": account["revision"]}
+
+
+def cloud(data, directory, peer="local"):
     kind = data.get("op")
     with LOCK:
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if kind in ("register", "login"):
+            return authenticate(data, directory, peer)
         if kind == "create":
             save = validate_snapshot(data.get("snapshot"))
             if not save["save"]:
@@ -75,6 +168,10 @@ def cloud(data, directory):
             atomic_write(path, {"revision": 1, "snapshot": save})
             return {"token": token, "revision": 1}
         token = data.get("token")
+        if isinstance(token, str) and "." in token:
+            username, secret = token.split(".", 1)
+            if USERNAME.fullmatch(username) and TOKEN.fullmatch(secret):
+                return account_command(data, directory, username, secret)
         if not isinstance(token, str) or TOKEN.fullmatch(token) is None:
             raise CloudError(HTTPStatus.NOT_FOUND)
         path = directory / sha256(token.encode()).hexdigest()
@@ -96,7 +193,7 @@ def cloud(data, directory):
         raise CloudError(HTTPStatus.BAD_REQUEST)
 
 
-def cloud_wire(body, directory):
+def cloud_wire(body, directory, peer="local"):
     lines = body.splitlines()
     if not lines:
         raise CloudError(HTTPStatus.BAD_REQUEST)
@@ -104,6 +201,20 @@ def cloud_wire(body, directory):
     if not fields:
         raise CloudError(HTTPStatus.BAD_REQUEST)
     action = fields[0]
+    if action in ("A", "S"):
+        if not 3 <= len(fields) <= (4 if action == "A" else 3):
+            raise CloudError(HTTPStatus.BAD_REQUEST)
+        if len(lines) != 1 and not (action == "A" and len(fields) == 3 and len(lines) == 3):
+            raise CloudError(HTTPStatus.BAD_REQUEST)
+        data = {"op": "register" if action == "A" else "login", "username": fields[1], "pin": fields[2]}
+        if len(fields) == 4:
+            data["legacy"] = fields[3]
+        if len(lines) == 3:
+            data["snapshot"] = {"save": lines[1], "prefs": [None if x == "-" else x for x in lines[2].split()]}
+        result = cloud(data, directory, peer)
+        return f"{result['token']} {result['revision']} {int(result['restore'])}"
+    if action == "X" and len(fields) == 2 and len(lines) == 1:
+        return str(cloud({"op": "logout", "token": fields[1]}, directory)["revision"])
     if action == "C" and len(fields) == 1 or action == "U" and len(fields) == 3:
         if len(lines) != 3:
             raise CloudError(HTTPStatus.BAD_REQUEST)
@@ -116,6 +227,8 @@ def cloud_wire(body, directory):
     if action == "R" and len(fields) == 2 and len(lines) == 1:
         result = cloud({"op": "load", "token": fields[1]}, directory)
         snapshot = result["snapshot"]
+        if snapshot is None:
+            return str(result["revision"])
         return f"{result['revision']}\n{snapshot['save']}\n" + " ".join(
             value if value is not None else "-" for value in snapshot["prefs"]
         )

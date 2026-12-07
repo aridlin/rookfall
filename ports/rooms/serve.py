@@ -75,7 +75,7 @@ class Handler(SimpleHTTPRequestHandler):
                 data = raw.decode("ascii")
                 if data.startswith("C\n"):
                     rate_limit(address, "cloud", 5, 600)
-                result = cloud_wire(data,self.server.cloud_dir)
+                result = cloud_wire(data,self.server.cloud_dir,address)
             else:
                 if self.headers.get_content_type() != "application/json":
                     raise CloudError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
@@ -84,7 +84,7 @@ class Handler(SimpleHTTPRequestHandler):
                     raise CloudError(HTTPStatus.BAD_REQUEST)
                 if data.get("op") == "create":
                     rate_limit(address, "cloud", 5, 600)
-                result = cloud(data,self.server.cloud_dir)
+                result = cloud(data,self.server.cloud_dir,address)
             self.reply(HTTPStatus.OK,result,wire)
         except (CloudError,RelayError) as error:
             self.reply(error.status,"" if wire else {},wire)

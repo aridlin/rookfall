@@ -155,15 +155,11 @@ static bool validRecoveryKey(const std::string& key){
   return (ch>='A'&&ch<='Z')||(ch>='a'&&ch<='z')||(ch>='0'&&ch<='9')||ch=='-'||ch=='_';
  });
 }
-static std::string nativeClipboard(const std::string& value={}){
-#ifdef __ANDROID__
- return androidServiceCall("serviceClipboard",&value);
-#else
- if(!value.empty())return SDL_SetClipboardText(value.c_str())==0?"OK":"";
- char* result=SDL_GetClipboardText();
- std::string copy=result?result:"";
- SDL_free(result);return copy;
-#endif
+static bool validCloudSession(const std::string& key){
+ const auto split=key.find('.');
+ if(split==std::string::npos)return validRecoveryKey(key);
+ return split>=3&&split<=20&&std::all_of(key.begin(),key.begin()+split,cloudNameChar)&&
+  validRecoveryKey(key.substr(split+1));
 }
 static std::string saveHex(const Bytes& data){
  constexpr char digits[]="0123456789abcdef";
@@ -191,7 +187,7 @@ static std::string nativeSnapshot(){
  for(size_t i=0;i<std::size(fields);++i){if(i)data+=' ';data+=std::to_string(fields[i]);}
  return data;
 }
-static std::string cloudKey,candidateKey;
+static std::string cloudKey;
 static int cloudRevision=0,cloudJob=0;
 static bool cloudNeedsRestore=false,cloudDirty=false,suppressCloudTrack=false;
 static std::future<ServiceReply> cloudRequest;
@@ -201,9 +197,9 @@ static void nativeCloudChanged(){
  cloudDirty=true;
 }
 static void showCloudStatus(int status){
- cloudStatus=status;cloudLinked=!cloudKey.empty();
- std::error_code code;cloudBackup=std::filesystem::is_regular_file(cloudFile("cloud-backup"),code);
- renderRequested=true;
+ std::error_code code;
+ const int link=cloudKey.empty()?0:validRecoveryKey(cloudKey)?2:1;
+ setCloudStatus(status,link,std::filesystem::is_regular_file(cloudFile("cloud-backup"),code));
 }
 static bool saveCloudLink(){
  auto file=cloudFile("cloud-link");
@@ -219,7 +215,7 @@ static bool saveCloudLink(){
 }
 static void loadCloudLink(){
  std::ifstream in(cloudFile("cloud-link"));
- if(!(in>>cloudKey>>cloudRevision>>cloudNeedsRestore)||!validRecoveryKey(cloudKey)){cloudKey.clear();cloudRevision=0;cloudNeedsRestore=false;}
+ if(!(in>>cloudKey>>cloudRevision>>cloudNeedsRestore)||!validCloudSession(cloudKey)){cloudKey.clear();cloudRevision=0;cloudNeedsRestore=false;}
 }
 static bool applyNativeSnapshot(const std::string& snapshot){
  std::istringstream lines(snapshot);
@@ -256,19 +252,14 @@ static void cloudSend(int job,std::string body){
 extern "C" void cloudAction(int action){
  if(cloudRequest.valid()){showCloudStatus(1);return;}
  if(action==0){loadCloudLink();showCloudStatus(cloudNeedsRestore?5:0);return;}
- if(action==1){
-  if(!cloudKey.empty()){showCloudStatus(2);return;}
-  if(readSlot().empty()){showCloudStatus(8);return;}
-  cloudSend(action,"C\n"+nativeSnapshot());
- }else if(action==2){
-  candidateKey=nativeClipboard();
-  auto a=candidateKey.find_first_not_of(" \r\n\t");
-  if(a==std::string::npos){showCloudStatus(6);return;}
-  candidateKey=candidateKey.substr(a,candidateKey.find_last_not_of(" \r\n\t")-a+1);
-  if(!validRecoveryKey(candidateKey)){showCloudStatus(6);return;}
-  cloudSend(action,"R "+candidateKey);
- }else if(action==3){
-  showCloudStatus(!cloudKey.empty()&&nativeClipboard(cloudKey)=="OK"?9:7);
+ if(action==1||action==2){
+  if(!cloudKey.empty()&&!validRecoveryKey(cloudKey)){showCloudStatus(2);return;}
+  std::string body=std::string(action==1?"A ":"S ")+cloudFields[0]+" "+cloudFields[1];
+  if(action==1){
+   if(validRecoveryKey(cloudKey))body+=" "+cloudKey;
+   else if(!readSlot().empty())body+="\n"+nativeSnapshot();
+  }
+  cloudSend(action,std::move(body));
  }else if(action==4){
   if(cloudKey.empty())return;
   if(cloudNeedsRestore){showCloudStatus(5);return;}
@@ -276,7 +267,13 @@ extern "C" void cloudAction(int action){
   cloudDirty=false;
   cloudSend(action,"U "+cloudKey+" "+std::to_string(cloudRevision)+"\n"+nativeSnapshot());
  }else if(action==5&&!cloudKey.empty())cloudSend(action,"R "+cloudKey);
- else if(action==6){cloudKey.clear();cloudNeedsRestore=cloudDirty=false;showCloudStatus(saveCloudLink()?0:7);}
+ else if(action==6){
+  const std::string old=std::move(cloudKey);
+  cloudKey.clear();cloudNeedsRestore=cloudDirty=false;cloudRevision=0;
+  if(!saveCloudLink()){showCloudStatus(7);return;}
+  if(!old.empty()&&!validRecoveryKey(old))cloudSend(action,"X "+old);
+  else showCloudStatus(0);
+ }
  else if(action==7){
   std::ifstream file(cloudFile("cloud-backup"));std::stringstream body;body<<file.rdbuf();
   if(!file.eof()&&!file){showCloudStatus(7);return;}
@@ -289,24 +286,36 @@ static void pumpNativeServices(float dt){
  pumpNativeRoom(dt);
  if(serviceReady(cloudRequest)){
   auto reply=cloudRequest.get();
+  const bool auth=cloudJob==1||cloudJob==2;
+  if(cloudJob==6){showCloudStatus(0);return;}
   if(reply.status!=200){
-   if(reply.status==409){cloudNeedsRestore=true;saveCloudLink();}
-   showCloudStatus(reply.status==404?6:reply.status==409?5:7);
+   if(reply.status==401&&!auth){
+    cloudKey.clear();cloudNeedsRestore=cloudDirty=false;cloudRevision=0;saveCloudLink();
+   }
+   if(reply.status==409&&!auth){cloudNeedsRestore=true;saveCloudLink();}
+   showCloudStatus(reply.status==429?12:reply.status==401?(auth?6:9):
+    reply.status==404?6:reply.status==409?(auth?11:5):7);
    nextCloudUpload=serviceTime()+std::chrono::seconds(10);
    return;
   }
   std::istringstream data(reply.body);
-  if(cloudJob==1)data>>cloudKey;
   int revision=0;
-  if(!(data>>revision)||revision<=0||(cloudJob==1&&!validRecoveryKey(cloudKey))){showCloudStatus(7);return;}
-  if(cloudJob==2){cloudKey=candidateKey;cloudNeedsRestore=true;}
+  if(auth){
+   std::string key;
+   bool restore=false;
+   if(!(data>>key>>revision>>restore)||revision<0||!validCloudSession(key)||validRecoveryKey(key)){
+    showCloudStatus(7);return;
+   }
+   cloudKey=std::move(key);cloudNeedsRestore=restore;cloudDirty=false;
+  }else if(!(data>>revision)||revision<0){showCloudStatus(7);return;}
   if(cloudJob==5){
+   if(revision==0){showCloudStatus(13);return;}
    auto split=reply.body.find('\n');
    if(split==std::string::npos||!applyNativeSnapshot(reply.body.substr(split+1))){showCloudStatus(7);return;}
    cloudNeedsRestore=cloudDirty=false;
   }
   cloudRevision=revision;
-  showCloudStatus(saveCloudLink()?(cloudJob==1?2:cloudJob==2?4:3):7);
+  showCloudStatus(saveCloudLink()?(auth?(cloudNeedsRestore?4:2):3):7);
   nextCloudUpload=serviceTime()+std::chrono::seconds(10);
  }
  if(cloudDirty&&!cloudRequest.valid()&&serviceTime()>=nextCloudUpload&&!cloudNeedsRestore)cloudAction(4);

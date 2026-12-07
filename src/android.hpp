@@ -207,7 +207,7 @@ static int32_t androidInput(android_app*,AInputEvent* e){
    if(key==AKEYCODE_ENTER){invoke(21);return 1;}
   }
   char chord=key==AKEYCODE_GRAVE?'`':key>=AKEYCODE_A&&key<=AKEYCODE_Z?char('a'+key-AKEYCODE_A):
-   key==AKEYCODE_ENTER||key==AKEYCODE_NUMPAD_ENTER?'\r':key==AKEYCODE_DEL?'\b':key==AKEYCODE_ESCAPE?27:key==AKEYCODE_SPACE?' ':key>=AKEYCODE_0&&key<=AKEYCODE_9?char('0'+key-AKEYCODE_0):0;
+   key==AKEYCODE_ENTER||key==AKEYCODE_NUMPAD_ENTER?'\r':key==AKEYCODE_DEL?'\b':key==AKEYCODE_TAB?'\t':key==AKEYCODE_ESCAPE?27:key==AKEYCODE_SPACE?' ':key>=AKEYCODE_0&&key<=AKEYCODE_9?char('0'+key-AKEYCODE_0):0;
   if(sandboxChordKey(chord,AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN,AKeyEvent_getRepeatCount(e)!=0))return 1;
   if((key==AKEYCODE_Q||key==AKEYCODE_T)&&screen==Screen::Play){
    platformGameKey(key==AKEYCODE_T?tauntKey:18,AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN,AKeyEvent_getRepeatCount(e)!=0);

@@ -151,7 +151,7 @@ Desktop builds use the `ROOKFALL_SERVER` environment variable to override the se
 
 To self-host, use HTTPS and keep the cloud slot directory on persistent storage outside the web root. On Apache with PHP, route `room-relay`, `cloud-slot`, and `cloud-save` to `ports/rooms/apache-service.php`. Set `ROOKFALL_DATA_DIR` to a private, PHP-writable directory. The room relay and cloud saves use the same origin. The standalone Python server is intended for development and private testing.
 
-In **Settings → Cloud Save**, create a cloud slot after starting a solo run. Copy the private recovery key to link that slot on another device. Linked devices upload changes automatically. If two devices change the same slot, the older revision is rejected. Restoring from the cloud first saves a local backup. Keep the server data directory and recovery key to retain access.
+In **Settings → Cloud Save**, register a username (3–20 letters, digits, or underscores) and an 8–12 digit PIN. Sign in with the same details on another device, then choose **Restore Cloud Save** to use an existing backup. If this device already has a recovery-key slot linked, **Register & Import** copies that backup into the account. Signed-in devices upload changes automatically. If two devices change the same account, the older revision is rejected. Restoring from the cloud first saves a local backup. Keep the server data directory to retain access.
 
 ## Optional balance data
 

@@ -77,8 +77,10 @@ static int settingsList=-1;
 static constexpr int cloudSetting=supportsRooms?settingsBack-1:-1;
 static constexpr int balanceSetting=settingsBack-1-int(supportsRooms),mouseLookSetting=balanceSetting-1,darkSetting=mouseLookSetting-1,accessibilitySetting=darkSetting-1;
 extern "C" void cloudAction(int action);
-static int cloudStatus=0,cloudConfirm=0;
-static bool cloudLinked=false,cloudBackup=false;
+static int cloudStatus=0,cloudConfirm=0,cloudForm=0,cloudField=0;
+static bool cloudLinked=false,cloudBackup=false,cloudLegacy=false;
+static std::array<std::string,3> cloudFields;
+static bool cloudNameChar(char ch){return (ch>='a'&&ch<='z')||(ch>='0'&&ch<='9')||ch=='_';}
 static bool accessibilityMode=false,darkMode=false,mouseLook=false,dumbassMode=false;
 static int accessibilityFlags(){return int(accessibilityMode)|(int(dumbassMode)<<1);}
 static void loadAccessibilityFlags(int flags){accessibilityMode=(flags&1)!=0;dumbassMode=(flags&2)!=0;}
@@ -165,6 +167,45 @@ static unsigned drawnGeneration=0;
 static constexpr int smokeBuffer=6,worldBuffers=7;
 static GLuint prog,mapProgram,dungeonProgram,buffers[worldBuffers],vertexArrays[worldBuffers],uiElements[2];
 static bool graphUploadNeeded=true,renderRequested=true,worldUploadNeeded=true;
+static void clearCloudForm(){
+ for(auto& text:cloudFields){std::fill(text.begin(),text.end(),'\0');text.clear();}
+ cloudForm=cloudField=0;
+}
+static void setCloudStatus(int status,int link,bool backup){
+ cloudStatus=std::clamp(status,0,13);cloudLinked=link!=0;cloudLegacy=link==2;cloudBackup=backup;
+ if((cloudStatus==2||cloudStatus==4)&&cloudLinked&&!cloudLegacy&&cloudForm){
+  clearCloudForm();focused=cloudStatus==4?4:3;
+ }
+ renderRequested=true;
+}
+static void submitCloudForm(){
+ if(cloudStatus==1||!cloudForm)return;
+ if(cloudFields[0].size()<3||cloudFields[1].size()<8||(cloudForm==1&&cloudFields[1]!=cloudFields[2])){
+  cloudStatus=10;renderRequested=true;return;
+ }
+ cloudAction(cloudForm);
+ if(cloudForm)cloudField=1;
+ for(auto at:{1,2}){std::fill(cloudFields[at].begin(),cloudFields[at].end(),'\0');cloudFields[at].clear();}
+}
+static bool cloudFormKey(char key,bool down,bool repeat){
+ if(screen!=Screen::Cloud||!cloudForm)return false;
+ if(!down||cloudStatus==1)return true;
+ const int size=cloudForm==1?3:2;
+ if(key==27){clearCloudForm();cloudStatus=0;focused=0;}
+ else if(key=='\t')cloudField=(cloudField+1)%size;
+ else if(key=='\r'&&!repeat){
+  if(cloudField+1<size)++cloudField;
+  else submitCloudForm();
+ }else if(key=='\b'){
+  if(!cloudFields[cloudField].empty())cloudFields[cloudField].pop_back();
+ }else if(!repeat){
+  const bool valid=cloudField==0?cloudNameChar(key):key>='0'&&key<='9';
+  auto& value=cloudFields[cloudField];
+  if(valid&&value.size()<(cloudField==0?20u:12u))value+=key;
+ }
+ renderRequested=true;
+ return true;
+}
 static int activeAccent=-1,activeDither=-1,activeAccessibility=-1,activeDark=-1;
 static GLint uEye,uVP,uAccent,uDither,uDark,mapDark,dungeonDark;
 static GLint mapVP,mapAccent,mapDither,dungeonVP,dungeonAccent,dungeonDither,dungeonAccessibility,cardInstanced;
@@ -678,13 +719,25 @@ static void invoke(int id){
   break;
  case Screen::Replace:if(id==0)beginRun();else if(id==1)show(Screen::Title,1);else cycleStarter(1);break;
  case Screen::Cloud:
-  if(id==5){if(cloudStatus!=1){cloudConfirm=0;show(Screen::Settings,cloudSetting);}break;}
+  if(cloudStatus==1)break;
+  if(cloudForm){
+   if(id==5)cloudFormKey(27,true,false);
+   else if(id==8)submitCloudForm();
+   else if(id>=10&&id<10+(cloudForm==1?3:2))cloudField=id-10;
+   else if(id==13)cloudFormKey('\b',true,false);
+   else if(id>=100&&id<228)cloudFormKey(char(id-100),true,false);
+   break;
+  }
+  if(id==5){cloudConfirm=0;show(Screen::Settings,cloudSetting);break;}
   if(id==4||id==7){
    if(cloudConfirm!=id){cloudConfirm=id;focused=id;break;}
    cloudConfirm=0;cloudAction(id==4?5:7);break;
   }
   cloudConfirm=0;
-  if(id>=0&&id<4)cloudAction(id+1);
+  if(id==0||id==1){
+   clearCloudForm();cloudForm=id+1;focused=10;cloudStatus=0;
+  }
+  if(id==3)cloudAction(4);
   if(id==6)cloudAction(6);
   break;
  case Screen::BalanceData:
@@ -699,7 +752,7 @@ static void invoke(int id){
  case Screen::Settings:
   if(id==balanceSetting){balance::settingsError=false;show(Screen::BalanceData,1);break;}
   if(id==accessibilitySetting){show(Screen::Accessibility);break;}
-  if(id==cloudSetting){cloudConfirm=0;show(Screen::Cloud);cloudAction(0);break;}
+  if(id==cloudSetting){clearCloudForm();cloudConfirm=0;show(Screen::Cloud);cloudAction(0);break;}
   if(settingsList>=0){
    if(id==settingsDismiss)closeSettingsList();
    else chooseSettingsValue(id-settingsItem);
@@ -967,7 +1020,14 @@ static void inputKey(int k,bool down,bool repeat){
  const int* inputOffers=guestDraft?guestBuild.offers:offers;
  if(screen==Screen::Upgrade)count=(guestDraft?int(guestBuild.banished.count())<banishesPerRun:banishesLeft()>0)?5:4;
  if(screen==Screen::Multiplayer)count=supportsRooms?5:4;
- if(screen==Screen::Cloud)count=8;
+ if(screen==Screen::Cloud){
+  if(cloudForm){
+   if(k==0||k==1||k==2||k==3)cloudFormKey('\t',true,false);
+   if(k==4)cloudFormKey('\r',true,false);
+   return;
+  }
+  count=8;
+ }
  if(screen==Screen::BalanceData)count=2;
  if(screen==Screen::Rooms){
   if(roomStatus==RoomOpening||roomStatus==RoomWaiting||roomStatus==RoomConnecting){focused=4;return;}
@@ -1023,7 +1083,9 @@ static void inputKey(int k,bool down,bool repeat){
   int direction=k==2?-1:1;
   do {focused=(focused+count+direction)%count;}
   while((screen==Screen::Upgrade&&((focused<3&&(inputOffers[focused]<0||(selectBanish&&inputOffers[focused]==Recovery)))||(focused==3&&selectBanish)))||
-        (screen==Screen::Cloud&&(!cloudBackup&&focused==7||(!cloudLinked&&focused>=2&&focused<=4)||(!cloudLinked&&focused==6)))||
+        (screen==Screen::Cloud&&(focused==2||(!cloudBackup&&focused==7)||
+         (!cloudLinked&&focused>=3&&focused<=4)||(!cloudLinked&&focused==6)||
+         (cloudLinked&&!cloudLegacy&&focused<2)))||
         (screen==Screen::Paused&&onlineMatch()&&(focused==1||focused==3))||
         (screen==Screen::Title&&((focused==titleDifficulty&&!savedRun.empty())||(focused==titleSandbox&&!sandboxAvailable())))||
         (screen==Screen::Workshop&&focused<shopPageSize&&focused>=workshopRows(workshopPage))||
@@ -2059,16 +2121,22 @@ template<class Emit> static void textGlyphs(const char* text,float scale,Emit em
  for(const auto* p=reinterpret_cast<const unsigned char*>(text);*p;++p){
   if(p[0]==0xe2&&p[1]==0x84&&p[2]==0xa2){
    emit('T',scale*.51f);emit('M',scale*.51f);p+=2;
-  }else emit(*p>=32&&*p<=90?*p:' ',scale);
+  }else emit((*p>=32&&*p<=90)||*p=='_'?*p:' ',scale);
  }
 }
 static float glyphAdvance(unsigned ch,float scale){
+ if(ch=='_')return 5.2f*scale;
  return glyphs[ch-32].advance*7.6f*scale/capUnits+.36f*scale;
 }
 static void label(float x,float y,const char* s,float scale,int ink){
  indexPlainUi();
  const auto& compact=indexedGlyphs();
  textGlyphs(s,scale,[&](unsigned ch,float glyphScale){
+  if(ch=='_'){
+   uiIndexedThrough=ui.size();
+   rect(x,y+7.6f*glyphScale,4.7f*glyphScale,.85f*glyphScale,ink);
+   x+=glyphAdvance(ch,glyphScale);return;
+  }
   float factor=7.6f*glyphScale/capUnits;
   const auto& model=compact[ch-32];
   uint32_t first=static_cast<uint32_t>(ui.size());
@@ -2135,7 +2203,10 @@ static void button(int id,float x,float y,float w,const char* name,bool primary=
  const bool arrow=arrowSpace&&(active||primary||selector);
  float textLeft=selector?25.f:8.f;
  float textRight=selector?37.f:dropdown||arrowSpace?18.f:6.f;
- fitLabel(x+textLeft,y+(height-11)*.5f,w-textLeft-textRight,name,1,textInk);
+ if(w<24.f&&name[0]&&name[1]=='\0'){
+  const float width=std::min(w-4.f,labelWidth(name,1.f));
+  fitLabel(x+(w-width)*.5f,y+(height-11)*.5f,width,name,1,textInk);
+ }else fitLabel(x+textLeft,y+(height-11)*.5f,w-textLeft-textRight,name,1,textInk);
  if(selector){
   for(int i=0;i<weaponKinds;++i){
    if(i==SpoolSlot&&!spoolUnlocked)continue;
@@ -2368,24 +2439,53 @@ static void panel(){
   button(1,x+10,y+77,w-20,dumbassMode?"CHESS DUMBASS MODE / ON":"CHESS DUMBASS MODE / OFF");
   button(2,x+10,y+116,w-20,"BACK");
  }else if(screen==Screen::Cloud){
-  const char* status[]={"","WORKING","CLOUD SLOT READY","UPLOADED","KEY LINKED / RESTORE TO USE IT",
-   "CLOUD HAS A NEWER SAVE","RECOVERY KEY NOT FOUND","CLOUD SERVICE UNAVAILABLE","START A SOLO RUN FIRST","PRIVATE KEY COPIED"};
-  fitLabel(x+12,y+43,w-24,cloudStatus?status[cloudStatus]:cloudLinked?"LINKED / AUTOMATIC UPLOADS":"THIS DEVICE ONLY",.88f,red);
-  button(0,x+10,y+58,w-20,cloudLinked?"CLOUD SLOT READY":"CREATE CLOUD SAVE");
-  #ifdef __EMSCRIPTEN__
-  button(1,x+10,y+88,w-20,"LINK RECOVERY KEY");
-#else
-  button(1,x+10,y+88,w-20,"PASTE RECOVERY KEY");
-#endif
-  float half=(w-24)/2;
-  if(cloudLinked){
-   button(2,x+10,y+118,half,"COPY KEY");
-   button(3,x+14+half,y+118,half,"UPLOAD NOW");
-   button(4,x+10,y+147,w-20,cloudConfirm==4?"CONFIRM CLOUD RESTORE":"RESTORE CLOUD SAVE");
-   button(6,x+10,y+207,half,"UNLINK");
+  const char* status[]={"","WORKING","SIGNED IN","UPLOADED","SIGNED IN / RESTORE TO USE CLOUD SAVE",
+   "CLOUD HAS A NEWER SAVE","USERNAME OR PIN NOT RECOGNIZED","CLOUD SERVICE UNAVAILABLE",
+   "START A SOLO RUN FIRST","SIGN IN AGAIN","CHECK USERNAME AND PIN","USERNAME ALREADY TAKEN",
+   "TOO MANY ATTEMPTS / TRY LATER","NO CLOUD SAVE YET"};
+  if(cloudForm){
+   fitLabel(x+12,y+40,w-24,cloudStatus?status[cloudStatus]:
+    cloudForm==1&&cloudLegacy?"REGISTER / IMPORT LINKED SAVE":cloudForm==1?"REGISTER / PIN 8-12 DIGITS":"SIGN IN",.80f,red);
+   auto field=[&](int i,float at,float top,float width,const char* caption){
+    std::string text=caption;
+    if(!cloudFields[i].empty()){
+     text+="  ";
+     for(char ch:cloudFields[i])text+=i?'*':ch>='a'&&ch<='z'?char(ch-'a'+'A'):ch;
+    }
+    button(10+i,at,top,width,text.c_str(),cloudField==i);
+   };
+   const float half=(w-24)/2;
+   field(0,x+10,y+52,w-20,"USERNAME");
+   field(1,x+10,y+79,cloudForm==1?half:w-20,"PIN");
+   if(cloudForm==1)field(2,x+14+half,y+79,half,"REPEAT PIN");
+   const char* rows[]={"1234567890","qwertyuiop","asdfghjkl_","zxcvbnm"};
+   const float keyWidth=(w-20)/10;
+   for(int row=0;row<4;++row){
+    const int columns=int(std::strlen(rows[row]));
+    for(int col=0;col<columns;++col){
+     char key=rows[row][col],label[2]={char(key>='a'&&key<='z'?key-'a'+'A':key),0};
+     button(100+key,x+10+col*keyWidth,y+106+row*27,keyWidth,label);
+    }
+    if(row==3)button(13,x+10+columns*keyWidth,y+187,(10-columns)*keyWidth,"DELETE");
+   }
+   button(8,x+10,y+214,half,cloudForm==1?"REGISTER":"SIGN IN",true);
+   button(5,x+14+half,y+214,half,"CANCEL");
+  }else{
+   fitLabel(x+12,y+43,w-24,cloudStatus?status[cloudStatus]:cloudLegacy?"LEGACY CLOUD SAVE LINKED":
+    cloudLinked?"SIGNED IN / AUTOMATIC UPLOADS":"THIS DEVICE ONLY",.88f,red);
+   if(!cloudLinked||cloudLegacy){
+    button(0,x+10,y+58,w-20,cloudLegacy?"REGISTER & IMPORT":"REGISTER");
+    button(1,x+10,y+88,w-20,"SIGN IN");
+   }
+   if(cloudLinked){
+    button(3,x+10,y+118,w-20,"UPLOAD NOW");
+    button(4,x+10,y+147,w-20,cloudConfirm==4?"CONFIRM CLOUD RESTORE":"RESTORE CLOUD SAVE");
+   }
+   if(cloudBackup)button(7,x+10,y+177,w-20,cloudConfirm==7?"CONFIRM LOCAL RESTORE":"RESTORE LOCAL BACKUP");
+   const float half=(w-24)/2;
+   if(cloudLinked)button(6,x+10,y+207,half,cloudLegacy?"UNLINK":"SIGN OUT");
+   button(5,x+(cloudLinked?14+half:10),y+207,cloudLinked?half:w-20,"BACK");
   }
-  if(cloudBackup)button(7,x+10,y+177,w-20,cloudConfirm==7?"CONFIRM LOCAL RESTORE":"RESTORE LOCAL BACKUP");
-  button(5,x+(cloudLinked?14+half:10),y+207,cloudLinked?half:w-20,"BACK");
  }else if(screen==Screen::Rooms){
   bool waiting=roomStatus==RoomOpening||roomStatus==RoomWaiting||roomStatus==RoomConnecting;
   if(waiting){

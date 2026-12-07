@@ -200,7 +200,10 @@ static bool restoreWebContext(int,const void*,void*){
  webContextLost=false;
  return true;
 }
-EM_JS(void,cloudAction,(int action),{globalThis.rookCloud?.action(action);});
+EM_JS(void,webCloudAction,(int action,const char* user,const char* pin),{
+ globalThis.rookCloud?.action(action,UTF8ToString(user),UTF8ToString(pin));
+});
+extern "C" void cloudAction(int action){webCloudAction(action,cloudFields[0].c_str(),cloudFields[1].c_str());}
 EM_JS(void,createRoom,(int mode),{globalThis.rookRooms?.host(mode);});
 EM_JS(void,joinRoom,(int code),{globalThis.rookRooms?.join(code);});
 EM_JS(void,closeRoom,(),{globalThis.rookRooms?.leave();});
@@ -212,7 +215,7 @@ EMSCRIPTEN_KEEPALIVE int gameChord(int key,int down,int repeat){return !webConte
 EMSCRIPTEN_KEEPALIVE int gamePairedControls(){return pairedControls()&&!onlineMatch();}
 EMSCRIPTEN_KEEPALIVE int gameOnline(){return onlineMatch();}
 EMSCRIPTEN_KEEPALIVE void gameCloudStatus(int status,int linked,int backup){
- cloudStatus=std::clamp(status,0,9);cloudLinked=linked!=0;cloudBackup=backup!=0;renderRequested=true;
+ setCloudStatus(status,linked,backup!=0);
 }
 EMSCRIPTEN_KEEPALIVE int gameRoomDigit(int value){
  if(screen!=Screen::Rooms||!enteringCode)return false;
@@ -304,8 +307,9 @@ EM_JS(void,bindInput,(),{
    if((digit&&_gameRoomDigit(+digit[1]))||(e.code==='Backspace'&&_gameRoomDigit(10))||
       (e.code==='Enter'&&_gameRoomDigit(11))){e.preventDefault();return;}
   }
-  const control={Backquote:96,Enter:13,NumpadEnter:13,Backspace:8,Escape:27,Space:32};
-  const key=control[e.code]||(e.code.startsWith('Key')?e.code.charCodeAt(3)+32:/^Digit[0-9]$/.test(e.code)?e.code.charCodeAt(5):0);
+  const control={Backquote:96,Enter:13,NumpadEnter:13,Backspace:8,Escape:27,Space:32,Tab:9};
+  const key=control[e.code]||(e.key==='_'?95:e.code.startsWith('Key')?e.code.charCodeAt(3)+32:
+   /^(?:Digit|Numpad)[0-9]$/.test(e.code)?e.code.charCodeAt(e.code.length-1):0);
   if(_gameChord(key,name==='keydown',e.repeat)){e.preventDefault();return;}
   const paired={ArrowLeft:13,ArrowRight:14,ArrowUp:15,ArrowDown:16,ShiftRight:17,KeyQ:18,Enter:19,KeyL:20,KeyR:21,KeyO:22};
   const soloActions={KeyQ:18,KeyR:21};
@@ -747,7 +751,9 @@ int main(int argc,char** argv){
     }
     auto scan=e.key.keysym.scancode;
     char chord=scan==SDL_SCANCODE_GRAVE?'`':scan>=SDL_SCANCODE_A&&scan<=SDL_SCANCODE_Z?char('a'+scan-SDL_SCANCODE_A):
-     sym==SDLK_RETURN||sym==SDLK_KP_ENTER?'\r':sym==SDLK_BACKSPACE?'\b':sym==SDLK_ESCAPE?27:sym==SDLK_SPACE?' ':sym>=SDLK_0&&sym<=SDLK_9?char(sym):0;
+     sym==SDLK_RETURN||sym==SDLK_KP_ENTER?'\r':sym==SDLK_BACKSPACE?'\b':sym==SDLK_ESCAPE?27:
+     sym==SDLK_TAB?'\t':sym==SDLK_SPACE?' ':sym==SDLK_MINUS&&(e.key.keysym.mod&KMOD_SHIFT)?'_':
+     sym>=SDLK_0&&sym<=SDLK_9?char(sym):sym==SDLK_KP_0?'0':sym>=SDLK_KP_1&&sym<=SDLK_KP_9?char('1'+sym-SDLK_KP_1):0;
     if(sandboxChordKey(chord,e.type==SDL_KEYDOWN,e.key.repeat))continue;
     if(sym==SDLK_F11&&e.type==SDL_KEYDOWN&&!e.key.repeat){borderless=!borderless;renderRequested=true;}
     switch(sym){case SDLK_t:k=tauntKey;break;case SDLK_e:k=12;break;case SDLK_q:k=18;break;case SDLK_h:k=11;break;case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;

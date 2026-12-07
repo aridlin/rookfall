@@ -11,7 +11,11 @@
     save: localStorage.getItem(slot) || "",
     prefs: Array.from({length: 12}, (_, field) => localStorage.getItem("rookfall.cpp." + field)),
   });
-  const result = code => Module._gameCloudStatus(code, linked() !== null ? 1 : 0, localStorage.getItem(localBackup) !== null ? 1 : 0);
+  const legacy = link => Boolean(link && !link.token.includes("."));
+  const result = code => {
+    const link = linked();
+    Module._gameCloudStatus(code, link ? legacy(link) ? 2 : 1 : 0, Number(localStorage.getItem(localBackup) !== null));
+  };
   let busy = false, timer = null, dirty = false, lastUpload = -Infinity;
 
   async function call(op, options) {
@@ -24,7 +28,7 @@
     return response.json();
   }
 
-  async function task(action, quiet = false) {
+  async function task(action, quiet = false, auth = false) {
     if (busy) {
       if (!quiet) result(1);
       return;
@@ -33,11 +37,16 @@
     if (!quiet) result(1);
     try { await action(); }
     catch (error) {
-      if (error.status === 409) {
+      if (auth && error.status === 409) {
+        result(11);
+      } else if (error.status === 409) {
         const save = linked();
         if (save) writeLink({...save, restore: true});
         result(5);
-      } else result(error.status === 404 ? 6 : 7);
+      } else if (error.status === 401) {
+        if (!auth) localStorage.removeItem(localLink);
+        result(auth ? 6 : 9);
+      } else result(error.status === 429 ? 12 : error.status === 404 ? 6 : 7);
     } finally {
       busy = false;
       if (dirty) schedule();
@@ -87,38 +96,28 @@
     catch (error) { set(before); throw error; }
   }
 
-  function action(kind) {
+  function action(kind, username, pin) {
     if (kind === 0) { result(linked()?.restore ? 5 : 0); return; }
-    if (kind === 1) return task(async () => {
-      if (linked()) { result(2); return; }
-      const state = snapshot();
-      if (!state.save) { result(8); return; }
-      writeLink(await call("create", {snapshot: state}));
-      result(2);
-    });
-    if (kind === 2) {
-      const token = window.prompt("Paste your Rookfall recovery key");
-      if (!token) return;
-      return task(async () => {
-        const save = await call("load", {token: token.trim()});
-        writeLink({token: token.trim(), revision: save.revision, restore: true});
-        result(4);
-      });
-    }
-    if (kind === 3) {
-      const save = linked();
-      if (!save) return result(0);
-      if (navigator.clipboard?.writeText) {
-        return navigator.clipboard.writeText(save.token).then(() => result(9), () => window.prompt("Copy your private Rookfall recovery key", save.token));
+    if (kind === 1 || kind === 2) return task(async () => {
+      const current = linked();
+      if (current && !legacy(current)) { result(2); return; }
+      const payload = {username, pin};
+      if (kind === 1) {
+        const state = snapshot();
+        if (legacy(current)) payload.legacy = current.token;
+        else if (state.save) payload.snapshot = state;
       }
-      window.prompt("Copy your private Rookfall recovery key", save.token);
-      return;
-    }
+      const response = await call(kind === 1 ? "register" : "login", payload);
+      dirty = false;
+      writeLink(response);
+      result(response.restore ? 4 : 2);
+    }, false, true);
     if (kind === 4) return upload();
     if (kind === 5) return task(async () => {
       const save = linked();
       if (!save) { result(0); return; }
       const record = await call("load", {token: save.token});
+      if (!record.snapshot) { result(13); return; }
       restoreLocal(record.snapshot);
       writeLink({token: save.token, revision: record.revision});
       location.reload();
@@ -136,10 +135,13 @@
       return;
     }
     if (kind === 6) {
+      if (busy) return;
       clearTimeout(timer);
       timer = null;
       dirty = false;
+      const previous = linked();
       localStorage.removeItem(localLink);
+      if (previous && !legacy(previous)) call("logout", {token: previous.token}).catch(() => {});
       result(0);
     }
   }
