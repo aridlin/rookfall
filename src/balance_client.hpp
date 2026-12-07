@@ -189,8 +189,8 @@ static void startRun(bool resume,bool isEndless=false){
  char hex[33];snprintf(hex,sizeof hex,"%08x%08x%08x%08x",words[0],words[1],words[2],words[3]);
  guestOnly=networkCoop&&onlineSeat==1;
  GuestFighter snapshot(guestFighterActive!=guestOnly);
- runId=hex;sequence=0;starter=resume?-1:int(g.weapon);workshop=profile.stock;kit=profile.kit;
- players=coopActive?2:1;endless=isEndless;resumed=resume;elapsed=0;previousLevel=resume?-1:0;
+ runId=hex;sequence=0;starter=(resume||isEndless)?-1:int(g.weapon);workshop=profile.stock;kit=profile.kit;
+ players=coopActive?2:1;endless=isEndless;resumed=resume;elapsed=0;previousLevel=(resume||isEndless)?-1:0;
  floor={};floor.minHp=int(g.hp);offered=false;currentView=Screen::Play;accounted=Clock::now();sampleCountdown=0;
  flush=submit;active=true;recording=!guestOnly;
 }

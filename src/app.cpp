@@ -820,7 +820,7 @@ static void invoke(int id){
   if(guestDraft&&screen==Screen::Play)g.mode=1;
   break;}
  case Screen::Victory:
-  if(id==0){balance::startRun(true,true);g.mode=5;show(Screen::Promotion);checkpoint(true);}
+  if(id==0){balance::startRun(false,true);g.mode=5;show(Screen::Promotion);checkpoint(true);}
   else if(id==1){if(coopActive)leaveCoop();else if(sandboxRun)leaveSandbox();else{saveProgress({},true);selectedDifficulty=profile.highestDifficulty;show(Screen::Title,1);}}
   break;
  case Screen::Over:if(id==0)beginRun();else if(coopActive)leaveCoop();else if(sandboxRun)leaveSandbox();else show(Screen::Title,1);break;
