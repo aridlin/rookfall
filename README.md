@@ -151,7 +151,7 @@ In **Settings → Cloud Save**, create a cloud slot after starting a solo run. C
 
 ## Optional balance data
 
-New installations share balance data from the first eligible run. On an existing installation, an explicit sharing preference carries over. If the game finds an existing save or settings without a sharing preference, sharing stays off. Use **Settings → Balance Data** to change the setting on this device. Turning it off immediately stops recording, clears queued observations and saves your choice. The game works offline. A random run ID links floor summaries, damage, XP and the cards you saw and chose. The collector keeps batches for 30 days. [Privacy, collector setup and balance reports](ports/telemetry/README.md)
+Balance Data defaults to on when this device has no saved sharing setting. An existing on or off setting carries over. Use **Settings → Balance Data** to change the setting on this device. Turning it off immediately stops recording, clears queued observations and saves your choice. The game works offline. A random run ID links floor summaries, damage, XP and the cards you saw and chose. The collector keeps batches for 30 days. [Privacy, collector setup and balance reports](ports/telemetry/README.md)
 
 ## Benchmark on Linux
 

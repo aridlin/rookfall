@@ -77,15 +77,8 @@ static bool readBalanceConsent(){
  BalanceSettingsLock lock(directory/balanceSettingsLockFile);
  if(!lock)return false;
  if(const auto saved=balancePreferenceAt(path))return *saved;
- // Earlier versions deleted the flag on opt-out. Any old app-data entry,
- // including a leftover save or consent lock, is evidence of a prior install.
- std::error_code ec;
- std::filesystem::directory_iterator entries(directory,ec),end;
- while(!ec&&entries!=end&&entries->path().filename()==balanceSettingsLockFile)entries.increment(ec);
- if(ec)return false;
- const bool fresh=entries==end;
- if(!writeSlotAt(path,{},Bytes{uint8_t(fresh?'1':'0')}))return balanceFlagAt(path);
- return fresh;
+ if(!writeSlotAt(path,{},Bytes{uint8_t('1')}))return balanceFlagAt(path);
+ return true;
 #endif
 }
 static bool storeBalanceConsent(bool enabled){

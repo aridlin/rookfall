@@ -8,6 +8,16 @@
 static constexpr int width=320,height=180;
 static constexpr float step=1.f/60;
 
+static void sameImpactDuration(){
+ coopActive=false;accessibilityMode=false;
+ auto& contact=hammerContact[0];
+ for(bool lethal:{false,true}){
+  contact.pending=false;contact.lethal=lethal;
+  contact.age=hammerStop-.001f;assert(hasHammerImpact());
+  contact.age=hammerStop;assert(!hasHammerImpact());
+ }
+}
+
 static void resetArena(bool paired,bool reduced=false){
  networkCoop=false;onlineSeat=-1;coopActive=paired;sandboxRun=true;
  start(Hammer,717);spawn=20;resetEnemyDoors();
@@ -168,6 +178,7 @@ static void simultaneousSeats(){
 }
 
 int main(){
+ sameImpactDuration();
  if(!captureContext(width,height))return 2;
  resizeGame(width,height);initGame();
  for(int hz:{120,60,30,20,10}){

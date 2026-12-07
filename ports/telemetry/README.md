@@ -2,7 +2,7 @@
 
 ## Player controls and scope
 
-New installations share balance data starting with the first eligible run. An upgrade preserves an explicit sharing preference. Older versions could represent an off choice by removing its flag. If a device already has a saved game or settings and no recorded preference, sharing stays off to preserve that choice.
+Balance Data defaults to on when this device has no saved sharing setting. An existing on or off setting carries over.
 
 Use **Settings → Balance Data** to change sharing on this device. Turning it on starts collection with the next eligible run. Turning it off immediately stops recording, discards pending batches and stores an explicit off preference. A request already handed to the operating system may reach the collector. The preference is stored outside cloud saves. The game, Workshop, multiplayer and cloud saves work with sharing off.
 

@@ -61,13 +61,13 @@ static void freshAndLegacy(const fs::path& root){
  // must suppress the next request without running first-use migration.
  fs::remove(balanceConsentFile());
  assert(upload()==-2&&posts==1&&!fs::exists(balanceConsentFile()));
- assert(!readBalanceConsent());
- assertMarker('0');
+ assert(readBalanceConsent());
+ assertMarker('1');
  for(const auto name:{"settings","run.rf","cloud-link","balance-consent-v1.lock"}){
   selectDirectory(root,std::string("legacy-")+name);
   writeFile(directory/name,"");
-  assert(!readBalanceConsent());
-  assertMarker('0');
+  assert(readBalanceConsent());
+  assertMarker('1');
  }
  selectDirectory(root,"legacy-enabled");
  writeFile(directory/"settings","existing");

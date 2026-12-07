@@ -161,16 +161,16 @@ async function main() {
     console.log('The final upload check rejected a revoked flag before fetch.');
 
     const cases = [
-      {name: 'legacy run', entries: [['rookfall.run.1','00']], expected: '0'},
-      {name: 'legacy prefs', entries: [['rookfall.cpp.1','0']], expected: '0'},
-      {name: 'legacy cloud link', entries: [['rookfall.cloud.1','{}']], expected: '0'},
-      {name: 'legacy title-only visit', database: true, expected: '0'},
+      {name: 'legacy run', entries: [['rookfall.run.1','00']], expected: '1'},
+      {name: 'legacy prefs', entries: [['rookfall.cpp.1','0']], expected: '1'},
+      {name: 'legacy cloud link', entries: [['rookfall.cloud.1','{}']], expected: '1'},
+      {name: 'legacy title-only visit', database: true, expected: '1'},
       {name: 'legacy explicit on', entries: [[key,'1']], expected: '1'},
       {name: 'saved off alone', entries: [[key,'0']], expected: '0'},
       {name: 'invalid flag', entries: [[key,'invalid']], expected: 'invalid', silent:true},
       {name: 'storage read denied', denial:'read', expected:null, silent:true},
       {name: 'storage write denied', denial:'write', expected:null, silent:true},
-      {name: 'database denied', denial:'database', expected:'0', silent:true},
+      {name: 'database denied', denial:'database', expected:'0'},
       {name: 'capture', capture:true, expected:null, silent:true},
       {name: 'WebDriver', webdriver:true, expected:null, silent:true},
       {name: 'WebDriver with saved on', webdriver:true, entries:[[key,'1']], expected:'1', silent:true},
@@ -202,10 +202,9 @@ async function main() {
     const page = await delayed.newPage();
     await loadGame(page);
     await page.waitForFunction(() => typeof window.finishMusicOpen === 'function');
-    assert.equal(await saved(page), null);
+    assert.equal(await saved(page), '1');
     await openSharing(page);
-    await page.keyboard.press('Enter'); // explicit on, then off before async initialization returns
-    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter'); // explicit off while the audio database is still opening
     await page.evaluate(() => window.finishMusicOpen());
     assert.equal(await saved(page), '0');
     await delayed.close();
@@ -250,7 +249,7 @@ async function main() {
     await expectFlag(outer, '1');
     await embedded.close();
     assert.deepEqual(errors, []);
-    console.log('Delayed initialization preserved both modern and legacy withdrawals. A failed opt-out stopped the current session. A fresh iframe inherited the normal default.');
+    console.log('Audio database setup left explicit opt-out and cross-tab withdrawal alone. A failed opt-out stopped the current session. A fresh iframe inherited the normal default.');
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));

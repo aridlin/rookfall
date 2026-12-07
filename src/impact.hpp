@@ -67,24 +67,19 @@ static void initImpact(){
 static bool contactVisible(const HammerContact& contact,float length){
  return contact.pending||contact.age<length;
 }
-static bool impactVisible(const HammerContact& contact){
- // Captures get a shorter frame so the shatter is visible immediately after it.
- constexpr float captureImpact=.034f;
- return contactVisible(contact,contact.lethal?captureImpact:hammerStop);
-}
 static int impactSeat(){
  if(!coopActive)return 0;
  if(onlineSeat>=0)return onlineSeat;
  // Share the camera and give a simultaneous capture the first impact frame.
- const bool capture0=hammerContact[0].lethal&&impactVisible(hammerContact[0]);
- const bool capture1=hammerContact[1].lethal&&impactVisible(hammerContact[1]);
+ const bool capture0=hammerContact[0].lethal&&contactVisible(hammerContact[0],hammerStop);
+ const bool capture1=hammerContact[1].lethal&&contactVisible(hammerContact[1],hammerStop);
  if(capture0!=capture1)return capture1?1:0;
- if(impactVisible(hammerContact[0])!=impactVisible(hammerContact[1]))
-  return impactVisible(hammerContact[1])?1:0;
+ if(contactVisible(hammerContact[0],hammerStop)!=contactVisible(hammerContact[1],hammerStop))
+  return contactVisible(hammerContact[1],hammerStop)?1:0;
  return hammerContact[1].age<hammerContact[0].age?1:0;
 }
 static bool hasHammerImpact(){
- return !accessibilityMode&&impactVisible(hammerContact[impactSeat()]);
+ return !accessibilityMode&&contactVisible(hammerContact[impactSeat()],hammerStop);
 }
 static bool reuseImpact(){
  return hasHammerImpact()&&latched&&latchedContact==hammerContact[impactSeat()].sequence&&snapW==fw&&snapH==fh;
