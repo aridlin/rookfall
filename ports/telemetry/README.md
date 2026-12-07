@@ -84,6 +84,8 @@ Changing meanings requires a new schema or balance ruleset. Upgrade titles can c
 ## Analysis and reproducible checks
 
 ```sh
+c++ -std=c++17 -O2 -Iinclude ports/telemetry/client_test.cpp -lGLESv2 -o /tmp/rookfall-balance-test
+/tmp/rookfall-balance-test
 python3 -m unittest discover -s ports/telemetry -v
 python3 ports/telemetry/fixtures.py /tmp/rookfall-fixture.sqlite --runs 24
 python3 ports/telemetry/report.py /tmp/rookfall-fixture.sqlite --synthetic --game fixture-v1 --rules 2

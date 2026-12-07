@@ -30,6 +30,12 @@ Seals, healing, Guard and a broken crown have distinct contact marks. Opening sh
 
 Reduced effects suppress animated trails, camera anticipation, moving beam jitter, bomb smoke, recoil lean and the full-screen hammer effect. They preserve the beam, fuse radius, replayed blast radius and attack signatures. Boss strike squares retain a hatched fill and bars. The reduced-effects spark budget is 18 rays.
 
+## Captures and crowns
+
+On a lethal hit, an ordinary chess piece splits along its own artwork into two broken bases and a cap. The gaps open immediately and the pieces clear in 0.32 seconds. Live pieces retain their outlines and attack warnings. Reduced effects holds the pieces apart without spin. A Pile Driver capture still strikes the second target, and its moving metal slug stays visible until that flight ends. Several pieces captured on the same tick share a single three-part clatter. A lethal Hammer blow keeps its contact pose, directional ground ring and mechanical strike while the board stays visible.
+
+A defeated monarch’s own model breaks into four plates. Its marked squares clear, the crown lifts out of the center, and a second sound marks the 0.65-second point when it can be collected. The floor objective names the defeated monarch before directing the player to the crown. With reduced effects the plates stay flat and the crown stays still. The Arbiter’s puzzle victory keeps its reward at the player. [Before-and-after combat footage, including reduced effects](../media/defeat-comparison.mp4)
+
 ## Verification and playtest
 
 `tools/verify-motion.cpp` exercises raw inputs, diagonal travel, reversal and stopping at several integration rates. It compares authoritative travel with predicted travel through a wall slide and a Castle, then checks that the guest's velocity stays independent. See its header for the native build command.

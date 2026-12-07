@@ -11,6 +11,10 @@ A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile che
   <img src="media/draft.png" alt="Illustrated upgrade choices showing their rarity" width="49%">
 </p>
 
+[![Original and milestone draft on the same seeded board](media/milestone-draft.png)](media/milestone-comparison.mp4)
+
+[Watch the 23-second progression and combat comparison](media/milestone-comparison.mp4) · [Watch a crowd capture and the Iron King’s defeat](media/defeat-comparison.mp4) · [Motion, sound and reduced-effects controls](docs/motion-and-feedback.md)
+
 [Four side-room discoveries](media/exploration.png)
 
 [![The Arbiter's chess board, shown in a recorded match](media/arbiter.png)](media/arbiter.mp4)
@@ -29,11 +33,11 @@ The Git hook records the staged game when its source, assets, or capture tools c
 
 ## Play
 
-Move with WASD, the arrow keys, or a touch drag. The spider feed stays north-up. The camera spider crawls across the ceiling at a limited speed and uses open doorways to get around walls. You can sometimes see a leg at the edge of the feed and hear a quiet metallic tick as it plants. Attacks fire automatically. Pick up shards to draft upgrades. Every ten captures can leave a repair cross if none is already waiting. Walk over a cross to recover one health, or draft Patch Kit to make each cross restore more. Press Escape or tap the pause icon to pause or save and quit. Continue resumes a run on the same device and browser or app installation.
+Move with WASD, the arrow keys, or a touch drag. The spider feed stays north-up. The camera spider crawls across the ceiling at a limited speed and uses open doorways to get around walls. You can sometimes see a leg at the edge of the feed and hear a quiet metallic tick as it plants. Attacks fire automatically. Pick up shards to level up. The first draft opens at level 2. At levels 5, 10, 15 and every fifth level after that, choose a new weapon or a specialization. Between drafts, a short receipt shows which part of your current build improved while you kept moving. Every ten captures can leave a repair cross if none is already waiting. Walk over a cross to recover one health, or build up Patch Kit to make each cross restore more. Press Escape or tap the pause icon to pause or save and quit. Continue resumes a run on the same device and browser or app installation.
 
 On desktop and Android, **Quit** on the main menu closes the game.
 
-Enable **Accessibility** in Settings for a softer gray dither on the dungeon floor and walls. The mode still uses your chosen dither size, removes the full-screen hammer flash, and steadies the camera by removing its step bob.
+Enable **Accessibility** in Settings for a softer gray dither on the dungeon floor and walls. The mode still uses your chosen dither size, removes the full-screen hammer flash, and steadies the camera. Draft cards appear in place, the targeting marks remain visible, and combat uses fewer particles.
 
 Press Space to **castle** in your movement direction and slip through a strike. On touch, tap Castle to use your last movement direction or drag from it to aim. The meter refills in 3.4 seconds. Tower sentries lock onto a straight lane one floor down. Move aside during the wind-up, then attack while they recover. Cracks deepen as a piece loses health. Elite pieces have accent diamonds at their feet. Elite towers hold their line through ordinary hits. Castle into their wind-up to break their stance.
 
@@ -51,13 +55,15 @@ New floors are built from hand-shaped chambers laid out by three route blueprint
 
 A standard run has eight floors through difficulty +3, nine at +4 through +7, and ten at +8 and above. Seals drop every five captures on the first floor and take up to eight captures apiece deeper down. Claim the Hollow Knight's crown to win, earn 40 brass, and choose whether to finish or enter endless mode. Winning at your highest unlocked difficulty opens the next + tier. Open the tier button beside the starting weapon to see floor count, enemy health, arrival rate, and the next unlock before choosing a difficulty.
 
-A run has three weapon slots. Each weapon has a fork in its upgrades. For example, Hammer can gain a delayed area hit with Aftershock or concentrate its damage in a narrow arc with Pile Driver. The Workshop's starter kits are equipped one at a time. Review equipped weapons and their branches under Pause → Loadout. Use up to three banishes per run to remove a card from later drafts and draw a replacement. Counterplay rewards castling into a wind-up with readied weapons. Its alternative, Overclock, speeds up attacks and makes castle take longer to recharge.
+A rook normally carries three weapons. **Grand Arsenal** opens a fourth slot and immediately equips the weapon shown on its card. Each weapon has a fork. A Hammer with Aftershock strikes the impact point again, while Pile Driver sends the first piece down the file into another piece or a wall. A Chair with Counterweight folds the crowd into a lane for a piercing Rivet Gun. See the equipped forks in **Pause → Loadout**. Three banishes per run let you replace an offer and remove it from later hands. [All seven weapon paths and Royal interactions](docs/combat-builds.md)
+
+Counterplay rearms weapons, Bomb and Guard on a successful Castle check. Overclock repeats attacks and lengthens the Castle recharge. Crown Breaker interrupts the monarch at health thresholds. Boss crowns still offer Royal Relics from a separate pool. Quiet Bell adds a silence around the rook when its Guard blocks a hit. [Level timing, balance controls and checkpoint compatibility](docs/progression.md)
 
 Each floor has a **Brass Mint**, marked on the minimap. Hold the pressure plate for five seconds to mint four brass. When one half is marked, move to the other before the die falls. Leaving the plate winds it back.
 
 The first new run opens with a skippable CCTV tape. Explore the outer chambers to find a repair workshop, a dead letter office, and other oddities. Press E or tap the on-screen prompt to inspect or use a find.
 
-Starting on floor two, look for a **Trial** plate in a side chamber. Press E or tap the prompt to stake one health. Capture 10 pieces in 14 seconds on early floors or 12 in 16 seconds from floor five. Higher difficulty tiers raise the target. Reinforcements arrive during the trial, and a win earns an upgrade draft.
+Starting on floor two, look for a **Trial** plate in a side chamber. Press E or tap the prompt to stake one health. Capture 10 pieces in 14 seconds on early floors or 12 in 16 seconds from floor five. Higher difficulty tiers raise the target. Reinforcements arrive during the trial, and a win awards the XP cost of your current level. The next level follows the regular milestone rules.
 
 Explore the corner rooms for a **Brass Stash** and a **Field Cache** on each floor. Press E or tap the nearby prompt. The stash holds two brass. The field cache restores one health or awards two XP if your health is full.
 
@@ -65,7 +71,7 @@ On floor three, **the Arbiter** challenges you to three chess positions. Play Wh
 
 The ceiling camera also carries a **selfie stick**. Press C during a run or choose Selfie Camera from Pause. Cycle the pose with Left/Right or tap its name, then press Enter on Snap or tap the shutter to save the picture. The dungeon waits while the spider gets the shot. Desktop saves PNGs in Pictures/Rookfall. The browser downloads the PNG, Android 10 and later adds it to the photo library, and Android 8–9 opens the system save dialog.
 
-**Brass** carries across runs. Earn four per mint, two per brass stash, and 40 for clearing the final floor. Spend four to redraw at a level-up, or save for permanent gear. The Workshop carries permanent gear and starter kits, including the Steel Yo-Yo, the Field Medkit, and the Crown Vise. Gear applies to new runs. The Workshop's Awards log keeps unlocked achievements across runs. Its Run Log keeps the most recent five victories, defeats, and finished Endless sessions.
+**Brass** carries across runs. Earn four per mint, two per brass stash, and 40 for clearing the final floor. Spend four to redraw a major hand, or save for permanent gear. The Workshop carries permanent gear and starter kits, including the Steel Yo-Yo, the Field Medkit, and the Crown Vise. Gear applies to new runs. The Workshop's Awards log keeps unlocked achievements across runs. Its Run Log keeps the most recent five victories, defeats, and finished Endless sessions.
 
 Level 3 Throwing Cards and Marked Cards unlock **Bank Shot**. The first wall rebound marks a card with an accent corner. It hits harder and can hit a piece it already passed through.
 
@@ -143,11 +149,15 @@ To self-host, use HTTPS and keep the cloud slot directory on persistent storage 
 
 In **Settings → Cloud Save**, create a cloud slot after starting a solo run. Copy the private recovery key to link that slot on another device. Linked devices upload changes automatically. If two devices change the same slot, the older revision is rejected. Restoring from the cloud first saves a local backup. Keep the server data directory and recovery key to retain access.
 
+## Optional balance data
+
+**Settings → Balance Data** lets you opt in to sharing gameplay measurements starting with your next run. You can turn it off there at any time and clear queued observations. The game works offline. A random run ID links floor summaries, damage, XP and the cards you saw and chose. The collector keeps batches for 30 days. [Privacy, collector setup and balance reports](ports/telemetry/README.md)
+
 ## Benchmark on Linux
 
-With EGL, GLES, SDL2, and the same C++ build prerequisites, compile the benchmark with `c++ -O2 -std=c++17 -Iinclude bench.cpp -lEGL -lGLESv2 -lSDL2 -o bench`. Run `./bench /dev/dri/card0 baseline.csv` for the seeded 720p campaign, or `./bench /dev/dri/card0 crowded.csv graph stress` for the 1080p crowded-room benchmark with the in-game graph. Set the DRM path to the device under test. Mesa software rendering can be exercised with `LIBGL_ALWAYS_SOFTWARE=1 ./bench surfaceless crowded.csv stress`. On multi-vendor GLVND systems, select the Mesa vendor JSON with `__EGL_VENDOR_LIBRARY_FILENAMES` and confirm that the benchmark prints llvmpipe.
+With EGL, GLES, SDL2 and the Opusfile development package, compile the benchmark with `c++ -O2 -std=c++17 -Iinclude $(pkg-config --cflags opusfile) bench.cpp -lEGL -lGLESv2 -lSDL2 -lopusfile -o bench`. Run `./bench /dev/dri/card0 baseline.csv` for the seeded 720p campaign, or `./bench /dev/dri/card0 crowded.csv graph stress` for the 1080p crowded-room benchmark with the in-game graph. Set the DRM path to the device under test. Mesa software rendering can be exercised with `LIBGL_ALWAYS_SOFTWARE=1 ./bench surfaceless crowded.csv stress`. On multi-vendor GLVND systems, select the Mesa vendor JSON with `__EGL_VENDOR_LIBRARY_FILENAMES` and confirm that the benchmark prints llvmpipe.
 
-The benchmark reports CPU simulation and submission separately from elapsed time through GPU completion. It skips 120 warm-up frames and records per-frame timings and draw counts in the optional CSV.
+The benchmark reports CPU simulation and submission separately from elapsed time through GPU completion. It skips 120 warm-up frames and records per-frame timings and draw counts in the optional CSV. Use `graph arsenal` for the four-weapon stress case and `short` for 480 timed frames. [Paired profiling results](docs/frame-timings.md) · [Regression checks, fixtures and playtest scenarios](docs/milestone-verification.md)
 
 On desktop, launch the executable with `--frame-log rookfall-frames.csv` to capture frame stalls. The local CSV records any gameplay frame gap or input, simulation, draw, presentation, or save operation that took at least 50 ms.
 

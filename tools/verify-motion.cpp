@@ -1,5 +1,5 @@
 // Build from the repository root with the desktop development headers:
-// c++ -std=c++17 -O2 -Iinclude tools/verify-motion.cpp -lGLESv2 -lSDL2 -lopusfile -pthread -o verify-motion
+// c++ -std=c++17 -O2 -Iinclude $(pkg-config --cflags opusfile) tools/verify-motion.cpp -lGLESv2 -lSDL2 -lopusfile -pthread -o verify-motion
 #define ROOK_BENCH
 #include "../src/app.cpp"
 #include <cassert>
