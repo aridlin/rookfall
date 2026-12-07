@@ -13,6 +13,7 @@ const viewport = { width: 896, height: 504 };
 
 // Advance the actual browser game's frame loop one recorded frame at a time.
 function setupCapture() {
+  window.rookfallCapture = true;
   let now = 100;
   let pending = [];
   window.requestAnimationFrame = fn => pending.push(fn);
@@ -24,7 +25,7 @@ function setupCapture() {
   };
   const getRandom = crypto.getRandomValues.bind(crypto);
   crypto.getRandomValues = a => {
-    if (a instanceof Uint32Array && a.length === 1) { a[0] = 717; return a; }
+    if (a instanceof Uint32Array && a.length === 1) { a[0] = 1; return a; }
     return getRandom(a);
   };
   window.audioEvents = [];
@@ -66,6 +67,8 @@ function setupCapture() {
 }
 
 async function capture(page, tmp) {
+  const media = path.join(tmp, 'media');
+  fs.mkdirSync(media);
   const video = path.join(tmp, 'silent.mp4');
   const enc = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps),
     '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-threads', '4', '-crf', '22',
@@ -127,7 +130,9 @@ async function capture(page, tmp) {
           if (Math.abs(state.z - state.lootZ) > .27) next.add(state.z < state.lootZ ? 's' : 'w');
         }
       } else if (state.screen === 3 && ++dwell > 18) {
-        const choice = [0, 20, 6, 5, 2, 1, 4, 3].map(id => state.offers.indexOf(id)).find(i => i >= 0) ?? 0;
+        // Complement the starter's ricochet volley with Arc Lance, Hammer
+        // or Guard. The hand comes from the regular milestone draft.
+        const choice = [31, 0, 5, 6, 24, 8].map(id => state.offers.indexOf(id)).find(i => i >= 0) ?? 0;
         await page.keyboard.press(String(choice + 1));
         sawUpgrade = true;
         dwell = 0;
@@ -165,8 +170,10 @@ async function capture(page, tmp) {
     () => ({ audioEvents, musicEvents, clips, sampleRate: window.captureSampleRate }));
   if (!musicEvents.some(([, file]) => /^music-breakcore\.(ogg|mp3)$/.test(file)))
     throw Error('Capture did not play the default soundtrack');
-  if (!fs.existsSync(path.join(media, 'selfie.png')) || !fs.existsSync(path.join(media, 'workshop.png')) || !fs.existsSync(path.join(media, 'achievements.png')) || !fs.existsSync(path.join(media, 'settings.png')) || !savedDraft || !sawCombat || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
-    throw Error('Incomplete gameplay capture: '+JSON.stringify({savedDraft,sawCombat,sawUpgrade,sawKing,sawPromotion,afterPromotion,sounds:audioEvents.length}));
+  const snapshots = ['selfie', 'menu', 'workshop', 'workshop-gear', 'achievements', 'settings', 'soundtrack', 'draft', 'iron-king', 'promotion'];
+  const missing = snapshots.filter(name => !fs.existsSync(path.join(media, name + '.png')));
+  if (missing.length || !savedDraft || !sawCombat || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
+    throw Error('Incomplete gameplay capture: '+JSON.stringify({missing,savedDraft,sawCombat,sawUpgrade,sawKing,sawPromotion,afterPromotion,sounds:audioEvents.length}));
   const pcm = new Float32Array(2 * Math.round(frames * sampleRate / fps));
   for (const [frame, sample, gain] of audioEvents) {
     const at = 2 * Math.round(frame * sampleRate / fps);
@@ -238,6 +245,8 @@ async function main() {
     await page.waitForFunction(() => window.Module?._gameScreen?.() === 0, null, { polling: 100 });
     await capture(page, tmp);
     if (errors.length) throw Error(errors.slice(0, 3).join("\n"));
+    const captured = path.join(tmp, 'media');
+    for (const name of fs.readdirSync(captured)) fs.copyFileSync(path.join(captured, name), path.join(media, name));
   } finally {
     await browser?.close();
     server.close();
