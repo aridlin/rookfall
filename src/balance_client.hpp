@@ -65,9 +65,9 @@ static void account(){
  }
  accounted=now;
 }
-static void focus(bool active){
+static void focus(bool focused){
  if(active)account();
- foreground=active;
+ foreground=focused;
 }
 static void observedStep(float dt){
  if(!active)return;

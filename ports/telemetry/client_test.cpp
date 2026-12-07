@@ -38,9 +38,13 @@ int main(int argc,char** argv){
  balance::decision(0,chosen);pick(0);balance::transition(Screen::Play);
  assert(balance::floor.hands.size()==1&&balance::floor.levels.size()==1);
  assert(balance::floor.hands[0].cards[0][0]==chosen&&balance::floor.levels[0][1]==250);
- balance::transition(Screen::Paused);balance::focus(false);
+ balance::transition(Screen::Paused);
+ balance::accounted-=std::chrono::seconds(2);
+ balance::focus(false);
+ const double foregroundPause=balance::floor.paused;
+ assert(foregroundPause>=2);
  balance::accounted-=std::chrono::hours(3);
- balance::focus(true);assert(balance::floor.paused<1);
+ balance::focus(true);assert(balance::floor.paused==foregroundPause);
  advanceFloor();assert(balance::pending.size()==1);
  if(argc==2){std::ofstream out(argv[1]);out<<balance::pending.front();}
  auto first=balance::pending.front();
