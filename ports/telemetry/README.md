@@ -64,6 +64,28 @@ The collector permits eight in-flight connections, a four-second socket timeout,
 
 A 65,536-page ceiling limits the database to 256 MiB at the default page size. Reserve additional space for SQLite journals. A full store returns 503. On startup and hourly, the collector deletes data older than 30 days by server receipt time and reuses freed pages. `--prune` performs the same cleanup once. Schedule that command independently if the service will sit stopped with its database in place. Apply the same retention to backups, exports and proxy logs or exclude this database from persistent backups. The service has no lookup endpoint or account mapping for individual players.
 
+### Apache shared hosting with PHP
+
+When the hosting account cannot run a loopback service, deploy
+`ports/rooms/apache-service.php` alongside `ports/telemetry/apache-collector.php`
+and route the exact `telemetry-v1` path to `apache-service.php`. Keep that
+rewrite above the online services block so a game release preserves it.
+
+Set `ROOKFALL_TELEMETRY_DIR` to a private, PHP-writable directory outside the
+document root. The adapter defaults to `.rookfall-telemetry` alongside the
+deployment’s private service data. Deny HTTP access to that directory where
+the hosting account has an alias into it. Only the ingestion endpoint needs
+to be public.
+
+The PHP adapter enforces the same schema and deduplication contract. It keeps
+bounded JSON shards and checks 30-day expiry on the first request of each
+active hour. On an idle site, run retention separately if the hosting account
+supports scheduled maintenance. Its per-minute rate file holds keyed address
+digests and rotates them on the next active minute. The collector stores no
+raw addresses in its batches. Pass the private directory to
+`report.py` instead of a SQLite file. The reserved `telemetry-smoke` cohort
+is always synthetic and excluded from normal reports.
+
 ## Batch contract
 
 Send one JSON object with `POST /telemetry-v1`, content type `application/json` or `text/plain`. The initial schema-1 defaults for `scope` and draft seat are described below. All other fields are required. Durations use integer milliseconds. Counts and numeric flags use JSON integers. A batch closes on floor transition, session end or reaching a buffer limit. Its counters cover only that segment. All array indices use the serialized game identifiers.

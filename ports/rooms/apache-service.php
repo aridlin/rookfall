@@ -353,9 +353,19 @@ header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 header('Content-Type: '.($json ? 'application/json' : 'text/plain; charset=us-ascii'));
 try {
-    if (!in_array($route,['room-relay','room-input','cloud-save','cloud-slot'],true)) reject(404);
+    if (!in_array($route,['room-relay','room-input','cloud-save','cloud-slot','telemetry-v1'],true)) reject(404);
     if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {header('Allow: POST');reject(405);}
     if ($json && strtolower(trim(explode(';',$_SERVER['CONTENT_TYPE'] ?? '')[0])) !== 'application/json') reject(415);
+    if ($route === 'telemetry-v1') {
+        $collector = __DIR__ . '/apache-collector.php';
+        require_once is_file($collector) ? $collector : dirname(__DIR__) . '/telemetry/apache-collector.php';
+        $body = file_get_contents('php://input',false,null,0,BALANCE_BODY_LIMIT+1);
+        if (!$body || strlen($body)>BALANCE_BODY_LIMIT) reject(413);
+        umask(0077);
+        $telemetry = getenv('ROOKFALL_TELEMETRY_DIR') ?: dirname(__DIR__,3) . '/.rookfall-telemetry';
+        echo balanceCollect($telemetry,$body);
+        return;
+    }
     $limit = in_array($route,['room-relay','room-input'],true) ? ROOM_LIMIT : CLOUD_LIMIT;
     $body = file_get_contents('php://input',false,null,0,$limit+1);
     if (!$body || strlen($body)>$limit) reject(413);
@@ -371,6 +381,7 @@ try {
     }
 } catch (RequestError $error) {
     http_response_code($error->getCode());
+    if ($route === 'telemetry-v1' && in_array($error->getCode(),[429,503],true)) header('Retry-After: 60');
     if ($json) echo '{}';
 } catch (JsonException $error) {
     http_response_code(400);

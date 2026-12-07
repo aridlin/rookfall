@@ -259,23 +259,40 @@ class Cohort:
         }
 
 
-def report(path, *, game=None, rules=None, mode="campaign", players=None, difficulty=None, synthetic=False):
-    cohorts = defaultdict(Cohort)
-    # Parameters never change the query and a missing path never creates an empty database.
+def grouped_records(path):
+    if path.is_dir():
+        for shard in sorted(path.glob("batch-*.json")):
+            stored = json.loads(shard.read_text())
+            rows = sorted((body for _, body in stored.values()), key=lambda body: (body["run"], body["seq"]))
+            # A run always hashes to one shard. PHP preserves large JSON integers
+            # as decimal strings, so restore those fields before reading masks.
+            for _, run_rows in groupby(rows, lambda body: body["run"]):
+                party = list(run_rows)
+                for body in party:
+                    for draft in body["drafts"]:
+                        draft[8] = int(draft[8])
+                        draft[9] = int(draft[9])
+                yield party
+        return
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as conn:
         records = conn.execute("SELECT run, body FROM batches ORDER BY run,seq")
         for _, run_rows in groupby(records, lambda row: row[0]):
-            groups = defaultdict(list)
-            for _, body in run_rows:
-                data = json.loads(body)
-                if data["synthetic"] != int(synthetic):
-                    continue
-                context = tuple(data[k] for k in ("game", "rules", "mode", "players", "difficulty"))
-                filters = (game, rules, mode, players, difficulty)
-                if all(value is None or value == actual for value, actual in zip(filters, context)):
-                    groups[(context, data.get("scope", "party"))].append(data)
-            for (context, _scope), rows in groups.items():
-                cohorts[context].observe(rows)
+            yield (json.loads(body) for _, body in run_rows)
+
+
+def report(path, *, game=None, rules=None, mode="campaign", players=None, difficulty=None, synthetic=False):
+    cohorts = defaultdict(Cohort)
+    for run_rows in grouped_records(path):
+        groups = defaultdict(list)
+        for data in run_rows:
+            if data["synthetic"] != int(synthetic):
+                continue
+            context = tuple(data[k] for k in ("game", "rules", "mode", "players", "difficulty"))
+            filters = (game, rules, mode, players, difficulty)
+            if all(value is None or value == actual for value, actual in zip(filters, context)):
+                groups[(context, data.get("scope", "party"))].append(data)
+        for (context, _scope), rows in groups.items():
+            cohorts[context].observe(rows)
     return {"data": "SYNTHETIC TEST FIXTURES" if synthetic else "shared gameplay observations",
             "cohorts": [{"game": g, "rules": r, "mode": m, "players": p, "difficulty": d,
                          "combat_and_xp_scope": "both rooks combined" if p == 2 else "solo",
@@ -287,7 +304,7 @@ def report(path, *, game=None, rules=None, mode="campaign", players=None, diffic
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("database", type=Path)
+    parser.add_argument("database", type=Path, help="SQLite database or private PHP collector directory")
     parser.add_argument("--game")
     parser.add_argument("--rules", type=int)
     parser.add_argument("--mode", choices=("campaign", "endless", "sandbox"), default="campaign")
