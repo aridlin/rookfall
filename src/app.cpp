@@ -1374,6 +1374,10 @@ static void tickFrame(float elapsed){
    flashAge=0;if(!coopActive||onlineSeat!=1)resetHit();hammerImpact=g.weapon==Hammer;
    if(sound)playClip(hammerImpact?HammerDrive:ChairClang,.72f);
   }
+  // Keep the live board visible on captures. The hammer still delivers its
+  // contact pose, directional ground ring and mechanical strike on that tick.
+  if(g.kills>kills)hammerImpact=false;
+  if(coopActive&&guestRook.kills>guestKills)guestHammerImpact=false;
   for(int i=0;i<N&&landWait<=0;i++)if(airborne[i]&&units[i].hp>0&&units[i].y==0){
    emitBurst(BurstKind::Dust,units[i].x,.075f,units[i].z);
    if(sound)playClip(Landing,.39f);landWait=.12f;
