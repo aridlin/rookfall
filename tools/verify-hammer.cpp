@@ -71,7 +71,7 @@ static void displayAt(int hz,bool lethal,bool reduced){
   hammerContact={};resetHit();worldUploadNeeded=true;render();
   const int changed=changedPixels(pixels,playfield());
   hammerContact=shown;resetHit();worldUploadNeeded=true;
-  if(reduced||lethal)assert(changed>=4&&changed<240*90/8);
+  if(reduced)assert(changed>=4&&changed<240*90/8);
   else{
    int light=0;
    for(size_t p=0;p<pixels.size();p+=4)if(pixels[p]>220)++light;
@@ -162,9 +162,8 @@ static void simultaneousSeats(){
  assert(g.swing==1&&guestRook.swing==1);
  assert(hammerContact[0].pending&&!hammerContact[0].lethal);
  assert(hammerContact[1].pending&&hammerContact[1].lethal);
- // Both fighters share the couch board. One partner's nonlethal hit must
- // never eclipse the other partner's capture before it can be presented.
- assert(!hasHammerImpact());render();
+ // Both fighters share the couch board. A simultaneous capture gets priority.
+ assert(hasHammerImpact()&&impactSeat()==1);render();
  assert(!hammerContact[0].pending&&!hammerContact[1].pending);
 }
 

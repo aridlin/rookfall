@@ -617,13 +617,29 @@ static void loadDesktopPrefs(){
  }
 }
 static void setDesktopMode(SDL_Window* win,bool borderlessMode,const SDL_Rect& windowed){
- int display=std::max(0,SDL_GetWindowDisplayIndex(win));
- SDL_SetWindowBordered(win,borderlessMode?SDL_FALSE:SDL_TRUE);
+ const char* driver=SDL_GetCurrentVideoDriver();
+ const char* session=SDL_getenv("XDG_SESSION_TYPE");
+ const bool compositorPlacement=driver&&(std::strcmp(driver,"wayland")==0||
+  (std::strcmp(driver,"x11")==0&&session&&std::strcmp(session,"wayland")==0));
  SDL_SetWindowResizable(win,SDL_TRUE);
+ if(compositorPlacement){
+  // XWayland's work area is in X11 coordinates and can differ from the
+  // compositor's per-output work area when the outputs use different scales.
+  if(borderlessMode){
+   SDL_SetWindowBordered(win,SDL_FALSE);
+   SDL_MaximizeWindow(win);
+  }else{
+   SDL_RestoreWindow(win);
+   SDL_SetWindowBordered(win,SDL_TRUE);
+   SDL_SetWindowSize(win,windowed.w,windowed.h);
+  }
+  return;
+ }
+ SDL_SetWindowBordered(win,borderlessMode?SDL_FALSE:SDL_TRUE);
+ int display=std::max(0,SDL_GetWindowDisplayIndex(win));
  if(borderlessMode){
-  const char* driver=SDL_GetCurrentVideoDriver();
   SDL_Rect bounds{};
-  if((driver&&std::strcmp(driver,"wayland")==0)||SDL_GetDisplayUsableBounds(display,&bounds)!=0){
+  if(SDL_GetDisplayUsableBounds(display,&bounds)!=0){
    SDL_MaximizeWindow(win);
    return;
   }
