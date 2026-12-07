@@ -75,15 +75,35 @@ async function main() {
     await wait(guest, () => Module._gameValue(45) === 0);
     console.log('Host movement and Castle replayed on guest. Guest touch drag replayed on host. Guest settings left the room clock running.');
 
-    await wait(host, () => Module._gameValue(44) > 0, undefined, 90000);
-    const pending = Math.trunc(await value(host, 44));
-    for (const [seat, page] of pages.entries()) {
-      if (!(pending & (1 << seat))) continue;
-      await wait(page, s => (Module._gameValue(44) & (1 << s)) !== 0, seat);
-      await page.keyboard.press('Digit1');
-      await Promise.all(pages.map(p => wait(p, s => Module._gameValue(s === 0 ? 2 : 36) >= 2, seat)));
+    // A fallen rook may still have a pending hand. Resolve a hand while its
+    // owner can actually use it, and wait for the other client's replay.
+    const ready = await wait(host, () => {
+      if (Module._gameScreen() !== 1) return false;
+      const pending = Module._gameValue(44);
+      if ((pending & 1) && Module._gameValue(14) > 0) return { seat: 0 };
+      if ((pending & 2) && Module._gameValue(35) > 0) return { seat: 1 };
+      return false;
+    }, undefined, 90000);
+    const { seat } = await ready.jsonValue();
+    const owner = pages[seat];
+    const levelIndex = seat === 0 ? 2 : 36;
+    await wait(owner, s => Module._gameScreen() === 1 && !Module._gameValue(45)
+      && Module._gameValue(s === 0 ? 14 : 35) > 0 && (Module._gameValue(44) & (1 << s)), seat);
+    const previousLevel = await value(owner, levelIndex);
+    await owner.keyboard.press('Digit1');
+    try {
+      await Promise.all(pages.map(page => wait(page, ([i, before]) => Module._gameValue(i) > before,
+        [levelIndex, previousLevel])));
+    } catch (error) {
+      // Only local gameplay state appears in failure output.
+      const states = await Promise.all(pages.map(page => page.evaluate(() => ({
+        online: Module._gameOnline(), screen: Module._gameScreen(), pending: Module._gameValue(44),
+        settings: Module._gameValue(45), levels: [2, 36].map(i => Module._gameValue(i)),
+        health: [14, 35].map(i => Module._gameValue(i)), clock: Module._gameValue(17),
+      }))));
+      throw Error('Draft selection for seat ' + seat + ' failed: ' + JSON.stringify(states), {cause: error});
     }
-    for (const id of [2, 36]) assert.equal(await value(host, id), await value(guest, id));
+    assert.equal(await value(host, levelIndex), await value(guest, levelIndex));
     console.log('Milestone draft selection reached both peer simulations. Final levels agree.');
   } finally {
     if (browser) await browser.close();
