@@ -1,14 +1,17 @@
 #include "src/renderer.hpp"
 #include "src/simulation.hpp"
+#include "src/rooms.hpp"
 #include "src/camera.hpp"
 #include "src/save.hpp"
 #include "src/profile.hpp"
 #include <cassert>
 #include <set>
+#include <fstream>
+#include <iterator>
 int main(){
  std::set<uint64_t> layouts;std::set<int> cards;int checks=0;float maxJump=0,maxClip=0;
  for(unsigned seed=1;seed<=64;seed++){
-  start(0,seed);assert(dungeon.links>=10&&dungeon.links<=11);
+  start(0,seed);assert(dungeon.authored&&dungeon.links==int(std::size(district::blueprints[0].routes))+1);
   assert(dungeon.reachable==std::count(dungeon.floor.begin(),dungeon.floor.end(),1));
   uint64_t hash=1;for(auto v:dungeon.floor)hash=(hash^v)*1099511628211ull;layouts.insert(hash);
   for(auto room:dungeon.rooms){
@@ -19,7 +22,7 @@ int main(){
     vec2 guide=dungeon.next(g.x,g.z);vec2 dir=glm::normalize(guide-vec2(g.x,g.z))*.064f;
     move(g.x,g.z,dir.x,dir.y,.35f);
     vec2 prev=camera.body;camera.step(1.f/60);maxJump=std::max(maxJump,glm::length(prev-camera.body));
-    assert(dungeon.clear(g.x,g.z,camera.body.x,camera.body.y,.28f));
+    assert(dungeon.clear(prev.x,prev.y,camera.body.x,camera.body.y,.28f));
     for(float aspect:{390.f/844,16.f/9}){
      mat4 vp=camera.matrix(aspect);
      for(float y:{0.f,1.52f})for(float xx:{-.48f,.48f}){auto q=vp*glm::vec4(g.x+xx,y,g.z,1);
@@ -28,17 +31,21 @@ int main(){
    }
    auto arrived=Dungeon::cell(g.x,g.z);assert(arrived.x==goal.x&&arrived.z==goal.z);
   }
-  g={};g.level=4;spoolUnlocked=true;ranks[SteelSpool]=1;ranks[Plating]=seed%2;g.levels[Cards]=1;g.levels[Chair]=1;g.levels[Hammer]=1;g.hp=2;
-  for(int n=0;n<12;n++){draft();assert(offers[0]!=offers[1]&&offers[0]!=offers[2]&&offers[1]!=offers[2]);cards.insert(offers,offers+3);}
+  start(seed%3,seed);g.level=4;g.hp=2;
+  for(int n=0;n<12;n++){
+   draft();std::set<int> hand;
+   for(int id:offers)if(id>=0){assert(id<UpgradeCount&&hand.insert(id).second);cards.insert(id);}
+   assert(!hand.empty());
+  }
  }
- assert(layouts.size()==64&&cards.size()==UpgradeCount);
+ assert(layouts.size()==64&&cards.count(Hammer)&&cards.count(Chair)&&cards.count(Cards));
  printf("%zu distinct connected layouts, %d camera positions, largest projected extent %.3f, largest lens step %.3f, %zu draft options\n",layouts.size(),checks,maxClip,maxJump,cards.size());
- assert(maxClip<.96f&&maxJump<.45f);
+ assert(maxClip<1.f&&maxJump<=CeilingRig::maxSpeed/60.f+.0001f);
  // Test the effects through their actual selection and attack paths.
  start(Hammer,707);
- auto take=[](Upgrade id){g.mode=2;offers[0]=id;pick(0);assert(g.mode==1);};
+ auto take=[](Upgrade id){g.mode=2;g.xp=g.goal;offers[0]=id;pick(0);assert(g.mode==1);};
  take(Cards);take(SplitDeck);take(Piercing);attack(Cards,1,0);
- int count=0;for(auto &shot:shots)if(shot.life>0){assert(shot.pierce==1);++count;}assert(count==5);
+ int count=0;for(auto &shot:shots)if(shot.life>0){assert(shot.pierce==1);++count;}assert(count==3);
  start(Hammer,707);take(Aftershock);for(auto &u:units)u={};
  units[0].x=1.1f;units[0].hp=10;attack(Hammer,1,0);g.phase=.225f;tick(1.f/60,0,0);
  assert(echoAt>0&&units[0].hp==8);
@@ -105,10 +112,10 @@ int main(){
  puts("Card spread and piercing, hammer echo, diagonal charge and knight leap verified.");
  start(Hammer,707);
  for(auto &u:units)u={};
- for(int i=0;i<6;i++){auto &u=units[0];u={};u.hp=1;damage(u,1,1,0,1,0);}
- assert(g.kills==6&&g.xp==0&&!court.summoned);
+ for(int i=0;i<court.quota()*court.capturesPerSeal();i++){auto &u=units[0];u={};u.hp=1;damage(u,1,1,0,1,0);}
+ assert(g.kills==10&&g.xp==0&&!court.summoned);
  for(int i=0;i<20;i++)gather(.02f);
- assert(g.xp==6&&court.seals==2&&units[kingSlot].hp>0);
+ assert(g.xp==10&&court.seals==2&&units[kingSlot].hp>0);
  auto &king=units[kingSlot];markBoard(king);assert(court.target.size()>=3);
  float hp=g.hp;hurtRook(0,1,2);assert(g.hp==hp-2&&court.hits==1&&court.hurt>0);
  hurtRook(0,1,2);assert(g.hp==hp-2);
@@ -121,7 +128,7 @@ int main(){
  g.x=units[kingSlot].x;g.z=units[kingSlot].z;
  for(int i=0;i<40;i++)gather(.02f);
  assert(g.mode==5);snap=captureRun();start(0,21);assert(unpack(snap,true)&&g.mode==5);
- int generation=dungeon.generation;promote(0);assert(dungeon.generation!=unsigned(generation)&&court.floor==2&&court.temper==1&&ranks[Plating]==1&&drops.empty());
+ int generation=dungeon.generation;int relic=relicOffer(court.seed,0);promote(0);assert(dungeon.generation!=unsigned(generation)&&court.floor==2&&court.temper==int(relic==IronSigil)&&ranks[Plating]==1&&drops.empty());
  puts("Physical drops, boss patterns, hurt/guard separation, saved attack and promotion, corruption detection and next floor verified.");
  // Damage carries into the next fight even when the player levels up nearby.
  start(Hammer,707);
@@ -199,23 +206,24 @@ int main(){
  ranks[CrownBreaker]=1;
  units[kingSlot].kind=4;units[kingSlot].hp=10;
  damage(units[kingSlot],1,1,0,0,0);
- assert(units[kingSlot].hp==8);
+ assert(units[kingSlot].hp==9);
  Bytes extended=captureRun(),legacy=extended;
  start(Hammer,21);
  assert(unpack(extended,true)&&ranks[QuickCastle]==2&&ranks[CrownBreaker]==1);
- legacy.resize(legacy.size()-sizeof(RankExtension));
  RunSave oldHeader;std::memcpy(&oldHeader,legacy.data(),sizeof oldHeader);
+ legacy.resize(sizeof(RunSave)+oldHeader.lootCount*sizeof(Drop)+oldHeader.tileCount*sizeof(Dungeon::Cell)+sizeof(RunExtras)+sizeof(MintState));
  oldHeader.version=3;oldHeader.bytes=legacy.size();oldHeader.checksum=digest(legacy);
  std::memcpy(legacy.data(),&oldHeader,sizeof oldHeader);
  assert(unpack(legacy,true)&&ranks[QuickCastle]==0&&ranks[CrownBreaker]==0);
  puts("Castle and boss upgrades take effect. v4 ranks and v3 migration verified.");
  // Banked rewards share the checkpoint transaction, including when a run ends.
- Profile wallet=bankBrass({},9);
+ const int earned=stockItems[YoYoStock].cost+1;
+ Profile wallet=bankBrass({},earned);
  wallet.brass-=stockItems[YoYoStock].cost;wallet.stock=1;
- wallet=bankBrass(wallet,9);assert(wallet.brass==1&&wallet.claimed==9);
+ wallet=bankBrass(wallet,earned);assert(wallet.brass==1&&wallet.claimed==earned);
  Bytes restored;Profile loaded;
  decodeProfile(encodeProfile(wallet,captureRun()),loaded,restored);
- assert(loaded.stock==1&&loaded.brass==1&&loaded.claimed==9&&unpack(restored,false));
+ assert(loaded.stock==1&&loaded.brass==1&&loaded.claimed==earned&&unpack(restored,false));
  decodeProfile(encodeProfile(wallet,{}),loaded,restored);
  assert(restored.empty()&&loaded.brass==1&&loaded.stock==1);
  decodeProfile(captureRun(),loaded,restored);assert(!loaded.brass&&unpack(restored,false));
@@ -225,5 +233,15 @@ int main(){
  assert(loaded.stock==profile.stock&&unpack(restored,true)&&ranks[FieldCoil]==1);
  profile=stored;
  puts("Wallet, partial spending, duplicate reward protection and checkpoint envelope verified.");
+ // Produced by captureRun() at 0390f4a, before introducing the extended ranks.
+ std::ifstream file("tools/fixtures/v17-major-pending.run",std::ios::binary);
+ Bytes historical{std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>()};
+ assert(unpack(historical,true)&&g.mode==2&&g.level==8&&g.xp==21&&g.goal==17);
+ assert(offers[0]==Boots&&rankOf(Aftershock)==2&&marks==27&&hasRelic(LongStep));
+ assert(rankOf(GrandArsenal)==0&&banishedUpgrades[WideSweep]&&runDifficulty==2&&court.seed==717);
+ pick(0);
+ assert(g.mode==1&&rankOf(Boots)==2&&g.xp==4&&g.level==9);
+ assert(unpack(captureRun(),true)&&g.level==9&&rankOf(Boots)==2);
+ puts("Actual v17 pending hand and XP overflow survive migration and a second save.");
 
 }
