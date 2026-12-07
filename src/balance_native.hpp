@@ -1,13 +1,17 @@
 #pragma once
+#include <atomic>
 static std::filesystem::path balanceConsentFile(){
  auto slot=slotPath();
  return slot.empty()?slot:slot.parent_path()/"balance-consent-v1";
+}
+static bool balanceFlagAt(const std::filesystem::path& path){
+ char flag=0;std::ifstream in(path);return in.get(flag)&&flag=='1';
 }
 static bool readBalanceConsent(){
 #ifdef ROOK_BENCH
  return false;
 #else
- char flag=0;std::ifstream in(balanceConsentFile());return in.get(flag)&&flag=='1';
+ return balanceFlagAt(balanceConsentFile());
 #endif
 }
 static bool storeBalanceConsent(bool enabled){
@@ -26,8 +30,18 @@ static void balanceNonce(uint32_t* words){
  for(int i=0;i<4;++i)words[i]=random();
 }
 static std::future<ServiceReply> balanceRequest;
+static std::atomic<unsigned> balanceGeneration{0};
 static bool sendBalanceBatch(const std::string& payload){
- balanceRequest=sendService("telemetry-v1",payload);return true;
+ auto url=cloudEndpoint();
+ auto flag=balanceConsentFile();
+ const unsigned generation=balanceGeneration.load();
+ balanceRequest=std::async(std::launch::async,[url=std::move(url),flag=std::move(flag),payload,generation]{
+  // Another running copy may have withdrawn device consent while this one
+  // was offline. Recheck on the worker before handing the body to the OS.
+  if(!balanceFlagAt(flag)||generation!=balanceGeneration.load())return ServiceReply{-2,{}};
+  return url.empty()?ServiceReply{}:nativePost(url+"telemetry-v1",payload);
+ });
+ return true;
 }
 static int pollBalancePost(){
  if(!serviceReady(balanceRequest))return -1;
@@ -35,4 +49,4 @@ static int pollBalancePost(){
 }
 // The OS request has already been submitted. Forget its payload and result;
 // no queued or retried requests survive withdrawal.
-static void cancelBalancePost(){}
+static void cancelBalancePost(){++balanceGeneration;}

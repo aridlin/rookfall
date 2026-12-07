@@ -158,6 +158,8 @@ static bool storeBalanceConsent(bool enabled){return webSaveBalance(enabled)!=0;
 EM_JS(void,webBalanceNonce,(uint32_t* words),{try{crypto.getRandomValues(HEAPU32.subarray(words>>2,(words>>2)+4));}catch(e){}});
 static void balanceNonce(uint32_t* words){webBalanceNonce(words);}
 EM_JS(void,webBalancePost,(const char* payload),{
+ try{if(localStorage.getItem('rookfall.balance.v1')!=='1'){Module.balanceStatus=-2;return;}}
+ catch(e){Module.balanceStatus=-2;return;}
  const request=new AbortController();Module.balanceRequest=request;Module.balanceStatus=-1;
  const timer=setTimeout(()=>request.abort(),6000);
  fetch(new URL("telemetry-v1",location.href),{method:"POST",body:UTF8ToString(payload),credentials:"omit",

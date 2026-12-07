@@ -8,7 +8,7 @@
 static bool readBalanceConsent();
 static bool storeBalanceConsent(bool enabled);
 static bool sendBalanceBatch(const std::string& payload);
-static int pollBalancePost(); // -1 pending, 0 transport failure, or HTTP status
+static int pollBalancePost(); // -2 consent withdrawn, -1 pending, 0 transport failure, or HTTP status
 static void cancelBalancePost();
 static void balanceNonce(uint32_t* words);
 
@@ -224,6 +224,11 @@ static void setConsent(bool enabled){
 static void pump(){
  if(requestOutstanding){
   int status=pollBalancePost();
+  if(status==-2){
+   requestOutstanding=false;
+   if(!current.empty())applyConsent(false);
+   return;
+  }
   if(status<0)return;
   requestOutstanding=false;
   if(!consent||current.empty())return;
