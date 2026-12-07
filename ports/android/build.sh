@@ -5,6 +5,8 @@ cd "$(dirname "$0")/../.."
 : "${APK_KEYSTORE:?Provide an Android development keystore}" "${APK_KEY_ALIAS:=androiddebugkey}"
 : "${APK_STORE_PASS:?Set the keystore password}"
 export APK_STORE_PASS
+# Distinguish rulesets built at different revisions, including the browser build.
+revision=$(git rev-parse --short=12 HEAD 2>/dev/null || echo development)
 out="$PWD/build/android"
 mkdir -p "$out/lib" "$out/assets"
 ndk="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -16,7 +18,7 @@ for abi in arm64-v8a x86_64;do
   -DANDROID_ABI="$abi" -DANDROID_PLATFORM=android-26
  audio="$out/audio-$abi/sdk"
  "$ndk/${triplet}26-clang" -O2 -fPIC -I"$glue" -c "$glue/android_native_app_glue.c" -o "$out/glue-$abi.o"
- "$ndk/${triplet}26-clang++" -std=c++17 -O2 -shared -static-libstdc++ -fPIC -Wl,--gc-sections,-z,max-page-size=16384 -Wl,-soname,librookfall.so -Iinclude -I"$glue" -I"$audio/include" src/app.cpp "$out/glue-$abi.o" "$audio/lib/librook_opusfile.a" "$audio/lib/libopus.a" "$audio/lib/libogg.a" -lm -landroid -llog -lEGL -lGLESv3 -laaudio -o "$out/lib/$abi/librookfall.so"
+ "$ndk/${triplet}26-clang++" -std=c++17 "-DROOK_BALANCE_BUILD=\"$revision\"" -O2 -shared -static-libstdc++ -fPIC -Wl,--gc-sections,-z,max-page-size=16384 -Wl,-soname,librookfall.so -Iinclude -I"$glue" -I"$audio/include" src/app.cpp "$out/glue-$abi.o" "$audio/lib/librook_opusfile.a" "$audio/lib/libopus.a" "$audio/lib/libogg.a" -lm -landroid -llog -lEGL -lGLESv3 -laaudio -o "$out/lib/$abi/librookfall.so"
  "$ndk/llvm-strip" --strip-unneeded "$out/lib/$abi/librookfall.so"
 done
 tool="$ANDROID_HOME/build-tools/35.0.0"

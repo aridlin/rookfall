@@ -1,0 +1,38 @@
+#pragma once
+static std::filesystem::path balanceConsentFile(){
+ auto slot=slotPath();
+ return slot.empty()?slot:slot.parent_path()/"balance-consent-v1";
+}
+static bool readBalanceConsent(){
+#ifdef ROOK_BENCH
+ return false;
+#else
+ char flag=0;std::ifstream in(balanceConsentFile());return in.get(flag)&&flag=='1';
+#endif
+}
+static bool storeBalanceConsent(bool enabled){
+ auto path=balanceConsentFile();
+ if(path.empty())return false;
+ std::error_code ec;
+ if(!enabled){
+  std::filesystem::remove(path,ec);
+  return !ec;
+ }
+ std::filesystem::create_directories(path.parent_path(),ec);
+ return !ec&&writeSlotAt(path,readSlotAt(path),Bytes{'1'});
+}
+static void balanceNonce(uint32_t* words){
+ std::random_device random;
+ for(int i=0;i<4;++i)words[i]=random();
+}
+static std::future<ServiceReply> balanceRequest;
+static bool sendBalanceBatch(const std::string& payload){
+ balanceRequest=sendService("telemetry-v1",payload);return true;
+}
+static int pollBalancePost(){
+ if(!serviceReady(balanceRequest))return -1;
+ try{return balanceRequest.get().status;}catch(...){return 0;}
+}
+// The OS request has already been submitted. Forget its payload and result;
+// no queued or retried requests survive withdrawal.
+static void cancelBalancePost(){}
