@@ -31,6 +31,8 @@ static void requestRoomCastle();
 static void toggleRoomSettings();
 static void restoreRoomWorkshop();
 static bool trailerActionAllowed(int id);
+static bool debugTouchInput(int phase,vec2 point);
+static void debugConsolePointer(int phase,vec2 point);
 static constexpr int tauntAction=76,tauntKey=23;
 static constexpr float tauntLength=1.12f,tauntHonk=.23f;
 static std::array<float,2> tauntTime{};
@@ -200,9 +202,10 @@ struct BombDashTap {
 static BombDashTap bombDashTap,partnerBombDashTap;
 static float lastBombTap=-10;
 static vec2 lastBombTapAt{},touchDashAim{};
-static float touchDashWait=0;
+static float touchDashWait=0,touchTauntWait=0;
+static vec2 titleRookCenter{},titleRookRadius{};
 static bool multiTouchTap=false;
-static void clearInput(){lastBombTap=-10;bombDashTap=partnerBombDashTap={};touchDashWait=0;multiTouchTap=false;renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};padTravel={};stick={};mouseAim={};dragging=false;roomLocalTouch={};roomLocalDirections={};}
+static void clearInput(){lastBombTap=-10;bombDashTap=partnerBombDashTap={};touchDashWait=touchTauntWait=0;multiTouchTap=false;renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};padTravel={};stick={};mouseAim={};dragging=false;roomLocalTouch={};roomLocalDirections={};}
 static void refreshSoundtrack(bool focusedWindow=true){
  bool playing=screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Upgrade||
               screen==Screen::Promotion||(screen==Screen::Settings&&previewSoundtrack);
@@ -756,6 +759,7 @@ static void invoke(int id){
     counterSelection=counterShelf=0;show(Screen::Counter);checkpoint(true);return;
    }
    if(court.floor>=6)unlockAward(DeepCourt);
+   if(runWon&&court.floor>=15)unlockAward(EndlessWatch);
    pickedName=relics[id].name;pickedIcon=UpgradeCount+id;pickedPulse=1.02f;
    emitBurst(BurstKind::Royal,g.x,.34f,g.z);
    if(sound)playClip(DraftLockCue,.80f);
@@ -780,6 +784,7 @@ static void invoke(int id){
   if(id==6&&(!onlineMatch()||applyingOnlineFrame))irisCut([]{
    advanceFloor();
    if(court.floor>=6)unlockAward(DeepCourt);
+   if(runWon&&court.floor>=15)unlockAward(EndlessWatch);
    castleReadyPulse=0;rig.reset();flashAge=10;runIris=false;show(Screen::Play);checkpoint(true);
   });
   if(id==7){if(coopActive)leaveCoop();else if(sandboxRun)leaveSandbox();else{checkpoint(true);if(!saveError)show(Screen::Title,1);}}
@@ -864,7 +869,11 @@ static void invoke(int id){
  }
 }
 #include "debug_console.hpp"
-static void tickTouchDash(float dt){
+static void tickTouchActions(float dt){
+ if(touchTauntWait>0){
+  touchTauntWait-=dt;
+  if(touchTauntWait<=0)invoke(tauntAction);
+ }
  if(touchDashWait<=0)return;
  touchDashWait-=dt;
  if(touchDashWait>0)return;
@@ -1024,19 +1033,27 @@ static void inputKey(int k,bool down,bool repeat){
 
 }
 static void pointer(int phase,float nx,float ny,bool finger){
- if(debugConsoleOpen||trailerCountdown>0)return;
- if(irisDuration>0)return;
+ if(finger&&!touch)renderRequested=true;
+ touch|=finger;
+ const vec2 p(nx*uw,ny*uh);
+ if(finger&&debugTouchInput(phase,p))return;
+ if(debugConsoleOpen){debugConsolePointer(phase,p);return;}
+ if(trailerCountdown>0||irisDuration>0)return;
  if(brassPartyAge>=0){
   if(phase==2&&brassPartyAge>.5f){brassPartyAge=-1;clearInput();}
   return;
  }
- if(finger&&!touch)renderRequested=true;
- touch|=finger;
- if(phase==4||phase==5){
+ if(phase>=4){
   if(screen==Screen::Play){
    multiTouchTap=true;lastBombTap=-10;
-   if(phase==5){touchDashWait=0;invoke(tauntAction);}
-   else if(dragging){touchDashAim=stick;touchDashWait=.12f;}
+   if(phase==5){touchDashWait=0;touchTauntWait=.12f;}
+   else if(phase==4){
+    const auto hit=std::find_if(buttons.begin(),buttons.end(),[&](const Button& b){
+     return b.id==75&&p.x>=b.x&&p.x<b.x+b.w&&p.y>=b.y&&p.y<b.y+b.h;
+    });
+    if(hit!=buttons.end()){touchDashWait=touchTauntWait=0;invoke(75);}
+    else if(dragging){touchDashAim=stick;touchDashWait=.12f;}
+   }
   }
   return;
  }
@@ -1052,7 +1069,6 @@ static void pointer(int phase,float nx,float ny,bool finger){
    }
   }
  }
- vec2 p(nx*uw,ny*uh);
  int target=-1;
  for(const auto& b:buttons){
   if(p.x>=b.x&&p.x<b.x+b.w&&p.y>=b.y&&p.y<b.y+b.h){target=b.id;break;}
@@ -1205,7 +1221,7 @@ static void tickFrame(float elapsed){
    playClip(ClownHornCue,.65f/(1.f+.09f*glm::distance(at,cameraRook())));
   }
  }
- if(!onlineMatch())tickTouchDash(dt);
+ if(!onlineMatch())tickTouchActions(dt);
  if(!networkCoop){
   if(bombDashTap.advance(dt))castle(playMovement());
   if(coopActive&&partnerBombDashTap.advance(dt))partnerDash=true;
@@ -1398,7 +1414,10 @@ static void tickFrame(float elapsed){
     if(court.hits==0)unlockAward(FlawlessCourt);
     if(mint.brass>=mintPayout*runFinalFloor)unlockAward(MasterMinter);
     if(runDifficulty==profile.highestDifficulty&&runDifficulty<maximumDifficulty)++profile.highestDifficulty;
-    if(runDifficulty==maximumDifficulty)profile.awards|=sandboxEarned;
+    if(runDifficulty>=3&&court.hits==0)unlockAward(Unbroken);
+    if(runDifficulty>=2&&std::count_if(std::begin(weaponUpgradeIds),std::end(weaponUpgradeIds),[](int id){return rankOf(id)>0;})==1)
+     unlockAward(LoneBastion);
+    if(runDifficulty==maximumDifficulty){profile.awards|=sandboxEarned;unlockAward(BlackStandard);}
    }
    show(Screen::Victory,1);checkpoint(true);
   }
@@ -2153,6 +2172,8 @@ static void coverFeed(float x,float y,float w,float h){
   rect(cx,edge<0?cy:cy-10,1.5f,11,black);
  }
  float span=std::min(w-16,h-20);
+ titleRookCenter={x+w*.5f,y+h*.51f};
+ titleRookRadius={span*.49f,span*.53f};
  coverRook(x+w*.5f,y+h*.51f,span*1.14f);
  rect(x+10,y+11,5,5,red);
  float phase=coverScan();
@@ -2871,6 +2892,7 @@ static void hud(){
   }
   if(ranks[Bomb]){
    const float bx=cx+(touch?-51.f:52.f)*(guardEquipped()?2.f:1.f);
+   if(touch)buttons.push_back({bx-3,cy-5,51,27,75});
    rect(bx,cy,45,17,black);label(bx+4,cy+4,touch?"BOMB":"Q / BOMB",.86f,paper);
    rect(bx,cy+14,45*cooldownFill(bomb.cooldown,bombPeriod()),3,red);
   }

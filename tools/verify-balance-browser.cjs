@@ -170,7 +170,7 @@ async function main() {
       {name: 'invalid flag', entries: [[key,'invalid']], expected: 'invalid', silent:true},
       {name: 'storage read denied', denial:'read', expected:null, silent:true},
       {name: 'storage write denied', denial:'write', expected:null, silent:true},
-      {name: 'database denied', denial:'database', expected:'0'},
+      {name: 'database denied', denial:'database', expected:'1'},
       {name: 'capture', capture:true, expected:null, silent:true},
       {name: 'WebDriver', webdriver:true, expected:null, silent:true},
       {name: 'WebDriver with saved on', webdriver:true, entries:[[key,'1']], expected:'1', silent:true},

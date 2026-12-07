@@ -102,6 +102,25 @@ static Mesh counterModel(int item){
   box(m,{0,.22f,.180f},{.28f,.042f,.025f},1,6);
   box(m,{0,.15f,.181f},{.25f,.031f,.025f},1,7);
   break;
+ case MirrorItem:
+  tube(m,{0,.36f,-.08f},{0,.36f,.11f},.33f,.33f,6,1,7);
+  tube(m,{0,.36f,.11f},{0,.36f,.14f},.27f,.24f,6,1,5);
+  for(float side:{-.14f,.14f})
+   tube(m,{side,.19f,.15f},{side+.08f,.50f,.15f},.024f,.024f,5,1,6);
+  break;
+ case MortarItem:
+  box(m,{0,.10f,0},{.59f,.16f,.53f},1,7);
+  tube(m,{-.22f,.19f,0},{.27f,.57f,0},.17f,.20f,9,.84f,8);
+  tube(m,{.27f,.57f,0},{.31f,.60f,0},.21f,.21f,9,1,6);
+  tube(m,{.306f,.597f,0},{.316f,.607f,0},.15f,.15f,9,1,7);
+  break;
+ case ReclaimerItem:
+  column({0,.07f,0},.43f,.26f,.26f,8,.27f);
+  for(float h:{.07f,.47f})column({0,h,0},.10f,.29f,.30f,8,1,7);
+  column({0,.55f,0},.09f,.12f,.10f,8,1,6);
+  box(m,{0,.29f,.225f},{.16f,.13f,.043f},1,5);
+  box(m,{0,.29f,.25f},{.039f,.099f,.02f},1,6);
+  break;
  }
  return m;
 }

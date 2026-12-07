@@ -224,7 +224,8 @@ static void runDebugCommand(){
   return;
  }
  const bool gear=command.substr(0,5)=="give ";
- const bool tool=command=="heal"||command=="god"||command=="marks"||command=="boss"||command=="next";
+ const bool tool=command=="heal"||command=="god"||command=="marks"||command=="boss"||command=="next"||
+  command=="spawn"||command=="clear"||command=="refill"||command=="draft"||command=="seals";
  if(!gear&&!tool){debugStatus="UNKNOWN COMMAND / TYPE HELP";return;}
  if(!sandboxRun||trailerTake||screen!=Screen::Play||irisDuration>0){
   debugStatus="RUN SANDBOX AND ENTER THE DUNGEON";return;
@@ -241,6 +242,22 @@ static void runDebugCommand(){
   debugStatus=sandboxInvincible?"INVULNERABILITY ON":"INVULNERABILITY OFF";
  }else if(command=="marks"){
   earnMarks(100);debugStatus="ADDED 100 MARKS";
+ }else if(command=="spawn"){
+  queueEnemyWave(3);debugStatus="REINFORCEMENTS QUEUED";
+ }else if(command=="clear"){
+  for(int i=0;i<kingSlot;++i)units[i]={};
+  resetEnemyDoors();debugStatus="ORDINARY PIECES CLEARED";
+ }else if(command=="refill"){
+  std::fill(std::begin(cool),std::end(cool),0.f);
+  castleCooldown=guardTimer=bomb.cooldown=0;debugStatus="COOLDOWNS READY";
+ }else if(command=="draft"){
+  if(g.level>=levelLimit||!draft()){debugStatus="NO DRAFT AVAILABLE";return;}
+  g.xp=std::max(g.xp,g.goal);g.mode=2;show(Screen::Upgrade);
+  debugConsoleOpen=false;debugStatus="DRAFT OPENED";
+ }else if(command=="seals"){
+  if(court.summoned){debugStatus="BOSS ALREADY SUMMONED";return;}
+  while(!court.summoned&&court.seals<court.quota())creditSeal();
+  debugStatus="SEAL QUOTA FILLED";
  }else if(command=="boss"){
   if(court.summoned){debugStatus="BOSS ALREADY SUMMONED";return;}
   court.seals=court.quota();summonKing();debugStatus="BOSS SUMMONED";
@@ -272,7 +289,7 @@ static bool sandboxChordKey(char letter,bool down,bool repeat){
    debugInput[0]=0;debugInputLength=0;
   }else if(letter=='\b'&&debugInputLength){
    debugInput[--debugInputLength]=0;
-  }else if(((letter>='a'&&letter<='z')||letter==' ')&&debugInputLength+1<sizeof(debugInput)){
+  }else if(((letter>='a'&&letter<='z')||(letter>='0'&&letter<='9')||letter==' ')&&debugInputLength+1<sizeof(debugInput)){
    debugInput[debugInputLength++]=letter;
    debugInput[debugInputLength]=0;
   }
@@ -289,4 +306,64 @@ static bool sandboxChordKey(char letter,bool down,bool repeat){
   }
  }
  return true;
+}
+
+static constexpr int debugKeyBase=300;
+static bool debugTouchInput(int phase,vec2 point){
+ static int step=0;
+ static vec2 pressAt{};
+ static bool pressed=false;
+ static float lastGesture=0;
+ const vec2 gap=glm::abs(point-titleRookCenter);
+ const bool overRook=screen==Screen::Title&&gap.x<titleRookRadius.x&&gap.y<titleRookRadius.y;
+ if(phase==6){
+  touchDashWait=touchTauntWait=0;multiTouchTap=true;
+  const vec2 firstGap=glm::abs(pressAt-titleRookCenter);
+  if(sandboxShortcut&&!onlineMatch()&&(!coopActive||trailerTake)&&!competitive(screen)&&screen!=Screen::Rooms){
+   debugConsoleOpen=!debugConsoleOpen;clearInput();step=0;
+  }else if(!sandboxShortcut&&overRook&&firstGap.x<titleRookRadius.x&&firstGap.y<titleRookRadius.y){
+   step=1;lastGesture=menuTime;clearInput();
+  }
+  pressed=false;
+  return true;
+ }
+ if(debugConsoleOpen)return false;
+ if(step&&(screen!=Screen::Title||menuTime-lastGesture>12.f))step=0;
+ if(phase==0){
+  pressAt=point;pressed=overRook;
+  return step&&pressed;
+ }
+ if(!step||!pressed)return false;
+ if(phase==3){pressed=false;return true;}
+ if(phase!=2)return true;
+ pressed=false;
+ const vec2 delta=point-pressAt;
+ if(step==5){
+  if(glm::length(delta)<9.f&&overRook){
+   sandboxShortcut=true;debugConsoleOpen=true;clearInput();
+   debugStatus="CONSOLE UNLOCKED / FOUR FINGERS TO TOGGLE";
+   if(sound)playClip(DraftLockCue,.56f);
+  }
+  step=0;
+  return true;
+ }
+ const vec2 directions[]={{-1,0},{1,0},{0,-1},{0,1}};
+ const float progress=glm::dot(delta,directions[step-1]);
+ const float lateral=std::abs(glm::dot(delta,vec2(directions[step-1].y,directions[step-1].x)));
+ if(progress>=13.f&&progress>lateral){++step;lastGesture=menuTime;}
+ else step=0;
+ return true;
+}
+static void debugConsolePointer(int phase,vec2 point){
+ if(phase<0||phase>3)return;
+ auto hit=std::find_if(buttons.begin(),buttons.end(),[&](const Button& b){
+  return b.id>=debugKeyBase&&point.x>=b.x&&point.x<b.x+b.w&&point.y>=b.y&&point.y<b.y+b.h;
+ });
+ const int id=hit==buttons.end()?-1:hit->id;
+ if(phase==0)pointerPress=id;
+ if(phase==2||phase==3){
+  const int before=pointerPress;pointerPress=-1;
+  if(phase==2&&id>=debugKeyBase&&id==before)sandboxChordKey(char(id-debugKeyBase),true,false);
+ }
+ hovered=id;renderRequested=true;
 }

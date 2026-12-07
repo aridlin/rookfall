@@ -69,7 +69,8 @@ static void leaveDrop(Loot type,float x,float z,int value=1){
  if(type==Loot::Repair&&std::any_of(drops.begin(),drops.end(),[](const Drop& d){return d.type==Loot::Repair;}))return;
  drops.push_back({type,x,z,0,value});
 }
-static bool guardEquipped(){return ranks[Plating]||hasRelic(QuietBell);}
+static void fireMirrorGuard();
+static bool guardEquipped(){return ranks[Plating]||hasRelic(QuietBell)||hasRelic(CounterMirror);}
 static float guardPeriod(){return 9.f-2.f*ranks[Grounding]-(ranks[Plating]&&hasRelic(QuietBell)?2.f:0.f);}
 static void hurtRook(float x,float z,int amount,int source=4){
  if(g.inv>0||g.hp<=0)return;
@@ -77,6 +78,7 @@ static void hurtRook(float x,float z,int amount,int source=4){
  if(guardEquipped()&&guardTimer<=0){
   guardTimer=guardPeriod();court.block=.52f;++court.blocked;
   emitBurst(BurstKind::Guard,g.x,.73f,g.z);
+  if(hasRelic(CounterMirror))fireMirrorGuard();
   if(hasRelic(QuietBell)){
    int marked=0;
    for(auto& unit:units){
@@ -138,7 +140,14 @@ static void creditSeal(){
  if(++court.seals==court.quota())summonKing();
 }
 static void applyRepair(){
+ const float before=g.hp;
  balance::heal(g.hp,std::min(float(court.maxHP()),g.hp+1+ranks[PatchKit]+(g.hp<=2&&hasRelic(CounterTriage)?2:0)));
+ if(g.hp>before&&hasRelic(CounterReclaimer)){
+  for(float& wait:cool)wait=std::max(0.f,wait-2.f);
+  guardTimer=std::max(0.f,guardTimer-2.f);
+  bomb.cooldown=std::max(0.f,bomb.cooldown-2.f);
+  emitBurst(BurstKind::Check,g.x,.54f,g.z);
+ }
 }
 static void hurtPartner(float x,float z,int amount,int source=4);
 static bool guestNeedsRepair();

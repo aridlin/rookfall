@@ -207,7 +207,7 @@ static int32_t androidInput(android_app*,AInputEvent* e){
    if(key==AKEYCODE_ENTER){invoke(21);return 1;}
   }
   char chord=key==AKEYCODE_GRAVE?'`':key>=AKEYCODE_A&&key<=AKEYCODE_Z?char('a'+key-AKEYCODE_A):
-   key==AKEYCODE_ENTER||key==AKEYCODE_NUMPAD_ENTER?'\r':key==AKEYCODE_DEL?'\b':key==AKEYCODE_ESCAPE?27:key==AKEYCODE_SPACE?' ':0;
+   key==AKEYCODE_ENTER||key==AKEYCODE_NUMPAD_ENTER?'\r':key==AKEYCODE_DEL?'\b':key==AKEYCODE_ESCAPE?27:key==AKEYCODE_SPACE?' ':key>=AKEYCODE_0&&key<=AKEYCODE_9?char('0'+key-AKEYCODE_0):0;
   if(sandboxChordKey(chord,AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN,AKeyEvent_getRepeatCount(e)!=0))return 1;
   if((key==AKEYCODE_Q||key==AKEYCODE_T)&&screen==Screen::Play){
    platformGameKey(key==AKEYCODE_T?tauntKey:18,AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN,AKeyEvent_getRepeatCount(e)!=0);
@@ -222,7 +222,7 @@ static int32_t androidInput(android_app*,AInputEvent* e){
  if(type==AMOTION_EVENT_ACTION_MOVE){for(idx=0;idx<AMotionEvent_getPointerCount(e);idx++)if(AMotionEvent_getPointerId(e,idx)==fingerId)break;}
  if(idx>=AMotionEvent_getPointerCount(e))return 1;
  int id=AMotionEvent_getPointerId(e,idx),phase=1;
- if(type==AMOTION_EVENT_ACTION_DOWN||type==AMOTION_EVENT_ACTION_POINTER_DOWN){if(fingerId>=0){if(auto fingers=AMotionEvent_getPointerCount(e);fingers==2||fingers==3)platformPointer(int(fingers)+2,0,0,true);return 1;}fingerId=id;phase=0;}
+ if(type==AMOTION_EVENT_ACTION_DOWN||type==AMOTION_EVENT_ACTION_POINTER_DOWN){if(fingerId>=0){if(auto fingers=AMotionEvent_getPointerCount(e);fingers>=2&&fingers<=4)platformPointer(int(fingers)+2,AMotionEvent_getX(e,idx)/fw,AMotionEvent_getY(e,idx)/fh,true);return 1;}fingerId=id;phase=0;}
  else if(type==AMOTION_EVENT_ACTION_UP||type==AMOTION_EVENT_ACTION_POINTER_UP)phase=2;
  if(id!=fingerId)return 1;
  platformPointer(phase,AMotionEvent_getX(e,idx)/fw,AMotionEvent_getY(e,idx)/fh,true);if(phase==2)fingerId=-1;return 1;

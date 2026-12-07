@@ -7,7 +7,7 @@ static void earnMarks(int amount){marks=std::min(markLimit,marks+amount);}
 static bool counterFloor(int floor){return floor%counterCadence==0;}
 
 enum CounterItem { RatchetItem, LocketItem, KnuckleItem, LongglassItem, SpineItem, DividendItem, ScooterItem, KikoItem,
-                   PunchDieItem, BridgeCoilItem, TriageItem, EscapementItem, BearingItem, ChitItem };
+                   PunchDieItem, BridgeCoilItem, TriageItem, EscapementItem, BearingItem, ChitItem, MirrorItem, MortarItem, ReclaimerItem };
 static constexpr int counterStockSize=5;
 static int counterShelf=0;
 struct CounterOffer {const char* name;const char* tab;const char* detail;int price;Relic relic;};
@@ -25,7 +25,10 @@ static constexpr CounterOffer counterOffers[]={
  {"TRIAGE CLAMP","CLAMP","REPAIRS HEAL +2 IF YOU HAVE 2 HP OR LESS",38,CounterTriage},
  {"RED ESCAPEMENT","TIMING","RECHARGE 28 PCT FASTER AT HALF HP",64,CounterEscapement},
  {"CORNER BEARING","BEARING","KUKIRIN TURNS 30 PERCENT FASTER",46,CounterBearing},
- {"COLLECTOR'S CHIT","CHIT","BANK A SEAL / EARN 6 EXTRA MARKS",40,CounterChit}
+ {"COLLECTOR'S CHIT","CHIT","BANK A SEAL / EARN 6 EXTRA MARKS",40,CounterChit},
+ {"MIRROR PLATE","MIRROR","GRANTS GUARD / BLOCKS SHOCK NEARBY PIECES",72,CounterMirror},
+ {"POCKET MORTAR","MORTAR","BOMBS THROW FARTHER AND BLAST WIDER",66,CounterMortar},
+ {"RECLAIMER CELL","CELL","A REPAIR WINDS WEAPONS AND GUARD BY 2 SEC",58,CounterReclaimer}
 };
 static constexpr int counterRelicsPerShelf=counterStockSize-2;
 static constexpr int counterRelicSlots=2*counterRelicsPerShelf;

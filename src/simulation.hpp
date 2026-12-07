@@ -312,12 +312,23 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
   if(court.issued<court.quota()&&court.captures>=(court.issued+1)*court.capturesPerSeal()){leaveDrop(Loot::Seal,u.x,u.z);++court.issued;}
   if(court.captures%10==0)leaveDrop(Loot::Repair,u.x,u.z);}
 }
+static void fireMirrorGuard(){
+ const vec2 origin(g.x,g.z);
+ for(auto& unit:units){
+  if(unit.hp<=0||unit.kind==4)continue;
+  const vec2 gap=vec2(unit.x,unit.z)-origin;
+  const float distance=glm::length(gap);
+  if(distance>2.65f||!dungeon.clear(origin.x,origin.y,unit.x,unit.z,.045f))continue;
+  const vec2 direction=gap/std::max(.01f,distance);
+  damage(unit,2,direction.x,direction.y,4.f,.6f,true);
+ }
+}
 static float bombPeriod(){return 9.f-.55f*std::max(0,ranks[Bomb]-1);}
-static float bombReach(){return 4.0f+.18f*ranks[Bomb];}
-static constexpr float bombThrowRange=3.25f;
+static float bombReach(){return 4.0f+.18f*ranks[Bomb]+(hasRelic(CounterMortar)?1.f:0.f);}
+static float bombThrowRange(){return hasRelic(CounterMortar)?4.85f:3.25f;}
 static vec2 aimBomb(vec2 start,vec2 fallback){
  const float radius=bombReach(),radiusSquared=radius*radius;
- const float searchRadius=bombThrowRange+radius;
+ const float range=bombThrowRange(),searchRadius=range+radius;
  std::array<vec2,N> targets;
  int count=0;
  for(const auto& unit:units){
@@ -349,15 +360,15 @@ static vec2 aimBomb(vec2 start,vec2 fallback){
  for(int i=0;i<count;++i){
   const vec2 gap=targets[i]-start;
   const float distance=glm::length(gap);
-  consider(start+gap*(bombThrowRange/std::max(bombThrowRange,distance)));
+  consider(start+gap*(range/std::max(range,distance)));
  }
  // Sample between individual pieces so the throw can center on a whole pack.
  constexpr float diagonal=.70710678f;
  constexpr vec2 directions[]={{1,0},{diagonal,diagonal},{0,1},{-diagonal,diagonal},
                               {-1,0},{-diagonal,-diagonal},{0,-1},{diagonal,-diagonal}};
  for(const vec2 direction:directions){
-  consider(start+direction*(bombThrowRange*.5f));
-  consider(start+direction*bombThrowRange);
+  consider(start+direction*(range*.5f));
+  consider(start+direction*range);
  }
  return best;
 }
@@ -367,7 +378,7 @@ static bool throwBomb(vec2 motion){
  const vec2 aim=glm::dot(motion,motion)>.012f?glm::normalize(motion):travelDirection;
  vec2 end=start;
  for(int i=1;i<=20;++i){
-  auto next=start+aim*(bombThrowRange*i/20);
+  auto next=start+aim*(bombThrowRange()*i/20);
   if(!dungeon.clear(start.x,start.y,next.x,next.y,.10f))break;
   end=next;
  }

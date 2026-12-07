@@ -5,7 +5,8 @@
 struct Cosmetic {const char* name;int award;};
 static constexpr Cosmetic rookStyles[]={
  {"OBSIDIAN",-1},{"IVORY",FirstCapture},{"FOUNDRY",FirstMint},
- {"SIGNAL",PuzzleMate},{"REGENT",FinalCrown},{"KINGER",PuzzleMate}
+ {"SIGNAL",PuzzleMate},{"REGENT",FinalCrown},{"KINGER",PuzzleMate},
+ {"BLACK STANDARD",BlackStandard},{"UNBROKEN",Unbroken},{"LONE BASTION",LoneBastion},{"ENDLESS WATCH",EndlessWatch}
 };
 static constexpr Cosmetic weaponStyles[weaponKinds][weaponStyleCount]={
  {{"FACTORY",-1},{"PILE PRESS",FirstMint},{"BELL RAM",GateBroken},{"RAIL MAUL",EliteCapture}},
@@ -39,7 +40,7 @@ static int equippedKiko(){
  int style=int((weaponStylesPacked>>kikoStyleShift)&3u);
  return skinUnlocked(kikoStyles[style])?style:0;
 }
-static int rookMaterial(int skin){return skin==kingerRookStyle?14:skin==0?22:29+skin;}
+static int rookMaterial(int skin){return skin==kingerRookStyle?14:skin==0?22:skin>kingerRookStyle?34+skin:29+skin;}
 static int kikoMaterial(int skin){return skin==0?14:34+skin;}
 static int previewCount(){return skinCategory==0?rookStyleCount:skinCategory==kikoCategory?kikoStyleCount:weaponSkinCount(skinCategory-1);}
 static int equippedPreview(){return skinCategory==0?equippedRook():skinCategory==kikoCategory?equippedKiko():equippedWeapon(skinCategory-1);}

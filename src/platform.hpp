@@ -305,7 +305,7 @@ EM_JS(void,bindInput,(),{
       (e.code==='Enter'&&_gameRoomDigit(11))){e.preventDefault();return;}
   }
   const control={Backquote:96,Enter:13,NumpadEnter:13,Backspace:8,Escape:27,Space:32};
-  const key=control[e.code]||(e.code.startsWith('Key')?e.code.charCodeAt(3)+32:0);
+  const key=control[e.code]||(e.code.startsWith('Key')?e.code.charCodeAt(3)+32:/^Digit[0-9]$/.test(e.code)?e.code.charCodeAt(5):0);
   if(_gameChord(key,name==='keydown',e.repeat)){e.preventDefault();return;}
   const paired={ArrowLeft:13,ArrowRight:14,ArrowUp:15,ArrowDown:16,ShiftRight:17,KeyQ:18,Enter:19,KeyL:20,KeyR:21,KeyO:22};
   const soloActions={KeyQ:18,KeyR:21};
@@ -320,7 +320,13 @@ EM_JS(void,bindInput,(),{
    if(n===0){
     if(e.button!==0)return;
     if(isTouch){touchPointers.add(e.pointerId);c.setPointerCapture(e.pointerId);}
-    if(p!==null){if(isTouch&&touchPointers.size>=2&&touchPointers.size<=3)_gamePointer(touchPointers.size+2,0,0,1);return;}
+    if(p!==null){
+     if(isTouch&&touchPointers.size>=2&&touchPointers.size<=4){
+      const r=c.getBoundingClientRect();
+      _gamePointer(touchPointers.size+2,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,1);
+     }
+     return;
+    }
     if(isTouch&&touchPointers.size>1)return;
     p=e.pointerId;c.setPointerCapture(p);c.focus();
    }else if(p!==e.pointerId&&!(n===1&&p===null&&e.pointerType==='mouse'))return;
@@ -741,7 +747,7 @@ int main(int argc,char** argv){
     }
     auto scan=e.key.keysym.scancode;
     char chord=scan==SDL_SCANCODE_GRAVE?'`':scan>=SDL_SCANCODE_A&&scan<=SDL_SCANCODE_Z?char('a'+scan-SDL_SCANCODE_A):
-     sym==SDLK_RETURN||sym==SDLK_KP_ENTER?'\r':sym==SDLK_BACKSPACE?'\b':sym==SDLK_ESCAPE?27:sym==SDLK_SPACE?' ':0;
+     sym==SDLK_RETURN||sym==SDLK_KP_ENTER?'\r':sym==SDLK_BACKSPACE?'\b':sym==SDLK_ESCAPE?27:sym==SDLK_SPACE?' ':sym>=SDLK_0&&sym<=SDLK_9?char(sym):0;
     if(sandboxChordKey(chord,e.type==SDL_KEYDOWN,e.key.repeat))continue;
     if(sym==SDLK_F11&&e.type==SDL_KEYDOWN&&!e.key.repeat){borderless=!borderless;renderRequested=true;}
     switch(sym){case SDLK_t:k=tauntKey;break;case SDLK_e:k=12;break;case SDLK_q:k=18;break;case SDLK_h:k=11;break;case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
@@ -764,7 +770,7 @@ int main(int argc,char** argv){
     if(e.type==SDL_FINGERDOWN){
      fingers.push_back(id);
      if(fingers.size()==1){primaryFinger=id;hasPrimaryFinger=true;}
-     else if(fingers.size()<=3&&hasPrimaryFinger)platformPointer(int(fingers.size())+2,0,0,true);
+     else if(fingers.size()<=4&&hasPrimaryFinger)platformPointer(int(fingers.size())+2,e.tfinger.x,e.tfinger.y,true);
     }
     if(hasPrimaryFinger&&id==primaryFinger){
      platformPointer(e.type==SDL_FINGERDOWN?0:e.type==SDL_FINGERMOTION?1:2,e.tfinger.x,e.tfinger.y,true);

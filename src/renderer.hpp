@@ -338,7 +338,7 @@ void main(){
     }
     float rookInk=tone<.02?.78:tone<.36?.32:tone<.88?.19:.035;
     float paint=kind==22?rookInk:tone;
-    if(kind>=31&&kind<=33&&abs(tone-texel.r)<.002&&tone>.011){
+    if(((kind>=31&&kind<=33)||(kind>=40&&kind<=43))&&abs(tone-texel.r)<.002&&tone>.011){
       int tier=int(floor(sprite/16.))&3;
       float angles[4]=float[4](10.,30.,50.,74.);
       float elevation=radians(overhead?86.:angles[tier]);
@@ -355,6 +355,28 @@ void main(){
           paint=stripe>.31?.91:.23;
           dyed=abs(lateral)<2.6&&stripe>.28;
         }
+      }else if(kind==40){
+        paint=h>57.?.12:h<15.?.20:.08;
+        bool banner=abs(lateral)<17.&&h>15.&&h<56.-abs(lateral)*.32;
+        if(banner){paint=.87;dyed=abs(lateral)<4.||abs(h-39.)<3.;}
+        if(h>62.&&abs(fract(front/13.)-.5)<.10)dyed=true;
+      }else if(kind==41){
+        float shield=abs(lateral)+max(0.,35.-h)*.55;
+        paint=h>60.?.95:h<14.?.67:shield<19.?.95:.33;
+        if(h>24.&&h<58.&&abs(shield-19.)<2.)dyed=true;
+        if(abs(lateral)<3.&&abs(h-46.)<12.)paint=.14;
+      }else if(kind==42){
+        float angleBand=fract((h+lateral*.55)/13.);
+        paint=angleBand>.36?.94:.14;
+        if(abs(lateral)<11.&&h>27.&&h<53.){paint=.10;dyed=abs(lateral)<4.||abs(h-40.)<3.;}
+      }else if(kind==43){
+        paint=h>60.?.28:h<18.?.88:.11;
+        if(h>30.&&h<57.){
+          float eyeR=length(vec2(lateral,(h-43.)*.86));
+          paint=eyeR<12.?.94:.15;
+          dyed=eyeR>5.&&eyeR<9.;
+        }
+        if(h>12.&&h<16.)dyed=true;
       }else{
         paint=h>59.?.90:(h<13.?.035:.32);
         if(h>66.||abs(h-10.)<1.8)dyed=true;

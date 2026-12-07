@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Apache/PHP adapter for the same wire format as the development service.
 // Install in a versioned directory under public_html/rookfall and route
 // room-relay, cloud-slot, and cloud-save to this file.
-const PROTOCOL = 8;
+const PROTOCOL = 9;
 const ROOM_LIMIT = 24576;
 const CLOUD_LIMIT = 143360;
 
@@ -95,7 +95,7 @@ function validAction(array $parts): bool {
         case 10: return $code >= 0 && $code < 65536 && $value >= 0 && $value < 112;
         case 8: return $code > 0 && $code <= 1000000000 && $value >= 0 && $value < 80802;
         case 9: return $code >= 0 && $code <= 6 && $value > 0 && $value <= 1000000;
-        case 7: return $code >= 0 && $code < 6 && $value === 0;
+        case 7: return $code >= 0 && $code < 10 && $value === 0;
         case 3: case 5: case 6: return abs($code) <= 100 && abs($value) <= 100;
         default: return $op === 4 && $code === 0 && $value === 0;
     }
@@ -105,7 +105,7 @@ function relay(string $root, string $body): string {
     $lines = preg_split('/\r?\n/', rtrim($body, "\r\n"));
     if (!$lines || count($lines) > 85) reject(400);
     $head = fields(array_shift($lines));
-    if (count($head) < 3 || !in_array($head[0],['3','4','5','6','7',(string)PROTOCOL],true)) reject(412);
+    if (count($head) < 3 || !in_array($head[0],['3','4','5','6','7','8',(string)PROTOCOL],true)) reject(412);
     $version = (int)$head[0];
     $operation = $head[1];
     $number = integer($head[2]);

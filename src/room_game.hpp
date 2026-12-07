@@ -139,7 +139,7 @@ static void updateRoomView(float elapsed){
   const int current=onlineDrafts[onlineSeat].revision;
   if(displayedDraftRevision!=current){
    displayedDraftRevision=current;roomDraftDeferred=false;roomDraftAge=0;
-   roomLocalDirections={};roomLocalTouch={};localCastlePress=false;touchDashWait=0;bombDashTap={};
+   roomLocalDirections={};roomLocalTouch={};localCastlePress=false;touchDashWait=touchTauntWait=0;bombDashTap={};
    selectBanish=false;focused=0;
    if(!roomSettingsOpen())pointerPress=keyPress=-1;
   }
@@ -149,8 +149,8 @@ static void updateRoomView(float elapsed){
  }
  if(networkCoop&&screen==Screen::Play&&!roomDraftVisible()&&!roomSettingsOpen()){
   if(bombDashTap.advance(dt))requestRoomCastle();
-  tickTouchDash(dt);
- }else{bombDashTap={};touchDashWait=0;}
+  tickTouchActions(dt);
+ }else{bombDashTap={};touchDashWait=touchTauntWait=0;}
  updateRemoteRook(dt);
  updateLocalMovement(dt);
  if(networkCoop&&screen==Screen::Play){
@@ -162,7 +162,7 @@ static void updateRoomView(float elapsed){
  }
 }
 static void roomFocusLost(){
- padTravel={};roomLocalDirections={};roomLocalTouch={};localCastlePress=false;touchDashWait=0;bombDashTap={};dragging=false;pointerPress=-1;mouseAim={};
+ padTravel={};roomLocalDirections={};roomLocalTouch={};localCastlePress=false;touchDashWait=touchTauntWait=0;bombDashTap={};dragging=false;pointerPress=-1;mouseAim={};
  if(onlineMatch())sendRoomInput(4,0,0);
 }
 static void toggleRoomSettings(){

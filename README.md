@@ -93,7 +93,7 @@ Castle and Guard show their recharge as bars and as separate rings around the ro
 
 The **Arc Lance** runs alongside your other weapons. Its beam prioritizes bosses, elite bishops, and other threats in sight. Moving behind a wall, leaving its range, or castling breaks the current lock. Bridge Coil jumps to a second nearby piece. Hot Focus boosts later pulses.
 
-The **Bomb** is a manual weapon with a wide blast and a nine-second base cooldown. It aims for the largest group the blast can reach. Double-tap Space or press Q on desktop, or double-tap the play area on touch. When a Bomb is ready, Space waits up to 300 ms for a second tap before dashing. A second tap throws the Bomb and cancels that dash. Dash starts immediately when the Bomb is recharging.
+The **Bomb** is a manual weapon with a wide blast and a nine-second base cooldown. It aims for the largest group the blast can reach. Double-tap Space or press Q on desktop, or double-tap the play area on touch. When a Bomb is ready, Space waits up to 300 ms for a second tap before dashing. A second tap throws the Bomb and cancels that dash. Dash starts immediately when the Bomb is recharging. On touch, tap the Bomb HUD with a second finger to throw while holding your movement drag.
 
 Piece Duel takes place in a perspective room with dungeon walls and doors.
 
@@ -106,6 +106,10 @@ At the title, hold the backtick key and type `papaj`. Release it, then tap it to
 To rerun one shot, enter `trailer <shot>`. The shot names in trailer order are `opener`, `selfie`, `hammer`, `capture`, `draft`, `corridor`, `arbiter`, `checker`, `standoff`, `impact`, `relics`, and `coop`. The two co-op shots stage a local second rook, controlled with the arrow keys and right Shift or a second controller. The static end card is added during editing.
 
 Enter `help` for the console command list. `sandbox` starts a temporary run. Inside it, `heal` restores health, `god` toggles invulnerability, `marks` adds 100 marks, `boss` summons the floor boss, `next` advances a floor, and `give <weapon>` grants or ranks up a weapon. The weapon names are `hammer`, `chair`, `cards`, `spool`, `rivet`, `arc`, and `bomb`. `exit` returns to the title.
+
+On mobile, tap the title-screen rook with four fingers. Swipe over the rook left, right, up, then down and tap it once more. After unlocking it, four fingers toggles the console. Use the on-screen keyboard or a connected keyboard.
+
+Additional sandbox commands include `spawn` for a reinforcement wave, `clear` to remove ordinary pieces and queued reinforcements, `refill` to restore cooldowns, `draft` to open an upgrade draft, and `seals` to fill the floor quota.
 
 ## Build
 
