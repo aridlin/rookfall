@@ -42,6 +42,7 @@ static std::string androidServiceCall(const char* method,const std::string* firs
  return answer;
 }
 #endif
+static constexpr char rookfallServiceRoot[]="https://aridlin.pl/rookfall/";
 static std::string cloudEndpoint(){
 #ifdef __ANDROID__
  std::string address=androidServiceCall("serviceAddress");
@@ -49,7 +50,7 @@ static std::string cloudEndpoint(){
  const char* setting=std::getenv("ROOKFALL_SERVER");
  std::string address=setting?setting:"";
 #endif
- if(address.empty())address="https://aridlin.pl/rookfall/";
+ if(address.empty())address=rookfallServiceRoot;
  if(address.back()!='/')address+='/';
  if(address.find_first_of("\r\n?#@")!=std::string::npos)return {};
  if(address.rfind("https://",0)!=0&&address.rfind("http://127.0.0.1:",0)!=0&&address.rfind("http://localhost:",0)!=0)return {};

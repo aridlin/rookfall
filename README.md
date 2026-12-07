@@ -143,7 +143,7 @@ python3 ports/rooms/serve.py --cloud-dir /path/to/private/rookfall-saves
 
 Open `http://127.0.0.1:8765/` in a browser. In **Multiplayer → Online Rooms**, select a mode to get a six-digit code. Enter it in **Join by Code** on the other client. Browser, Linux, Windows, and Android use the same room relay. The downloads use the public Rookfall service by default. Install the same release on both devices before joining a room.
 
-Desktop builds use the `ROOKFALL_SERVER` environment variable to override the service address. Use `http://127.0.0.1:8765/` for a loopback test. Android uses the `rookfall_server` launch intent extra for an alternate HTTPS address. Linux uses the system libcurl runtime for cloud features.
+Desktop builds use the `ROOKFALL_SERVER` environment variable to override the service address. Use `http://127.0.0.1:8765/` for a loopback test. Android uses the `rookfall_server` launch intent extra for alternate room and cloud-save services. Balance data goes to Rookfall’s own collector. Linux uses the system libcurl runtime for cloud features.
 
 To self-host, use HTTPS and keep the cloud slot directory on persistent storage outside the web root. On Apache with PHP, route `room-relay`, `cloud-slot`, and `cloud-save` to `ports/rooms/apache-service.php`. Set `ROOKFALL_DATA_DIR` to a private, PHP-writable directory. The room relay and cloud saves use the same origin. The standalone Python server is intended for development and private testing.
 
@@ -151,7 +151,7 @@ In **Settings → Cloud Save**, create a cloud slot after starting a solo run. C
 
 ## Optional balance data
 
-**Settings → Balance Data** lets you opt in to sharing gameplay measurements starting with your next run. You can turn it off there at any time and clear queued observations. The game works offline. A random run ID links floor summaries, damage, XP and the cards you saw and chose. The collector keeps batches for 30 days. [Privacy, collector setup and balance reports](ports/telemetry/README.md)
+New installations share balance data from the first eligible run. On an existing installation, an explicit sharing preference carries over. If the game finds an existing save or settings without a sharing preference, sharing stays off. Use **Settings → Balance Data** to change the setting on this device. Turning it off immediately stops recording, clears queued observations and saves your choice. The game works offline. A random run ID links floor summaries, damage, XP and the cards you saw and chose. The collector keeps batches for 30 days. [Privacy, collector setup and balance reports](ports/telemetry/README.md)
 
 ## Benchmark on Linux
 

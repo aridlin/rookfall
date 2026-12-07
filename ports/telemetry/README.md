@@ -2,11 +2,13 @@
 
 ## Player controls and scope
 
-Open **Settings → Balance Data** to enable sharing on this device. It starts with the next eligible run. The same switch stops recording and discards all unsent batches. A request already handed to the operating system may reach the collector. The game, Workshop, multiplayer and cloud saves work with sharing off. Existing installations start with sharing off. The consent flag lives outside cloud saves.
+New installations share balance data starting with the first eligible run. An upgrade preserves an explicit sharing preference. Older versions could represent an off choice by removing its flag. If a device already has a saved game or settings and no recorded preference, sharing stays off to preserve that choice.
+
+Use **Settings → Balance Data** to change sharing on this device. Turning it on starts collection with the next eligible run. Turning it off immediately stops recording, discards pending batches and stores an explicit off preference. A request already handed to the operating system may reach the collector. The preference is stored outside cloud saves. The game, Workshop, multiplayer and cloud saves work with sharing off.
 
 A fresh random 128-bit identifier links batches from one continuous run. Resuming a checkpoint or entering Endless starts a new identifier. There is no installation identifier. The game holds a maximum of seven waiting batches and one active batch in memory, up to 32 KiB each. A full queue drops the oldest waiting batch. Exiting clears unsent data. Transport failures retry after a delay which increases to five minutes. A missing collector simply costs observations.
 
-The schema contains combat counts, foreground durations, floor and level progression, draft offers, choices, equipped gear, difficulty, Workshop purchase bits, platform and game version. It has no player, email, hardware, cloud-key, room-code, chat or precise-location fields. In co-op the host can share one observation of the game it simulates. Weapon damage, defeats, XP gained, Castles, interruptions, incoming damage and healing combine both rooks. The host's progression, health and final build describe the primary rook. Couch co-op includes both players' offered hands with each seat's build. An online guest can independently opt in to share only their own levels, offers and decisions under a separate random ID. Guest-choice batches carry zero party counters, and the two devices exchange no telemetry identifiers or preferences. The report never joins the two accounts of a game. Do not divide party XP by primary levels to infer an XP curve. Sandbox, automated benchmarks and debug sessions are excluded by the current client. Campaign and Endless have separate cohorts.
+The schema contains combat counts, foreground durations, floor and level progression, draft offers, choices, equipped gear, difficulty, Workshop purchase bits, platform and game version. It has no player, email, hardware, cloud-key, room-code, chat or precise-location fields. In co-op the host can share one observation of the game it simulates. Weapon damage, defeats, XP gained, Castles, interruptions, incoming damage and healing combine both rooks. The host's progression, health and final build describe the primary rook. Couch co-op includes both players' offered hands with each seat's build. An online guest whose device has sharing enabled sends their own levels, offers and decisions under a separate random ID. Guest-choice batches carry zero party counters, and the two devices exchange no telemetry identifiers or preferences. The report never joins the two accounts of a game. Do not divide party XP by primary levels to infer an XP curve. Sandbox, automated benchmarks and debug sessions are excluded by the current client. Campaign and Endless have separate cohorts.
 
 ## Local development and deployment
 
@@ -16,7 +18,9 @@ The collector is an independent Python 3.10+ standard-library process bound to l
 python3 ports/telemetry/collector.py --db /tmp/rookfall-local-observations/balance.sqlite --port 8766
 ```
 
-For a native loopback telemetry-only test, use `ROOKFALL_SERVER=http://127.0.0.1:8766/`. To exercise cloud saves and rooms simultaneously, route each endpoint on the same origin to its own service. Use HTTPS for live traffic.
+Android sends balance data to Rookfall’s built-in HTTPS address. A launcher can specify an alternate room or cloud-save server without changing the balance destination.
+
+For a desktop loopback telemetry-only test, use `ROOKFALL_SERVER=http://127.0.0.1:8766/`. To exercise cloud saves and rooms simultaneously, route each endpoint on the same origin to its own service. Use HTTPS for live traffic.
 
 For the existing Apache deployment, install the collector outside the web root and run it under a separate unprivileged account. Give that account a dedicated 0700 state directory and a separate quota or volume. Example systemd service unit, with the installed file at `/opt/rookfall/telemetry/collector.py`:
 
@@ -86,6 +90,10 @@ Changing meanings requires a new schema or balance ruleset. Upgrade titles can c
 ```sh
 c++ -std=c++17 -O2 -Iinclude ports/telemetry/client_test.cpp -lGLESv2 -o /tmp/rookfall-balance-test
 /tmp/rookfall-balance-test
+c++ -std=c++17 -O2 -pthread ports/telemetry/native_preferences_test.cpp -o /tmp/rookfall-balance-prefs
+/tmp/rookfall-balance-prefs
+# After a web build and npm ci. CHROMIUM can point to an installed Chromium.
+node tools/verify-balance-browser.cjs
 python3 -m unittest discover -s ports/telemetry -v
 python3 ports/telemetry/fixtures.py /tmp/rookfall-fixture.sqlite --runs 24
 python3 ports/telemetry/report.py /tmp/rookfall-fixture.sqlite --synthetic --game fixture-v1 --rules 2
@@ -98,7 +106,7 @@ Output is JSON. The fixture generator creates a new file, labels every payload s
 - Use `interval_seconds` for the median, 10th and 90th percentiles and sample counts. Major intervals deduplicate repeated views at a single milestone and exclude Royal Relic menus. Foreground fractions exclude background time. Pauses and selection have separate counters. The primary rook's level intervals and automatic grants and the online guest's equivalents are reported separately. Milestone intervals follow the same seat across offers.
 - Compare `offers`, `offers_by_equipped_build` and `offers_by_held_upgrade` using pre-choice equipment. Use `offers_by_seat_source` to distinguish primary, couch-partner and independently shared room-guest choices. Guest-only streams never enter the run, floor, duration, combat or completion denominators. Every view is an exposure, including redraw, banish and unfinished views. `pick_per_offer` includes those views in its denominator. `pick_per_offer_on_pick_views` restricts the denominator to views where someone chose a card. Multiple views from the same run are correlated. `eligible_views_by_id` shows how often an upgrade was available for consideration.
 - `weapons` reports effective damage, boss damage, other damage, kills and their shares. `last_observed_build_frequency` lists common and rare equipment combinations with counts. Eligibility, pre-existing synergies, floor reached, Workshop equipment and player strategy can all change these distributions.
-- `completion_by_starter` and `completion_by_final_build` report victories divided by observed fresh terminal sessions, including departures in the denominator, with sample counts and 95% Wilson intervals. Suspensions, resumed sessions, missing sequences and sessions without terminal batches are censored. The report prints the count excluded from completion. Confidence intervals are descriptive and assume independent sessions. Per-run IDs preclude estimating player-level uncertainty. Final builds are survivor-selected. Selection and completion associations cannot establish upgrade power or causality. Opt-in, offline loss, client restarts and fabricated submissions affect every cohort.
+- `completion_by_starter` and `completion_by_final_build` report victories divided by observed fresh terminal sessions, including departures in the denominator, with sample counts and 95% Wilson intervals. Suspensions, resumed sessions, missing sequences and sessions without terminal batches are censored. The report prints the count excluded from completion. Confidence intervals are descriptive and assume independent sessions. Per-run IDs preclude estimating player-level uncertainty. Final builds are survivor-selected. Selection and completion associations cannot establish upgrade power or causality. Device sharing preferences, installation defaults, offline loss, client restarts and fabricated submissions affect every cohort. A shift in the mix of new and upgraded installations can change the sample across releases.
 
 ## Client CPU probe
 
@@ -109,6 +117,6 @@ c++ -std=c++17 -O2 -Iinclude tools/bench_telemetry.cpp -lGLESv2 -o /tmp/rookfall
 taskset -c 4 /tmp/rookfall-bench-telemetry
 ```
 
-The probe compares opt-in and opt-out across 24 matched pairs in three seeded floor-four fights. After two warm-ups, each setting runs 18,000 fixed steps per pair, or 432,000 measured steps per setting. The first setting alternates within each seed. The fight includes enemies, XP pickups, levels and draft choices. Every pair finished with byte-identical run checkpoints. The median paired increase was **0.036 µs per step (1.54%)**. A descriptive 95% paired bootstrap interval spans −0.004 to +0.083 µs. This single-thread process CPU measurement excludes rendering, audio, disk I/O, network I/O and worker scheduling. [Raw paired measurements](../../tools/fixtures/telemetry-cpu.csv)
+The probe compares sharing enabled and disabled across 24 matched pairs in three seeded floor-four fights. After two warm-ups, each setting runs 18,000 fixed steps per pair, or 432,000 measured steps per setting. The first setting alternates within each seed. The fight includes enemies, XP pickups, levels and draft choices. Every pair finished with byte-identical run checkpoints. The median paired increase was **0.036 µs per step (1.54%)**. A descriptive 95% paired bootstrap interval spans −0.004 to +0.083 µs. This single-thread process CPU measurement excludes rendering, audio, disk I/O, network I/O and worker scheduling. [Raw paired measurements](../../tools/fixtures/telemetry-cpu.csv)
 
 Batch measurements time the client's context capture, JSON encoding and enqueue operation across seven blocks of 256 submits each. A sampled floor with six level events and two hands produced 829–830 bytes and took a median **2.20 µs per batch** across blocks. A synthetic batch filled with 64 level events and 64 hands produced 6,114 bytes and took **22.89 µs per batch**. The probe checks that the transport received zero posts. [Raw batch measurements](../../tools/fixtures/telemetry-batch-cpu.csv)

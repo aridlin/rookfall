@@ -276,7 +276,7 @@ def report(path, *, game=None, rules=None, mode="campaign", players=None, diffic
                     groups[(context, data.get("scope", "party"))].append(data)
             for (context, _scope), rows in groups.items():
                 cohorts[context].observe(rows)
-    return {"data": "SYNTHETIC TEST FIXTURES" if synthetic else "opt-in gameplay observations",
+    return {"data": "SYNTHETIC TEST FIXTURES" if synthetic else "shared gameplay observations",
             "cohorts": [{"game": g, "rules": r, "mode": m, "players": p, "difficulty": d,
                          "combat_and_xp_scope": "both rooks combined" if p == 2 else "solo",
                          "party_build_level_health_scope": "primary rook" if p == 2 else "solo",

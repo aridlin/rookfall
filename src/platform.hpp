@@ -89,15 +89,17 @@ EM_JS(void,webLineMusic,(int choose,int limit),{
  };
  const open=()=>new Promise((resolve,reject)=>{
   const request=indexedDB.open('rookfall-line-music',1);
-  request.onupgradeneeded=()=>request.result.createObjectStore('audio');
-  request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+  let firstVisit=false;
+  request.onupgradeneeded=e=>{firstVisit=e.oldVersion===0;request.result.createObjectStore('audio');};
+  request.onsuccess=()=>{if(!choose)_gameBalanceDatabaseReady(firstVisit);resolve(request.result);};
+  request.onerror=()=>reject(request.error);
  });
  if(!choose){
   open().then(db=>{
    const read=db.transaction('audio').objectStore('audio').get('line');
    read.onsuccess=()=>{if(!Module.lineMusicUrl)apply(read.result);db.close();};
    read.onerror=()=>db.close();
-  }).catch(()=>{});
+  }).catch(()=>_gameBalanceDatabaseReady(0));
   return;
  }
  const input=document.createElement('input');input.type='file';input.accept='audio/mpeg,.mp3';
@@ -150,11 +152,32 @@ EM_JS(int,slotWrite,(const unsigned char* src,int n),{
 static Bytes readSlot(){int n=slotLength();if(n<=0||n>int(saveLimit))return {};Bytes b(n);slotRead(b.data(),n);return b;}
 static bool writeSlot(const Bytes&,const Bytes& b){return slotWrite(b.data(),b.size());}
 EM_JS(int,webReadBalance,(),{try{return localStorage.getItem('rookfall.balance.v1')==='1';}catch(e){return 0;}});
-EM_JS(int,webSaveBalance,(int enabled),{
- try{if(enabled)localStorage.setItem('rookfall.balance.v1','1');else localStorage.removeItem('rookfall.balance.v1');return 1;}catch(e){return 0;}
+// Previous versions opened the music database even on a title-only visit.
+// An absent balance key could mean an explicit opt-out on those installs.
+EM_JS(int,webInitBalance,(int firstVisit),{
+ try{
+  const key='rookfall.balance.v1',saved=localStorage.getItem(key);
+  if(saved!==null)return saved==='1';
+  if(firstVisit<0){
+   for(let i=0;i<localStorage.length;i++){
+    if(localStorage.key(i)?.startsWith('rookfall.')){firstVisit=0;break;}
+   }
+   if(firstVisit<0)return -1;
+  }
+  localStorage.setItem(key,firstVisit?'1':'0');
+  return firstVisit;
+ }catch(e){return 0;}
 });
-static bool readBalanceConsent(){return webReadBalance()!=0;}
-static bool storeBalanceConsent(bool enabled){return webSaveBalance(enabled)!=0;}
+EM_JS(int,webSaveBalance,(int enabled),{
+ try{localStorage.setItem('rookfall.balance.v1',enabled?'1':'0');return 1;}catch(e){return 0;}
+});
+static bool waitingForBalanceDatabase=false;
+static bool balanceWriteFailed=false;
+static bool readBalanceConsent(){return !balance::excludedSession&&!balanceWriteFailed&&webReadBalance()!=0;}
+static bool storeBalanceConsent(bool enabled){
+ waitingForBalanceDatabase=false;balanceWriteFailed=!webSaveBalance(enabled);
+ return !balanceWriteFailed;
+}
 EM_JS(void,webBalanceNonce,(uint32_t* words),{try{crypto.getRandomValues(HEAPU32.subarray(words>>2,(words>>2)+4));}catch(e){}});
 static void balanceNonce(uint32_t* words){webBalanceNonce(words);}
 EM_JS(void,webBalancePost,(const char* payload),{
@@ -212,7 +235,14 @@ EMSCRIPTEN_KEEPALIVE void gamePointer(int event,float x,float y,int finger){if(!
 EMSCRIPTEN_KEEPALIVE void gameResize(double width,double height){webWidth=width;webHeight=height;}
 EMSCRIPTEN_KEEPALIVE void gameWake(){balance::focus(true);renderRequested=true;refreshSoundtrack();}
 static bool resumeBalanceOnPageShow=false;
-EMSCRIPTEN_KEEPALIVE void gameConsentChanged(){
+EMSCRIPTEN_KEEPALIVE void gameBalanceDatabaseReady(int firstVisit){
+ if(!waitingForBalanceDatabase)return;
+ waitingForBalanceDatabase=false;
+ balance::applyConsent(webInitBalance(firstVisit)!=0);renderRequested=true;
+}
+EMSCRIPTEN_KEEPALIVE void gameConsentChanged(int enabled){
+ waitingForBalanceDatabase=false;
+ if(!enabled)balance::applyConsent(false); // Even a short-lived withdrawal discards the old run.
  balance::applyConsent(readBalanceConsent());renderRequested=true;
 }
 EMSCRIPTEN_KEEPALIVE void gamePageExit(){
@@ -220,6 +250,7 @@ EMSCRIPTEN_KEEPALIVE void gamePageExit(){
  balance::close(coopActive?"leave":"suspend");balance::pump();
 }
 EMSCRIPTEN_KEEPALIVE void gamePageReturn(){
+ balance::applyConsent(readBalanceConsent());
  if(resumeBalanceOnPageShow&&!balance::active&&(screen==Screen::Play||screen==Screen::Paused||draftScreen()||screen==Screen::Puzzle)){
   balance::startRun(true,runWon);balance::transition(screen);
  }
@@ -316,7 +347,10 @@ EM_JS(void,bindInput,(),{
  }
  c.addEventListener('pointerleave',e=>{if(p===null&&e.pointerType==='mouse')_gamePointer(1,-1,-1,0);});
  c.addEventListener('webglcontextlost',()=>{p=null;touchPointers.clear();});
- window.addEventListener('storage',e=>{if(e.key==='rookfall.balance.v1'||e.key===null)_gameConsentChanged();});
+ window.addEventListener('storage',e=>{
+  if((e.key==='rookfall.balance.v1'||e.key===null)&&e.storageArea===localStorage)
+   _gameConsentChanged(e.newValue==='1');
+ });
  window.addEventListener('pagehide',()=>_gamePageExit());
  window.addEventListener('pageshow',e=>{if(e.persisted)_gamePageReturn();});
  window.addEventListener('focus',()=>_gameWake());
@@ -380,8 +414,11 @@ int main(){
  emscripten_webgl_make_context_current(webContext);
  emscripten_set_webglcontextlost_callback("#canvas",nullptr,false,loseWebContext);
  emscripten_set_webglcontextrestored_callback("#canvas",nullptr,false,restoreWebContext);
+ balance::excludedSession=EM_ASM_INT({return Number(globalThis.rookfallCapture===true||navigator.webdriver===true);});
+ int balanceSettingAtBoot=balance::excludedSession?0:webInitBalance(-1);
+ balance::consent=balanceSettingAtBoot==1;waitingForBalanceDatabase=balanceSettingAtBoot<0;
  accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;soundtrack=loadSoundtrack(readPref(5));loadAccessibilityFlags(readPref(6));learnedCues=unsigned(readPref(7))&lessonMask;darkMode=readPref(8)!=0;loadCosmetics(readPref(9),unsigned(readPref(10)));mouseLook=readPref(11)!=0;int di=readPref(3);if(di>=1&&di<=6)ditherIndex=di-1;
- touch=EM_ASM_INT({return navigator.maxTouchPoints>0;});initGame();loadSlot();balance::excludedSession=EM_ASM_INT({return Number(globalThis.rookfallCapture===true);});balance::consent=readBalanceConsent();bindInput();webLineMusic(0,lineMusicLimit);fw=0;
+ touch=EM_ASM_INT({return navigator.maxTouchPoints>0;});initGame();loadSlot();bindInput();webLineMusic(0,lineMusicLimit);fw=0;
  emscripten_request_animation_frame_loop(frameWeb,nullptr);return 0;
 }
 #elif defined(__ANDROID__)

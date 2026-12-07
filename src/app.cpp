@@ -2124,7 +2124,11 @@ static void coverFeed(float x,float y,float w,float h){
 }
 static void mast(){
  rect(10,9,3,7,red);label(17,9,"ROOKFALL",1,black);
- label(uw-57,9,"CAM / 01",1,black);rect(10,20,uw-20,1,black);
+ if(screen==Screen::Title&&balance::consent&&!balance::excludedSession){
+  const char* status="SHARING RUN STATS / SETTINGS";
+  label(uw-10-labelWidth(status,.86f),9,status,.86f,black);
+ }else label(uw-57,9,"CAM / 01",1,black);
+ rect(10,20,uw-20,1,black);
 }
 static void openingTape(){
  rect(0,0,uw,uh,blackout);
