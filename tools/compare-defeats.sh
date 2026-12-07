@@ -21,7 +21,7 @@ record() {
 }
 
 record before "$before"
-record after "$project" -DROOK_CHECK_LETHAL_CONTACT
+record after "$project" -DROOK_CHECK_HAMMER_PRESENTATION
 filter="hstack=inputs=2,pad=1280:424:0:32:color=0x171719"
 label="drawtext=font=monospace:fontsize=16:fontcolor=white"
 filter+=",$label:x=14:y=7:text='BEFORE'"
@@ -37,3 +37,7 @@ XDG_CACHE_HOME="$work" ffmpeg -loglevel error -y -i "$work/before.mp4" -i "$work
     -metadata:s:a:0 handler_name="After" -metadata:s:a:1 handler_name="Before" \
     -disposition:a:0 default -disposition:a:1 0 -c:a aac -b:a 100k \
     -pix_fmt yuv420p -c:v libx264 -crf 18 -preset fast -threads 2 -movflags +faststart "$output"
+
+# Pair the first lethal contact with the monarch's crown handoff.
+ffmpeg -loglevel error -y -i "$output" -vf "select='eq(n,17)+eq(n,110)',tile=1x2" \
+    -frames:v 1 "${output%.*}.png"

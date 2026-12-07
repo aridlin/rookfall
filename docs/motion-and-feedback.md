@@ -18,7 +18,7 @@ The two-browser room smoke starts a Python relay on loopback and uses separate C
 
 | Action | Visible and audible timing |
 | --- | --- |
-| Hammer | A short air release leads into the piston strike. The existing hit frame lands on contact. Two rails follow a piece carrying a Pile Driver hit until collision. |
+| Hammer | A short air release leads into the piston strike. A surviving target gets an 82 ms outlined hit-stop in standard effects. A capture gets angular contact marks on the live board. Two rails follow a piece carrying a Pile Driver hit until collision. |
 | Chair | A horizontal wind-up exposes the chair's silhouette. Two seat rails trace the actual sweep through the contact tick. Converging impact marks show a Counterweight fold. |
 | Cards | A short blade-shaped trail indicates direction between spins. A banked card has a longer accent trail. A fork leaves a branching mark and a clipped double click. |
 | Yo-yo | The cord tightens at full reach and the returning section changes ink. The catch begins with a mechanical snap. Inward brackets identify a snare. |
@@ -32,13 +32,15 @@ Reduced effects suppress animated trails, camera anticipation, moving beam jitte
 
 ## Captures and crowns
 
-On a lethal hit, an ordinary chess piece splits along its own artwork into two broken bases and a cap. The gaps open immediately and the pieces clear in 0.32 seconds. Live pieces retain their outlines and attack warnings. Reduced effects holds the pieces apart without spin. A Pile Driver capture still strikes the second target, and its moving metal slug stays visible until that flight ends. Several pieces captured on the same tick share a single three-part clatter. A lethal Hammer blow keeps its contact pose, directional ground ring and mechanical strike while the board stays visible.
+On a lethal hit, an ordinary chess piece splits along its own artwork into two broken bases and a cap. The gaps open immediately and the pieces clear in 0.32 seconds. Live pieces retain their outlines and attack warnings. Reduced effects holds the pieces apart without spin. A Pile Driver capture still strikes the second target, and its moving metal slug stays visible until that flight ends. Several pieces captured on the same tick share a single three-part clatter. On a lethal Hammer swing, two stepped ink marks line up with the striking face and frame the nearest piece captured by that swing. They hold for 115 ms and leave the fragments, surviving pieces and their wind-ups visible. Reduced effects uses a smaller, stationary pair on every direct Hammer hit. Each rook tracks its own contact. A projectile that captures a different piece on the same tick leaves the Hammer cue intact. If several simulation ticks pass between displayed frames, the next gameplay image still shows the contact pose.
 
 A defeated monarch’s own model breaks into four plates. Its marked squares clear, the crown lifts out of the center, and a second sound marks the 0.65-second point when it can be collected. The floor objective names the defeated monarch before directing the player to the crown. With reduced effects the plates stay flat and the crown stays still. The Arbiter’s puzzle victory keeps its reward at the player. [Before-and-after combat footage, including reduced effects](../media/defeat-comparison.mp4)
 
 ## Verification and playtest
 
 `tools/verify-motion.cpp` exercises raw inputs, diagonal travel, reversal and stopping at several integration rates. It compares authoritative travel with predicted travel through a wall slide and a Castle, then checks that the guest's velocity stays independent. See its header for the native build command.
+
+The [Hammer presentation test](../tools/verify-hammer.cpp) renders direct hits, misses, Pile Driver, unrelated captures and both co-op seats. It checks presentation at 10, 20, 30, 60 and 120 Hz, including a room replay that advances eight ticks before its next draw.
 
 For a feel comparison, reverse direction at a winding bishop, then release the stick just inside a doorway. Try the same movement with a half drag on a touchscreen. In Sandbox, fold a group with Counterweight, fire a rivet down the file and watch where it stops. Repeat the encounter in reduced effects and confirm the difference between a fork, a pin, an interrupted charge and a miss without reading the HUD. Listen once on speakers and once on headphones for the separation between Arc chatter, Castle checks and damage to the rook.
 

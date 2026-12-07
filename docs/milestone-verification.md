@@ -15,6 +15,11 @@ for suite in verify_progression verify_combat verify_defeats; do
 done
 c++ -O2 -std=c++17 -Iinclude ports/telemetry/client_test.cpp -lGLESv2 -o /tmp/rookfall-client-test
 /tmp/rookfall-client-test
+c++ -std=c++17 -O2 -pthread ports/telemetry/native_preferences_test.cpp -o /tmp/rookfall-balance-prefs
+/tmp/rookfall-balance-prefs
+c++ -O2 -std=c++17 -I. -Iinclude $(pkg-config --cflags opusfile) tools/verify-hammer.cpp \
+    -lEGL -lGLESv2 -lSDL2 -lopusfile -o /tmp/rookfall-verify-hammer
+LIBGL_ALWAYS_SOFTWARE=1 /tmp/rookfall-verify-hammer
 python3 -m unittest discover -s ports/telemetry
 ```
 
@@ -32,12 +37,12 @@ Both revisions used the same compiler, dependencies and packaging procedure for 
 
 | Artifact | Baseline | Milestone | Change | gzip, baseline → milestone |
 | --- | ---: | ---: | ---: | ---: |
-| Linux development executable | 3,106,552 | 3,201,016 | +3.04% | 2,496,152 → 2,538,259 |
-| Windows x64 executable | 5,971,456 | 6,055,424 | +1.41% | 3,556,856 → 3,596,419 |
-| Android unsigned dual-ABI APK | 3,826,766 | 3,911,871 | +2.22% | 3,799,167 → 3,884,392 |
-| Browser JS + WASM | 817,291 | 884,296 | +8.20% | 354,166 → 379,715 |
+| Linux development executable | 3,106,552 | 3,213,400 | +3.44% | 2,496,152 → 2,543,878 |
+| Windows x64 executable | 5,971,456 | 6,062,080 | +1.52% | 3,556,856 → 3,599,400 |
+| Android unsigned dual-ABI APK | 3,826,766 | 3,918,775 | +2.40% | 3,799,167 → 3,892,100 |
+| Browser JS + WASM | 817,291 | 889,632 | +8.85% | 354,166 → 381,184 |
 
-The baseline is `0390f4a` and the milestone game source is `7154438`. Linux and Chromium ran locally. Windows x64 used MinGW and SDL2 2.32.10. The arm64-v8a and x86_64 Android libraries and Java activity were built with NDK r27d and SDK 35, then packaged into an unsigned, aligned APK. The browser build used Emscripten 7.0.0. These measurements describe local development artifacts. Windows and Android execution still need device tests.
+The baseline is `0390f4a` and the milestone game source is `2231079`. Linux and Chromium ran locally. Windows x64 used MinGW and SDL2 2.32.10. The arm64-v8a and x86_64 Android libraries and Java activity were built with NDK r27d and SDK 35, then packaged into an unsigned, aligned APK. The browser build used Emscripten 7.0.0. These measurements describe local development artifacts. Windows and Android execution still need device tests.
 
 ## Comparison footage
 
@@ -64,7 +69,11 @@ The 14-second comparison uses the same crowded room twice, first with standard e
 tools/compare-defeats.sh /path/to/checkout-at-9573b4c /tmp/rookfall-defeats.mp4
 ```
 
-Frame inspection found three intact fallen silhouettes in the earlier take. The new take opens gaps through the crowd as the three pieces break. Frame-by-frame review also caught the full-screen Hammer flash obscuring the lethal hit. The final build keeps the live board, the directional impact ring and the sound on captures. The fragments and surviving attack warning are visible on contact in both effects modes. An independent native check recorded one scatter cue for the three simultaneous captures, and one royal shear and one crown landing cue for the boss. The ordinary capture, scatter and royal cues last 80, 144 and 260 ms respectively. The combat suite checks the standard and reduced fragment geometry, expiry, lethal tell cancellation and single reward. The defeat suite exercises all seven weapons plus Castle in both fighter contexts, and 28 weapon-versus-monarch cases with crown pickup and checkpoint resume.
+In the earlier take, the lethal Hammer flash hid the room on contact and three defeated pieces retained their standing silhouettes. In the revised take, the pieces split, a pair of angular marks frames the struck piece, and the surviving bishop’s attack warning remains visible. The same fixture with higher enemy health shows the standard full-screen outline freeze on a nonlethal hit. Reduced effects keep a small, static contact mark in both encounters.
+
+The fixture rendered the first hit at 10, 30, 60 and 120 frames per second. At each rate it drew a second image from the same simulation instant with the Hammer cue hidden. Comparing those images confirmed that the lethal cue appeared at the struck piece, that the surrounding room stayed visible, and that the standard nonlethal freeze covered the playfield. Pass the frame rate after the capture binary’s audio filename and add `survivors` to select the nonlethal encounter.
+
+An independent native check recorded one scatter cue for the three simultaneous captures, one royal shear and one crown landing cue for the boss. The ordinary capture, scatter and royal cues last 80, 144 and 260 ms respectively. The combat suite checks the standard and reduced fragment geometry, expiry, lethal tell cancellation and single reward. The defeat suite exercises all seven weapons plus Castle in both fighter contexts and 28 weapon-versus-monarch cases with crown pickup and checkpoint resume.
 
 ## Human playtesting
 

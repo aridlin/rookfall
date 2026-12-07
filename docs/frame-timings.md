@@ -14,26 +14,37 @@ Simulation time covers `tickFrame`. Submission covers the wall time in `render`,
 
 The original benchmark repeatedly invoked the first Royal Relic card during its transition and reset the iris every frame. In a 2,520-tick baseline reproduction it spent 1,886 ticks at that draft on floor one. The repaired driver submitted the choice once. Repeating the simulation produced 2,482 play ticks on the baseline and 2,488 on the candidate. Timing comparisons use the repaired driver for both revisions.
 
-## Final game code
+## Defeat presentation at `7154438`
 
-The final opening compares main (`0390f4a`) directly with the finished game (`7154438`). The defeat comparison uses the preceding milestone (`9573b4c`) as its control, isolating the new lethal-hit presentation. Each workload used the same short driver in baseline, candidate, candidate, baseline order. Final captures and builds completed before measurement. A browser room smoke check used other logical CPUs during part of the final session. [All 3,840 final timing rows](../tools/fixtures/defeat-timings.csv.gz)
+This opening comparison uses main (`0390f4a`) and the first lethal-hit presentation update (`7154438`). The defeat comparison uses the preceding milestone (`9573b4c`) as its control, isolating the new lethal-hit presentation. Each workload used the same short driver in baseline, candidate, candidate, baseline order. Captures and builds for that revision completed before measurement. A browser room smoke check used other logical CPUs during part of the session. [All 3,840 timing rows](../tools/fixtures/defeat-timings.csv.gz)
 
 | Fixture and game source | Frames | Simulation median / p95 | Submission median / p95 | Completion wait median / p95 | Complete median / p95 | Complete p99 / max | Peak triangles / draws |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 720p opening, main | 960 | 0.009 / 0.019 | 1.182 / 2.212 | 8.366 / 13.213 | 9.757 / 15.695 | 37.358 / 117.543 | 12,619 / 6 |
-| 720p opening, final | 960 | 0.010 / 0.032 | 1.192 / 2.292 | 7.568 / 12.459 | 8.911 / 15.018 | 34.277 / 114.591 | 19,368 / 5 |
+| 720p opening, `7154438` | 960 | 0.010 / 0.032 | 1.192 / 2.292 | 7.568 / 12.459 | 8.911 / 15.018 | 34.277 / 114.591 | 19,368 / 5 |
 | 1080p defeats, preceding milestone | 960 | 0.014 / 0.030 | 3.383 / 9.570 | 33.584 / 53.120 | 37.336 / 67.034 | 106.894 / 208.063 | 25,652 / 6 |
-| 1080p defeats, final | 960 | 0.014 / 0.034 | 2.842 / 4.236 | 21.345 / 41.982 | 24.075 / 45.341 | 107.127 / 226.520 | 24,823 / 6 |
+| 1080p defeats, `7154438` | 960 | 0.014 / 0.034 | 2.842 / 4.236 | 21.345 / 41.982 | 24.075 / 45.341 | 107.127 / 226.520 | 24,823 / 6 |
 
-The final opening p95 was 0.677 ms lower than main in this comparison. The p95 regression observed during development is recorded below. Frames over 16.67 ms numbered 36 on main and 38 on the finished game. Boss-active p95 changed from 14.496 to 15.516 ms (216 and 358 frames), while the boss-inactive p95 changed from 15.843 to 13.860 (744 and 602). Full-screen hammer contact frames fell from 50 to 20. The revised game continued to show local recoil on lethal hits.
+The opening p95 at `7154438` was 0.677 ms lower than main in this comparison. The p95 regression observed during development is recorded below. Frames over 16.67 ms numbered 36 on main and 38 on `7154438`. Boss-active p95 changed from 14.496 to 15.516 ms (216 and 358 frames), while the boss-inactive p95 changed from 15.843 to 13.860 (744 and 602). Full-screen hammer contact frames fell from 50 to 20. The revised game continued to show local recoil on lethal hits.
 
-The defeat fixture uses a 96-tick cycle. On tick 8 it applies lethal damage to 36 ordinary pieces and kills the 37th with a simulated hammer strike. On tick 34 the hammer kills the boss. The four fighting monarchs rotate across cycles. Damage calls and ticks are inside the measured interval. Both binaries recorded all 185 ordinary captures and five boss defeats per run. In the first 20 frames after each crowd capture, p95 completion fell from 83.929 to 60.030 ms (200 frames each). During the first 34 boss-defeat frames it fell from 69.219 to 27.579 ms (340 each). Lethal contacts used the full-screen capture effect on 100 control frames and zero final frames.
+The defeat fixture uses a 96-tick cycle. On tick 8 it applies lethal damage to 36 ordinary pieces and kills the 37th with a simulated hammer strike. On tick 34 the hammer kills the boss. The four fighting monarchs rotate across cycles. Damage calls and ticks are inside the measured interval. Both binaries recorded all 185 ordinary captures and five boss defeats per run. In the first 20 frames after each crowd capture, p95 completion fell from 83.929 to 60.030 ms (200 frames each). During the first 34 boss-defeat frames it fell from 69.219 to 27.579 ms (340 each). Lethal contacts used the full-screen capture effect on 100 control frames and zero frames at `7154438`.
 
-Long stalls remain on this software renderer. The defeat p99 stayed near 107 ms and the slowest final frame reached 226.520 ms. The peaks were distributed across the effect and later frames, including frame 47 of a cycle, outside either lethal tick. Physical GPU frame pacing remains a hardware check.
+Long stalls remain on this software renderer. The defeat p99 stayed near 107 ms and the slowest frame at `7154438` reached 226.520 ms. The peaks were distributed across the effect and later frames, including frame 47 of a cycle, outside either lethal tick. Physical GPU frame pacing remains a hardware check.
+
+## Hammer contact correction
+
+The 1080p `graph deaths short` fixture was repeated after the Hammer gained a contact mark at the struck piece. Both builds used the same driver, shader cache, two llvmpipe threads and CPUs 1–2. Other builds used separate logical CPUs on the shared VM. Each run warmed up for 120 frames and measured 480. Run order was control, correction, correction, control. [All 1,920 timing rows](../tools/fixtures/hammer-contact-timings.csv.gz)
+
+| Game source | Complete frame median / p95 | First seven frames after a lethal Hammer contact, median / p95 | Peak draws |
+| --- | ---: | ---: | ---: |
+| Previous build (`1ecb252`) | 25.335 / 51.433 ms | 29.066 / 51.418 ms | 6 |
+| Contact correction (`2231079`) | 23.191 / 43.471 ms | 27.613 / 43.186 ms | 6 |
+
+Each build contributed 960 frames, including 140 in the contact windows. All four runs recorded 185 ordinary captures and five monarch defeats. Their per-frame gameplay traces matched, with SHA-256 `7ca11b1ec1727978a1988880439f45d6e24ed3990aa6e1cab316b13d4bc8ddb9` over the `frame,king,damage,playing` columns as newline-terminated CSV rows without a header. The two control runs had complete-frame p95 values of 42.426 and 55.221 ms, and the slowest correction frame reached 251.337 ms. These measurements cover lethal Hammer contacts in this software-rendered fixture. Surviving hits and physical GPU performance require separate measurements.
 
 ## Original milestone
 
-The controls use game source from main at `0390f4a`. The candidate was built from the working tree containing the milestone's combat and motion implementation, committed as `aedc288`. The dedicated defeat animation and audio changes were added afterwards. The archive contains all 4,320 measured rows at the precision written by the benchmark. The final defeat comparison uses an explicit game revision for each trace. [Original milestone traces](../tools/fixtures/milestone-timings.csv.gz)
+The controls use game source from main at `0390f4a`. The candidate was built from the working tree containing the milestone's combat and motion implementation, committed as `aedc288`. The dedicated defeat animation and audio changes were added afterwards. The archive contains all 4,320 measured rows at the precision written by the benchmark. The defeat comparison at `7154438` uses an explicit game revision for each trace. [Original milestone traces](../tools/fixtures/milestone-timings.csv.gz)
 
 Values are milliseconds, shown as median / p95 over the two runs pooled for each revision. CPU submission and the completion wait are measured separately. Percentiles of separate phases do not add to a frame percentile. The maximums include occasional long stalls.
 
