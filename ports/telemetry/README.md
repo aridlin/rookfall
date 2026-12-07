@@ -99,3 +99,16 @@ Output is JSON. The fixture generator creates a new file, labels every payload s
 - Compare `offers`, `offers_by_equipped_build` and `offers_by_held_upgrade` using pre-choice equipment. Use `offers_by_seat_source` to distinguish primary, couch-partner and independently shared room-guest choices. Guest-only streams never enter the run, floor, duration, combat or completion denominators. Every view is an exposure, including redraw, banish and unfinished views. `pick_per_offer` includes those views in its denominator. `pick_per_offer_on_pick_views` restricts the denominator to views where someone chose a card. Multiple views from the same run are correlated. `eligible_views_by_id` shows how often an upgrade was available for consideration.
 - `weapons` reports effective damage, boss damage, other damage, kills and their shares. `last_observed_build_frequency` lists common and rare equipment combinations with counts. Eligibility, pre-existing synergies, floor reached, Workshop equipment and player strategy can all change these distributions.
 - `completion_by_starter` and `completion_by_final_build` report victories divided by observed fresh terminal sessions, including departures in the denominator, with sample counts and 95% Wilson intervals. Suspensions, resumed sessions, missing sequences and sessions without terminal batches are censored. The report prints the count excluded from completion. Confidence intervals are descriptive and assume independent sessions. Per-run IDs preclude estimating player-level uncertainty. Final builds are survivor-selected. Selection and completion associations cannot establish upgrade power or causality. Opt-in, offline loss, client restarts and fabricated submissions affect every cohort.
+
+## Client CPU probe
+
+From the repository root on Linux, select an available CPU for both measurements. The recorded run used CPU 4 and GCC 14.2 with `-O2`.
+
+```sh
+c++ -std=c++17 -O2 -Iinclude tools/bench_telemetry.cpp -lGLESv2 -o /tmp/rookfall-bench-telemetry
+taskset -c 4 /tmp/rookfall-bench-telemetry
+```
+
+The probe compares opt-in and opt-out across 24 matched pairs in three seeded floor-four fights. After two warm-ups, each setting runs 18,000 fixed steps per pair, or 432,000 measured steps per setting. The first setting alternates within each seed. The fight includes enemies, XP pickups, levels and draft choices. Every pair finished with byte-identical run checkpoints. The median paired increase was **0.036 µs per step (1.54%)**. A descriptive 95% paired bootstrap interval spans −0.004 to +0.083 µs. This single-thread process CPU measurement excludes rendering, audio, disk I/O, network I/O and worker scheduling. [Raw paired measurements](../../tools/fixtures/telemetry-cpu.csv)
+
+Batch measurements time the client's context capture, JSON encoding and enqueue operation across seven blocks of 256 submits each. A sampled floor with six level events and two hands produced 829–830 bytes and took a median **2.20 µs per batch** across blocks. A synthetic batch filled with 64 level events and 64 hands produced 6,114 bytes and took **22.89 µs per batch**. The probe checks that the transport received zero posts. [Raw batch measurements](../../tools/fixtures/telemetry-batch-cpu.csv)
