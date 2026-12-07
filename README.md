@@ -25,7 +25,7 @@ A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile che
 
 [Weapon model gallery](https://github.com/aridlin/rookfall/releases/download/v0.10.0/rookfall-weapon-skins.png) · [Unlockable skins](media/skins.png) · [Dark Mode](media/dark-mode.png) · [Sandbox mod menu](media/sandbox.png)
 
-[Relic Counter](media/relic-counter.png) · [Accessibility mode](media/accessibility.png) · [Hallway camera](media/hallway-camera.png) · [Spider leg in frame](media/spider-feed.png) · [Workshop in portrait](media/workshop-portrait.png)
+[Relic Counter](media/relic-counter.png) · [Shop relics](media/shop-relics.png) · [Weapon skins](media/weapon-skins.png) · [Accessibility mode](media/accessibility.png) · [Hallway camera](media/hallway-camera.png) · [Spider leg in frame](media/spider-feed.png) · [Workshop in portrait](media/workshop-portrait.png)
 
 [Archives](media/archives.png) · [Foundry](media/foundry.png) · [Garrison](media/garrison.png) · [Second relic shelf](media/relic-stock.png) · [Gear loadout](media/loadout.png)
 
@@ -45,7 +45,7 @@ A seal or crown that has been on the floor for 30 seconds gains a direction arro
 
 Buy **KuKirin** or **Kiko™** at the Relic Counter. KuKirin replaces Castle with a fast ride. Hold a direction to turn the scooter, and let go to keep the current heading. If a wall stops it, steer away to get moving again. Kiko™ fetches nearby XP shards, dropped seals, and repair packs when the rook is hurt. Buy Kiko™ in the Workshop for 70 Brass to start future runs with him. Toggle either owned item from **Pause → Loadout**. Switching off KuKirin returns you to walking and recharges Castle.
 
-Captures, collected seals, and crowns earn **Marks** during the run. The **Relic Counter** opens after every fourth floor if you continue. Each visit rolls six distinct relics from the full pool and puts three on each shelf. The roll stays fixed when you save and resume that visit. New stock includes Punch Die for airborne hits, Bridge Coil for Castle checks, and Corner Bearing for tighter KuKirin turns. Unowned KuKirin and Kiko™ are also available. Marks stay with the run and Brass stays with the Workshop.
+Captures, collected seals, and crowns earn **Marks** during the run. The **Relic Counter** opens after every fourth floor if you continue. Each visit rolls six distinct relics from the full pool and puts three on each shelf. The roll stays fixed when you save and resume that visit. Stock includes Exit Stamp, which fires cards from a bomb blast, and Deadbolt, which launches nearby pieces at the end of a Castle. Unowned KuKirin and Kiko™ are also available. Marks stay with the run and Brass stays with the Workshop.
 
 Open **Index** from the main menu or pause menu to look up upgrade effects, relics, and dungeon rules. The first seal, boss dodge, and nearby discovery get in-world hints that disappear once you complete the action.
 
@@ -83,7 +83,7 @@ On the title screen, tap the weapon or use Left/Right to cycle the loadout. Use 
 
 ## Appearance and Sandbox
 
-Open **Workshop → Skins** to preview the standard rook and factory weapons, plus four locked rook styles and two alternate models per weapon. Kiko™ has three unlockable coats. Each unlock shows the achievement it requires. Settings include **Dark Mode** and **Mouse Look**. Mouse Look pulls the aim toward the cursor while the spider follows its normal ceiling path. It recenters if the rook is about to leave the frame. Pieces have a fifth, near-overhead view.
+Open **Workshop → Skins** to preview the standard rook and factory weapons, plus achievement-locked rook styles and three or four alternate models per weapon. Kiko™ has three unlockable coats. Each unlock shows the achievement it requires. Settings include **Dark Mode** and **Mouse Look**. Mouse Look pulls the aim toward the cursor while the spider follows its normal ceiling path. It recenters if the rook is about to leave the frame. Pieces have a fifth, near-overhead view.
 
 Beat the final difficulty (+20) to open **Sandbox** from the main menu. Open **Pause → Mod Menu** during a Sandbox run to grant upgrades or relics, add Marks, spawn pieces, skip floors, or toggle invulnerability. Sandbox runs have their own session and preserve your campaign save and progression.
 

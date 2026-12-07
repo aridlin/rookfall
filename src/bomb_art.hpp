@@ -10,6 +10,17 @@ static void drawBombBody(Mesh& mesh,vec3 p,int skin){
  }else if(skin==2){
   box(mesh,vec3(0),{.31f,.29f,.31f},.71f,8,glm::rotate(glm::translate(mat4(1),p),.29f,vec3(0,1,0)));
   box(mesh,p+vec3(0,.014f,0),{.34f,.055f,.34f},1,6);
+ }else if(skin==3){
+  tube(mesh,p+vec3(0,-.139f,0),p+vec3(0,-.101f,0),.21f,.197f,10,1,6);
+  tube(mesh,p+vec3(0,-.101f,0),p+vec3(0,-.016f,0),.197f,.131f,10,.48f,8);
+  tube(mesh,p+vec3(0,-.016f,0),p+vec3(0,.124f,0),.131f,.079f,10,.82f,8);
+  tube(mesh,p+vec3(0,-.178f,0),p+vec3(0,-.137f,0),.038f,.049f,7,1,7);
+  for(int rib=0;rib<5;++rib){
+   const auto& radial=unitCircle(5)[rib];
+   const vec3 side(radial.x,0,radial.y);
+   tube(mesh,p+side*.085f+vec3(0,.102f,0),p+side*.139f-vec3(0,.013f,0),.017f,.018f,5,1,7);
+   tube(mesh,p+side*.139f-vec3(0,.013f,0),p+side*.194f-vec3(0,.092f,0),.018f,.019f,5,1,7);
+  }
  }else{
   tube(mesh,p-vec3(0,.14f,0),p-vec3(0,.065f,0),.063f,.15f,12,.27f,8);
   tube(mesh,p-vec3(0,.065f,0),p+vec3(0,.057f,0),.15f,.15f,12,.45f,8);

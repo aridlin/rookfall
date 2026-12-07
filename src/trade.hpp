@@ -7,7 +7,8 @@ static void earnMarks(int amount){marks=std::min(markLimit,marks+amount);}
 static bool counterFloor(int floor){return floor%counterCadence==0;}
 
 enum CounterItem { RatchetItem, LocketItem, KnuckleItem, LongglassItem, SpineItem, DividendItem, ScooterItem, KikoItem,
-                   PunchDieItem, BridgeCoilItem, TriageItem, EscapementItem, BearingItem, ChitItem, MirrorItem, MortarItem, ReclaimerItem };
+                   PunchDieItem, BridgeCoilItem, TriageItem, EscapementItem, BearingItem, ChitItem, MirrorItem, MortarItem, ReclaimerItem,
+                   ExitStampItem, CatchSpringItem, DeadboltItem, BreakawayPinItem };
 static constexpr int counterStockSize=5;
 static int counterShelf=0;
 struct CounterOffer {const char* name;const char* tab;const char* detail;int price;Relic relic;};
@@ -28,7 +29,11 @@ static constexpr CounterOffer counterOffers[]={
  {"COLLECTOR'S CHIT","CHIT","BANK A SEAL / EARN 6 EXTRA MARKS",40,CounterChit},
  {"MIRROR PLATE","MIRROR","GRANTS GUARD / BLOCKS SHOCK NEARBY PIECES",72,CounterMirror},
  {"POCKET MORTAR","MORTAR","BOMBS THROW FARTHER AND BLAST WIDER",66,CounterMortar},
- {"RECLAIMER CELL","CELL","A REPAIR WINDS WEAPONS AND GUARD BY 2 SEC",58,CounterReclaimer}
+ {"RECLAIMER CELL","CELL","A REPAIR WINDS WEAPONS AND GUARD BY 2 SEC",58,CounterReclaimer},
+ {"EXIT STAMP","STAMP","EQUIPPED CARDS BURST OUT OF YOUR BOMB IN FOUR DIRECTIONS",68,CounterExitStamp},
+ {"CATCH SPRING","SPRING","A RETURNING YO-YO HIT WINDS HAMMER AND CHAIR BY 0.75 SEC",48,CounterCatchSpring},
+ {"DEADBOLT","BOLT","FINISH A CASTLE WITH A SHOCKWAVE THAT LAUNCHES NEARBY PIECES",69,CounterDeadbolt},
+ {"BREAKAWAY PIN","PIN","GRANTS GUARD / BLOCKING MAKES CASTLE READY",72,CounterBreakawayPin}
 };
 static constexpr int counterRelicsPerShelf=counterStockSize-2;
 static constexpr int counterRelicSlots=2*counterRelicsPerShelf;

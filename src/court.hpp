@@ -70,7 +70,7 @@ static void leaveDrop(Loot type,float x,float z,int value=1){
  drops.push_back({type,x,z,0,value});
 }
 static void fireMirrorGuard();
-static bool guardEquipped(){return ranks[Plating]||hasRelic(QuietBell)||hasRelic(CounterMirror);}
+static bool guardEquipped(){return ranks[Plating]||hasRelic(QuietBell)||hasRelic(CounterMirror)||hasRelic(CounterBreakawayPin);}
 static float guardPeriod(){return 9.f-2.f*ranks[Grounding]-(ranks[Plating]&&hasRelic(QuietBell)?2.f:0.f);}
 static void hurtRook(float x,float z,int amount,int source=4){
  if(g.inv>0||g.hp<=0)return;
@@ -79,6 +79,7 @@ static void hurtRook(float x,float z,int amount,int source=4){
   guardTimer=guardPeriod();court.block=.52f;++court.blocked;
   emitBurst(BurstKind::Guard,g.x,.73f,g.z);
   if(hasRelic(CounterMirror))fireMirrorGuard();
+  if(hasRelic(CounterBreakawayPin)&&!ridingScooter())castleCooldown=0;
   if(hasRelic(QuietBell)){
    int marked=0;
    for(auto& unit:units){

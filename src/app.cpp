@@ -1667,6 +1667,15 @@ static Mesh makeCardModel(bool bankedCard,int style=0){
   }
   box(model,{0,.006f,-.08f},{.25f,.046f,.075f},.63f,8);
   box(model,{0,.034f,-.08f},{.068f,.011f,.039f},1,6);
+ }else if(style==3){
+  constexpr std::array<vec2,8> seal={vec2(-.085f,-.25f),{.085f,-.25f},{.185f,-.124f},{.15f,.085f},
+   {.085f,.204f},{0,.269f},{-.085f,.204f},{-.15f,.085f}};
+  cardBlank(model,seal,{},-.026f,.018f,7);
+  auto inset=seal;for(auto& point:inset)point*=.81f;
+  cardBlank(model,inset,{},.019f,.027f,5);
+  tube(model,{0,.028f,0},{0,.060f,0},.091f,.081f,8,1,bankedCard?6:7);
+  box(model,{0,.063f,0},{.081f,.012f,.026f},1,bankedCard?7:6);
+  box(model,{0,.063f,0},{.026f,.012f,.081f},1,bankedCard?7:6);
  }else{
   box(model,{0,0,0},{.31f,.032f,.45f},.05f,8);
   box(model,{0,.018f,0},{.26f,.01f,.39f},1,5);

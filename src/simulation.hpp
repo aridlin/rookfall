@@ -76,8 +76,8 @@ static void move(float &x,float &z,float dx,float dz,float radius){
 }
 #include "coop.hpp"
 #include "bursts.hpp"
-#include "court.hpp"
 #include "castle.hpp"
+#include "court.hpp"
 #include "scooter.hpp"
 #include "pomeranian.hpp"
 #include "coop_build.hpp"
@@ -385,6 +385,21 @@ static bool throwBomb(vec2 motion){
  bomb={start,aimBomb(start,end),0,bombPeriod()};
  return true;
 }
+static void burstBombCards(vec2 center){
+ constexpr vec2 offsets[]={{1,0},{0,1},{-1,0},{0,-1}};
+ const vec2 flight=bomb.target-bomb.origin;
+ const vec2 forward=glm::dot(flight,flight)>.001f?glm::normalize(flight):travelDirection;
+ const vec2 side(-forward.y,forward.x);
+ for(const auto offset:offsets){
+  const vec2 direction=forward*offset.x+side*offset.y;
+  const vec2 edge=center+direction*.52f;
+  if(!dungeon.clear(center.x,center.y,edge.x,edge.y,.07f))continue;
+  auto* shot=std::find_if(shots,shots+P,[](const Shot& s){return s.life<=0;});
+  if(shot==shots+P)break;
+  *shot={edge.x,edge.y,6.6f*direction.x,6.6f*direction.y,.85f,0.f,0.f,0};
+ }
+ emitBurst(BurstKind::Fork,center.x,.64f,center.y,forward);
+}
 static void stepBomb(float dt){
  bomb.cooldown=std::max(0.f,bomb.cooldown-dt);
  if(bomb.age<0)return;
@@ -422,6 +437,7 @@ static void stepBomb(float dt){
   const int power=repeat?2+ranks[Bomb]:3+ranks[Bomb]+int(strength*4);
   damage(unit,power,push.x,push.y,3.8f+4*strength,1.2f+1.5f*strength,counter,false,BombSlot);
  }
+ if(!repeat&&hasRelic(CounterExitStamp)&&g.levels[Cards]>0)burstBombCards(bomb.target);
  for(int i=0;i<9;++i){
   const float angle=i*2*Pi/9;
   const vec2 direction(cosf(angle),sinf(angle));
@@ -599,12 +615,26 @@ static void prepareFighter(float dt){
   }
  }
 }
+static void fireDeadbolt(){
+ for(auto& unit:units){
+  if(unit.hp<=0||unit.kind==4)continue;
+  const vec2 gap(unit.x-g.x,unit.z-g.z);
+  const float distanceSquared=glm::dot(gap,gap);
+  if(distanceSquared>1.85f*1.85f||!dungeon.clear(g.x,g.z,unit.x,unit.z,.045f))continue;
+  const vec2 direction=distanceSquared>.001f?gap/std::sqrt(distanceSquared):castleDirection;
+  damage(unit,2,direction.x,direction.y,4.4f,1.05f,true);
+ }
+ emitBurst(BurstKind::Guard,g.x,.48f,g.z);
+}
 static void moveFighter(float dt,float mx,float mz){
  if(ridingScooter())stepScooter(dt,mx,mz);
  else{
   vec2 beforeCastle(g.x,g.z);bool castling=castleTime>0;
   stepCastle(dt,mx,mz);
-  if(castling)checkCharge(beforeCastle);
+  if(castling){
+   checkCharge(beforeCastle);
+   if(castleTime<=0&&hasRelic(CounterDeadbolt))fireDeadbolt();
+  }
   walkRook(g.x,g.z,walkVelocity,{mx,mz},ranks[Boots],dt);
   if(g.phase>.6f&&(mx!=0||mz!=0))g.heading=atan2f(mx,mz);
  }

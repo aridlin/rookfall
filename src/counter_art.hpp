@@ -121,6 +121,49 @@ static Mesh counterModel(int item){
   box(m,{0,.29f,.225f},{.16f,.13f,.043f},1,5);
   box(m,{0,.29f,.25f},{.039f,.099f,.02f},1,6);
   break;
+ case ExitStampItem:
+  box(m,{0,.10f,0},{.59f,.16f,.48f},1,7);
+  box(m,{0,.195f,.01f},{.53f,.055f,.42f},1,6);
+  column({0,.22f,0},.26f,.11f,.075f,8,.75f);
+  column({0,.44f,0},.20f,.22f,.13f,8,.84f);
+  for(int i=0;i<4;++i){
+   const mat4 fan=glm::rotate(mat4(1),float(i)*Pi*.5f+.18f,{0,1,0});
+   box(m,{.30f,.077f,.03f},{.28f,.04f,.16f},1,5,fan);
+  }
+  break;
+ case CatchSpringItem:
+  box(m,{0,.08f,0},{.68f,.12f,.32f},1,7);
+  for(int i=0;i<26;++i){
+   auto point=[](int j){
+    const float a=j*Pi*.42f;
+    return vec3(-.26f+j*.018f,.35f+cosf(a)*.147f,sinf(a)*.147f);
+   };
+   tube(m,point(i),point(i+1),.030f,.030f,5,.88f,8);
+  }
+  column({-.29f,.12f,0},.23f,.077f,.089f,6,1,6);
+  column({.26f,.12f,0},.23f,.077f,.089f,6,1,6);
+  break;
+ case DeadboltItem:
+  box(m,{-.12f,.27f,0},{.50f,.47f,.36f},.84f,8);
+  box(m,{-.12f,.27f,.185f},{.35f,.34f,.03f},1,5);
+  tube(m,{-.16f,.27f,.196f},{-.16f,.27f,.23f},.10f,.10f,8,1,7);
+  box(m,{-.16f,.24f,.235f},{.052f,.13f,.017f},1,7);
+  box(m,{.24f,.30f,0},{.55f,.15f,.23f},.90f,8);
+  box(m,{.51f,.30f,0},{.068f,.19f,.26f},1,6);
+  break;
+ case BreakawayPinItem:
+  column({0,.07f,.02f},.45f,.070f,.060f,7,1,7);
+  for(int i=0;i<10;++i){
+   auto point=[](int j){
+    const float a=j*2*Pi/10;
+    return vec3(.175f*cosf(a),.53f+.175f*sinf(a),.025f);
+   };
+   tube(m,point(i),point(i+1),.034f,.034f,6,.83f,8);
+  }
+  box(m,{0,.10f,.02f},{.38f,.06f,.23f},1,6);
+  for(float x:{-.065f,.060f})
+   tube(m,{0,.25f,.035f},{x,.11f,.091f},.032f,.018f,5,1,8);
+  break;
  }
  return m;
 }

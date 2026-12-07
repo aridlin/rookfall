@@ -15,6 +15,19 @@ static Mesh makeChairModel(int style){
   tube(model,{.29f,-.30f,.38f},{.29f,.30f,.38f},.035f,.035f,7,.35f,8);
   box(model,{.83f,0,-.08f},{.091f,.55f,.49f},.31f,8);
   box(model,{.882f,0,-.08f},{.016f,.41f,.39f},1,6);
+ }else if(style==4){
+  // A broad shield back, three riveted ribs and angled legs.
+  for(float side:{-.35f,.35f}){
+   limb(model,pose,{.14f,side,-.55f},{1.25f,side,.25f},.049f,.052f,.58f,8,6);
+   limb(model,pose,{.17f,side,.40f},{.91f,side,-.41f},.048f,.049f,.43f,8,6);
+   limb(model,pose,{1.25f,side,.25f},{1.60f,side*.73f,.48f},.049f,.048f,.79f,8,6);
+  }
+  box(model,{.80f,0,-.17f},{.086f,.74f,.52f},.57f,8);
+  mat4 shield=glm::rotate(mat4(1),-.48f,vec3(0,1,0));
+  box(model,{1.08f,0,-.23f},{.49f,.74f,.090f},.61f,8,shield);
+  box(model,{1.08f,0,-.18f},{.39f,.66f,.037f},.83f,8,shield);
+  for(float y:{-.234f,0.f,.234f})
+   box(model,{1.08f,y,-.146f},{.43f,.056f,.032f},1,6,shield);
  }else if(style==3){
   // A round folding stool with crossed tubular supports.
   vec3 center(.74f,0,0);
@@ -122,6 +135,27 @@ static Mesh makeSpoolModel(int style){
   }
   return mesh;
  }
+ if(style==3){
+  // A spool suspended inside a spherical cage, with an open belt channel.
+  band(-.18f,.18f,.084f,.084f,7);
+  for(float side:{-1.f,1.f}){
+   tube(mesh,{0,side*.087f,0},{0,side*.114f,0},.178f,.206f,10,.64f,8);
+   tube(mesh,{0,side*.266f,0},{0,side*.305f,0},.097f,.067f,8,1,6);
+  }
+  for(int rib=0;rib<6;++rib){
+   const auto& radial=unitCircle(6)[rib];
+   auto point=[&](int step){
+    const float a=step*Pi/6;
+    const float r=.08f+.245f*sinf(a);
+    return vec3(r*radial.x,.277f*cosf(a),r*radial.y);
+   };
+   for(int step=0;step<6;++step)
+    tube(mesh,point(step),point(step+1),.023f,.023f,5,.80f,8);
+   vec3 stud=point(3);
+   tube(mesh,stud*.94f,stud*1.12f,.044f,.034f,6,1,6);
+  }
+  return mesh;
+ }
  band(-.06f,.06f,.105f,.105f,7); // axle visible between the two flared cheeks
  for(float side:{-1.f,1.f}){
   band(side*.035f,side*.11f,.16f,.31f,7);
@@ -197,6 +231,19 @@ static Mesh makeRivetTool(int style){
    box(model,{.833f,0,side},{.019f,.148f,.075f},1,6);
   }
   box(model,{-.105f,.064f,0},{.16f,.145f,.22f},.68f,8);
+ }else if(style==3){
+  // An upright staple magazine and exposed breech sit beneath the barrel.
+  barrel(-.12f,.80f,.083f,.054f,8,.35f,8);
+  barrel(.77f,.855f,.096f,.074f,8,1,6);
+  box(model,{.06f,.085f,0},{.34f,.23f,.25f},.69f,8);
+  box(model,{.07f,-.20f,0},{.16f,.37f,.14f},.39f,8);
+  for(float side:{-.127f,.127f}){
+   tube(model,{.14f,.09f,side},{.76f,-.055f,side},.045f,.030f,6,.83f,8);
+   box(model,{.47f,-.16f,side},{.38f,.078f,.066f},.65f,8);
+   for(float x:{.36f,.47f,.58f})
+    box(model,{x,-.06f,side},{.035f,.17f,.036f},1,6);
+  }
+  box(model,{.65f,-.09f,0},{.09f,.16f,.27f},.59f,8);
  }else{
   barrel(0,.80f,.123f,.083f,8,.64f,8);
   barrel(.64f,.855f,.106f,.096f,8,.17f,8);

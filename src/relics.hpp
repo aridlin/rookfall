@@ -3,7 +3,8 @@
 enum Relic { IronSigil, Heartwood, Lodestone, ClockSpring, LongStep, QuietBell,
              KingBrand, RedThread, AmberVial, CounterRatchet, CounterLocket, CounterKnuckle,
              CounterLongglass, CounterSpine, CounterDividend, CounterPunchDie, CounterBridgeCoil,
-             CounterTriage, CounterEscapement, CounterBearing, CounterChit, CounterMirror, CounterMortar, CounterReclaimer, RelicCount };
+             CounterTriage, CounterEscapement, CounterBearing, CounterChit, CounterMirror, CounterMortar, CounterReclaimer,
+             CounterExitStamp, CounterCatchSpring, CounterDeadbolt, CounterBreakawayPin, RelicCount };
 struct RelicInfo { const char* name; const char* detail; int icon; };
 static constexpr RelicInfo relics[]={
  {"IRON SIGIL","+1 DAMAGE TO EVERY WEAPON",Aftershock},

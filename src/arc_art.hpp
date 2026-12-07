@@ -10,6 +10,17 @@ static vec3 drawArcTool(Mesh& mesh,vec3 grip,vec3 forward,int style){
   float x=-.23f+i*.12f;
   limb(mesh,pose,{x,0,0},{x+.026f,0,0},.152f,.152f,1,i%2?7:6,7);
  }
+ if(style==4){
+  limb(mesh,pose,{.29f,0,0},{.53f,0,0},.108f,.215f,.78f,8,4);
+  limb(mesh,pose,{.53f,0,0},{.75f,0,0},.216f,.093f,.65f,8,4);
+  limb(mesh,pose,{.515f,0,0},{.548f,0,0},.227f,.227f,1,6,4);
+  for(float sign:{-1.f,1.f}){
+   limb(mesh,pose,{.16f,0,sign*.096f},{.43f,.095f,sign*.228f},.036f,.029f,.68f,8,6);
+   limb(mesh,pose,{.43f,.095f,sign*.228f},{.68f,.03f,sign*.21f},.029f,.043f,.84f,8,6);
+  }
+  limb(mesh,pose,{.71f,0,0},{.84f,0,0},.048f,.028f,1,6,6);
+  return worldAt(pose,{.84f,0,0});
+ }
  float spread=style>=3?.29f:style==1?.24f:.14f;
  for(float sign:{-1.f,1.f}){
   limb(mesh,pose,{.27f,0,sign*.08f},{.65f,.015f,sign*spread},.047f,.038f,.74f,8,6);

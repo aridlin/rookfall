@@ -127,7 +127,7 @@ mat4 hammerPose(vec3 p,float t){
     tool=glm::scale(tool,vec3(appear));
     return tool;
 }
-static constexpr int weaponStyleCount=4;
+static constexpr int weaponStyleCount=5;
 static void appendPosedWeapon(Mesh& mesh,const Mesh& model,const mat4& pose){
  for(auto vertex:model){
   vertex.p=worldAt(pose,vertex.p);mesh.push_back(vertex);
@@ -156,6 +156,18 @@ static Mesh makeHammerTool(int style){
       box(model,{1.38f,0,-.535f},{.64f,.50f,.075f},.88f,8);
       box(model,{1.38f,0,-.578f},{.48f,.33f,.018f},1,6);
       box(model,{1.23f,0,.38f},{.35f,.31f,.13f},.35f,8);
+    }else if(style==4){
+      // A twin-pivot yoke suspends an octagonal striking drum.
+      axial(1.40f,-.58f,-.40f,.25f,.31f,1,6,8);
+      axial(1.40f,-.40f,-.11f,.31f,.29f,.42f,8,8);
+      axial(1.40f,-.11f,.09f,.29f,.14f,.72f,8,8);
+      for(float y:{-.30f,.30f}){
+       limb(model,tool,{1.0f,0,.02f},{1.25f,y,.27f},.069f,.064f,.58f,8,6);
+       limb(model,tool,{1.25f,y,.27f},{1.53f,y,.13f},.064f,.061f,.75f,8,6);
+       limb(model,tool,{1.53f,y,.13f},{1.50f,y,-.32f},.061f,.055f,.65f,8,6);
+       tube(model,{1.50f,y*.89f,-.32f},{1.50f,y*1.14f,-.32f},.091f,.091f,8,1,7);
+      }
+      box(model,{1.41f,0,.285f},{.43f,.55f,.097f},.79f,8);
     }else if(style==3){
       // A low, rectangular rail weight hangs from a double-yoke handle.
       box(model,{1.27f,0,-.09f},{.48f,.44f,.56f},.33f,8);

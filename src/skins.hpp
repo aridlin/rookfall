@@ -9,13 +9,13 @@ static constexpr Cosmetic rookStyles[]={
  {"BLACK STANDARD",BlackStandard},{"UNBROKEN",Unbroken},{"LONE BASTION",LoneBastion},{"ENDLESS WATCH",EndlessWatch}
 };
 static constexpr Cosmetic weaponStyles[weaponKinds][weaponStyleCount]={
- {{"FACTORY",-1},{"PILE PRESS",FirstMint},{"BELL RAM",GateBroken},{"RAIL MAUL",EliteCapture}},
- {{"FACTORY",-1},{"RINGSIDE",TrialVictory},{"IRON THRONE",RoyalCapture},{"FOLDING STOOL",DeepCourt}},
- {{"FACTORY",-1},{"RAZOR SUIT",PuzzleMate},{"FORKED DECK",FullArsenal}},
- {{"FACTORY",-1},{"FLYWHEEL",WorkshopFit},{"HEX REEL",EliteCapture}},
- {{"FACTORY",-1},{"COIL DRIVER",DeepCourt},{"TWIN JAW",FinalCrown}},
- {{"FACTORY",-1},{"FORKED RELAY",FirstMint},{"CAGE COIL",FinalCrown},{"TESLA FORK",GateBroken}},
- {{"FACTORY",-1},{"TWIN CHARGE",FirstMint},{"LOCKBOX",TrialVictory}}
+ {{"FACTORY",-1},{"PILE PRESS",FirstMint},{"BELL RAM",GateBroken},{"RAIL MAUL",EliteCapture},{"SIEGE YOKE",LoneBastion}},
+ {{"FACTORY",-1},{"RINGSIDE",TrialVictory},{"IRON THRONE",RoyalCapture},{"FOLDING STOOL",DeepCourt},{"BARRICADE",Unbroken}},
+ {{"FACTORY",-1},{"RAZOR SUIT",PuzzleMate},{"FORKED DECK",FullArsenal},{"BLACK SEAL",TenthCrown}},
+ {{"FACTORY",-1},{"FLYWHEEL",WorkshopFit},{"HEX REEL",EliteCapture},{"ORRERY",EndlessWatch}},
+ {{"FACTORY",-1},{"COIL DRIVER",DeepCourt},{"TWIN JAW",FinalCrown},{"CROWN STAPLER",BlackStandard}},
+ {{"FACTORY",-1},{"FORKED RELAY",FirstMint},{"CAGE COIL",FinalCrown},{"TESLA FORK",GateBroken},{"PRISM COIL",FlawlessCourt}},
+ {{"FACTORY",-1},{"TWIN CHARGE",FirstMint},{"LOCKBOX",TrialVictory},{"TOLL BELL",MasterMinter}}
 };
 static constexpr Cosmetic kikoStyles[]={
  {"ORIGINAL",-1},{"MINT FOAM",FirstMint},{"SOOT",TrialVictory},{"ROYAL SABLE",FinalCrown}
@@ -28,12 +28,25 @@ static int skinCategory=0,skinPreview=0;
 static bool skinUnlocked(const Cosmetic& style){return style.award<0||unlockedAward(style.award);}
 static int equippedRook(){return skinUnlocked(rookStyles[rookStyle])?rookStyle:0;}
 static constexpr unsigned extendedSkinEncoding=1u<<16;
+static constexpr unsigned expandedWeaponEncoding=1u<<24;
 static constexpr int kingerRookStyle=5;
 static int rookActor(int style){return style==kingerRookStyle?5:2;}
 static constexpr int weaponStyleShift(int slot){return slot>=ArcSlot?2*(slot+1):slot*2;}
-static int weaponSkinCount(int slot){return weaponStyles[slot][3].name?4:3;}
+static int weaponSkinCount(int slot){return weaponStyles[slot][4].name?5:4;}
+// The low slots (including Kiko) keep their original layout.
+static constexpr unsigned weaponStyleHighBit(int slot){return 1u<<(17+slot);}
+static int readWeaponStyle(unsigned packed,int slot){
+ const int low=int((packed>>weaponStyleShift(slot))&3u);
+ return low+((packed&expandedWeaponEncoding)&&(packed&weaponStyleHighBit(slot))?4:0);
+}
+static void writeWeaponStyle(int slot,int style){
+ const int shift=weaponStyleShift(slot);
+ const unsigned high=weaponStyleHighBit(slot);
+ weaponStylesPacked=(weaponStylesPacked&~((3u<<shift)|high))|(unsigned(style&3)<<shift);
+ if(style>=4)weaponStylesPacked|=high;
+}
 static int equippedWeapon(int slot){
- int finish=int((weaponStylesPacked>>weaponStyleShift(slot))&3u);
+ int finish=readWeaponStyle(weaponStylesPacked,slot);
  return finish<weaponSkinCount(slot)&&skinUnlocked(weaponStyles[slot][finish])?finish:0;
 }
 static int equippedKiko(){
@@ -48,19 +61,20 @@ static const Cosmetic& previewStyle(){return skinCategory==0?rookStyles[skinPrev
 static bool equipPreview(){
  if(!skinUnlocked(previewStyle())||equippedPreview()==skinPreview)return false;
  if(skinCategory==0)rookStyle=skinPreview;
- else{
-  const int shift=skinCategory==kikoCategory?kikoStyleShift:weaponStyleShift(skinCategory-1);
-  weaponStylesPacked=(weaponStylesPacked&~(3u<<shift))|(unsigned(skinPreview)<<shift)|extendedSkinEncoding;
+ else if(skinCategory==kikoCategory){
+  weaponStylesPacked=(weaponStylesPacked&~(3u<<kikoStyleShift))|(unsigned(skinPreview)<<kikoStyleShift)|extendedSkinEncoding;
+ }else{
+  weaponStylesPacked|=extendedSkinEncoding|expandedWeaponEncoding;
+  writeWeaponStyle(skinCategory-1,skinPreview);
  }
  return true;
 }
 static void loadCosmetics(int rook,unsigned weapons){
  rookStyle=std::clamp(rook,0,rookStyleCount-1);
- weaponStylesPacked=weapons&((3u<<kikoStyleShift)|extendedSkinEncoding);
+ weaponStylesPacked=weapons&((3u<<kikoStyleShift)|extendedSkinEncoding|expandedWeaponEncoding);
  for(int slot=0;slot<weaponKinds;++slot){
-  unsigned shift=weaponStyleShift(slot);
-  unsigned previous=(weapons>>shift)&3u;
-  // The retired third finish now points at the second alternate model.
-  weaponStylesPacked|=std::min(previous,unsigned((weapons&extendedSkinEncoding)?weaponSkinCount(slot)-1:2))<<shift;
+  const int latest=weaponSkinCount(slot)-1;
+  const int maximum=(weapons&expandedWeaponEncoding)?latest:(weapons&extendedSkinEncoding)?latest-1:2;
+  writeWeaponStyle(slot,std::min(readWeaponStyle(weapons,slot),maximum));
  }
 }
