@@ -29,7 +29,9 @@ int main(int argc,char** argv){
  for(int frame=0;frame<384;++frame){
   const int phase=frame%16;
   if(phase==0)resetHit();
-  flashAge=phase/60.f;hammerImpact=true;worldUploadNeeded=true;
+  flashAge=phase/60.f;
+  hammerContact[0]={{g.x,.68f,g.z+1.6f},{0,1},flashAge,unsigned(frame/16+1),false,phase==0};
+  worldUploadNeeded=true;
   rusage before{},after{};
   getrusage(RUSAGE_THREAD,&before);
   const double start=wallMilliseconds(),startCPU=threadMilliseconds();

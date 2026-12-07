@@ -702,6 +702,17 @@ static bool strikeMelee(float nearest){
  float first=reach;
  Unit* primary=nullptr;
  bool hit=false;
+ const Unit* struck=nullptr;
+ float focusDistance=reach;
+ auto noteHammer=[&](const Unit& unit,float before,float distance){
+  if(unit.hp>=before)return;
+  // A capture gets the board-preserving frame even in a mixed sweep. Among
+  // equally important contacts, anchor the ink on the nearest struck piece.
+  if(struck&&(struck->hp<=0)!=(unit.hp<=0)){
+   if(struck->hp<=0)return;
+  }else if(distance>=focusDistance)return;
+  struck=&unit;focusDistance=distance;
+ };
  for(auto& unit:units){
   if(unit.hp<=0)continue;
   const vec2 gap(unit.x-g.x,unit.z-g.z);
@@ -717,14 +728,22 @@ static bool strikeMelee(float nearest){
   }
   const int power=(hammer?2:1)+level/2+int(fold);
   const float lift=hammer&&distance<nearest+.52f?clamp(4.3f-.53f*distance,2.1f,3.35f):0;
+  const float before=unit.hp;
   damage(unit,power,shove.x,shove.y,(hammer?7.8f:fold?7.f:4.7f)*(1.15f-.12f*distance),lift,false,false,hammer?Hammer:Chair);
+  if(hammer)noteHammer(unit,before,distance);
   hit=true;
  }
  if(primary){
   const bool braced=elite(*primary)&&primary->kind==2&&(primary->wind>0||primary->burst>0);
+  const float before=primary->hp;
   damage(*primary,3+level/2,front.x,front.y,10.8f,3.15f,false,false,Hammer);
+  noteHammer(*primary,before,first);
   if(primary->kind!=4&&(!braced||primary->hp<=0))driven={int(primary-units),.42f};
   hit=true;
+ }
+ if(struck){
+  const vec3 point(struck->x,struck->y+(struck->kind==4?.90f:.62f),struck->z);
+  hammerContact[guestFighterActive]={point,front,0,++nextHammerContact,struck->hp<=0,true};
  }
  if(hit&&fold)emitBurst(BurstKind::Fold,g.x+front.x,.72f,g.z+front.y,front);
  return hit;

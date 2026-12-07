@@ -136,7 +136,7 @@ static bool redrawSuccess=false,selectBanish=false;
 static float bankNotice=0;
 static float hpPulse=0,xpPulse=0,sealPulse=0;
 static int hpGain=0,xpGain=0;
-static bool hammerImpact=false,runIris=false;
+static bool runIris=false;
 static int ditherIndex=1;static constexpr int ditherCells[]={1,2,3,4,6,8};
 struct Accent {unsigned rgb;const char* name;};
 static constexpr Accent accents[]={
@@ -150,7 +150,6 @@ static int fw=960,fh=540;
 static float bottomInsetPx=0;
 static float uw=480,uh=270,accumulator=0,flashAge=10,landWait=0,menuTime=0;
 static float guestFlashAge=10;
-static bool guestHammerImpact=false;
 static bool keys[4]{},partnerKeys[4]{};
 static bool dragging=false;
 static vec2 stick{},anchor{};
@@ -1364,20 +1363,16 @@ static void tickFrame(float elapsed){
   if(sound&&blocked!=court.blocked)playClip(RookGuardCue,.65f);
   if(sound&&bumps!=scooterBumps)playClip(SpoolImpactCue,.43f);
   flashAge+=step;guestFlashAge+=step;landWait-=step;
-  if(guestSwing!=guestRook.swing){guestFlashAge=0;guestHammerImpact=guestRook.weapon==Hammer;if(onlineSeat==1)resetHit();}
+  if(guestSwing!=guestRook.swing)guestFlashAge=0;
   if(sound&&rivetShot.serial!=shotBefore){
    playClip(RivetShotCue,.78f);
    if(rivetShot.count)playClip(RivetHitCue,.60f);
   }
   if(serial!=g.serial&&g.weapon==Cards&&sound)playClip(CardCut,.72f);
   if(swing!=g.swing){
-   flashAge=0;if(!coopActive||onlineSeat!=1)resetHit();hammerImpact=g.weapon==Hammer;
-   if(sound)playClip(hammerImpact?HammerDrive:ChairClang,.72f);
+   flashAge=0;
+   if(sound)playClip(g.weapon==Hammer?HammerDrive:ChairClang,.72f);
   }
-  // Keep the live board visible on captures. The hammer still delivers its
-  // contact pose, directional ground ring and mechanical strike on that tick.
-  if(g.kills>kills)hammerImpact=false;
-  if(coopActive&&guestRook.kills>guestKills)guestHammerImpact=false;
   for(int i=0;i<N&&landWait<=0;i++)if(airborne[i]&&units[i].hp>0&&units[i].y==0){
    emitBurst(BurstKind::Dust,units[i].x,.075f,units[i].z);
    if(sound)playClip(Landing,.39f);landWait=.12f;
@@ -1854,7 +1849,8 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
  if(g.serial>0&&phase<.61f&&g.weapon==Chair)drawChairSweep(m,p,g.heading,phase);
  if(g.serial>0&&phase<.61f&&g.weapon==Hammer){
   // Remap the original authored pose so its contact lands on the simulation hit tick.
-  float t=phase<=.23f?4.34f+phase*(.94f/.23f):5.28f+(phase-.23f)*(.89f/.38f);
+  const float pose=hammerContact[second].pending?.23f:phase;
+  float t=pose<=.23f?4.34f+pose*(.94f/.23f):5.28f+(pose-.23f)*(.89f/.38f);
   size_t first=m.size();
   drawHammer(m,vec3(0),t,equippedWeapon(Hammer),!accessibilityMode);
   mat4 facing=glm::rotate(glm::translate(mat4(1),p),g.heading-2.61f,{0,1,0});
@@ -1967,6 +1963,49 @@ static void rect(float x,float y,float w,float h,int ink){
  ui.emplace_back(vec3(x,y+h,0),pigment);
  for(unsigned index:{0,1,2,0,2,3})uiIndices.push_back(first+index);
  uiIndexedThrough=ui.size();
+}
+// Two broken, stepped shock fronts stamp the two sides of the head's
+// striking face. Leave the space between them open for the captured piece.
+static void hammerContactStamp(const mat4& vp,const HammerContact& contact,bool reduced){
+ const glm::vec4 clip=vp*glm::vec4(contact.point,1);
+ if(clip.w<=0.f)return;
+ const auto toUi=[](glm::vec4 clip){
+  return vec2(uw*(.5f+.5f*clip.x/clip.w),uh*(.5f-.5f*clip.y/clip.w));
+ };
+ const vec2 center=toUi(clip);
+ if(center.x<0||center.x>uw||center.y<0||center.y>uh)return;
+ const glm::vec4 ahead=vp*glm::vec4(contact.point+vec3(contact.direction.x,0,contact.direction.y),1);
+ vec2 axis=toUi(ahead)-center;
+ if(glm::dot(axis,axis)<.01f)axis={0,1};
+ else axis=glm::normalize(axis);
+ const vec2 side(-axis.y,axis.x);
+ const float size=reduced?.64f:1.f;
+ const float spread=reduced||contact.pending?0.f:3.f*smooth(.018f,hammerStampTime,contact.age);
+ for(float wing:{-1.f,1.f}){
+  auto at=[&](float along,float across){return vec3(center+size*(axis*along+side*(wing*(across+spread))),0);};
+  // Pale keyline and solid ink keep the stepped pressure wave legible on
+  // both white floors and black walls. It does not cover the center.
+  for(int layer=0;layer<2;++layer){
+   const float w=layer?0.f:1.55f;
+   const int ink=layer?black:paper;
+   quad(ui,at(-15-w,8-w),at(-5+w,10+w),at(3+w,19+w),at(-2-w,17-w),1,ink);
+   quad(ui,at(-2-w,17-w),at(3+w,19+w),at(2+w,14-w),at(-2-w,13-w),1,ink);
+   tri(ui,at(-2-w,13-w),at(2+w,14-w),at(13+w,22+w),1,ink);
+  }
+  if(!reduced){
+   tri(ui,at(-12,10),at(-5,12),at(-1,16),1,red);
+   tri(ui,at(-10,20),at(-5,21),at(2,27),1,black);
+  }
+ }
+}
+static void drawHammerContacts(const mat4& vp,bool cinematic,int lead){
+ for(int seat=0;seat<(coopActive?2:1);++seat){
+  if(cinematic&&seat==lead)continue;
+  auto& contact=hammerContact[seat];
+  if(!contactVisible(contact,hammerStampTime))continue;
+  hammerContactStamp(vp,contact,accessibilityMode);
+  contact.pending=false;
+ }
 }
 struct IndexedGlyph {std::vector<uint16_t> points,indices;};
 static const auto& indexedGlyphs(){
@@ -2886,7 +2925,8 @@ static void hud(){
 static void render(){
  perf.calls=perf.triangles=0;
  glViewport(0,0,fw,fh);usePalette();
- bool useHitFrame=screen==Screen::Play&&!accessibilityMode;
+ const int lead=impactSeat();
+ const bool useHitFrame=screen==Screen::Play&&hasHammerImpact();
  bool cachedHit=useHitFrame&&reuseImpact();
  if(!cachedHit&&useHitFrame)beginImpactCapture();
  if(!cachedHit){
@@ -2938,6 +2978,7 @@ static void render(){
    worldUploadNeeded=false;
   }
   if(useHitFrame)impact(vp);
+  if(screen==Screen::Play)drawHammerContacts(vp,useHitFrame,lead);
   if(screen!=Screen::Victory&&screen!=Screen::Paused&&!draftScreen()&&!roomDraftVisible()&&!roomSettingsOpen()){
    {GuestFighter fighter(coopActive&&onlineSeat==1);hud();}
    if(coopActive)coopHud(vp);

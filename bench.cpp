@@ -15,7 +15,12 @@ static void stageCrowd(){
   float angle=i*2.39996323f;
   shots[i]={0,0,6*cosf(angle),6*sinf(angle),1.2f,2,2,0};
  }
- flashAge=0;hammerImpact=true;latched=false;rig.reset();
+ flashAge=0;latched=false;rig.reset();
+#ifndef ROOK_BENCH_LEGACY
+ hammerContact[0]={{g.x,.68f,g.z+1.6f},{0,1},0,++nextHammerContact,false,true};
+#else
+ hammerImpact=true;
+#endif
 }
 
 // A cycle measures a simultaneous crowd capture and a later isolated boss
@@ -26,7 +31,10 @@ static void stageCaptures(int cycle){
  const auto center=dungeon.roomWith(Dungeon::Role::Arena).center;
  g.x=Dungeon::center(center.x);g.z=Dungeon::center(center.z);
  g.inv=2;g.goal=1.e6f;g.phase=5;g.serial=0;cool[Hammer]=100;
- spawn=100;resetEnemyDoors();resetHit();flashAge=10;hammerImpact=false;
+ spawn=100;resetEnemyDoors();resetHit();flashAge=10;
+#ifdef ROOK_BENCH_LEGACY
+ hammerImpact=false;
+#endif
  // Rotate through the four fighting monarchs. The Arbiter has a puzzle exit.
  constexpr int phases[]={0,-1,-3,-4};
  auto& king=units[kingSlot];king={};king.kind=4;king.phase=phases[cycle%4];
@@ -170,7 +178,11 @@ int main(int argc,char** argv){
   }
   auto ms=[](auto a,auto b){return std::chrono::duration<double,std::milli>(b-a).count();};
   perf.add({1000.f/60,float(ms(t,updated)),float(ms(updated,submitted)),perf.calls,perf.triangles});
+#ifdef ROOK_BENCH_LEGACY
   const bool hitFrame=hasHammerImpact()&&impactAge()<.082f;
+#else
+  const bool hitFrame=hasHammerImpact();
+#endif
   if(i>=120&&trace)trace<<i-120<<','<<ms(t,updated)<<','<<ms(updated,submitted)<<','<<ms(submitted,done)<<','<<ms(t,done)<<','<<(court.summoned&&!court.defeated)<<','<<court.hits<<','<<perf.calls<<','<<perf.triangles<<','<<(screen==Screen::Play&&irisDuration==0)<<','<<hitFrame<<'\n';
   if(i>=120){
    playFrames+=screen==Screen::Play&&irisDuration==0;

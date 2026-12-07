@@ -18,14 +18,27 @@ struct WorldBurst {
  float age=10;
  unsigned seed=0;
 };
+// A hit-stop spans simulation ticks. Keep its contact until the renderer has
+// actually shown a pose, including when a room replay advances several ticks.
+static constexpr float hammerStop=.082f,hammerStampTime=.115f;
+struct HammerContact {
+ vec3 point{};
+ vec2 direction{};
+ float age=10.f;
+ unsigned sequence=0;
+ bool lethal=false,pending=false;
+};
+static std::array<HammerContact,2> hammerContact{};
+static unsigned nextHammerContact=0;
 static std::array<WorldBurst,20> worldBursts{};
 static unsigned nextWorldBurst=0;
-static void resetBursts(){worldBursts={};nextWorldBurst=0;}
+static void resetBursts(){worldBursts={};nextWorldBurst=0;hammerContact={};}
 static void emitBurst(BurstKind kind,float x,float y,float z,vec2 bias={}){
  unsigned sequence=nextWorldBurst++;
  worldBursts[sequence%worldBursts.size()]={{x,y,z},bias,kind,0,sequence};
 }
 static void ageBursts(float step){
+ for(auto& contact:hammerContact)if(contact.age<hammerStampTime)contact.age+=step;
  for(auto& burst:worldBursts){
   if(burst.age<burstStyles[int(burst.kind)].lifetime)burst.age+=step;
  }
