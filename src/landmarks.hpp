@@ -53,8 +53,8 @@ static int useLandmark(){
  const auto kind=landmarks[index].kind;
  if(kind==RepairBench){
   if(g.hp>=court.maxHP())return -1;
-  g.hp=std::min(float(court.maxHP()),g.hp+2.f);
- }else if(kind==DeadLetters)g.xp+=letterXp();
+  balance::heal(g.hp,std::min(float(court.maxHP()),g.hp+2.f));
+ }else if(kind==DeadLetters){g.xp+=letterXp();balance::gainedXp(letterXp());}
  usedLandmarks|=1u<<index;
  landmarkNotice=index;landmarkNoticeTime=3.25f;
  return index;

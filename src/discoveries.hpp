@@ -42,7 +42,7 @@ static DiscoveryReward claimDiscovery(){
  if(i<0)return DiscoveryReward::None;
  discoveries.opened|=1u<<i;
  if(i==0){discoveries.brass+=cacheBrass;return DiscoveryReward::Brass;}
- if(g.hp<court.maxHP()){g.hp=std::min(g.hp+1.f,float(court.maxHP()));return DiscoveryReward::Health;}
- g.xp+=2;
+ if(g.hp<court.maxHP()){balance::heal(g.hp,std::min(g.hp+1.f,float(court.maxHP())));return DiscoveryReward::Health;}
+ g.xp+=2;balance::gainedXp(2);
  return DiscoveryReward::Experience;
 }

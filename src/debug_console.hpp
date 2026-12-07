@@ -108,7 +108,7 @@ static void prepareTrailerTake(){
   break;
  case TrailerScene::Draft:
   g.xp=g.goal;g.mode=2;
-  offers[0]=Aftershock;offers[1]=Cards;offers[2]=Boots;
+  offers[0]=Aftershock;offers[1]=Cards;offers[2]=Plating;
   show(Screen::Upgrade);
   break;
  case TrailerScene::Corridor:
@@ -193,6 +193,7 @@ static void runTrailerCommand(){
   return;
  }
  if(!sandboxRun){checkpoint(true);if(saveError){debugStatus="COULD NOT SAVE CURRENT RUN";return;}}
+ balance::close("suspend");
  audioWake();
  sandboxRun=true;sandboxInvincible=false;
  trailerTake=1;trailerShot=first;trailerLastShot=last;debugConsoleOpen=false;

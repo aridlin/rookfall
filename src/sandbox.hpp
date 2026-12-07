@@ -5,7 +5,7 @@ static int sandboxCategory=0,sandboxSelection=0;
 static const char* sandboxFeedback=nullptr;
 static constexpr const char* sandboxTabs[]={"TOOLS","UPGRADES","RELICS"};
 static constexpr const char* sandboxTools[]={
- "RESTORE HEALTH","+100 MARKS","+1 LEVEL DRAFT","ADD ONE SEAL","SPAWN A PIECE",
+ "RESTORE HEALTH","+100 MARKS","+1 LEVEL","ADD ONE SEAL","SPAWN A PIECE",
  "NEXT FLOOR","INVULNERABILITY"
 };
 static bool sandboxAvailable(){
@@ -35,6 +35,10 @@ static bool sandboxGrantUpgrade(int id){
  const auto& entry=catalog[id];
  if(id==Recovery){g.hp=float(court.maxHP());return true;}
  if(rankOf(id)>=entry.cap)return false;
+ if(id==GrandArsenal){
+  if(!compatibleUpgrade(id))return false;
+  applyLevelReward(id);return true;
+ }
  if(entry.requires>=0&&!rankOf(entry.requires)&&!sandboxGrantUpgrade(entry.requires))return false;
  if(!canEquipUpgrade(id)){
   // Keep the weapon currently animating, and replace the last other equipped slot.
@@ -55,7 +59,8 @@ static bool sandboxGrantUpgrade(int id){
 static void sandboxGrant(){
  sandboxFeedback="APPLIED";
  if(sandboxCategory==1){
-  if(!sandboxGrantUpgrade(sandboxSelection))sandboxFeedback="AT MAX RANK";
+  if(!sandboxGrantUpgrade(sandboxSelection))sandboxFeedback=sandboxSelection==GrandArsenal&&!rankOf(GrandArsenal)?
+   "EQUIP THREE WEAPONS TO COMMISSION A FOURTH":"AT MAX RANK";
  }else if(sandboxCategory==2){
   int id=sandboxSelection;
   if(id==IronSigil)court.temper++;

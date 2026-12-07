@@ -31,6 +31,15 @@ static void stepSpool(float previous,float phase){
  // The tether snaps home if the player cuts a corner and breaks line of sight.
  if(!dungeon.clear(g.x,g.z,next.x,next.y,.06f)){g.phase=spoolCatch;return;}
  spool.x=next.x;spool.z=next.y;
+ if(ranks[ShortReel]&&previous<spoolTurn&&phase>=spoolTurn){
+  emitBurst(BurstKind::Snare,spool.x,.48f,spool.z);
+  for(auto& unit:units){
+   if(unit.hp<=0||unit.kind==4)continue;
+   const vec2 gap=next-vec2(unit.x,unit.z);
+   if(glm::dot(gap,gap)>1.30f||!dungeon.clear(next.x,next.y,unit.x,unit.z,.06f))continue;
+   unit.wind=unit.burst=0;unit.vx=gap.x*5;unit.vz=gap.y*5;unit.stun=.62f;
+  }
+ }
  vec2 travel=next-old;
  float len2=glm::dot(travel,travel);
  if(len2<.000001f)return;
@@ -43,10 +52,19 @@ static void stepSpool(float previous,float phase){
   vec2 enemy(u.x,u.z);
   float t=clamp(glm::dot(enemy-old,travel)/len2,0,1);
   vec2 contact=old+t*travel,offset=enemy-contact;
-  if(glm::dot(offset,offset)>.27f||!dungeon.clear(contact.x,contact.y,u.x,u.z,.025f))continue;
-  if(!touched)++spoolStrikes;
+  const float radius=back&&ranks[LongString]?.75f+.14f*ranks[LongString]:.52f;
+  if(glm::dot(offset,offset)>radius*radius||!dungeon.clear(contact.x,contact.y,u.x,u.z,.025f))continue;
+  const bool firstContact=touched==0;
+  if(firstContact)++spoolStrikes;
   touched|=bit;
   int amount=1+(ranks[SteelSpool]+1)/3+(back?ranks[RatchetReturn]+2*ranks[ShortReel]:0);
-  damage(u,amount,direction.x,direction.y,back?2.4f:1.55f,0);
+  vec2 shove=direction;
+  if(back&&(ranks[RatchetReturn]||ranks[LongString])){
+   const vec2 pull=direction*.65f-offset;
+   shove=pull/(glm::length(pull)+.001f);
+   if(firstContact&&ranks[RatchetReturn])emitBurst(BurstKind::Snare,u.x,.48f,u.z,shove);
+  }
+  const float force=back?2.4f+2.2f*ranks[RatchetReturn]:1.55f;
+  damage(u,amount,shove.x,shove.y,force,0,false,false,SpoolSlot);
  }
 }

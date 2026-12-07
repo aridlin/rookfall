@@ -30,7 +30,7 @@ static bool nearTrial(){
 static bool guestTrial=false;
 static bool beginTrial(){
  if(g.mode!=1||g.hp<=1||!nearTrial())return false;
- --g.hp;guestTrial=guestFighterActive;
+ --g.hp;balance::received(6,1);guestTrial=guestFighterActive;
  trial={TrialPhase::Running,trialDuration(),court.captures};
  for(int i=0;i<4;i++)addUnit();
  return true;
@@ -40,7 +40,7 @@ static void stepTrial(float dt){
  if(court.captures-trial.captures>=trialTarget()){
   trial.phase=TrialPhase::Won;
   Run& player=coopActive&&guestTrial?guestRook:g;
-  player.xp+=player.goal;
+  player.xp+=player.goal;balance::gainedXp(int(player.goal));
   return;
  }
  const float before=trial.time;
