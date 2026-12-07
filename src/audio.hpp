@@ -2,6 +2,7 @@
 #include "recordings.hpp"
 #include <vector>
 #include <algorithm>
+#include <cmath>
 #include <iterator>
 enum Clip { HammerHit, ChairHit, CardThrow, Landing, Hurt, Wood, Bass, Tine, Reel, Stamp, FirstNote,
  Shutter=FirstNote+12, BoardMove, BoardReply, BoardMate, RepairPickup, SealPickup, IrisSlide,
@@ -9,6 +10,20 @@ enum Clip { HammerHit, ChairHit, CardThrow, Landing, Hurt, Wood, Bass, Tine, Ree
  CastleCheckCue, RookDamageCue, RookGuardCue, BossArriveCue, BossBreakCue,
  MintCashCue, RoomFindCue, TrialWinCue, SpoolImpactCue, MenuOpenCue, CeilingTing, CeilingTingAlt, BombBlastCue, ClownHornCue, MenuDetentCue, MinorLevelCue, ArcContactCue, AirPistonCue, SpringCatchCue, BankCutCue, CaptureSnapCue, CaptureScatterCue, RoyalShearCue, ClipCount };
 static std::vector<float> clips[ClipCount];
+static float cuePitch(int id){
+ switch(id){
+ case HammerHit:case HammerDrive:case ChairClang:case CardThrow:case CardCut:case CardStick:
+ case Landing:case Reel:case CastleCue:case RivetShotCue:case RivetHitCue:case SpoolImpactCue:
+ case CeilingTing:case CeilingTingAlt:case MenuDetentCue:case DraftCardCue:case ArcContactCue:
+ case AirPistonCue:case SpringCatchCue:case CaptureSnapCue:case CaptureScatterCue:case BombBlastCue:
+  break;
+ default:return 1.f;
+ }
+ // Keep audio variation independent of the run's random seed.
+ static uint32_t state=0x9E3779B9u;
+ state^=state<<13;state^=state>>17;state^=state<<5;
+ return .945f+.105f*float(state&255u)/255.f;
+}
 static constexpr int cueSamples(float milliseconds){
  return int(milliseconds*audioSampleRate/1000.f+.5f);
 }
@@ -46,6 +61,12 @@ static void decodeRecordings(){
   bassSamples,tineSamples,reelSamples,stampSamples};
  for(int n=0;n<FirstNote;n++)decodeCue(data[n],counts[n],clips[n]);
  decodeCue(bombBlastData,bombBlastSamples,clips[BombBlastCue]);
+ float blastLow=0;
+ for(float& sample:clips[BombBlastCue]){
+  blastLow+=(sample-blastLow)*.24f;
+  const float filtered=.24f*sample+.76f*blastLow;
+  sample=filtered/(1.f+.42f*std::abs(filtered));
+ }
  decodeCue(clownHornData,clownHornSamples,clips[ClownHornCue]);
 
  // Pitch-shift the recorded chip tap for pickup and achievement cues.

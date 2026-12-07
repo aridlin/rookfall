@@ -421,13 +421,29 @@ void main(){
 #endif
   float shade=level;
   if(kind==11){
-    float along=cellId>.5?pos.x:pos.z;
-    float plane=cellId>.5?pos.z:pos.x;
+    bool horizontal=mod(cellId,2.)>.5;
+    float along=horizontal?pos.x:pos.z;
+    float plane=horizontal?pos.z:pos.x;
     float segment=floor(along*.25+.5);
     float local=(fract(along*.25+.5)-.5)*4.;
     float seam=abs(local),y=pos.y;
     float edge=min(y,4.2-y);
     shade=edge<.029 || seam>1.972 ? 0.:mix(1.30,2.,smoothstep(.0,.54,edge));
+    if(cellId>=2.){
+      // Sill height, base tone, rail width, and repeating vertical battens.
+      const vec4 trim[10]=vec4[10](
+        vec4(1.16,1.72,.040,1.),vec4(.77,1.83,.031,3.),
+        vec4(.63,1.33,.115,0.),vec4(.56,1.58,.075,2.),
+        vec4(.94,1.82,.044,4.),vec4(.48,1.69,.060,0.),
+        vec4(.88,1.74,.026,2.),vec4(1.39,1.49,.033,2.),
+        vec4(.70,1.79,.026,4.),vec4(1.06,1.38,.080,1.));
+      vec4 wall=trim[int(cellId)/2-1];
+      if(y<wall.x)shade=min(shade,wall.y);
+      if(abs(y-wall.x)<wall.z)shade=min(shade,.61);
+      if(y>wall.x+.115&&y<wall.x+.138)shade=min(shade,1.16);
+      if(y<wall.x-.06&&y>.20&&wall.w>0.&&abs(fract(along*.25*wall.w+.5)-.5)<.013)
+        shade=min(shade,1.26);
+    }else{
     if(y>.16&&y<.245)shade=min(shade,1.34);
     if(y>3.64&&y<3.86)shade=min(shade,1.58);
     if(y>3.65&&y<3.85&&abs(abs(local)-1.77)<.041)shade=.60;
@@ -448,6 +464,7 @@ void main(){
       if(y>.3&&y<3.42&&track<.048)shade=min(shade,1.24);
       if(abs(y-1.25)<.065&&abs(local)<.58)shade=.68;
       if(abs(y-2.97)<.065&&abs(local)<.58)shade=.68;
+    }
     }
   }
   if(kind==12){

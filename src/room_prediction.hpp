@@ -107,12 +107,7 @@ static void predictRook(PredictedRook& state,vec2 movement,bool castling,float d
   slide(-state.recoilDirection*(state.recoil*dt));state.recoil/=1+dt*13.f;
  }
  if(state.scooter){
-  if(glm::dot(movement,movement)>.01f){
-   const float target=atan2f(movement.x,movement.y);
-   const float difference=std::remainder(target-state.heading,2*Pi);
-   const float turn=scooterTurnRate*state.steer*dt;
-   state.heading=std::remainder(state.heading+std::clamp(difference,-turn,turn),2*Pi);
-  }
+  state.heading=steerScooter(state.heading,movement.x,dt,state.steer);
   slide(scooterDirection(state.heading)*(scooterSpeed*(1+.06f*state.boots)*dt));
   return;
  }

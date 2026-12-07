@@ -89,19 +89,61 @@ static bool drawImpactMark(Mesh& mesh,const WorldBurst& burst,float time){
  }
  return true;
 }
-static void drawWorldBursts(Mesh& mesh,const ViewVolume& view){
+static void drawImpactDust(Mesh& mesh,const WorldBurst& burst,float strength,float time,vec3 eye,int& budget){
+ const float fade=1.f-time,spread=1.f-fade*fade*fade;
+ const float peak=smooth(0.f,.23f,time)*(1.f-smooth(.22f,1.f,time));
+ const float opacity=smooth(0.f,.055f,time)*(1.f-smooth(.22f,1.f,time));
+ if(opacity<.055f)return;
+ constexpr int sides=10;
+ const auto& circle=unitCircle(sides);
+ const auto& directions=unitCircle(16);
+ const int puffs=2+int(strength*2);
+ const vec2 root(burst.point.x,burst.point.z);
+ const vec3 right=glm::normalize(vec3(spriteRight.x,0,spriteRight.z));
+ for(int i=0;i<puffs&&budget>0;++i){
+  const int seed=int(burst.seed%997)*293+i*19;
+  const auto direction=directions[(int(burst.seed%16)+i*16/puffs)%16];
+  const float size=.78f+.45f*hash(seed);
+  const vec2 offset=vec2(direction.x,direction.y)*(.11f+strength*.73f*spread*size)
+                    +burst.bias*(.22f*spread);
+  const vec2 at=root+offset;
+  if(!dungeon.clear(root.x,root.y,at.x,at.y,.045f))continue;
+  const float radius=size*(.10f+strength*(.12f+.17f*spread));
+  const vec3 center(at.x,.07f+radius*.4f+(.13f+.19f*strength)*peak*size,at.y);
+  const vec3 up=glm::normalize(glm::cross(right,eye-center));
+  std::array<vec3,sides> outline;
+  for(int j=0;j<sides;++j){
+   const float lobe=.78f+.29f*hash(seed+j+5);
+   outline[j]=radius*lobe*(right*circle[j].x+up*(circle[j].y*(.69f-.22f*time)));
+   outline[j].y=std::clamp(outline[j].y,.03f-center.y,.82f-center.y);
+  }
+  const float ink=opacity*(.33f+.30f*hash(seed+16));
+  if(ink<.045f)continue;
+  --budget;
+  for(int j=0;j<sides;++j){
+   const vec3 a=outline[j],b=outline[(j+1)%sides];
+   const vec3 innerA=center+a*.71f,innerB=center+b*.71f;
+   tri(mesh,center,innerA,innerB,ink,10);
+   quad(mesh,innerA,center+a,center+b,innerB,ink*.43f,10);
+  }
+ }
+}
+static void drawWorldBursts(Mesh& mesh,const ViewVolume& view,vec3 eye){
  const auto& circle=unitCircle(14);
  // Keep simultaneous crowd hits from covering the silhouettes. Marks carry
  // gameplay information and always draw. Spend the spark budget newest first.
  int sparkBudget=accessibilityMode?18:72;
+ int dustBudget=accessibilityMode?0:16;
  for(unsigned offset=0;offset<worldBursts.size();++offset){
   const auto& burst=worldBursts[(nextWorldBurst+worldBursts.size()-1-offset)%worldBursts.size()];
   const auto& style=burstStyles[int(burst.kind)];
-  if(burst.age>=style.lifetime||!view.containsSphere(burst.point,2.4f))continue;
+  const float dustLife=dustLifetime(style);
+  if(burst.age>=std::max(style.lifetime,dustLife)||!view.containsSphere(burst.point,2.4f))continue;
+  if(dustBudget&&burst.age<dustLife)drawImpactDust(mesh,burst,style.dust,burst.age/dustLife,eye,dustBudget);
+  if(burst.age>=style.lifetime)continue;
   const float time=burst.age/style.lifetime,fade=1.f-time;
   const float travel=1.f-fade*fade;
   if(drawImpactMark(mesh,burst,time))continue;
-  if(accessibilityMode&&burst.kind==BurstKind::Dust)continue;
   const int rays=std::min(sparkBudget,accessibilityMode?std::min(style.rays,3):style.rays);
   if(rays<3)continue;
   sparkBudget-=rays;
@@ -117,12 +159,6 @@ static void drawWorldBursts(Mesh& mesh,const ViewVolume& view){
    tail.y=std::max(.04f,tail.y-.12f*fade);
    float width=.054f*fade+.012f;
    tri(mesh,head,tail-side*width,tail+side*width,1,i%3==0?7:6);
-   if(!accessibilityMode&&style.dust>0&&i%2==0){
-    float distance=style.dust*travel;
-    vec3 at(burst.point.x+radial.x*distance,.055f,burst.point.z+radial.z*distance);
-    float mark=.14f+.26f*travel;
-    quad(mesh,at-side*mark,at+side*mark,at+side*mark+radial*.27f,at-side*mark+radial*.27f,fade*.56f,10);
-   }
   }
  }
 }

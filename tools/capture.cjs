@@ -14,6 +14,7 @@ const viewport = { width: 896, height: 504 };
 // Advance the actual browser game's frame loop one recorded frame at a time.
 function setupCapture() {
   window.rookfallCapture = true;
+  localStorage.setItem('rookfall.setup.1', 'done');
   let now = 100;
   let pending = [];
   window.requestAnimationFrame = fn => pending.push(fn);
@@ -59,7 +60,7 @@ function setupCapture() {
       if (window.captureSampleRate && this.buffer.sampleRate !== window.captureSampleRate)
         throw Error('Capture received mixed audio sample rates');
       window.captureSampleRate = this.buffer.sampleRate;
-      audioEvents.push([window.captureFrame, id, gains.get(this)?.gain.value ?? 1]);
+      audioEvents.push([window.captureFrame, id, gains.get(this)?.gain.value ?? 1, this.playbackRate.value]);
       clips[id] ??= Array.from(this.buffer.getChannelData(0));
     }
     return start.apply(this, args);
@@ -97,7 +98,8 @@ async function capture(page, tmp) {
       if (f === 76) await page.keyboard.press('ArrowDown');
       if (f === 86) {
         await page.keyboard.press('Escape');
-        for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('ArrowDown');
         await page.keyboard.press('Enter');
       }
       if (f === 108 || f === 116) await page.keyboard.press('Escape');
@@ -175,10 +177,14 @@ async function capture(page, tmp) {
   if (missing.length || !savedDraft || !sawCombat || !sawUpgrade || !sawKing || !sawPromotion || !afterPromotion || !audioEvents.length)
     throw Error('Incomplete gameplay capture: '+JSON.stringify({missing,savedDraft,sawCombat,sawUpgrade,sawKing,sawPromotion,afterPromotion,sounds:audioEvents.length}));
   const pcm = new Float32Array(2 * Math.round(frames * sampleRate / fps));
-  for (const [frame, sample, gain] of audioEvents) {
+  for (const [frame, sample, gain, pitch] of audioEvents) {
     const at = 2 * Math.round(frame * sampleRate / fps);
-    for (let i = 0; i < clips[sample].length && at + 2 * i < pcm.length; i++) {
-      const value = clips[sample][i] * gain;
+    const clip = clips[sample];
+    for (let i = 0; i * pitch < clip.length && at + 2 * i < pcm.length; i++) {
+      const position = i * pitch;
+      const sampleIndex = Math.floor(position);
+      const next = clip[Math.min(sampleIndex + 1, clip.length - 1)];
+      const value = (clip[sampleIndex] + (next - clip[sampleIndex]) * (position - sampleIndex)) * gain;
       pcm[at + 2 * i] += value;
       pcm[at + 2 * i + 1] += value;
     }

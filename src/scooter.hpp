@@ -8,6 +8,9 @@ static ScooterState scooter;
 static unsigned scooterBumps=0;
 static bool scooterContact=false;
 static constexpr float scooterSpeed=5.45f,scooterTurnRate=3.9f;
+static float steerScooter(float yaw,float steer,float dt,float handling){
+ return std::remainder(yaw+std::clamp(steer,-1.f,1.f)*scooterTurnRate*handling*dt,2*Pi);
+}
 static vec2 scooterDirection(float yaw){
  vec2 heading(sinf(yaw),cosf(yaw));
  if(std::abs(heading.x)<.000001f)heading.x=0;
@@ -20,12 +23,8 @@ static void mountScooter(){
  castleTime=castleCooldown=0;castleCanCheck=false;
  emitBurst(BurstKind::Dust,g.x,.08f,g.z);
 }
-static void stepScooter(float dt,float mx,float mz){
- if(mx*mx+mz*mz>.01f){
-  float target=atan2f(mx,mz),difference=std::remainder(target-scooter.yaw,2*Pi);
-  float turn=scooterTurnRate*(hasRelic(CounterBearing)?1.30f:1.f)*dt;
-  scooter.yaw=std::remainder(scooter.yaw+std::clamp(difference,-turn,turn),2*Pi);
- }
+static void stepScooter(float dt,float steer){
+ scooter.yaw=steerScooter(scooter.yaw,steer,dt,hasRelic(CounterBearing)?1.30f:1.f);
  vec2 heading=scooterDirection(scooter.yaw),before(g.x,g.z);
  float travel=scooterSpeed*(1.f+.06f*ranks[Boots])*dt;
  vec2 step=heading*travel;

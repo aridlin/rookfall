@@ -12,7 +12,7 @@ static void resetRoomPresentation(){
  roomReplay.clear();roomFrameActions.clear();roomReplayClock=0;roomSecondTick=false;
  roomPartnerVisualReady=false;roomLocalTouch={};roomLocalDirections={};bombDashTap={};
  roomDraftDeferred=false;displayedDraftRevision=-1;roomDraftAge=0;
- roomSettingsView=Screen::Play;roomSettingsFocus=0;roomSettingsList=-1;
+ roomSettingsView=Screen::Play;roomSettingsFocus=0;roomSettingsList=-1;roomSettingsTab=0;
 }
 
 static void roomStateChanged(int status,int code){
@@ -169,7 +169,8 @@ static void toggleRoomSettings(){
  if(!onlineMatch())return;
  if(roomSettingsOpen()){roomSettingsView=Screen::Play;refreshSoundtrack();}
  else{
-  roomSettingsView=Screen::Settings;roomSettingsFocus=0;roomSettingsList=-1;
+  roomSettingsView=Screen::Settings;roomSettingsTab=settingsTab;
+  roomSettingsFocus=firstSetting();roomSettingsList=-1;
   roomFocusLost();
   if(sound)playClip(MenuOpenCue,.55f);
  }

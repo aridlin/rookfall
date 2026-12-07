@@ -144,7 +144,7 @@ static MusicStream musicStream;
 
 // The game thread publishes cues and the audio callback owns the voices.
 class CueQueue {
- struct Cue{int id;float gain;};
+ struct Cue{int id;float gain,pitch;};
  static constexpr unsigned capacity=32;
  Cue cues[capacity];
  std::atomic<unsigned> offered{0},consumed{0};
@@ -152,14 +152,14 @@ public:
  bool push(int id,float gain){
   unsigned w=offered.load(std::memory_order_relaxed);
   if(w-consumed.load(std::memory_order_acquire)>=capacity)return false;
-  cues[w%capacity]={id,gain};
+  cues[w%capacity]={id,gain,cuePitch(id)};
   offered.store(w+1,std::memory_order_release);
   return true;
  }
  template<class Play> void drain(Play play){
   unsigned r=consumed.load(std::memory_order_relaxed);
   unsigned w=offered.load(std::memory_order_acquire);
-  while(r!=w){const auto& cue=cues[r++%capacity];play(cue.id,cue.gain);}
+  while(r!=w){const auto& cue=cues[r++%capacity];play(cue.id,cue.gain,cue.pitch);}
   consumed.store(r,std::memory_order_release);
  }
  // Reset only after the device has stopped invoking its callback.
@@ -169,3 +169,17 @@ public:
  }
 };
 static CueQueue soundCues;
+struct CueVoice {int id=-1;float position=0,gain=1,pitch=1;};
+static void mixCue(CueVoice& voice,float* stereo,int frames,float rate){
+ if(voice.id<0)return;
+ const auto& clip=clips[voice.id];
+ const float step=rate*voice.pitch;
+ for(int i=0;i<frames;++i){
+  const size_t at=size_t(voice.position);
+  if(at>=clip.size()){voice.id=-1;break;}
+  const float base=clip[at],next=clip[std::min(at+1,clip.size()-1)];
+  const float sample=(base+(next-base)*(voice.position-at))*voice.gain;
+  stereo[2*i]+=sample;stereo[2*i+1]+=sample;
+  voice.position+=step;
+ }
+}

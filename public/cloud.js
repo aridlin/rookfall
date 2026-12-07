@@ -1,6 +1,7 @@
 (() => {
   const localLink = "rookfall.cloud.1";
   const localBackup = "rookfall.cloud.before-restore.1";
+  const localPending = "rookfall.cloud.pending.1";
   const slot = "rookfall.run.1";
   const linked = () => {
     try { return JSON.parse(localStorage.getItem(localLink)) || null; }
@@ -14,15 +15,25 @@
   const legacy = link => Boolean(link && !link.token.includes("."));
   const result = code => {
     const link = linked();
-    Module._gameCloudStatus(code, link ? legacy(link) ? 2 : 1 : 0, Number(localStorage.getItem(localBackup) !== null));
+    globalThis.Module?._gameCloudStatus?.(code, link ? legacy(link) ? 2 : 1 : 0, Number(localStorage.getItem(localBackup) !== null));
   };
-  let busy = false, timer = null, dirty = false, lastUpload = -Infinity;
+  let busy = false, timer = null, dirty = false, retryDelay = 0;
+  let checking = false, wasSafe = false, nextCheck = 0;
+  try { dirty = localStorage.getItem(localPending) === "1"; } catch {}
+  const remember = queued => {
+    try {
+      if (queued) localStorage.setItem(localPending, "1");
+      else localStorage.removeItem(localPending);
+    } catch {}
+  };
 
-  async function call(op, options) {
+  async function call(op, options, keepalive = false, signal) {
     const response = await fetch(new URL("cloud-save", location.href), {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({op, ...options}),
+      keepalive,
+      signal,
     });
     if (!response.ok) throw Object.assign(new Error("Cloud save request failed"), {status: response.status});
     return response.json();
@@ -49,37 +60,48 @@
       } else result(error.status === 429 ? 12 : error.status === 404 ? 6 : 7);
     } finally {
       busy = false;
-      if (dirty) schedule();
+      if (dirty) schedule(retryDelay);
     }
   }
 
-  function upload(quiet = false) {
+  function upload(quiet = false, keepalive = false) {
     return task(async () => {
       const current = linked();
-      if (!current) { result(0); return; }
-      if (current.restore) { result(5); return; }
+      if (!current || current.restore) {
+        dirty = false;
+        remember(false);
+        result(current ? 5 : 0);
+        return;
+      }
       const state = snapshot();
-      if (!state.save) { result(8); return; }
-      const response = await call("upload", {token: current.token, revision: current.revision, snapshot: state});
-      writeLink({...current, revision: response.revision});
-      lastUpload = performance.now();
-      result(3);
+      if (!state.save) { dirty = false; remember(false); result(8); return; }
+      dirty = false;
+      remember(true);
+      try {
+        const response = await call("upload", {token: current.token, revision: current.revision, snapshot: state}, keepalive);
+        writeLink({...current, revision: response.revision});
+        retryDelay = 0;
+        remember(dirty);
+        result(3);
+      } catch (error) {
+        const retryable = !error.status || error.status >= 500 || error.status === 408 || error.status === 429;
+        dirty = retryable;
+        remember(dirty);
+        retryDelay = retryable ? Math.min(60000, retryDelay ? retryDelay * 2 : 5000) : 0;
+        throw error;
+      }
     }, quiet);
   }
 
-  function schedule() {
-    if (timer !== null) return;
+  function schedule(delay = 0) {
+    if (busy || timer !== null) return;
     timer = setTimeout(() => {
       timer = null;
-      const save = linked();
-      if (!save || save.restore) { dirty = false; return; }
-      if (busy) { schedule(); return; }
-      dirty = false;
-      upload(true);
-    }, Math.max(1400, 10000 - (performance.now() - lastUpload)));
+      if (dirty) upload(true);
+    }, delay);
   }
 
-  function restoreLocal(data) {
+  function restoreLocal(data, keepPreferences = false) {
     // Roll back both values if the browser runs out of storage while restoring.
     const before = snapshot();
     localStorage.setItem(localBackup, JSON.stringify(before));
@@ -92,8 +114,40 @@
         else localStorage.setItem(key, state.prefs[i]);
       }
     };
-    try { set(data); }
+    try { set(keepPreferences ? {...data, prefs: before.prefs} : data); }
     catch (error) { set(before); throw error; }
+  }
+
+  function poll(safe) {
+    safe = safe && !document.hidden;
+    if (safe && !wasSafe) nextCheck = 0;
+    wasSafe = safe;
+    if (!safe || busy || dirty || performance.now() < nextCheck) return checking;
+    const current = linked();
+    if (!current || current.restore || legacy(current)) return false;
+    checking = true;
+    nextCheck = performance.now() + 15000;
+    const before = JSON.stringify(snapshot());
+    task(async () => {
+      try {
+        const record = await call("load", {token: current.token}, false, AbortSignal.timeout(3000));
+        if (!record.snapshot || record.revision <= current.revision) return;
+        const live = linked();
+        if (live?.token !== current.token || live.revision !== current.revision || live.restore) return;
+        if (dirty || JSON.stringify(snapshot()) !== before) {
+          writeLink({...live, restore: true});
+          result(5);
+          return;
+        }
+        const apply = globalThis.Module?._gameCloudCanApply?.();
+        if (document.hidden || !apply) return;
+        restoreLocal(record.snapshot, apply === 2);
+        writeLink({...live, revision: record.revision});
+        globalThis.Module._gameCloudApplied();
+        result(3);
+      } finally { checking = false; }
+    }, true);
+    return checking;
   }
 
   function action(kind, username, pin) {
@@ -108,8 +162,16 @@
         else if (state.save) payload.snapshot = state;
       }
       const response = await call(kind === 1 ? "register" : "login", payload);
+      if (response.restore && !snapshot().save && !legacy(current)) {
+        response.restore = false;
+        response.revision = 0;
+      }
       dirty = false;
+      retryDelay = 0;
+      remember(false);
       writeLink(response);
+      nextCheck = 0;
+      if (!response.restore && response.revision === 0 && snapshot().save) changed();
       result(response.restore ? 4 : 2);
     }, false, true);
     if (kind === 4) return upload();
@@ -118,9 +180,15 @@
       if (!save) { result(0); return; }
       const record = await call("load", {token: save.token});
       if (!record.snapshot) { result(13); return; }
-      restoreLocal(record.snapshot);
+      const apply = globalThis.Module?._gameCloudCanApply?.();
+      restoreLocal(record.snapshot, apply === 2);
+      dirty = false;
+      remember(false);
       writeLink({token: save.token, revision: record.revision});
-      location.reload();
+      if (apply) {
+        globalThis.Module._gameCloudApplied();
+        result(3);
+      } else location.reload();
     });
     if (kind === 7) {
       const before = localStorage.getItem(localBackup);
@@ -128,6 +196,7 @@
       clearTimeout(timer);
       timer = null;
       dirty = false;
+      remember(false);
       restoreLocal(JSON.parse(before));
       const save = linked();
       if (save) writeLink({...save, restore: true});
@@ -139,6 +208,8 @@
       clearTimeout(timer);
       timer = null;
       dirty = false;
+      retryDelay = 0;
+      remember(false);
       const previous = linked();
       localStorage.removeItem(localLink);
       if (previous && !legacy(previous)) call("logout", {token: previous.token}).catch(() => {});
@@ -146,16 +217,29 @@
     }
   }
 
+  function changed() {
+    if (!linked()) return;
+    dirty = true;
+    remember(true);
+    schedule(retryDelay);
+  }
+
   globalThis.rookCloud = {
     action,
+    poll,
     roomAccount() {
       const token = linked()?.token;
       return typeof token === "string" && /^[a-z0-9_]{3,20}\.[A-Za-z0-9_-]{43}$/.test(token) ? token : "";
     },
-    changed() {
-      if (!linked()) return;
-      dirty = true;
-      schedule();
-    },
+    changed,
   };
+  window.addEventListener("online", () => {
+    nextCheck = 0;
+    if (dirty) { clearTimeout(timer); timer = null; schedule(); }
+  });
+  window.addEventListener("focus", () => { nextCheck = 0; });
+  window.addEventListener("pagehide", () => {
+    if (dirty && !busy) upload(true, true);
+  });
+  if (dirty) schedule();
 })();

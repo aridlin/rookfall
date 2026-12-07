@@ -23,12 +23,12 @@ EM_JS(void,webWake,(),{
  }
  if(Module.audio.state!=="running"&&Module.audio.state!=="closed")Module.audio.resume().catch(()=>{});}catch(e){}
 });
-EM_JS(void,webClip,(int id,const float* samples,int length,int sampleRate,float gain),{
+EM_JS(void,webClip,(int id,const float* samples,int length,int sampleRate,float gain,float pitch),{
  let ctx=Module.audio;if(!ctx||ctx.state!=="running")return;
  let buffer=Module.sounds[id];
  if(!buffer){buffer=ctx.createBuffer(1,length,sampleRate);buffer.copyToChannel(HEAPF32.subarray(samples>>2,(samples>>2)+length),0);Module.sounds[id]=buffer;}
  let node=ctx.createBufferSource(),volume=ctx.createGain();
- node.buffer=buffer;volume.gain.value=gain;
+ node.buffer=buffer;node.playbackRate.value=pitch;volume.gain.value=gain;
  node.connect(volume);volume.connect(Module.audioLimiter||ctx.destination);
  node.onended=()=>{node.disconnect();volume.disconnect();};
  node.start();
@@ -38,7 +38,7 @@ EM_JS(void,retryWebMusicAfterInput,(),{
  if(Module.trackShouldPlay&&player?.paused)player.play().catch(()=>{});
 });
 void audioWake(){webWake();retryWebMusicAfterInput();}
-void playClip(int id,float gain){webClip(id,clips[id].data(),clips[id].size(),audioSampleRate,gain);}
+void playClip(int id,float gain){webClip(id,clips[id].data(),clips[id].size(),audioSampleRate,gain,cuePitch(id));}
 EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume),{
  const file=UTF8ToString(filename);
  Module.trackShouldPlay=!!playing;
@@ -119,6 +119,14 @@ EM_JS(int,readPref,(int n),{try{return Number(localStorage.getItem('rookfall.cpp
 EM_JS(void,writePref,(int n,int value),{try{localStorage.setItem('rookfall.cpp.'+n,value);}catch(e){}});
 EM_JS(void,cloudPreferencesChanged,(),{globalThis.rookCloud?.changed();});
 void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);writePref(6,accessibilityFlags());writePref(7,int(learnedCues));writePref(8,darkMode);writePref(9,rookStyle);writePref(10,int(weaponStylesPacked));writePref(11,mouseLook);cloudPreferencesChanged();}
+static void loadWebPrefs(){
+ accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;
+ soundtrack=loadSoundtrack(readPref(5));loadAccessibilityFlags(readPref(6));learnedCues=unsigned(readPref(7))&lessonMask;
+ darkMode=readPref(8)!=0;loadCosmetics(readPref(9),unsigned(readPref(10)));mouseLook=readPref(11)!=0;
+ const int dither=readPref(3);
+ ditherIndex=dither>=1&&dither<=6?dither-1:1;
+}
+EM_JS(int, pollWebCloud,(bool safe),{return Number(globalThis.rookCloud?.poll(safe)===true);});
 EM_JS(int,slotLength,(),{
  try{
   let hex=localStorage.getItem('rookfall.run.1')||"";
@@ -150,6 +158,18 @@ EM_JS(int,slotWrite,(const unsigned char* src,int n),{
 });
 static Bytes readSlot(){int n=slotLength();if(n<=0||n>int(saveLimit))return {};Bytes b(n);slotRead(b.data(),n);return b;}
 static bool writeSlot(const Bytes&,const Bytes& b){return slotWrite(b.data(),b.size());}
+EM_JS(int,needsWebSetup,(),{
+ try{
+  const state=localStorage.getItem('rookfall.setup.1');
+  if(state!==null)return Number(state==='pending');
+  return Number(!localStorage.getItem('rookfall.run.1')&&!localStorage.getItem('rookfall.cloud.1')&&
+   localStorage.getItem('rookfall.cpp.0')===null);
+ }catch(e){return 0;}
+});
+EM_JS(void,writeWebSetup,(bool complete),{
+ try{localStorage.setItem('rookfall.setup.1',complete?'done':'pending');}catch(e){}
+});
+static void saveSetupState(bool complete){writeWebSetup(complete);}
 EM_JS(int,webReadBalance,(),{try{return localStorage.getItem('rookfall.balance.v1')==='1';}catch(e){return 0;}});
 EM_JS(int,webInitBalance,(),{
  try{
@@ -223,6 +243,13 @@ EMSCRIPTEN_KEEPALIVE int gamePairedControls(){return pairedControls()&&!onlineMa
 EMSCRIPTEN_KEEPALIVE int gameOnline(){return onlineMatch();}
 EMSCRIPTEN_KEEPALIVE void gameCloudStatus(int status,int linked,int backup){
  setCloudStatus(status,linked,backup!=0);
+}
+EMSCRIPTEN_KEEPALIVE int gameCloudCanApply(){return !webContextLost&&cloudCanApply()?(setupStep>=0?2:1):0;}
+EMSCRIPTEN_KEEPALIVE void gameCloudApplied(){
+ loadSlot();loadWebPrefs();
+ selectedDifficulty=std::min(selectedDifficulty,profile.highestDifficulty);
+ if(starting==SpoolSlot&&!spoolUnlocked)starting=Hammer;
+ resetHit();refreshSoundtrack();renderRequested=true;
 }
 EMSCRIPTEN_KEEPALIVE int gameRoomDigit(int value){
  if(screen!=Screen::Rooms||!enteringCode)return false;
@@ -411,6 +438,7 @@ static bool frameWeb(double now,void*){
  if(webWidth>0&&webHeight>0){float scale=emscripten_get_device_pixel_ratio();
  int newW=std::max(1,int(std::round(webWidth*scale))),newH=std::max(1,int(std::round(webHeight*scale)));
  if(newW!=fw||newH!=fh){emscripten_set_canvas_element_size("#canvas",newW,newH);resizeGame(newW,newH);}
+ cloudChecking=pollWebCloud(cloudCanApply())!=0;
  pollBrowserPads();
  const float elapsed=(now-prev)*.001;
  if(onlineMatch())pumpRoom(elapsed);
@@ -425,8 +453,10 @@ int main(){
  emscripten_set_webglcontextrestored_callback("#canvas",nullptr,false,restoreWebContext);
  balance::excludedSession=EM_ASM_INT({return Number(globalThis.rookfallCapture===true||navigator.webdriver===true);});
  balance::consent=!balance::excludedSession&&webInitBalance()!=0;
- accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;soundtrack=loadSoundtrack(readPref(5));loadAccessibilityFlags(readPref(6));learnedCues=unsigned(readPref(7))&lessonMask;darkMode=readPref(8)!=0;loadCosmetics(readPref(9),unsigned(readPref(10)));mouseLook=readPref(11)!=0;int di=readPref(3);if(di>=1&&di<=6)ditherIndex=di-1;
- touch=EM_ASM_INT({return navigator.maxTouchPoints>0;});initGame();loadSlot();bindInput();webLineMusic(0,lineMusicLimit);fw=0;
+ loadWebPrefs();
+ touch=EM_ASM_INT({return navigator.maxTouchPoints>0;});initGame();loadSlot();
+ if(needsWebSetup())startSetup();
+ bindInput();webLineMusic(0,lineMusicLimit);fw=0;
  emscripten_request_animation_frame_loop(frameWeb,nullptr);return 0;
 }
 #elif defined(__ANDROID__)
@@ -469,17 +499,12 @@ static void requestQuit(){
 static SDL_AudioDeviceID device;
 static Uint64 audioUntil=0;
 static bool audioRunning=false;
-struct Voice{int id=-1;size_t pos=0;float gain=1;};
-static Voice voices[8];static unsigned nextVoice=0;
+static CueVoice voices[8];static unsigned nextVoice=0;
 static void mixAudio(void*,Uint8* bytes,int size){
  float* dst=(float*)bytes;int frames=size/(2*sizeof(float));std::fill_n(dst,2*frames,0.f);
  musicStream.mix(dst,frames,audioSampleRate);
- soundCues.drain([](int id,float gain){voices[nextVoice++%8]={id,0,gain};});
- for(auto &v:voices)if(v.id>=0){
-  const auto& clip=clips[v.id];size_t n=std::min(size_t(frames),clip.size()-v.pos);
-  for(size_t j=0;j<n;j++){float sample=clip[v.pos+j]*v.gain;dst[2*j]+=sample;dst[2*j+1]+=sample;}
-  v.pos+=n;if(v.pos>=clip.size())v.id=-1;
- }
+ soundCues.drain([](int id,float gain,float pitch){voices[nextVoice++%8]={id,0,gain,pitch};});
+ for(auto& voice:voices)mixCue(voice,dst,frames,1.f);
 }
 static void openAudio(){
  if(device)return;
@@ -709,6 +734,7 @@ int main(int argc,char** argv){
 #endif
  setWindowIcon(win);
  initGame();loadSlot();balance::excludedSession=frameLog!=nullptr;balance::consent=readBalanceConsent();loadCloudLink();loadLineMusic(lineMusicPath());touch=SDL_GetNumTouchDevices()>0;
+ if(needsNativeSetup(std::filesystem::u8path(prefs())))startSetup();
  const double frequency=SDL_GetPerformanceFrequency();
  auto presentInterval=[&]{
   SDL_DisplayMode mode{};
@@ -732,6 +758,10 @@ int main(int argc,char** argv){
   for(auto& gamepad:gamepads)if(!gamepad){gamepad=SDL_GameControllerOpen(device);return;}
  };
  if(controllerAvailable)for(int device=0;device<SDL_NumJoysticks();++device)connectPad(device);
+#ifdef ROOK_EMBED_NOTICES
+ const auto updateDirectory=buildUpdate::directory(buildUpdate::executable());
+ auto nextUpdateNotice=std::chrono::steady_clock::time_point{};
+#endif
  while(running){
   if(wait<0)SDL_WaitEvent(nullptr);
   else if(wait>0)SDL_WaitEventTimeout(nullptr,wait);
@@ -838,6 +868,17 @@ int main(int argc,char** argv){
    updatePad(slot,mask,vec2(dx,dy)/32768.f,localPadInput);
   }
   pumpNativeServices(elapsed);
+#ifdef ROOK_EMBED_NOTICES
+  if(screen==Screen::Title&&std::chrono::steady_clock::now()>=nextUpdateNotice){
+   nextUpdateNotice=std::chrono::steady_clock::now()+std::chrono::seconds(1);
+   try {
+    auto updated=buildUpdate::statusNotice(updateDirectory);
+    if((!updated.empty()||desktopUpdateNotice.rfind("UPDATE ",0)==0)&&desktopUpdateNotice!=updated){
+     desktopUpdateNotice=std::move(updated);renderRequested=true;
+    }
+   }catch(...){}
+  }
+#endif
   bool presented=runFrame(elapsed);last=now;
   if(presented){
    bool measurePresent=frameLog||(perf.enabled&&screen==Screen::Play&&frameCost.interval>0);
@@ -865,7 +906,11 @@ int main(int argc,char** argv){
    }
   }
   wait=eventWait(presented);
-  if(nativeServicesActive()&&wait<0)wait=35;
+  if(nativeCloudPolling()&&(wait<0||wait>1000))wait=1000;
+#ifdef ROOK_EMBED_NOTICES
+  if(screen==Screen::Title&&wait<0)wait=1000;
+#endif
+  if(nativeServicesActive()&&(wait<0||wait>35))wait=35;
   int audioWait=waitForAudioTail();
   if(audioWait>=0&&(wait<0||audioWait<wait))wait=audioWait;
  }

@@ -55,21 +55,13 @@ static void openTrackAssets(AAssetManager* manager){
 }
 static AAudioStream* stream;
 static std::chrono::steady_clock::time_point audioUntil;
-struct Voice{int id=-1;float gain=0,position=0;};
-static Voice voices[8];static unsigned nextVoice=0;
+static CueVoice voices[8];static unsigned nextVoice=0;
 static aaudio_data_callback_result_t androidAudio(AAudioStream* device,void*,void* buffer,int32_t count){
  float *out=static_cast<float*>(buffer);std::fill_n(out,2*count,0.f);
  int rate=AAudioStream_getSampleRate(device);musicStream.mix(out,count,rate);
- soundCues.drain([](int id,float gain){voices[nextVoice++%8]={id,gain,0};});
+ soundCues.drain([](int id,float gain,float pitch){voices[nextVoice++%8]={id,0,gain,pitch};});
  float step=float(audioSampleRate)/rate;
- for(auto &voice:voices)if(voice.id>=0){auto& clip=clips[voice.id];
-  for(int j=0;j<count;j++){
-   size_t at=size_t(voice.position);if(at>=clip.size()){voice.id=-1;break;}
-   float next=clip[std::min(at+1,clip.size()-1)];
-   float sample=(clip[at]+(next-clip[at])*(voice.position-at))*voice.gain;
-   out[2*j]+=sample;out[2*j+1]+=sample;
-   voice.position+=step;
-  }}
+ for(auto& voice:voices)mixCue(voice,out,count,step);
  return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 static void openAudio(){
@@ -132,7 +124,7 @@ static bool attachWindow(){
 }
 static void mobilePause(){
  balance::focus(false);
- fingerId=-1;cancelSandboxChord();if(onlineMatch())roomFocusLost();else{clearInput();pauseRun();}refreshSoundtrack(false);checkpoint();suspendAudio();
+ fingerId=-1;cancelSandboxChord();if(onlineMatch())roomFocusLost();else{clearInput();pauseRun();}refreshSoundtrack(false);checkpoint();if(serviceTime()>=nextCloudUpload)flushCloudQueue();suspendAudio();
 }
 static float systemBottom(){
  JavaVM* vm=activity->activity->vm;JNIEnv* env=nullptr;
@@ -239,6 +231,7 @@ void android_main(android_app* app){
   if(prefs>>rook>>weaponLook)loadCosmetics(rook,weaponLook);
   if(prefs>>mouse)mouseLook=mouse!=0;}
  loadSlot();balance::consent=readBalanceConsent();loadCloudLink();
+ if(needsNativeSetup(mobilePath("settings")))startSetup();
  using Clock=std::chrono::steady_clock;auto last=Clock::now();
  int wait=0;
  while(!app->destroyRequested){
@@ -254,7 +247,8 @@ void android_main(android_app* app){
   pumpNativeServices(elapsed);
   bool presented=runFrame(elapsed);last=now;
   wait=eventWait(presented);
-  if(nativeServicesActive()&&wait<0)wait=35;
+  if(nativeCloudPolling()&&(wait<0||wait>1000))wait=1000;
+  if(nativeServicesActive()&&(wait<0||wait>35))wait=35;
   int audioWait=waitForAudioTail();
   if(audioWait>=0&&(wait<0||audioWait<wait))wait=audioWait;
   if(presented&&!eglSwapBuffers(display,surface)){mobilePause();releaseWindow();}
