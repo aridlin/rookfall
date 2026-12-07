@@ -30,9 +30,14 @@
   function apply(room, reply) {
     if (match !== room) return;
     const [head, ...lines] = reply.trim().split("\n");
-    const [kind, code, token, mode, seed] = head.split(" ");
+    const [kind, code, token, mode, seed, hostName, guestName] = head.split(" ");
     if ((kind !== "P" && kind !== "W") || !/^\d{6}$/.test(code) || !/^[\w-]{32}$/.test(token))
       throw new Error("Invalid room reply");
+    const names = [hostName,guestName].map(name => /^[a-z0-9_]{3,20}$/.test(name || "") ? name : "");
+    if (names.some((name, seat) => name !== room.names[seat])) {
+      room.names = names;
+      Module._gameRoomNamesChanged?.();
+    }
     room.code = +code;
     room.token = token;
     if (kind === "W") { status(waiting, room.code); return; }
@@ -79,7 +84,7 @@
     }
   }
 
-  async function poll(room, message) {
+  async function poll(room, message, legacy = null) {
     const start = performance.now();
     try {
       apply(room, await post(message, {signal: room.abort.signal}));
@@ -92,6 +97,7 @@
         poll(room, `P ${room.code} ${room.token} ${room.frames}` + (data ? "\n" + data : ""));
       }, delay);
     } catch (error) {
+      if (legacy && error.status === 400 && match === room) return poll(room, legacy);
       roomError(room,error);
     }
   }
@@ -99,10 +105,13 @@
   function open(seat, number) {
     if (match) close(match, ended);
     const room = {seat, abort: new AbortController(), frames: 0, events: [], send: [], inputs: [],
-      sending: false, inputSeq: 0, carry: 0, started: false};
+      sending: false, inputSeq: 0, carry: 0, started: false, names: ["",""]};
     match = room;
+    Module._gameRoomNamesChanged?.();
     status(seat === 0 ? opening : connecting, seat === 0 ? 0 : number);
-    poll(room, (seat === 0 ? "H " : "J ") + number);
+    const command = (seat === 0 ? "H " : "J ") + number;
+    const account = globalThis.rookCloud?.roomAccount?.();
+    poll(room, account ? command + " " + account : command, account ? command : null);
   }
 
   async function sendGuest(room) {
@@ -140,5 +149,5 @@
 
   const leave = () => close(match, ended);
   window.addEventListener("pagehide", leave);
-  globalThis.rookRooms = {host: mode => open(0, mode), join: code => open(1, code), input, pump, leave};
+  globalThis.rookRooms = {host: mode => open(0, mode), join: code => open(1, code), input, pump, leave, name: seat => match?.names[seat] || ""};
 })();

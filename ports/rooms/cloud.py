@@ -19,7 +19,7 @@ class CloudError(Exception):
 
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
 USERNAME = re.compile(r"[a-z0-9_]{3,20}")
-PIN = re.compile(r"[0-9]{8,12}")
+PIN = re.compile(r"[0-9]{4,12}")
 SESSION_AGE = 90 * 86400
 AUTH_LIMITS = {}
 PROFILE = re.compile(r"[0-9a-f]{24,131072}")
@@ -125,6 +125,20 @@ def authenticate(data, directory, peer):
     atomic_write(path, account)
     return {"token": f"{username}.{secret}", "revision": account["revision"],
             "restore": account["revision"] > 0 and (not register or data.get("legacy") is not None)}
+
+
+def session_username(directory, token):
+    if "." not in token:
+        return ""
+    username, secret = token.split(".", 1)
+    if not USERNAME.fullmatch(username) or not TOKEN.fullmatch(secret):
+        return ""
+    path = account_path(directory, username)
+    with LOCK:
+        if not path.is_file():
+            return ""
+        sessions = json.loads(path.read_text(encoding="utf-8"))["sessions"]
+    return username if sessions.get(sha256(secret.encode()).hexdigest(), 0) > time() else ""
 
 
 def account_command(data, directory, username, secret):

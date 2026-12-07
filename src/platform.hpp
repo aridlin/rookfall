@@ -210,6 +210,13 @@ EM_JS(void,closeRoom,(),{globalThis.rookRooms?.leave();});
 EM_JS(void,sendRoomInput,(int operation,int code,int value),{globalThis.rookRooms?.input(operation,code,value);});
 EM_JS(void,pumpRoom,(float dt),{globalThis.rookRooms?.pump(dt);});
 
+EM_JS(void,webReadRoomName,(int seat,char* output),{
+ const name=globalThis.rookRooms?.name?.(seat)||"";
+ const count=Math.min(name.length,20);
+ for(let i=0;i<count;++i)HEAPU8[output+i]=name.charCodeAt(i);
+ HEAPU8[output+count]=0;
+});
+
 extern "C" {
 EMSCRIPTEN_KEEPALIVE int gameChord(int key,int down,int repeat){return !webContextLost&&sandboxChordKey(char(key),down,repeat);}
 EMSCRIPTEN_KEEPALIVE int gamePairedControls(){return pairedControls()&&!onlineMatch();}
@@ -253,6 +260,14 @@ EMSCRIPTEN_KEEPALIVE void gameBlur(){
 EMSCRIPTEN_KEEPALIVE int gameScreen(){return int(screen);}
 EMSCRIPTEN_KEEPALIVE void gameRoomStatus(int status,int code){roomStateChanged(status,code);}
 EMSCRIPTEN_KEEPALIVE void gameRoomStart(int seat,int mode,unsigned seed){startRoomGame(seat,mode,seed);}
+EMSCRIPTEN_KEEPALIVE void gameRoomNamesChanged(){
+ for(int seat=0;seat<2;++seat){
+  char name[21]{};
+  webReadRoomName(seat,name);
+  roomNames[seat]=roomDisplayName(name);
+ }
+ renderRequested=true;
+}
 EMSCRIPTEN_KEEPALIVE void gameRoomAction(int seat,int operation,int code,int value){applyRoomAction(seat,operation,code,value);}
 EMSCRIPTEN_KEEPALIVE void gameQueueRoomMove(int seat,int sequence,int packed){queueRoomMovement(seat,sequence,packed);}
 EMSCRIPTEN_KEEPALIVE double gamePopRoomMove(int seat){return seat>=0&&seat<2?popRoomMovement(seat):0;}

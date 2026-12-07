@@ -172,7 +172,7 @@ static void clearCloudForm(){
  cloudForm=cloudField=0;
 }
 static void setCloudStatus(int status,int link,bool backup){
- cloudStatus=std::clamp(status,0,13);cloudLinked=link!=0;cloudLegacy=link==2;cloudBackup=backup;
+ cloudStatus=std::clamp(status,0,15);cloudLinked=link!=0;cloudLegacy=link==2;cloudBackup=backup;
  if((cloudStatus==2||cloudStatus==4)&&cloudLinked&&!cloudLegacy&&cloudForm){
   clearCloudForm();focused=cloudStatus==4?4:3;
  }
@@ -180,9 +180,11 @@ static void setCloudStatus(int status,int link,bool backup){
 }
 static void submitCloudForm(){
  if(cloudStatus==1||!cloudForm)return;
- if(cloudFields[0].size()<3||cloudFields[1].size()<8||(cloudForm==1&&cloudFields[1]!=cloudFields[2])){
-  cloudStatus=10;renderRequested=true;return;
- }
+ if(cloudFields[0].size()<3){cloudStatus=10;cloudField=0;}
+ else if(cloudFields[1].size()<4){cloudStatus=14;cloudField=1;}
+ else if(cloudForm==1&&cloudFields[1]!=cloudFields[2]){cloudStatus=15;cloudField=2;}
+ else cloudStatus=0;
+ if(cloudStatus){renderRequested=true;return;}
  cloudAction(cloudForm);
  if(cloudForm)cloudField=1;
  for(auto at:{1,2}){std::fill(cloudFields[at].begin(),cloudFields[at].end(),'\0');cloudFields[at].clear();}
@@ -2441,11 +2443,11 @@ static void panel(){
  }else if(screen==Screen::Cloud){
   const char* status[]={"","WORKING","SIGNED IN","UPLOADED","SIGNED IN / RESTORE TO USE CLOUD SAVE",
    "CLOUD HAS A NEWER SAVE","USERNAME OR PIN NOT RECOGNIZED","CLOUD SERVICE UNAVAILABLE",
-   "START A SOLO RUN FIRST","SIGN IN AGAIN","CHECK USERNAME AND PIN","USERNAME ALREADY TAKEN",
-   "TOO MANY ATTEMPTS / TRY LATER","NO CLOUD SAVE YET"};
+   "START A SOLO RUN FIRST","SIGN IN AGAIN","USERNAME NEEDS AT LEAST 3 CHARACTERS","USERNAME ALREADY TAKEN",
+   "TOO MANY ATTEMPTS / TRY LATER","NO CLOUD SAVE YET","PIN MUST BE 4-12 DIGITS","PINS DO NOT MATCH"};
   if(cloudForm){
    fitLabel(x+12,y+40,w-24,cloudStatus?status[cloudStatus]:
-    cloudForm==1&&cloudLegacy?"REGISTER / IMPORT LINKED SAVE":cloudForm==1?"REGISTER / PIN 8-12 DIGITS":"SIGN IN",.80f,red);
+    cloudForm==1&&cloudLegacy?"REGISTER / IMPORT LINKED SAVE":cloudForm==1?"REGISTER / PIN 4-12 DIGITS":"SIGN IN",.80f,red);
    auto field=[&](int i,float at,float top,float width,const char* caption){
     std::string text=caption;
     if(!cloudFields[i].empty()){
@@ -2491,6 +2493,7 @@ static void panel(){
   if(waiting){
    fitLabel(x+12,y+54,w-24,roomStatus==RoomOpening?"OPENING ROOM":roomStatus==RoomWaiting?"SHARE THIS ROOM CODE":"CONNECTING",1.01f,black);
    if(roomCode){snprintf(s,sizeof s,"%06d",roomCode);label(x+12,y+77,s,2.1f,red);}
+   if(!roomNames[0].empty())fitLabel(x+12,y+108,w-24,roomNames[0].c_str(),.94f,black);
   }else if(enteringCode){
    char digits[8]="------";
    if(joinDigits){
@@ -2780,9 +2783,10 @@ static void coopHud(const mat4& vp){
  const bool second=onlineSeat==1;
  const Run& ally=second?g:guestRook;
  const int maxHP=second?court.maxHP():6+2*guestBuild.vitality;
- char text[28];
- snprintf(text,sizeof text,"P%d / %s",second?1:2,ally.hp>0?"ALLY":"DOWN");
- rect(7,38,64,16,black);label(11,42,text,.83f,paper);
+ const char* name=roomPlayerLabel(second?0:1);
+ char text[32];
+ snprintf(text,sizeof text,"%s / %s",name,ally.hp>0?"ALLY":"DOWN");
+ rect(7,38,64,16,black);fitLabel(11,42,56,text,.83f,paper);
  rect(7,54,64,2,black);
  rect(7,54,64*std::clamp(ally.hp/maxHP,0.f,1.f),2,red);
  const glm::vec4 clip=vp*glm::vec4(ally.x,.58f,ally.z,1);
@@ -2796,8 +2800,10 @@ static void coopHud(const mat4& vp){
  vec2 at=vec2(uw,uh)*.5f+direction*scale,side(-direction.y,direction.x);
  tri(ui,vec3(at+direction*9.f,0),vec3(at-direction*9.f+side*7.f,0),vec3(at-direction*9.f-side*7.f,0),1,red);
  const vec2 badge=at-direction*18.f;
- rect(badge.x-9,badge.y-6,18,12,black);
- label(badge.x-6,badge.y-3,second?"P1":"P2",.84f,paper);
+ const float width=std::clamp(labelWidth(name,.84f)+6.f,18.f,68.f);
+ const float left=std::clamp(badge.x-width*.5f,3.f,uw-width-3.f);
+ rect(left,badge.y-6,width,12,black);
+ fitLabel(left+3,badge.y-3,width-6,name,.84f,paper);
 }
 static void hud(){
  spiderInFrame();
@@ -2955,8 +2961,8 @@ static void hud(){
    const auto& receipt=minorReceipts[seat];
    if(receipt.left<=0||receipt.upgrade==-1||receipt.upgrade>=UpgradeCount||(onlineMatch()&&onlineSeat!=seat))continue;
    const char* name=receipt.upgrade>=0?catalog[receipt.upgrade].title:"+1 MARK";
-   const char* prefix=coopActive?(seat?"P2 / ":"P1 / "):"";
-   snprintf(s,sizeof s,"%s%s",prefix,name);
+   if(coopActive)snprintf(s,sizeof s,"%s / %s",roomPlayerLabel(seat),name);
+   else snprintf(s,sizeof s,"%s",name);
    const float width=std::min(96.f,15.f+labelWidth(s,.72f));
    const float ease=accessibilityMode?1.f:smooth(0.f,.10f,minorHold-receipt.left);
    const float x=7.f,y=(bankNotice>0?65.f:coopActive?61.f:49.f)+row++*14.f-2*(1-ease);
@@ -3120,10 +3126,11 @@ static void render(){
   panel();
   if(coopChoiceScreen()){
    const bool waiting=networkCoop?!onlineRoyalReady():onlineMatch()&&onlineSeat!=coopDraftSeat;
-   const char* text=waiting?"WAITING FOR OTHER ROOK":screen==Screen::Promotion?
-    ((networkCoop?onlineSeat:coopDraftSeat)==0?"PLAYER 1 ROYAL RELIC":"PLAYER 2 ROYAL RELIC"):
-    (coopDraftSeat==0?"PLAYER 1 UPGRADE":"PLAYER 2 UPGRADE");
-   rect((uw-156)*.5f,6,156,15,black);label((uw-144)*.5f,10,text,.90f,paper);
+   char text[40];
+   const int seat=screen==Screen::Promotion&&networkCoop?onlineSeat:coopDraftSeat;
+   if(waiting)snprintf(text,sizeof text,"WAITING FOR %s",roomPlayerLabel(1-onlineSeat));
+   else snprintf(text,sizeof text,"%s / %s",roomPlayerLabel(seat),screen==Screen::Promotion?"ROYAL RELIC":"UPGRADE");
+   rect((uw-156)*.5f,6,156,15,black);fitLabel((uw-144)*.5f,10,144,text,.90f,paper);
    if(waiting)buttons.clear();
   }
  }

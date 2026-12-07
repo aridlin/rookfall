@@ -80,10 +80,15 @@ function pruneRooms(array &$rooms, int $now): void {
 }
 
 function replyRoom(array $room, int $code, int $seat): string {
-    return implode(' ', [
+    $reply = implode(' ', [
         $room['guest'] === '' ? 'W' : 'P', $code,
         $seat === 0 ? $room['host'] : $room['guest'], $room['mode'], $room['seed']
     ]);
+    $names = $room['names'] ?? ['', ''];
+    if ($names[0] !== '' || $names[1] !== '') {
+        $reply .= ' '.($names[0] ?: '-').' '.($names[1] ?: '-');
+    }
+    return $reply;
 }
 
 function validAction(array $parts): bool {
@@ -110,16 +115,22 @@ function relay(string $root, string $body): string {
     $operation = $head[1];
     $number = integer($head[2]);
     $now = time();
-    if ($operation === 'H') {
-        if (count($head) !== 3 || $lines || $number < 0 || $number > ($version===3?2:5)) reject(400);
+    $opening = in_array($operation, ['H','J'], true);
+    $name = '';
+    if ($opening) {
+        if ($lines || (count($head) !== 3 && !($version === PROTOCOL && count($head) === 4))) reject(400);
         rate($root, 'rooms', 16, 45);
+        $name = roomAccountName($root, $head[3] ?? '');
+    }
+    if ($operation === 'H') {
+        if ($number < 0 || $number > ($version===3?2:5)) reject(400);
         for ($attempt = 0; $attempt < 8; ++$attempt) {
             $code = random_int(100000, 999999);
-            $result = state(roomPath($root, $code), function (array &$rooms) use ($code, $number, $now, $version): string {
+            $result = state(roomPath($root, $code), function (array &$rooms) use ($code, $number, $now, $version, $name): string {
                 pruneRooms($rooms, $now);
                 if (isset($rooms[$code]) || count($rooms) >= 12) return '';
                 $room = ['protocol'=>$version,'mode'=>$number, 'seed'=>random_int(0,4294967295), 'host'=>token(24),
-                    'guest'=>'', 'created'=>$now, 'seen'=>[$now,$now], 'frames'=>[], 'inputs'=>[]];
+                    'guest'=>'', 'names'=>[$name,''], 'created'=>$now, 'seen'=>[$now,$now], 'frames'=>[], 'inputs'=>[]];
                 $rooms[$code] = $room;
                 return replyRoom($room, $code, 0);
             });
@@ -128,15 +139,15 @@ function relay(string $root, string $body): string {
         reject(503);
     }
     if ($number < 100000 || $number > 999999) reject(404);
-    if ($operation === 'J' && count($head) === 3 && !$lines) rate($root, 'rooms', 16, 45);
-    return state(roomPath($root, $number), function (array &$rooms) use ($operation, $head, $number, $lines, $now, $version): string {
+    return state(roomPath($root, $number), function (array &$rooms) use ($operation, $head, $number, $lines, $now, $version, $name): string {
         pruneRooms($rooms, $now);
         if (!isset($rooms[$number])) reject(404);
         $room =& $rooms[$number];
         if (($room['protocol'] ?? 3) !== $version) reject(412);
-        if ($operation === 'J' && count($head) === 3 && !$lines) {
+        if ($operation === 'J') {
             if ($room['guest'] !== '') reject(409);
             $room['guest'] = token(24);
+            $room['names'] = [$room['names'][0] ?? '', $name];
             $room['seen'] = [$now,$now];
             return replyRoom($room, $number, 1);
         }
@@ -225,12 +236,21 @@ function accountPath(string $root, string $name): string {
     return $root . '/account-' . hash('sha256', $name) . '.json';
 }
 
+function roomAccountName(string $root, string $key): string {
+    if (!preg_match('/\A(' . ACCOUNT_NAME . ')\.(' . ACCOUNT_SESSION . ')\z/', $key, $session)) return '';
+    $path = accountPath($root, $session[1]);
+    if (!is_file($path)) return '';
+    $digest = hash('sha256', $session[2]);
+    $valid = state($path, static fn(array &$account) => ($account['sessions'][$digest] ?? 0) > time(), true);
+    return $valid ? $session[1] : '';
+}
+
 function cloudAuthenticate(string $root, array $request): array {
     $register = $request['op'] === 'register';
     $name = $request['username'] ?? null;
     $pin = $request['pin'] ?? null;
     if (!is_string($name) || !preg_match('/\A' . ACCOUNT_NAME . '\z/', $name) ||
-        !is_string($pin) || !preg_match('/\A[0-9]{8,12}\z/', $pin)) reject(400);
+        !is_string($pin) || !preg_match('/\A[0-9]{4,12}\z/', $pin)) reject(400);
     rate($root, $register ? 'account-create' : 'account-login', $register ? 8 : 20, 600);
     if (!$register) {
         rate($root, 'account-name-' . substr(hash('sha256', $name), 0, 2), 8, 600, $name);

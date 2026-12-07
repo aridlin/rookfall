@@ -25,6 +25,7 @@ class Room:
     input_seq: int = 0
     host: str = field(default_factory=lambda: token_urlsafe(24))
     guest: str = ""
+    names: list[str] = field(default_factory=lambda: ["", ""])
     created: float = field(default_factory=monotonic)
     seen: list[float] = field(default_factory=lambda: [monotonic(), monotonic()])
     frames: deque = field(default_factory=lambda: deque(maxlen=150))
@@ -54,10 +55,11 @@ def valid_action(parts):
 
 def status(room, code, seat):
     token = room.host if seat == 0 else room.guest
-    return f"{'P' if room.guest else 'W'} {code} {token} {room.mode} {room.seed}"
+    reply = f"{'P' if room.guest else 'W'} {code} {token} {room.mode} {room.seed}"
+    return reply + " " + " ".join(name or "-" for name in room.names) if any(room.names) else reply
 
 
-def relay(body):
+def relay(body, account_name=None):
     lines = body.splitlines()
     if not lines or len(lines) > 85:
         raise RelayError(HTTPStatus.BAD_REQUEST)
@@ -68,17 +70,25 @@ def relay(body):
     version = int(version)
     number = int(key)
     now = monotonic()
+    opening = operation in ("H", "J")
+    name = ""
+    if opening:
+        if len(lines) != 1 or len(tail) > (1 if version == PROTOCOL else 0):
+            raise RelayError(HTTPStatus.BAD_REQUEST)
+        if tail and account_name is not None:
+            name = account_name(tail[0])
     with LOCK:
         for code, room in list(ROOMS.items()):
             if (room.guest and now - min(room.seen) > 18) or (not room.guest and now - room.created > 180):
                 del ROOMS[code]
-        if operation == "H" and not tail:
+        if operation == "H":
             if not 0 <= number <= (2 if version==3 else 5) or len(ROOMS) >= 300:
                 raise RelayError(HTTPStatus.SERVICE_UNAVAILABLE)
             code = 100000 + randbelow(900000)
             while code in ROOMS:
                 code = 100000 + randbelow(900000)
             room = Room(number, randbits(32), version)
+            room.names[0] = name
             ROOMS[code] = room
             return status(room, code, 0)
         room = ROOMS.get(number)
@@ -86,10 +96,11 @@ def relay(body):
             raise RelayError(HTTPStatus.NOT_FOUND)
         if room.protocol != version:
             raise RelayError(HTTPStatus.PRECONDITION_FAILED)
-        if operation == "J" and not tail:
+        if operation == "J":
             if room.guest:
                 raise RelayError(HTTPStatus.CONFLICT)
             room.guest = token_urlsafe(24)
+            room.names[1] = name
             room.seen = [now, now]
             return status(room, number, 1)
         if not tail or tail[0] not in (room.host, room.guest) or not tail[0]:

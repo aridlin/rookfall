@@ -148,6 +148,10 @@
 
   globalThis.rookCloud = {
     action,
+    roomAccount() {
+      const token = linked()?.token;
+      return typeof token === "string" && /^[a-z0-9_]{3,20}\.[A-Za-z0-9_-]{43}$/.test(token) ? token : "";
+    },
     changed() {
       if (!linked()) return;
       dirty = true;

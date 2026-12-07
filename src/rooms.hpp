@@ -11,6 +11,21 @@ static bool applyingOnlineFrame=false,enteringCode=false;
 static int joinCode=0,joinDigits=0,onlineOldStarter=0,onlineOldDifficulty=0;
 static bool onlineOldSpool=false,onlineDumbassMode=false;
 
+static std::array<std::string,2> roomNames;
+static std::string roomDisplayName(const std::string& name){
+ if(name.size()<3||name.size()>20)return {};
+ std::string display;
+ for(char ch:name){
+  if(ch>='a'&&ch<='z')display+=char(ch-'a'+'A');
+  else if((ch>='0'&&ch<='9')||ch=='_')display+=ch;
+  else return {};
+ }
+ return display;
+}
+static const char* roomPlayerLabel(int seat){
+ return onlineSeat>=0&&!roomNames[seat].empty()?roomNames[seat].c_str():seat==0?"P1":"P2";
+}
+
 extern "C" void createRoom(int mode);
 extern "C" void joinRoom(int code);
 extern "C" void closeRoom();

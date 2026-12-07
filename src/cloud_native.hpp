@@ -6,7 +6,7 @@
 
 struct NativeRoom {
  int seat=-1,code=0,sequence=0;
- std::string token;
+ std::string token,legacyOpen;
  std::vector<RoomAction> events;
  std::vector<std::array<int,3>> inputBuffer;
  int inputSequence=0;
@@ -18,6 +18,8 @@ struct NativeRoom {
  bool started=false,closing=false;
 };
 static NativeRoom nativeRoom;
+static std::string cloudKey,cloudOrigin=rookfallServiceRoot;
+static bool validCloudSession(const std::string& key);
 static std::chrono::steady_clock::time_point serviceTime(){return std::chrono::steady_clock::now();}
 
 static void flushGuestInput(){
@@ -35,8 +37,11 @@ static void flushGuestInput(){
 static void openNativeRoom(int seat,int number){
  auto& room=nativeRoom;
  if(room.request.valid()||room.inputRequest.valid()){roomStateChanged(RoomFailed,0);return;}
- room={};room.seat=seat;
- room.request=sendService("room-relay",std::string(seat==0?"10 H ":"10 J ")+std::to_string(number));
+ room={};room.seat=seat;roomNames={};
+ const std::string command=std::string(seat==0?"10 H ":"10 J ")+std::to_string(number);
+ const bool signedIn=cloudEndpoint()==cloudOrigin&&cloudKey.find('.')!=std::string::npos&&validCloudSession(cloudKey);
+ if(signedIn)room.legacyOpen=command;
+ room.request=sendService("room-relay",signedIn?command+" "+cloudKey:command);
 }
 extern "C" void createRoom(int mode){openNativeRoom(0,mode);}
 extern "C" void joinRoom(int code){openNativeRoom(1,code);}
@@ -68,10 +73,15 @@ static bool nativeRoomReply(const ServiceReply& reply){
  if(!(packet>>state>>room.code>>room.token>>mode>>seed)||(state!='P'&&state!='W')||
     room.token.size()!=32||room.code<100000||room.code>999999||mode<0||mode>5)return false;
  if(room.closing)return true;
- if(state=='W'){roomStateChanged(RoomWaiting,room.code);return true;}
- if(!room.started){room.started=true;startRoomGame(room.seat,mode,seed);}
  std::string line;
  std::getline(packet,line);
+ std::istringstream labels(line);
+ std::string hostName,guestName;
+ labels>>hostName>>guestName;
+ std::array<std::string,2> names={roomDisplayName(hostName),roomDisplayName(guestName)};
+ if(roomNames!=names){roomNames=std::move(names);renderRequested=true;}
+ if(state=='W'){roomStateChanged(RoomWaiting,room.code);return true;}
+ if(!room.started){room.started=true;startRoomGame(room.seat,mode,seed);}
  while(std::getline(packet,line)){
   std::istringstream data(line);
   char tag=0;int a=0,b=0,c=0,d=0;
@@ -103,6 +113,11 @@ static void pumpNativeRoom(float elapsed){
  flushGuestInput();
  if(serviceReady(room.request)){
   auto reply=room.request.get();
+  if(reply.status==400&&!room.legacyOpen.empty()&&!room.closing){
+   room.request=sendService("room-relay",std::move(room.legacyOpen));
+   room.legacyOpen.clear();return;
+  }
+  room.legacyOpen.clear();
   if(!nativeRoomReply(reply)&&!room.closing){
    roomStateChanged(reply.status==412?RoomVersion:room.started?RoomEnded:reply.status==404||reply.status==409?RoomMissing:RoomFailed,0);
    room.closing=true;
@@ -187,7 +202,7 @@ static std::string nativeSnapshot(){
  for(size_t i=0;i<std::size(fields);++i){if(i)data+=' ';data+=std::to_string(fields[i]);}
  return data;
 }
-static std::string cloudKey;
+static std::string cloudAuthOrigin;
 static int cloudRevision=0,cloudJob=0;
 static bool cloudNeedsRestore=false,cloudDirty=false,suppressCloudTrack=false;
 static std::future<ServiceReply> cloudRequest;
@@ -206,7 +221,7 @@ static bool saveCloudLink(){
  std::error_code code;
  std::filesystem::create_directories(file.parent_path(),code);
  if(cloudKey.empty()){std::filesystem::remove(file,code);return !code;}
- std::string text=cloudKey+" "+std::to_string(cloudRevision)+" "+std::to_string(int(cloudNeedsRestore))+"\n";
+ std::string text=cloudKey+" "+std::to_string(cloudRevision)+" "+std::to_string(int(cloudNeedsRestore))+" "+cloudOrigin+"\n";
  if(!writeSlotAt(file,readSlotAt(file),Bytes(text.begin(),text.end())))return false;
 #ifndef _WIN32
  std::filesystem::permissions(file,std::filesystem::perms::owner_read|std::filesystem::perms::owner_write,code);
@@ -215,7 +230,9 @@ static bool saveCloudLink(){
 }
 static void loadCloudLink(){
  std::ifstream in(cloudFile("cloud-link"));
+ cloudOrigin=rookfallServiceRoot;
  if(!(in>>cloudKey>>cloudRevision>>cloudNeedsRestore)||!validCloudSession(cloudKey)){cloudKey.clear();cloudRevision=0;cloudNeedsRestore=false;}
+ else {std::string origin;if(in>>origin)cloudOrigin=std::move(origin);}
 }
 static bool applyNativeSnapshot(const std::string& snapshot){
  std::istringstream lines(snapshot);
@@ -259,6 +276,7 @@ extern "C" void cloudAction(int action){
    if(validRecoveryKey(cloudKey))body+=" "+cloudKey;
    else if(!readSlot().empty())body+="\n"+nativeSnapshot();
   }
+  cloudAuthOrigin=cloudEndpoint();
   cloudSend(action,std::move(body));
  }else if(action==4){
   if(cloudKey.empty())return;
@@ -306,7 +324,7 @@ static void pumpNativeServices(float dt){
    if(!(data>>key>>revision>>restore)||revision<0||!validCloudSession(key)||validRecoveryKey(key)){
     showCloudStatus(7);return;
    }
-   cloudKey=std::move(key);cloudNeedsRestore=restore;cloudDirty=false;
+   cloudKey=std::move(key);cloudOrigin=cloudAuthOrigin;cloudNeedsRestore=restore;cloudDirty=false;
   }else if(!(data>>revision)||revision<0){showCloudStatus(7);return;}
   if(cloudJob==5){
    if(revision==0){showCloudStatus(13);return;}

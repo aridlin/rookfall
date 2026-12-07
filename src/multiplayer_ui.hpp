@@ -117,7 +117,7 @@ static void duelScreen(){
  for(int side=0;side<2;++side){
   const auto& player=duel.players[side];const auto& role=duelRoles[player.role];
   float at=side?uw-bar-edge:edge;
-  snprintf(line,sizeof line,"P%d / %s",side+1,role.name);
+  snprintf(line,sizeof line,"%s / %s",roomPlayerLabel(side),role.name);
   fitLabel(at,7,bar,line,1.02f,side?red:black);
   if(!duel.running)fitLabel(at,20,bar,player.ready?"READY":role.attack,.79f,black);
   else{
@@ -140,10 +140,10 @@ static void duelScreen(){
   fitLabel(edge+4,uh-22,w-8,onlineMatch()?"E: PIECE / SPACE: READY":"P1   E: PIECE / SPACE: READY     P2   L: PIECE / R SHIFT: READY",.83f,black);
  }
  if(duel.winner>=0||duel.between>0){
-  if(duel.winner>=0)snprintf(line,sizeof line,"P%d WINS",duel.winner+1);
+  if(duel.winner>=0)snprintf(line,sizeof line,"%s WINS",roomPlayerLabel(duel.winner));
   else snprintf(line,sizeof line,"NEXT ROUND");
-  float width=labelWidth(line,1.7f)+25;
-  rect((uw-width)/2,uh*.49f-9,width,28,black);label((uw-width)/2+12,uh*.49f,line,1.7f,paper);
+  float width=std::min(uw-16.f,labelWidth(line,1.7f)+25);
+  rect((uw-width)/2,uh*.49f-9,width,28,black);fitLabel((uw-width)/2+12,uh*.49f,width-24,line,1.7f,paper);
  }
  button(0,uw-64,uh-28,54,"LEAVE");
  if(duel.winner>=0)button(1,(uw-74)*.5f,uh*.49f+25,74,"REMATCH",true);
@@ -225,7 +225,7 @@ static void checkerLaneScreen(int side,float x,float y,float tile){
  const float w=boardWidth*tile,h=boardHeight*tile;
  const int playerInk=side?red:black;
  char line[100];
- snprintf(line,sizeof line,"P%d / %d LIVES    %d M    +%d",side+1,lane.lives,lane.cash,lane.income);
+ snprintf(line,sizeof line,"%s / %d LIVES    %d M    +%d",roomPlayerLabel(side),lane.lives,lane.cash,lane.income);
  fitLabel(x,y-14,w,line,1.06f,playerInk);
  checkerBoardStage(side,x,y,w,h);
  matchFrame(x-1,y-1,w+2,h+2,black);
@@ -258,10 +258,10 @@ static void checkerScreen(){
   fitLabel(left,stacked?29:top+cell*boardHeight+64,boardW,line,.83f,black);
  }else{
   int winner=checkerBattle.winner;
-  if(winner==2)snprintf(line,sizeof line,"DRAW");else snprintf(line,sizeof line,"P%d WINS",winner+1);
+  if(winner==2)snprintf(line,sizeof line,"DRAW");else snprintf(line,sizeof line,"%s WINS",roomPlayerLabel(winner));
   float w=std::min(164.f,uw-30),x=(uw-w)/2,y=(uh-70)/2;
   rect(x,y,w,70,black);rect(x+1,y+1,w-2,68,paper);
-  label(x+12,y+11,line,1.48f,red);
+  fitLabel(x+12,y+11,w-24,line,1.48f,red);
   buttons.erase(std::remove_if(buttons.begin(),buttons.end(),[](const auto& item){return item.id!=0;}),buttons.end());
   button(1,x+10,y+35,w-20,"REMATCH",true);
  }
