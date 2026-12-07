@@ -23,6 +23,17 @@ static void drawEnemyDoors(std::vector<Vertex>& mesh,const ViewVolume& view){
     plate(-.095f,.316f+lift,.19f,.04f,.046f,6);
    }
   }
+  if(door.queued){
+   // The rolling shutter throws two inward arrows on the threshold. They
+   // fill as it rises, pointing across the actual spawn lane.
+   const float reach=accessibilityMode?.5f:.22f+.45f*door.opening;
+   for(float row:{.12f,.46f}){
+    vec3 at=center+forward*row+vec3(0,.035f,0);
+    vec3 tip=at+forward*reach;
+    quad(mesh,at-side*.26f,at-side*.18f,tip+forward*.07f,tip,1,6);
+    quad(mesh,at+side*.26f,at+side*.18f,tip+forward*.07f,tip,1,6);
+   }
+  }
   plate(-.53f,1.955f,1.06f,.18f,.035f,7);
   plate(-.13f,2.005f,.26f,.061f,.049f,door.queued||door.opening>0?6:5);
  }

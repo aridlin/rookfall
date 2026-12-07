@@ -17,25 +17,32 @@ struct UpgradeFitHistory {
   return std::clamp(std::max(damage-healed*.67f,runRate)/4.f,0.f,1.f);
  }
 };
-static UpgradeFitHistory upgradeFit;
+static UpgradeFitHistory upgradeFit,guestUpgradeFit;
 
 static int brassRating(int id){
  const float missing=std::clamp(1.f-g.hp/std::max(1,court.maxHP()),0.f,1.f);
  if(id==Recovery){
   if(g.hp<=1.f||missing>=.72f)return 4;
-  return missing>=.44f?3:2;
+  return missing>=.44f?3:missing>0?2:1;
  }
- const float pressure=upgradeFit.pressure(),combat=upgradeFit.combatGap();
+ const auto& history=guestFighterActive?guestUpgradeFit:upgradeFit;
+ const float pressure=history.pressure(),combat=history.combatGap();
  const float danger=std::clamp(.65f*pressure+.70f*missing,0.f,1.f);
- const int slots=std::count_if(std::begin(weaponUpgradeIds),std::end(weaponUpgradeIds),
-   [](int weapon){return rankOf(weapon)>0;});
+ const int slots=equippedWeaponCount();
  const int highest=std::max({rankOf(Hammer),rankOf(Chair),rankOf(Cards),rankOf(SteelSpool),rankOf(RivetGun),rankOf(ArcLance),rankOf(Bomb)});
  float score=2.f;
  switch(id){
  case PatchKit:score=1.35f+2.9f*danger;break;
  case Plating:case Grounding:score=1.6f+2.7f*danger;break;
  case Boots:case QuickCastle:score=2.05f+1.65f*danger;break;
- case CrownBreaker:score=(court.summoned?3.5f:1.9f)+.70f*combat;break;
+ case CrownBreaker:score=court.summoned&&!court.defeated?3.7f:2.6f+.7f*danger;break;
+ case Counterplay:score=2.2f+.4f*std::min(3u,castleChecks)+.65f*guardEquipped()+.5f*(ranks[Bomb]>0);break;
+ case GrandArsenal:score=3.f+.9f*combat;break;
+ case Counterweight:case PileDriver:
+  score=2.5f+.9f*(ranks[BoredBarrel]||ranks[ArcBridge]||ranks[StraightFlush])+.65f*combat;break;
+ case BoredBarrel:case ArcBridge:case StraightFlush:
+  score=2.6f+.9f*(ranks[Counterweight]||ranks[BellowsBomb]||ranks[ShortReel])+.7f*combat;break;
+ case WideSweep:case BellowsBomb:score=2.45f+.8f*danger+.75f*combat;break;
  case FieldCoil:score=kikoActive()?1.f:2.4f-.8f*danger+(g.level<=3?.35f:0.f);break;
  case MintDies:score=1.f;break;
  case Spring:score=1.8f+.43f*slots+1.15f*combat;break;

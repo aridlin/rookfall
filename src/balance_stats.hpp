@@ -34,18 +34,21 @@ static void (*flush)(const char*)=nullptr;
 static int millis(double seconds){
  return int(std::min(2147483647.,std::max(0.,seconds*1000.+.5)));
 }
+static void add(int& total,int count){
+ total=int(std::min<int64_t>(INT32_MAX,int64_t(total)+count));
+}
 static void hit(int source,int kind,int amount,int health){
  if(!recording)return;
  const int effective=std::min(amount,health);
- floor.damage[source]+=effective;
- if(kind==4)floor.bossDamage[source]+=effective;
+ add(floor.damage[source],effective);
+ if(kind==4)add(floor.bossDamage[source],effective);
  if(amount>=health){
   ++floor.kills[source];++floor.enemies[kind];
  }
 }
-static void gainedXp(int amount){if(recording)floor.xp+=amount;}
-static void heal(float& hp,float next){if(recording)floor.healed+=std::max(0,int(next-hp));hp=next;}
-static void received(int source,int amount){if(recording)floor.received[source]+=amount;}
+static void gainedXp(int amount){if(recording)add(floor.xp,amount);}
+static void heal(float& hp,float next){if(recording)add(floor.healed,std::max(0,int(next-hp)));hp=next;}
+static void received(int source,int amount){if(recording)add(floor.received[source],amount);}
 }
 static void balanceLevel(int achieved,int upgrade){
  if(!balance::active)return;

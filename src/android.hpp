@@ -131,6 +131,7 @@ static bool attachWindow(){
  initGame();eglSwapInterval(display,1);return true;
 }
 static void mobilePause(){
+ balance::focus(false);
  fingerId=-1;cancelSandboxChord();if(onlineMatch())roomFocusLost();else{clearInput();pauseRun();}refreshSoundtrack(false);checkpoint();suspendAudio();
 }
 static float systemBottom(){
@@ -156,7 +157,7 @@ static void command(android_app*,int32_t cmd){
  switch(cmd){
  case APP_CMD_INIT_WINDOW:
   if(activity->window&&!attachWindow()){__android_log_print(ANDROID_LOG_ERROR,"Rookfall","EGL initialization failed: %x",eglGetError());releaseWindow();ANativeActivity_finish(activity->activity);}break;
- case APP_CMD_GAINED_FOCUS:focusedActivity=renderRequested=true;bottomInsetPx=systemBottom();loadLineMusic(mobilePath(lineMusicFile));refreshSoundtrack();break;
+ case APP_CMD_GAINED_FOCUS:balance::focus(true);focusedActivity=renderRequested=true;bottomInsetPx=systemBottom();loadLineMusic(mobilePath(lineMusicFile));refreshSoundtrack();break;
  case APP_CMD_CONTENT_RECT_CHANGED:renderRequested=true;bottomInsetPx=systemBottom();break;
  case APP_CMD_LOST_FOCUS:case APP_CMD_PAUSE:focusedActivity=false;mobilePause();break;
  case APP_CMD_TERM_WINDOW:mobilePause();releaseWindow();break;
@@ -164,7 +165,8 @@ static void command(android_app*,int32_t cmd){
  }
 }
 static int androidPadIds[]={-1,-1};
-static unsigned androidPadKeys[2]{},androidPadAxes[2]{};
+static unsigned androidPadKeys[2]{},androidPadHats[2]{};
+static vec2 androidPadSticks[2]{};
 static int androidPadSlot(int id){
  for(int i=0;i<2;++i)if(androidPadIds[i]==id)return i;
  for(int i=0;i<2;++i)if(androidPadIds[i]<0){androidPadIds[i]=id;return i;}
@@ -179,7 +181,8 @@ static int32_t androidInput(android_app*,AInputEvent* e){
   if(AInputEvent_getType(e)==AINPUT_EVENT_TYPE_MOTION){
    float x=AMotionEvent_getAxisValue(e,AMOTION_EVENT_AXIS_X,0),y=AMotionEvent_getAxisValue(e,AMOTION_EVENT_AXIS_Y,0);
    float hatX=AMotionEvent_getAxisValue(e,AMOTION_EVENT_AXIS_HAT_X,0),hatY=AMotionEvent_getAxisValue(e,AMOTION_EVENT_AXIS_HAT_Y,0);
-   androidPadAxes[slot]=(x<-.53f||hatX<-.5f?1u:0)|(x>.53f||hatX>.5f?2u:0)|(y<-.53f||hatY<-.5f?4u:0)|(y>.53f||hatY>.5f?8u:0);
+   androidPadSticks[slot]={x,y};
+   androidPadHats[slot]=(hatX<-.5f?1u:0)|(hatX>.5f?2u:0)|(hatY<-.5f?4u:0)|(hatY>.5f?8u:0);
   }else if(AInputEvent_getType(e)==AINPUT_EVENT_TYPE_KEY){
    constexpr int actions[]={AKEYCODE_DPAD_LEFT,AKEYCODE_DPAD_RIGHT,AKEYCODE_DPAD_UP,AKEYCODE_DPAD_DOWN,
     AKEYCODE_BUTTON_A,AKEYCODE_BUTTON_B,AKEYCODE_BUTTON_X,AKEYCODE_BUTTON_Y,AKEYCODE_BUTTON_START};
@@ -189,7 +192,7 @@ static int32_t androidInput(android_app*,AInputEvent* e){
    if(AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN)androidPadKeys[slot]|=bit;
    else androidPadKeys[slot]&=~bit;
   }
-  updatePad(slot,androidPadAxes[slot]|androidPadKeys[slot],localPadInput);
+  updatePad(slot,androidPadHats[slot]|androidPadKeys[slot],androidPadSticks[slot],localPadInput);
   return 1;
  }
  if(AInputEvent_getType(e)==AINPUT_EVENT_TYPE_KEY&&AKeyEvent_getKeyCode(e)==AKEYCODE_BACK){
@@ -235,7 +238,7 @@ void android_main(android_app* app){
   if(prefs>>dark)darkMode=dark!=0;
   if(prefs>>rook>>weaponLook)loadCosmetics(rook,weaponLook);
   if(prefs>>mouse)mouseLook=mouse!=0;}
- loadSlot();loadCloudLink();
+ loadSlot();balance::consent=readBalanceConsent();loadCloudLink();
  using Clock=std::chrono::steady_clock;auto last=Clock::now();
  int wait=0;
  while(!app->destroyRequested){
@@ -256,6 +259,7 @@ void android_main(android_app* app){
   if(audioWait>=0&&(wait<0||audioWait<wait))wait=audioWait;
   if(presented&&!eglSwapBuffers(display,surface)){mobilePause();releaseWindow();}
  }
+ balance::close(coopActive?"leave":"suspend");balance::pump();
  mobilePause();releaseWindow();
  musicStream.reset();
  for(int i=1;i<=shopTrack;i++){

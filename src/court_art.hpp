@@ -116,8 +116,13 @@ static void royalBoard(Mesh& m){
   auto mark=[&](float a,float b,float w,float d,float height,int ink,float tone){
    quad(m,{a,height,b},{a+w,height,b},{a+w,height,b+d},{a,height,b+d},tone,ink);
   };
-  if(court.strike>0)mark(x-h,z-h,2*h,2*h,.025,royalRush()?10:6,royalRush()?.36f:1.f);
-  else{
+  if(court.strike>0){
+   if(accessibilityMode){
+    // Retain every dangerous square with a stable hatched fill and dark bars.
+    mark(x-h,z-h,2*h,2*h,.025f,10,.34f);
+    for(float lane:{-.52f,0.f,.52f})mark(x+h*lane-.034f,z-h,.068f,2*h,.032f,7,1);
+   }else mark(x-h,z-h,2*h,2*h,.025,royalRush()?10:6,royalRush()?.36f:1.f);
+  }else{
    mark(x-h,z-h,2*h,2*h,.021,10,.12);
    for(float sign:{-1.f,1.f}){
     mark(x-h,z+sign*(h-.025f)-.025f,2*h,.05f,.029,6,1);

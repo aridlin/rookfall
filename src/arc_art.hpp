@@ -29,12 +29,21 @@ static void arcRibbon(Mesh& mesh,vec3 start,vec3 end,vec3 eye,float age,float wi
  vec3 tangent=end-start;
  if(glm::dot(tangent,tangent)<.035f)return;
  vec3 side=glm::normalize(glm::cross(tangent,eye-start)+vec3(.0001f));
+ const float phase=accessibilityMode?0.f:std::fmod(age,arcPulseInterval)/arcPulseInterval;
+ const float envelope=accessibilityMode?1.f:1.f+.70f*(1.f-phase)*(1.f-phase);
+ const auto& segments=unitCircle(8);
  vec3 previous=start;
- for(int i=1;i<=5;++i){
-  float t=i/5.f;
-  vec3 next=glm::mix(start,end,t)+side*(sinf(i*2.7f+age*95.f)*.095f*sinf(t*Pi));
-  vec3 edge=side*width;
+ for(int i=1;i<=8;++i){
+  float t=i/8.f;
+  const float bend=i==8?0.f:(i%2?1.f:-1.f)*(.065f+.064f*segments[i].y*segments[i].y);
+  const float vibration=accessibilityMode?0.f:.045f*sinf(i*2.7f+age*24.f);
+  vec3 next=glm::mix(start,end,t)+side*(bend+(i==8?0:vibration));
+  vec3 edge=side*(width*envelope);
   quad(mesh,previous-edge,previous+edge,next+edge,next-edge,1,6);
+  if(i==int(phase*8)+1){
+   const vec3 tip=(previous+next)*.5f;
+   quad(mesh,previous,tip+edge*2.45f,next,tip-edge*2.45f,1,7);
+  }
   previous=next;
  }
 }

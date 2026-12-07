@@ -149,6 +149,27 @@ EM_JS(int,slotWrite,(const unsigned char* src,int n),{
 });
 static Bytes readSlot(){int n=slotLength();if(n<=0||n>int(saveLimit))return {};Bytes b(n);slotRead(b.data(),n);return b;}
 static bool writeSlot(const Bytes&,const Bytes& b){return slotWrite(b.data(),b.size());}
+EM_JS(int,webReadBalance,(),{try{return localStorage.getItem('rookfall.balance.v1')==='1';}catch(e){return 0;}});
+EM_JS(int,webSaveBalance,(int enabled),{
+ try{if(enabled)localStorage.setItem('rookfall.balance.v1','1');else localStorage.removeItem('rookfall.balance.v1');return 1;}catch(e){return 0;}
+});
+static bool readBalanceConsent(){return webReadBalance()!=0;}
+static bool storeBalanceConsent(bool enabled){return webSaveBalance(enabled)!=0;}
+EM_JS(void,webBalanceNonce,(uint32_t* words),{try{crypto.getRandomValues(HEAPU32.subarray(words>>2,(words>>2)+4));}catch(e){}});
+static void balanceNonce(uint32_t* words){webBalanceNonce(words);}
+EM_JS(void,webBalancePost,(const char* payload),{
+ const request=new AbortController();Module.balanceRequest=request;Module.balanceStatus=-1;
+ const timer=setTimeout(()=>request.abort(),6000);
+ fetch(new URL("telemetry-v1",location.href),{method:"POST",body:UTF8ToString(payload),credentials:"omit",
+  referrerPolicy:"no-referrer",redirect:"error",cache:"no-store",keepalive:true,signal:request.signal})
+ .then(response=>{Module.balanceStatus=response.status;},()=>{Module.balanceStatus=0;})
+ .finally(()=>{clearTimeout(timer);});
+});
+EM_JS(int,webBalancePoll,(),{return Module.balanceStatus;});
+EM_JS(void,webBalanceCancel,(),{Module.balanceRequest?.abort();});
+static bool sendBalanceBatch(const std::string& payload){webBalancePost(payload.c_str());return true;}
+static int pollBalancePost(){return webBalancePoll();}
+static void cancelBalancePost(){webBalanceCancel();}
 EM_JS(unsigned,runSeed,(),{return crypto.getRandomValues(new Uint32Array(1))[0];});
 static bool webContextLost=false;
 static EMSCRIPTEN_WEBGL_CONTEXT_HANDLE webContext;
@@ -184,11 +205,26 @@ EMSCRIPTEN_KEEPALIVE int gameRoomDigit(int value){
  return true;
 }
 EMSCRIPTEN_KEEPALIVE void gameKey(int k,int down,int repeat){if(!webContextLost)platformGameKey(k,down,repeat);}
-EMSCRIPTEN_KEEPALIVE void gamePad(int slot,int mask){updatePad(slot,unsigned(mask),gameKey);}
+EMSCRIPTEN_KEEPALIVE void gamePad(int slot,int mask,float x,float y){updatePad(slot,unsigned(mask),{x,y},gameKey);}
 EMSCRIPTEN_KEEPALIVE void gamePointer(int event,float x,float y,int finger){if(!webContextLost)platformPointer(event,x,y,finger);}
 EMSCRIPTEN_KEEPALIVE void gameResize(double width,double height){webWidth=width;webHeight=height;}
-EMSCRIPTEN_KEEPALIVE void gameWake(){renderRequested=true;refreshSoundtrack();}
+EMSCRIPTEN_KEEPALIVE void gameWake(){balance::focus(true);renderRequested=true;refreshSoundtrack();}
+static bool resumeBalanceOnPageShow=false;
+EMSCRIPTEN_KEEPALIVE void gameConsentChanged(){
+ balance::applyConsent(readBalanceConsent());renderRequested=true;
+}
+EMSCRIPTEN_KEEPALIVE void gamePageExit(){
+ resumeBalanceOnPageShow=balance::active;
+ balance::close(coopActive?"leave":"suspend");balance::pump();
+}
+EMSCRIPTEN_KEEPALIVE void gamePageReturn(){
+ if(resumeBalanceOnPageShow&&!balance::active&&(screen==Screen::Play||screen==Screen::Paused||draftScreen()||screen==Screen::Puzzle)){
+  balance::startRun(true,runWon);balance::transition(screen);
+ }
+ resumeBalanceOnPageShow=false;
+}
 EMSCRIPTEN_KEEPALIVE void gameBlur(){
+ balance::focus(false);
  cancelSandboxChord();
  if(onlineMatch())roomFocusLost();
  else{clearInput();pauseRun();}
@@ -278,6 +314,9 @@ EM_JS(void,bindInput,(),{
  }
  c.addEventListener('pointerleave',e=>{if(p===null&&e.pointerType==='mouse')_gamePointer(1,-1,-1,0);});
  c.addEventListener('webglcontextlost',()=>{p=null;touchPointers.clear();});
+ window.addEventListener('storage',e=>{if(e.key==='rookfall.balance.v1'||e.key===null)_gameConsentChanged();});
+ window.addEventListener('pagehide',()=>_gamePageExit());
+ window.addEventListener('pageshow',e=>{if(e.persisted)_gamePageReturn();});
  window.addEventListener('focus',()=>_gameWake());
  window.addEventListener('blur',()=>{p=null;touchPointers.clear();_gameBlur();});document.addEventListener('visibilitychange',()=>{if(document.hidden){p=null;touchPointers.clear();_gameBlur();}else _gameWake();});
  const runtime=document.querySelector('script[src$="/rook-runtime.js"]')?.getAttribute("src");
@@ -314,11 +353,11 @@ EM_JS(void,pollBrowserPads,(),{
   const pad=pads.find(pad=>pad.index===slots[slot]);
   const down=index=>Boolean(pad?.buttons[index]?.pressed);
   const x=pad?.axes[0]||0,y=pad?.axes[1]||0;
-  const buttons=[x<-.53||down(14),x>.53||down(15),y<-.53||down(12),y>.53||down(13),
+  const buttons=[down(14),down(15),down(12),down(13),
    down(0),down(1),down(2),down(3),down(9)];
   let mask=0;
   buttons.forEach((state,index)=>{if(state)mask|=1<<index;});
-  _gamePad(slot,mask);
+  _gamePad(slot,mask,x,y);
  }
 });
 static bool frameWeb(double now,void*){
@@ -340,7 +379,7 @@ int main(){
  emscripten_set_webglcontextlost_callback("#canvas",nullptr,false,loseWebContext);
  emscripten_set_webglcontextrestored_callback("#canvas",nullptr,false,restoreWebContext);
  accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;soundtrack=loadSoundtrack(readPref(5));loadAccessibilityFlags(readPref(6));learnedCues=unsigned(readPref(7))&lessonMask;darkMode=readPref(8)!=0;loadCosmetics(readPref(9),unsigned(readPref(10)));mouseLook=readPref(11)!=0;int di=readPref(3);if(di>=1&&di<=6)ditherIndex=di-1;
- touch=EM_ASM_INT({return navigator.maxTouchPoints>0;});initGame();loadSlot();bindInput();webLineMusic(0,lineMusicLimit);fw=0;
+ touch=EM_ASM_INT({return navigator.maxTouchPoints>0;});initGame();loadSlot();balance::excludedSession=EM_ASM_INT({return Number(globalThis.rookfallCapture===true);});balance::consent=readBalanceConsent();bindInput();webLineMusic(0,lineMusicLimit);fw=0;
  emscripten_request_animation_frame_loop(frameWeb,nullptr);return 0;
 }
 #elif defined(__ANDROID__)
@@ -606,7 +645,7 @@ int main(int argc,char** argv){
  if(!loadGL()){SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Rookfall","OpenGL 3.3 is required.",win);return 1;}
 #endif
  setWindowIcon(win);
- initGame();loadSlot();loadCloudLink();loadLineMusic(lineMusicPath());touch=SDL_GetNumTouchDevices()>0;
+ initGame();loadSlot();balance::excludedSession=frameLog!=nullptr;balance::consent=readBalanceConsent();loadCloudLink();loadLineMusic(lineMusicPath());touch=SDL_GetNumTouchDevices()>0;
  const double frequency=SDL_GetPerformanceFrequency();
  auto presentInterval=[&]{
   SDL_DisplayMode mode{};
@@ -652,8 +691,8 @@ int main(int argc,char** argv){
     renderRequested=true;
     if(e.window.event==SDL_WINDOWEVENT_DISPLAY_CHANGED)interval=presentInterval();
     if(e.window.event==SDL_WINDOWEVENT_LEAVE)mouseAim={};
-    if(e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){fingers.clear();hasPrimaryFinger=false;cancelSandboxChord();if(onlineMatch())roomFocusLost();else{clearInput();pauseRun();}refreshSoundtrack(false);}
-    if(e.window.event==SDL_WINDOWEVENT_FOCUS_GAINED){loadLineMusic(lineMusicPath());refreshSoundtrack();}
+    if(e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){balance::focus(false);fingers.clear();hasPrimaryFinger=false;cancelSandboxChord();if(onlineMatch())roomFocusLost();else{clearInput();pauseRun();}refreshSoundtrack(false);}
+    if(e.window.event==SDL_WINDOWEVENT_FOCUS_GAINED){balance::focus(true);loadLineMusic(lineMusicPath());refreshSoundtrack();}
    }
    if(e.type==SDL_KEYDOWN||e.type==SDL_KEYUP){
     int sym=e.key.keysym.sym,k=-1;
@@ -725,13 +764,13 @@ int main(int argc,char** argv){
    auto held=[&](SDL_GameControllerButton button){return pad&&SDL_GameControllerGetButton(pad,button);};
    int dx=pad?SDL_GameControllerGetAxis(pad,SDL_CONTROLLER_AXIS_LEFTX):0;
    int dy=pad?SDL_GameControllerGetAxis(pad,SDL_CONTROLLER_AXIS_LEFTY):0;
-   bool buttons[]={dx<-17000||held(SDL_CONTROLLER_BUTTON_DPAD_LEFT),dx>17000||held(SDL_CONTROLLER_BUTTON_DPAD_RIGHT),
-    dy<-17000||held(SDL_CONTROLLER_BUTTON_DPAD_UP),dy>17000||held(SDL_CONTROLLER_BUTTON_DPAD_DOWN),
+   bool buttons[]={held(SDL_CONTROLLER_BUTTON_DPAD_LEFT),held(SDL_CONTROLLER_BUTTON_DPAD_RIGHT),
+    held(SDL_CONTROLLER_BUTTON_DPAD_UP),held(SDL_CONTROLLER_BUTTON_DPAD_DOWN),
     held(SDL_CONTROLLER_BUTTON_A),held(SDL_CONTROLLER_BUTTON_B),held(SDL_CONTROLLER_BUTTON_X),
     held(SDL_CONTROLLER_BUTTON_Y),held(SDL_CONTROLLER_BUTTON_START)};
    unsigned mask=0;
    for(int bit=0;bit<padButtons;++bit)if(buttons[bit])mask|=1u<<bit;
-   updatePad(slot,mask,localPadInput);
+   updatePad(slot,mask,vec2(dx,dy)/32768.f,localPadInput);
   }
   pumpNativeServices(elapsed);
   bool presented=runFrame(elapsed);last=now;
@@ -765,6 +804,7 @@ int main(int argc,char** argv){
   int audioWait=waitForAudioTail();
   if(audioWait>=0&&(wait<0||audioWait<wait))wait=audioWait;
  }
+ balance::close(coopActive?"leave":"suspend");balance::pump();
  checkpoint(true);
 #ifdef _WIN32
  saveQueue.reset();

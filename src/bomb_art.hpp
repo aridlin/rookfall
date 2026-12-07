@@ -86,10 +86,33 @@ static void drawBombAttack(Mesh& mesh,Mesh& smoke,vec3 eye,const ViewVolume& vie
   const float t=bomb.age/bombFuse;
   const vec2 at=glm::mix(bomb.origin,bomb.target,t);
   drawBombBody(mesh,{at.x,.19f+.49f*(1-t)+1.4f*std::sin(Pi*t),at.y},equippedWeapon(BombSlot));
+  // Four timing marks contract towards the landing point; the outer ring
+  // stays put so the blast radius remains readable throughout the fuse.
+  const float approach=accessibilityMode?.72f:1.f-t;
+  const float radius=.21f+bombReach()*.63f*approach;
+  const auto& circle=unitCircle(4);
+  for(int i=0;i<4;i++){
+   vec3 inward(circle[i].x,0,circle[i].y),side(inward.z,0,-inward.x);
+   vec3 at=center+inward*radius;
+   tri(mesh,at+side*.12f,at-side*.12f,at-inward*.27f,1,6);
+  }
   ring(mesh,center,bombReach(),.046f,0,2*Pi,.26f,10);
   return;
  }
  const float age=bomb.age-bombFuse;
+ const float after=age-bombRepeatDelay;
+ if(ranks[Overclock]&&after>=0&&after<.26f){
+  // The repeated impact has full blast reach. Two thin rings carry the
+  // second beat without stacking a second smoke cloud over the fight.
+  const float t=accessibilityMode?1.f:smooth(0.f,.21f,after);
+  const float radius=bombReach()*(.13f+.87f*t);
+  ring(mesh,center+vec3(0,.035f,0),radius,.09f,0,2*Pi,1,6);
+  if(!accessibilityMode)ring(mesh,center+vec3(0,.046f,0),radius*.91f,.035f,0,2*Pi,1,7);
+ }
+ if(accessibilityMode){
+  if(age<.4f)ring(mesh,center,bombReach(),.065f,0,2*Pi,1,6);
+  return;
+ }
  drawBombBlast(mesh,center,eye,age);
  drawBombSmoke(smoke,center,eye,age);
 }

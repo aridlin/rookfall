@@ -56,6 +56,34 @@ static void chair(Mesh& mesh,const mat4& pose,int style){
  appendPosedWeapon(mesh,models[style],pose);
 }
 
+// The folded chair rotates around its grip and sweeps horizontally through
+// the firing direction on the hit tick. The two rails trace the actual seat.
+static mat4 chairSweepPose(vec3 position,float heading,float phase){
+ const float wind=smooth(0.f,.17f,phase),strike=smooth(.16f,.30f,phase);
+ const float settle=smooth(.31f,.55f,phase);
+ const float yaw=heading-Pi*.5f+.24f+1.23f*wind-2.94f*strike+.54f*settle;
+ const float lift=.42f*wind-.53f*strike+.16f*settle;
+ mat4 grip=glm::rotate(glm::translate(mat4(1),position+vec3(0,.68f,0)),yaw,{0,1,0});
+ grip=glm::rotate(grip,lift,{0,0,1});
+ grip=glm::rotate(grip,.98f-.24f*wind,{1,0,0});
+ const float appear=smooth(0.f,.047f,phase)*(1.f-smooth(.46f,.61f,phase));
+ return glm::scale(grip,vec3(appear));
+}
+static void drawChairSweep(Mesh& mesh,vec3 position,float heading,float phase){
+ chair(mesh,chairSweepPose(position,heading,phase),equippedWeapon(Chair));
+ if(accessibilityMode||phase<.18f||phase>.36f)return;
+ std::array<mat4,6> poses;
+ for(size_t i=0;i<poses.size();++i)
+  poses[i]=chairSweepPose(position,heading,phase-.075f+.015f*i);
+ for(float rail:{-.24f,.24f}){
+  for(int i=1;i<6;++i){
+   const float width=.008f*i;
+   vec3 a{1.30f-width,rail,.28f},b{1.30f+width,rail,.28f};
+   quad(mesh,worldAt(poses[i-1],a),worldAt(poses[i-1],b),worldAt(poses[i],b),worldAt(poses[i],a),1,rail>0?6:7);
+  }
+ }
+}
+
 static Mesh makeSpoolModel(int style){
  Mesh mesh;
  auto band=[&](float a,float b,float r,float R,int ink){tube(mesh,{0,a,0},{0,b,0},r,R,12,1,ink);};
@@ -108,7 +136,7 @@ static Mesh makeSpoolModel(int style){
  }
  return mesh;
 }
-static void drawSpool(Mesh& m){
+static void drawSpool(Mesh& m,vec3 position){
  static const auto models=[]{
   std::array<Mesh,weaponStyleCount> all;
   for(int style=0;style<weaponStyleCount;++style)all[style]=makeSpoolModel(style);
@@ -120,12 +148,22 @@ static void drawSpool(Mesh& m){
  float unload=smooth(0,spoolLaunch,phase);
  float rise=.45f*sinf(Pi*glm::clamp((phase-spoolLaunch)/(spoolTurn-spoolLaunch),0.f,1.f));
  float catchLift=.20f*smooth(spoolReturn,spoolCatch,phase);
- vec3 hand=vec3(g.x,.80f,g.z)+dir*.28f;
+ vec3 hand=position+vec3(0,.80f,0)+dir*.28f;
  vec3 bob=vec3(spool.x,.55f+rise+catchLift,spool.z)+dir*((1-unload)*-.24f);
  vec3 mid=.5f*(hand+bob);
- mid.y-=.14f*(1.f-smooth(spoolLaunch,spoolTurn,phase))+.045f;
+ const bool returning=phase>=spoolReturn;
+ const float tension=smooth(spoolLaunch,spoolTurn,phase)*(1.f-smooth(spoolReturn,spoolCatch,phase));
+ mid.y-=.043f+.22f*(1.f-tension);
+ if(returning&&!accessibilityMode){
+  const float snap=std::sin((phase-spoolReturn)*27.f)*(1.f-smooth(spoolReturn,spoolCatch,phase));
+  mid+=vec3(dir.z,0,-dir.x)*(.13f*snap);
+ }
  // Two bent sections form a thin taut cord. The drum rotates on its axle.
- tube(m,hand,mid,.014f,.014f,3,1,7);tube(m,mid,bob,.014f,.014f,3,1,7);
+ tube(m,hand,mid,.018f,.018f,3,1,7);tube(m,mid,bob,.018f,.018f,3,1,returning?6:7);
+ if(returning){
+  vec3 stop=glm::mix(hand,mid,.30f),start=glm::mix(hand,mid,.22f);
+  tube(m,start,stop,.045f,.035f,4,1,6);
+ }
  mat4 pose=glm::translate(mat4(1),bob);
  pose=glm::rotate(pose,atan2f(g.dirX,g.dirZ),vec3(0,1,0));
  pose=glm::rotate(pose,1.04f+.21f*sinf(9.f*phase),vec3(0,0,1));

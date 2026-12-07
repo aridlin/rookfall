@@ -7,7 +7,7 @@ enum Clip { HammerHit, ChairHit, CardThrow, Landing, Hurt, Wood, Bass, Tine, Ree
  Shutter=FirstNote+12, BoardMove, BoardReply, BoardMate, RepairPickup, SealPickup, IrisSlide,
  HammerDrive, ChairClang, CardCut, CardStick, CastleCue, AwardCue, RivetShotCue, RivetHitCue, DraftSlamCue, DraftCardCue, RoyalCardCue, DraftLockCue,
  CastleCheckCue, RookDamageCue, RookGuardCue, BossArriveCue, BossBreakCue,
- MintCashCue, RoomFindCue, TrialWinCue, SpoolImpactCue, MenuOpenCue, CeilingTing, CeilingTingAlt, BombBlastCue, ClownHornCue, ClipCount };
+ MintCashCue, RoomFindCue, TrialWinCue, SpoolImpactCue, MenuOpenCue, CeilingTing, CeilingTingAlt, BombBlastCue, ClownHornCue, MenuDetentCue, MinorLevelCue, ArcContactCue, AirPistonCue, SpringCatchCue, BankCutCue, ClipCount };
 static std::vector<float> clips[ClipCount];
 static constexpr int cueSamples(float milliseconds){
  return int(milliseconds*audioSampleRate/1000.f+.5f);
@@ -154,6 +154,10 @@ static void decodeRecordings(){
  layer(TrialWinCue,Tine,46,129,1.53f,.52f);
  layer(SpoolImpactCue,Reel,0,60,1.39f,.64f);
  layer(SpoolImpactCue,ChairHit,3,56,1.52f,.59f);
+ layer(MenuDetentCue,Reel,0,27,1.71f,.55f);
+ layer(MenuDetentCue,Wood,0,18,1.50f,.25f);
+ layer(MinorLevelCue,Reel,0,28,1.60f,.48f);
+ layer(MinorLevelCue,FirstNote+7,13,83,1.10f,.42f);
  layer(MenuOpenCue,CardThrow,0,52,.84f,.51f);
  layer(MenuOpenCue,Reel,5,68,1.25f,.53f);
  // Use two very short contacts from the recorded mechanical latch and
@@ -162,6 +166,16 @@ static void decodeRecordings(){
  layer(CeilingTing,Tine,3,81,1.37f,.32f);
  layer(CeilingTingAlt,Reel,0,53,1.60f,.64f);
  layer(CeilingTingAlt,Tine,3,77,1.51f,.30f);
+ // The lance uses a fluttering contact cut from the recorded reel. The
+ // second tap carries less bass so a sustained lock leaves room for combat.
+ for(int i=0;i<4;i++)layer(ArcContactCue,Reel,8.f*i,13.f,1.63f-.12f*i,.38f-.064f*i);
+ layer(ArcContactCue,Tine,3.f,81.f,1.58f,.26f);
+ layer(AirPistonCue,CardThrow,0,66,.78f,.52f);
+ layer(AirPistonCue,Reel,7,28,1.37f,.33f);
+ layer(SpringCatchCue,Reel,0,32,.84f,.45f);
+ layer(SpringCatchCue,Stamp,19,26,1.61f,.41f);
+ layer(BankCutCue,CardThrow,0,43,1.64f,.48f);
+ layer(BankCutCue,Tine,9,47,1.75f,.39f);
  for(int id:{CeilingTing,CeilingTingAlt}){
   float low=0;
   for(float& sample:clips[id]){
