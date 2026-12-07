@@ -15,7 +15,7 @@ static android_app* activity;
 static void requestQuit(){ANativeActivity_finish(activity->activity);}
 #include "photo_android.hpp"
 static std::filesystem::path mobilePath(const char* name){return std::filesystem::path(activity->activity->internalDataPath)/name;}
-static std::filesystem::path slotPath(){return mobilePath("run.rf");}
+static std::filesystem::path slotPath(){return mobilePath(saveProfileFilename("run.rf").c_str());}
 unsigned runSeed(){return unsigned(std::chrono::steady_clock::now().time_since_epoch().count());}
 void savePrefs(){std::ofstream f(mobilePath("settings"));f<<accent<<' '<<sound<<' '<<best<<' '<<ditherIndex<<' '<<perf.enabled<<' '<<soundtrack<<' '<<accessibilityFlags()<<' '<<learnedCues<<' '<<darkMode<<' '<<rookStyle<<' '<<weaponStylesPacked<<' '<<mouseLook;nativeCloudChanged();}
 #include "cloud_native.hpp"
@@ -230,7 +230,7 @@ void android_main(android_app* app){
   if(prefs>>dark)darkMode=dark!=0;
   if(prefs>>rook>>weaponLook)loadCosmetics(rook,weaponLook);
   if(prefs>>mouse)mouseLook=mouse!=0;}
- loadSlot();balance::consent=readBalanceConsent();loadCloudLink();
+ loadSaveProfile();loadSlot();balance::consent=readBalanceConsent();loadCloudLink();
  if(needsNativeSetup(mobilePath("settings")))startSetup();
  using Clock=std::chrono::steady_clock;auto last=Clock::now();
  int wait=0;

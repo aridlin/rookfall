@@ -40,7 +40,7 @@ static std::array<float,2> tauntTime{};
 static void nativeCloudChanged();
 #endif
 extern "C" unsigned runSeed();
-enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty,Intro,Counter,Index,Skins,Sandbox,Multiplayer,Duel,CheckerBattle,Rooms,Cloud,Accessibility,BalanceData,ResetSave};
+enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty,Intro,Counter,Index,Skins,Sandbox,Multiplayer,Duel,CheckerBattle,Rooms,Cloud,Accessibility,BalanceData,SaveProfiles};
 namespace balance {static void transition(Screen next);}
 #ifdef __EMSCRIPTEN__
 static constexpr int titleButtons=4;
@@ -76,7 +76,13 @@ static int indexPages();
 static int settingsList=-1;
 static constexpr int cloudSetting=supportsRooms?settingsBack-1:-1;
 static constexpr int balanceSetting=settingsBack-1-int(supportsRooms),mouseLookSetting=balanceSetting-1,darkSetting=mouseLookSetting-1,accessibilitySetting=darkSetting-1;
-static constexpr int resetSaveSetting=72;
+static constexpr int replaySetupSetting=72,saveProfilesSetting=73;
+static constexpr int saveProfileCount=3;
+static int saveProfile=0;
+static bool saveProfileError=false,setupBackupError=false;
+static void loadSaveProfile();
+static bool selectSaveProfile(int index);
+static bool saveSetupBackup();
 struct SettingsTab {const char* title;std::initializer_list<int> rows;};
 static constexpr SettingsTab settingsTabs[]={
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
@@ -86,7 +92,7 @@ static constexpr SettingsTab settingsTabs[]={
 #endif
  {"AUDIO",{1,4}},
  {"CONTROLS",{mouseLookSetting,accessibilitySetting}},
- {"ONLINE",{cloudSetting,balanceSetting,resetSaveSetting}},
+ {"ONLINE",{cloudSetting,balanceSetting,saveProfilesSetting,replaySetupSetting}},
 };
 static constexpr int settingsTabButton=64,settingsTabCount=std::size(settingsTabs),settingsStep=25;
 static int settingsTab=0;
@@ -97,11 +103,12 @@ static constexpr SettingsTab setupPages[]={
  {"CLOUD & PRIVACY",{cloudSetting,setupTelemetry}},
 };
 static int setupStep=-1;
+static bool setupReplay=false;
 static void saveSetupState(bool complete);
 static std::initializer_list<int> visibleSettings(){
  return setupStep>=0?setupPages[setupStep].rows:settingsTabs[settingsTab].rows;
 }
-static bool settingAvailable(int id){return id>=0&&(id!=resetSaveSetting||settingsParent==Screen::Title);}
+static bool settingAvailable(int id){return id>=0&&((id!=replaySetupSetting&&id!=saveProfilesSetting)||settingsParent==Screen::Title);}
 static int firstSetting(){
  for(int row:visibleSettings())if(settingAvailable(row))return row;
  return settingsBack;
@@ -320,16 +327,16 @@ static void show(Screen next,int focus=0){
  }else if(next!=Screen::Paused)lineMusicActive=false;
  refreshSoundtrack();
 }
-static void startSetup(){
- setupStep=0;
- saveSetupState(false);
+static void startSetup(bool replay=false){
+ setupStep=0;setupReplay=replay;
+ if(!replay)saveSetupState(false);
  show(Screen::Settings,setupNext);
 }
 static Bytes savedRun;
 static float saveClock=0;
 static bool saveError=false;
 static bool cloudCanApply(){
- return !saveError&&(screen==Screen::Title||(screen==Screen::Cloud&&settingsParent==Screen::Title));
+ return !saveError&&!setupReplay&&(screen==Screen::Title||(screen==Screen::Cloud&&settingsParent==Screen::Title));
 }
 static bool cloudChecking=false;
 static std::chrono::steady_clock::time_point cloudPlayUntil{};
@@ -789,11 +796,12 @@ static void invoke(int id){
   if(id==0&&!applyingOnlineFrame)balance::setConsent(!balance::consent);
   if(id==1)show(Screen::Settings,balanceSetting);
   break;
- case Screen::ResetSave:
-  if(id==0){show(Screen::Settings,resetSaveSetting);break;}
-  if(id==1&&storeProfile(Profile{},{})){
-   savedRun.clear();best=selectedDifficulty=previewDifficulty=0;learnedCues=0;starting=Hammer;
-   loadCosmetics(0,0);savePrefs();show(Screen::Title,1);
+ case Screen::SaveProfiles:
+  if(id==saveProfileCount){show(Screen::Settings,saveProfilesSetting);break;}
+  if(id>=0&&id<saveProfileCount){
+   if(id==saveProfile){show(Screen::Title,1);break;}
+   if(selectSaveProfile(id))show(Screen::Title,1);
+   else{saveProfileError=true;renderRequested=true;}
   }
   break;
  case Screen::Accessibility:
@@ -810,7 +818,7 @@ static void invoke(int id){
   if(setupStep>=0){
    if(id==setupNext){
     if(++setupStep==int(std::size(setupPages))){
-     setupStep=-1;savePrefs();saveSetupState(true);show(Screen::Title,1);
+     setupStep=-1;savePrefs();setupReplay=false;saveSetupState(true);show(Screen::Title,1);
     }else show(Screen::Settings,setupNext);
     break;
    }
@@ -828,7 +836,13 @@ static void invoke(int id){
    break;
   }
   if(id==balanceSetting){balance::settingsError=false;show(Screen::BalanceData,1);break;}
-  if(id==resetSaveSetting&&settingAvailable(id)){show(Screen::ResetSave,0);break;}
+  if(id==replaySetupSetting&&settingAvailable(id)){
+   setupBackupError=!saveSetupBackup();
+   if(!setupBackupError)startSetup(true);
+   else renderRequested=true;
+   break;
+  }
+  if(id==saveProfilesSetting&&settingAvailable(id)){saveProfileError=false;show(Screen::SaveProfiles,saveProfile);break;}
   if(id==accessibilitySetting){show(Screen::Accessibility);break;}
   if(id==cloudSetting){clearCloudForm();cloudConfirm=0;show(Screen::Cloud);cloudAction(0);break;}
   if(settingsChoices(id)){openSettingsList(id);break;}
@@ -1088,11 +1102,7 @@ static void inputKey(int k,bool down,bool repeat){
  }
  if(!down||repeat)return;
  hovered=pointerPress=keyPress=-1;
- if(k==5){if(screen==Screen::ResetSave){invoke(0);return;}if(screen==Screen::Multiplayer){invoke(3);return;}if(screen==Screen::Rooms){invoke(4);return;}if(screen==Screen::BalanceData){invoke(1);return;}if(screen==Screen::Cloud){invoke(5);return;}if(screen==Screen::Accessibility){invoke(2);return;}if(screen==Screen::Sandbox){invoke(5);return;}if(screen==Screen::Skins){invoke(5);return;}if(screen==Screen::Index){invoke(4);return;}if(screen==Screen::Counter){invoke(7);return;}if(screen==Screen::Intro){invoke(1);return;}if(screen==Screen::Difficulty){invoke(2);return;}if(screen==Screen::Upgrade&&selectBanish){selectBanish=false;return;}if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Awards||screen==Screen::Loadout||screen==Screen::RunLog){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
- if(screen==Screen::ResetSave){
-  if(k==0||k==1||k==2||k==3)focused=1-focused;
-  return;
- }
+ if(k==5){if(screen==Screen::SaveProfiles){invoke(saveProfileCount);return;}if(screen==Screen::Multiplayer){invoke(3);return;}if(screen==Screen::Rooms){invoke(4);return;}if(screen==Screen::BalanceData){invoke(1);return;}if(screen==Screen::Cloud){invoke(5);return;}if(screen==Screen::Accessibility){invoke(2);return;}if(screen==Screen::Sandbox){invoke(5);return;}if(screen==Screen::Skins){invoke(5);return;}if(screen==Screen::Index){invoke(4);return;}if(screen==Screen::Counter){invoke(7);return;}if(screen==Screen::Intro){invoke(1);return;}if(screen==Screen::Difficulty){invoke(2);return;}if(screen==Screen::Upgrade&&selectBanish){selectBanish=false;return;}if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Awards||screen==Screen::Loadout||screen==Screen::RunLog){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
  if(k>=6&&k<9){if(screen==Screen::Upgrade||screen==Screen::Promotion)invoke(k-6);else if(screen==Screen::Title)starting=k-6;return;}
  if(screen==Screen::Settings){
   if(setupStep<0&&(k==0||k==1))invoke(settingsTabButton+(settingsTab+settingsTabCount+(k==0?-1:1))%settingsTabCount);
@@ -1121,6 +1131,7 @@ static void inputKey(int k,bool down,bool repeat){
   count=8;
  }
  if(screen==Screen::BalanceData)count=2;
+ if(screen==Screen::SaveProfiles)count=saveProfileCount+1;
  if(screen==Screen::Rooms){
   if(roomStatus==RoomOpening||roomStatus==RoomWaiting||roomStatus==RoomConnecting){focused=4;return;}
   if(enteringCode){
@@ -2516,7 +2527,7 @@ static void panel(){
  const auto settingsRows=visibleSettings();
  const int settingsCount=int(std::count_if(settingsRows.begin(),settingsRows.end(),settingAvailable));
  constexpr float settingsHeaderAndFooter=94.f;
- float ph=screen==Screen::ResetSave?133.f:screen==Screen::BalanceData?169.f:screen==Screen::Accessibility?156.f:screen==Screen::Cloud?242.f:screen==Screen::Rooms?242.f:screen==Screen::Multiplayer?253.f:screen==Screen::Sandbox?205.f:screen==Screen::Paused?(sandboxRun?218.f:192.f):screen==Screen::Loadout?(ranks[Kukirin]||ranks[Pomeranian]?218.f:180.f):screen==Screen::Difficulty?215.f:screen==Screen::Settings?settingsHeaderAndFooter+settingsStep*settingsCount:(screen==Screen::Workshop||screen==Screen::Awards||screen==Screen::RunLog)?248.f:screen==Screen::Upgrade?218.f:158.f;
+ float ph=screen==Screen::SaveProfiles?176.f:screen==Screen::BalanceData?169.f:screen==Screen::Accessibility?156.f:screen==Screen::Cloud?242.f:screen==Screen::Rooms?242.f:screen==Screen::Multiplayer?253.f:screen==Screen::Sandbox?205.f:screen==Screen::Paused?(sandboxRun?218.f:192.f):screen==Screen::Loadout?(ranks[Kukirin]||ranks[Pomeranian]?218.f:180.f):screen==Screen::Difficulty?215.f:screen==Screen::Settings?settingsHeaderAndFooter+settingsStep*settingsCount:(screen==Screen::Workshop||screen==Screen::Awards||screen==Screen::RunLog)?248.f:screen==Screen::Upgrade?218.f:158.f;
  float w=std::min(screen==Screen::Settings?252.f:224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
  if(screen==Screen::Settings)y=(uh-settingsHeaderAndFooter-settingsStep*settingsTabs[0].rows.size())*.5f;
  const bool setup=screen==Screen::Settings&&setupStep>=0;
@@ -2561,19 +2572,19 @@ static void panel(){
   rect(x+w-27,y+9,17,2,black);
   rect(x+w-21,y+14,11,2,red);
  }
- const char* title=screen==Screen::ResetSave?"RESET SAVE":screen==Screen::BalanceData?"BALANCE DATA":screen==Screen::Accessibility?"ACCESSIBILITY":screen==Screen::Cloud?"CLOUD SAVE":screen==Screen::Rooms?"ONLINE ROOMS":screen==Screen::Multiplayer?"MULTIPLAYER":screen==Screen::Sandbox?"SANDBOX":screen==Screen::Workshop?"WORKSHOP":screen==Screen::Awards?"ACHIEVEMENTS":screen==Screen::RunLog?"RUN LOG":screen==Screen::Difficulty?"ASCENSION":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"ROYAL RELICS":screen==Screen::Upgrade?"MAJOR DRAFT":screen==Screen::Paused?"PAUSED":screen==Screen::Loadout?"LOADOUT":screen==Screen::Victory?"VICTORY":"RUN OVER";
+ const char* title=screen==Screen::SaveProfiles?"SAVE PROFILES":screen==Screen::BalanceData?"BALANCE DATA":screen==Screen::Accessibility?"ACCESSIBILITY":screen==Screen::Cloud?"CLOUD SAVE":screen==Screen::Rooms?"ONLINE ROOMS":screen==Screen::Multiplayer?"MULTIPLAYER":screen==Screen::Sandbox?"SANDBOX":screen==Screen::Workshop?"WORKSHOP":screen==Screen::Awards?"ACHIEVEMENTS":screen==Screen::RunLog?"RUN LOG":screen==Screen::Difficulty?"ASCENSION":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"ROYAL RELICS":screen==Screen::Upgrade?"MAJOR DRAFT":screen==Screen::Paused?"PAUSED":screen==Screen::Loadout?"LOADOUT":screen==Screen::Victory?"VICTORY":"RUN OVER";
  fitLabel(x+10,y+9,w-(draftPage?65.f:49.f),setup?setupPages[setupStep].title:title,2.4f,
    screen==Screen::Paused||screen==Screen::Victory||screen==Screen::Over?paper:black);
  rect(x+10,y+34,w-20,1,black);
  rect(x+10,y+33,(w-20)*engaged,1,red);
  char s[64];
- if(screen==Screen::ResetSave){
-  fitLabel(x+10,y+45,w-20,"ERASE THE RUN AND ALL PROGRESSION?",.96f,black);
-  fitLabel(x+10,y+61,w-20,"BRASS, UNLOCKS AND RUN HISTORY.",.85f,black);
-  fitLabel(x+10,y+75,w-20,saveError?"COULD NOT SAVE THE RESET":"THIS CHANGE SYNCS WHEN SIGNED IN.",.80f,red);
-  const float half=(w-24)*.5f;
-  button(0,x+10,y+96,half,"CANCEL");
-  button(1,x+14+half,y+96,half,"ERASE PROGRESS",true);
+ if(screen==Screen::SaveProfiles){
+  for(int index=0;index<saveProfileCount;++index){
+   snprintf(s,sizeof s,index==saveProfile?"PROFILE %d / ACTIVE":"PROFILE %d",index+1);
+   button(index,x+10,y+42+29*index,w-20,s,index==saveProfile);
+  }
+  if(saveProfileError)fitLabel(x+10,y+130,w-20,"COULD NOT SWITCH / TRY AGAIN",.79f,red);
+  button(saveProfileCount,x+w-78,y+144,68,"BACK");
  }else if(screen==Screen::BalanceData){
   fitLabel(x+10,y+42,w-20,"SHARE RUN STATS WITH ROOKFALL",1.f,black);
   fitLabel(x+10,y+56,w-20,"FLOORS, DAMAGE AND UPGRADE CHOICES",.84f,black);
@@ -2758,7 +2769,8 @@ static void panel(){
    else if(id==darkSetting){text="DARK MODE";checked=darkMode;}
    else if(id==mouseLookSetting){text="MOUSE LOOK";checked=mouseLook;}
    else if(id==accessibilitySetting)text="ACCESSIBILITY";
-   else if(id==resetSaveSetting)text="RESET SAVE";
+   else if(id==replaySetupSetting)text=setupBackupError?"BACKUP FAILED / TRY AGAIN":"REPLAY SETUP";
+   else if(id==saveProfilesSetting){snprintf(s,sizeof s,"SAVE PROFILE / %d",saveProfile+1);text=s;}
    else if(id==balanceSetting)text=balance::consent?"BALANCE DATA / ON":"BALANCE DATA / OFF";
    else if(id==setupEffects){text="REDUCED EFFECTS";checked=accessibilityMode;}
    else if(id==setupChess){text="CHESS DUMBASS MODE";checked=dumbassMode;}
@@ -3253,7 +3265,7 @@ static void render(){
  if(!cachedHit){
   float fill=paperClear();glClearColor(fill,fill,fill,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  }
- bool inDungeon=screen!=Screen::ResetSave&&screen!=Screen::BalanceData&&screen!=Screen::Cloud&&screen!=Screen::Rooms&&screen!=Screen::Multiplayer&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&((screen!=Screen::Settings&&screen!=Screen::Accessibility)||settingsParent==Screen::Paused);
+ bool inDungeon=screen!=Screen::SaveProfiles&&screen!=Screen::BalanceData&&screen!=Screen::Cloud&&screen!=Screen::Rooms&&screen!=Screen::Multiplayer&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&((screen!=Screen::Settings&&screen!=Screen::Accessibility)||settingsParent==Screen::Paused);
  buttons.clear();clearUi();
  if(screen==Screen::Puzzle){
   if(checkerThrow.active)checkerThrowScene();else arbiterScene();

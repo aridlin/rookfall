@@ -13,6 +13,11 @@
 #include <unistd.h>
 #endif
 static std::filesystem::path slotPath();
+static std::string saveProfileFilename(const char* name){
+ if(saveProfile==0)return name;
+ auto path=std::filesystem::path(name);
+ return path.stem().string()+"-"+std::to_string(saveProfile+1)+path.extension().string();
+}
 static Bytes readSlotAt(const std::filesystem::path& path){
  std::ifstream in(path,std::ios::binary|std::ios::ate);if(!in)return {};
  auto n=in.tellg();if(n<=0||n>std::streamoff(saveLimit))return {};
@@ -93,6 +98,10 @@ public:
   std::lock_guard<std::mutex> state(mutex);
   queued=std::move(data);
   changed.notify_all();
+ }
+ void drain(){
+  std::unique_lock<std::mutex> state(mutex);
+  changed.wait(state,[&]{return !queued&&!writing;});
  }
  bool sync(const Bytes& data){
   std::unique_lock<std::mutex> state(mutex);

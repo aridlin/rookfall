@@ -54,19 +54,24 @@ class Handler(SimpleHTTPRequestHandler):
                 pass
 
     def do_POST(self):
-        wire = self.path in ("/room-relay", "/room-input", "/cloud-slot")
-        if not wire and self.path != "/cloud-save":
+        route = self.path
+        profile = 1
+        if route in ("/cloud-slot-2", "/cloud-slot-3", "/cloud-save-2", "/cloud-save-3"):
+            profile = int(route[-1])
+            route = route[:-2]
+        wire = route in ("/room-relay", "/room-input", "/cloud-slot")
+        if not wire and route != "/cloud-save":
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            ceiling = 24 * 1024 if self.path in ("/room-relay", "/room-input") else CLOUD_MAX_BODY
+            ceiling = 24 * 1024 if route in ("/room-relay", "/room-input") else CLOUD_MAX_BODY
             if not 0 < length <= ceiling:
                 self.close_connection = True
                 raise RelayError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
             raw = self.rfile.read(length)
             address = self.client_address[0]
-            if self.path in ("/room-relay", "/room-input"):
+            if route in ("/room-relay", "/room-input"):
                 data = raw.decode("ascii")
                 if data.startswith(("3 H ", "3 J ", "4 H ", "4 J ", "5 H ", "5 J ", "6 H ", "6 J ", "7 H ", "7 J ", "8 H ", "8 J ", "9 H ", "9 J ", "10 H ", "10 J ")):
                     rate_limit(address, "room", 16, 45)
@@ -75,7 +80,7 @@ class Handler(SimpleHTTPRequestHandler):
                 data = raw.decode("ascii")
                 if data.startswith("C\n"):
                     rate_limit(address, "cloud", 5, 600)
-                result = cloud_wire(data,self.server.cloud_dir,address)
+                result = cloud_wire(data,self.server.cloud_dir,address,profile)
             else:
                 if self.headers.get_content_type() != "application/json":
                     raise CloudError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
@@ -84,7 +89,7 @@ class Handler(SimpleHTTPRequestHandler):
                     raise CloudError(HTTPStatus.BAD_REQUEST)
                 if data.get("op") == "create":
                     rate_limit(address, "cloud", 5, 600)
-                result = cloud(data,self.server.cloud_dir,address)
+                result = cloud(data,self.server.cloud_dir,address,profile)
             self.reply(HTTPStatus.OK,result,wire)
         except (CloudError,RelayError) as error:
             self.reply(error.status,"" if wire else {},wire)

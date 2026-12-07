@@ -118,7 +118,7 @@ static void chooseLineMusic(){webLineMusic(1,lineMusicLimit);}
 EM_JS(int,readPref,(int n),{try{return Number(localStorage.getItem('rookfall.cpp.'+n)?? (n===1?1:n===5?-1:0))|0;}catch(e){return n===1?1:n===5?-1:0;}});
 EM_JS(void,writePref,(int n,int value),{try{localStorage.setItem('rookfall.cpp.'+n,value);}catch(e){}});
 EM_JS(void,cloudPreferencesChanged,(),{globalThis.rookCloud?.changed();});
-void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);writePref(6,accessibilityFlags());writePref(7,int(learnedCues));writePref(8,darkMode);writePref(9,rookStyle);writePref(10,int(weaponStylesPacked));writePref(11,mouseLook);cloudPreferencesChanged();}
+void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);writePref(6,accessibilityFlags());writePref(7,int(learnedCues));writePref(8,darkMode);writePref(9,rookStyle);writePref(10,int(weaponStylesPacked));writePref(11,mouseLook);if(!setupReplay)cloudPreferencesChanged();}
 static void loadWebPrefs(){
  accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;
  soundtrack=loadSoundtrack(readPref(5));loadAccessibilityFlags(readPref(6));learnedCues=unsigned(readPref(7))&lessonMask;
@@ -129,7 +129,7 @@ static void loadWebPrefs(){
 EM_JS(int, pollWebCloud,(bool safe),{return Number(globalThis.rookCloud?.poll(safe)===true);});
 EM_JS(int,slotLength,(),{
  try{
-  let hex=localStorage.getItem('rookfall.run.1')||"";
+  let hex=localStorage.getItem(globalThis.rookCloud?.slot ?? 'rookfall.run.1')||"";
   Module.slotHex=hex;
   return (hex.length&1)||/[^0-9a-f]/i.test(hex)?0:hex.length/2;
  }catch(e){return 0;}
@@ -142,7 +142,7 @@ EM_JS(void,slotRead,(unsigned char* dest,int n),{
 });
 EM_JS(int,slotWrite,(const unsigned char* src,int n),{
  try{
-  let key='rookfall.run.1',before=localStorage.getItem(key)||"";
+  let key=globalThis.rookCloud?.slot ?? 'rookfall.run.1',before=localStorage.getItem(key)||"";
   if(before!==(Module.slotHex||""))return 0;
   let bytes=HEAPU8.subarray(src,src+n),hex;
   if(typeof bytes.toHex==='function')hex=bytes.toHex();
@@ -170,6 +170,11 @@ EM_JS(void,writeWebSetup,(bool complete),{
  try{localStorage.setItem('rookfall.setup.1',complete?'done':'pending');}catch(e){}
 });
 static void saveSetupState(bool complete){writeWebSetup(complete);}
+static void loadSaveProfile(){saveProfile=EM_ASM_INT({return globalThis.rookCloud?.profile ?? 0;});}
+static bool selectSaveProfile(int index){
+ return EM_ASM_INT({return Number(globalThis.rookCloud?.selectProfile($0) ?? false);},index)!=0;
+}
+static bool saveSetupBackup(){return EM_ASM_INT({return Number(globalThis.rookCloud?.backupSetup() ?? false);})!=0;}
 EM_JS(int,webReadBalance,(),{try{return localStorage.getItem('rookfall.balance.v1')==='1';}catch(e){return 0;}});
 EM_JS(int,webInitBalance,(),{
  try{
@@ -453,7 +458,7 @@ int main(){
  emscripten_set_webglcontextrestored_callback("#canvas",nullptr,false,restoreWebContext);
  balance::excludedSession=EM_ASM_INT({return Number(globalThis.rookfallCapture===true||navigator.webdriver===true);});
  balance::consent=!balance::excludedSession&&webInitBalance()!=0;
- loadWebPrefs();
+ loadSaveProfile();loadWebPrefs();
  touch=EM_ASM_INT({return navigator.maxTouchPoints>0;});initGame();loadSlot();
  if(needsWebSetup())startSetup();
  bindInput();webLineMusic(0,lineMusicLimit);fw=0;
@@ -544,7 +549,7 @@ static std::string prefs(){
  char* dir=SDL_GetPrefPath("aridlin","rookfall");if(!dir)return {};
  std::string path=std::string(dir)+"settings";SDL_free(dir);return path;
 }
-static std::filesystem::path slotPath(){auto f=prefs();if(f.empty())return {};return std::filesystem::u8path(f).parent_path()/"run.rf";}
+static std::filesystem::path slotPath(){auto f=prefs();if(f.empty())return {};return std::filesystem::u8path(f).parent_path()/saveProfileFilename("run.rf");}
 static std::filesystem::path lineMusicPath(){
  auto file=slotPath();return file.empty()?file:file.parent_path()/lineMusicFile;
 }
@@ -733,7 +738,7 @@ int main(int argc,char** argv){
  if(!loadGL()){SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Rookfall","OpenGL 3.3 is required.",win);return 1;}
 #endif
  setWindowIcon(win);
- initGame();loadSlot();balance::excludedSession=frameLog!=nullptr;balance::consent=readBalanceConsent();loadCloudLink();loadLineMusic(lineMusicPath());touch=SDL_GetNumTouchDevices()>0;
+ loadSaveProfile();initGame();loadSlot();balance::excludedSession=frameLog!=nullptr;balance::consent=readBalanceConsent();loadCloudLink();loadLineMusic(lineMusicPath());touch=SDL_GetNumTouchDevices()>0;
  if(needsNativeSetup(std::filesystem::u8path(prefs())))startSetup();
  const double frequency=SDL_GetPerformanceFrequency();
  auto presentInterval=[&]{

@@ -164,17 +164,34 @@ static void pumpNativeRoom(float elapsed){
  }
 }
 
-static std::filesystem::path cloudFile(const char* name){return slotPath().parent_path()/name;}
+static std::filesystem::path profileDirectory(){return slotPath().parent_path();}
+static std::filesystem::path cloudFile(const char* name){return profileDirectory()/saveProfileFilename(name);}
+static const char* cloudSlotRoute(){return std::array{"cloud-slot","cloud-slot-2","cloud-slot-3"}[saveProfile];}
+static void loadSaveProfile(){
+ std::ifstream saved(profileDirectory()/"save-profile");
+ int index=0;
+ if(saved>>index&&index>=0&&index<saveProfileCount)saveProfile=index;
+}
+static bool saveSetupBackup(){
+ if(slotPath().empty())return false;
+ const auto record=readSlot();
+ if(record.empty()){
+  std::error_code error;
+  return !std::filesystem::exists(slotPath(),error)&&!error;
+ }
+ const auto backup=cloudFile("setup-backup.rf");
+ return writeSlotAt(backup,readSlotAt(backup),record);
+}
 static bool needsNativeSetup(const std::filesystem::path& preferences){
  if(preferences.empty())return false;
- std::ifstream saved(cloudFile("setup-state"));
+ std::ifstream saved(profileDirectory()/"setup-state");
  if(saved)return saved.get()=='P';
  std::error_code error;
  return loadedRecord.empty()&&cloudKey.empty()&&!std::filesystem::is_regular_file(preferences,error);
 }
 static void saveSetupState(bool complete){
  if(slotPath().empty())return;
- const auto file=cloudFile("setup-state");
+ const auto file=profileDirectory()/"setup-state";
  writeSlotAt(file,readSlotAt(file),Bytes{static_cast<unsigned char>(complete?'1':'P')});
 }
 static bool validRecoveryKey(const std::string& key){
@@ -233,7 +250,7 @@ static void rememberCloudPending(bool pending){
  }else std::filesystem::remove(file,error);
 }
 static void nativeCloudChanged(){
- if(suppressCloudTrack||!cloudCanUpload())return;
+ if(suppressCloudTrack||setupReplay||!cloudCanUpload())return;
  cloudDirty=true;
  rememberCloudPending(true);
 }
@@ -292,7 +309,7 @@ static bool applyNativeSnapshot(const std::string& snapshot){
 }
 static void cloudSend(int job,std::string body){
  cloudJob=job;
- cloudRequest=sendService("cloud-slot",std::move(body));
+ cloudRequest=sendService(cloudSlotRoute(),std::move(body));
  showCloudStatus(1);
 }
 extern "C" void cloudAction(int action){
@@ -390,6 +407,32 @@ static void completeCloudRequest(){
   nextCloudUpload={};
  }
 }
+static bool selectSaveProfile(int index){
+ completeCloudRequest();
+ if(cloudRequest.valid()||slotPath().empty())return false;
+#ifdef _WIN32
+ if(saveQueue){
+  saveQueue->drain();
+  pollSaveResult();
+  if(saveError)return false;
+  saveQueue.reset();
+ }
+#endif
+ const auto file=profileDirectory()/"save-profile";
+ if(!writeSlotAt(file,readSlotAt(file),Bytes{static_cast<unsigned char>('0'+index)}))return false;
+ saveProfile=index;
+ saveError=false;
+ loadSlot();
+ selectedDifficulty=std::min(selectedDifficulty,profile.highestDifficulty);
+ if(starting==SpoolSlot&&!spoolUnlocked)starting=Hammer;
+ loadCloudLink();
+ clearCloudForm();
+ showCloudStatus(cloudNeedsRestore?5:0);
+ nextCloudUpload=nextCloudCheck={};
+ cloudChecking=cloudWasSafe=false;
+ cloudPlayUntil={};
+ return true;
+}
 static void flushCloudQueue(){
  if(cloudDirty&&!cloudRequest.valid()&&cloudCanUpload())cloudAction(4);
 }
@@ -404,7 +447,7 @@ static void pumpNativeServices(float dt){
  if(safe&&!cloudDirty&&!cloudRequest.valid()&&now>=nextCloudCheck){
   nextCloudCheck=now+std::chrono::seconds(15);
   cloudChecking=true;cloudJob=cloudAutoPull;
-  cloudRequest=sendService("cloud-slot","R "+cloudKey);
+  cloudRequest=sendService(cloudSlotRoute(),"R "+cloudKey);
  }
 }
 static bool nativeServicesActive(){

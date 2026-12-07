@@ -1,8 +1,16 @@
 (() => {
-  const localLink = "rookfall.cloud.1";
-  const localBackup = "rookfall.cloud.before-restore.1";
-  const localPending = "rookfall.cloud.pending.1";
-  const slot = "rookfall.run.1";
+  const activeProfile = "rookfall.save-profile.1";
+  let profile = 0;
+  try {
+    const saved = localStorage.getItem(activeProfile);
+    if (saved === "1" || saved === "2") profile = Number(saved);
+  } catch {}
+  const number = profile + 1;
+  const localLink = "rookfall.cloud." + number;
+  const localBackup = "rookfall.cloud.before-restore." + number;
+  const localPending = "rookfall.cloud.pending." + number;
+  const slot = "rookfall.run." + number;
+  const route = profile === 0 ? "cloud-save" : "cloud-save-" + number;
   const linked = () => {
     try { return JSON.parse(localStorage.getItem(localLink)) || null; }
     catch { return null; }
@@ -28,7 +36,7 @@
   };
 
   async function call(op, options, keepalive = false, signal) {
-    const response = await fetch(new URL("cloud-save", location.href), {
+    const response = await fetch(new URL(route, location.href), {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({op, ...options}),
@@ -227,6 +235,23 @@
   globalThis.rookCloud = {
     action,
     poll,
+    profile,
+    slot,
+    selectProfile(index) {
+      if (busy) return false;
+      try {
+        localStorage.setItem(activeProfile, String(index));
+        location.reload();
+        return true;
+      } catch { return false; }
+    },
+    backupSetup() {
+      try {
+        const save = localStorage.getItem(slot);
+        if (save) localStorage.setItem("rookfall.setup.backup." + number, save);
+        return true;
+      } catch { return false; }
+    },
     roomAccount() {
       const token = linked()?.token;
       return typeof token === "string" && /^[a-z0-9_]{3,20}\.[A-Za-z0-9_-]{43}$/.test(token) ? token : "";

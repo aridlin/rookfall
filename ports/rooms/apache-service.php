@@ -245,7 +245,21 @@ function roomAccountName(string $root, string $key): string {
     return $valid ? $session[1] : '';
 }
 
-function cloudAuthenticate(string $root, array $request): array {
+function readAccountProfile(array $account, int $profile): array {
+    if ($profile === 1) return ['revision'=>$account['revision'], 'snapshot'=>$account['snapshot']];
+    return $account['profiles'][$profile] ?? ['revision'=>0, 'snapshot'=>null];
+}
+
+function writeAccountProfile(array &$account, int $profile, array $record): void {
+    if ($profile === 1) {
+        $account['revision'] = $record['revision'];
+        $account['snapshot'] = $record['snapshot'];
+    } else {
+        $account['profiles'][$profile] = $record;
+    }
+}
+
+function cloudAuthenticate(string $root, array $request, int $profile): array {
     $register = $request['op'] === 'register';
     $name = $request['username'] ?? null;
     $pin = $request['pin'] ?? null;
@@ -262,16 +276,17 @@ function cloudAuthenticate(string $root, array $request): array {
     $snapshot = null;
     $legacy = $request['legacy'] ?? null;
     if ($register && $legacy !== null) {
-        if (!is_string($legacy) || !preg_match('/\A' . ACCOUNT_SESSION . '\z/', $legacy)) reject(400);
+        if ($profile !== 1 || !is_string($legacy) || !preg_match('/\A' . ACCOUNT_SESSION . '\z/', $legacy)) reject(400);
         $snapshot = cloudSave($root, ['op'=>'load', 'token'=>$legacy])['snapshot'];
     } elseif ($register && isset($request['snapshot'])) {
         $snapshot = validatedSnapshot($request['snapshot']);
     }
-    return state($path, static function (array &$account) use ($register, $name, $pin, $snapshot, $legacy): array {
+    return state($path, static function (array &$account) use ($register, $name, $pin, $snapshot, $legacy, $profile): array {
         if ($register) {
             if ($account) reject(409);
             $account = ['pin'=>password_hash($pin, defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT),
-                        'revision'=>$snapshot === null ? 0 : 1, 'snapshot'=>$snapshot, 'sessions'=>[]];
+                        'revision'=>0, 'snapshot'=>null, 'sessions'=>[]];
+            if ($snapshot !== null) writeAccountProfile($account, $profile, ['revision'=>1, 'snapshot'=>$snapshot]);
         } elseif (!password_verify($pin, $account['pin'] ?? '')) {
             reject(401);
         }
@@ -279,34 +294,37 @@ function cloudAuthenticate(string $root, array $request): array {
         $account['sessions'] = array_slice(array_filter($account['sessions'], static fn($expiry) => $expiry > $now), -15, null, true);
         $secret = token(32);
         $account['sessions'][hash('sha256', $secret)] = $now + 90 * 86400;
-        return ['token'=>$name . '.' . $secret, 'revision'=>$account['revision'],
-                'restore'=>$account['revision'] > 0 && (!$register || $legacy !== null)];
+        $revision = readAccountProfile($account, $profile)['revision'];
+        return ['token'=>$name . '.' . $secret, 'revision'=>$revision,
+                'restore'=>$revision > 0 && (!$register || $legacy !== null)];
     });
 }
 
-function accountSave(string $root, array $request, string $name, string $secret): array {
+function accountSave(string $root, array $request, string $name, string $secret, int $profile): array {
     $path = accountPath($root, $name);
     if (!is_file($path)) reject(401);
     $op = $request['op'];
-    return state($path, static function (array &$account) use ($request, $op, $secret): array {
+    return state($path, static function (array &$account) use ($request, $op, $secret, $profile): array {
         $session = hash('sha256', $secret);
         if (($account['sessions'][$session] ?? 0) <= time()) reject(401);
-        if ($op === 'load') return ['revision'=>$account['revision'], 'snapshot'=>$account['snapshot']];
+        $record = readAccountProfile($account, $profile);
+        if ($op === 'load') return $record;
         if ($op === 'logout') {
             unset($account['sessions'][$session]);
-            return ['revision'=>$account['revision']];
+            return ['revision'=>$record['revision']];
         }
         if ($op !== 'upload') reject(400);
-        if (($request['revision'] ?? null) !== $account['revision']) reject(409);
-        $account['snapshot'] = validatedSnapshot($request['snapshot'] ?? null);
-        return ['revision'=>++$account['revision']];
+        if (($request['revision'] ?? null) !== $record['revision']) reject(409);
+        $record = ['revision'=>$record['revision']+1, 'snapshot'=>validatedSnapshot($request['snapshot'] ?? null)];
+        writeAccountProfile($account, $profile, $record);
+        return ['revision'=>$record['revision']];
     }, $op === 'load');
 }
 
-function cloudSave(string $root, array $request): array {
+function cloudSave(string $root, array $request, int $profile=1): array {
     $op = $request['op'] ?? '';
-    if ($op === 'register' || $op === 'login') return cloudAuthenticate($root, $request);
-    if ($op === 'create') {
+    if ($op === 'register' || $op === 'login') return cloudAuthenticate($root, $request, $profile);
+    if ($op === 'create' && $profile === 1) {
         rate($root, 'cloud', 5, 600);
         $snapshot = validatedSnapshot($request['snapshot'] ?? null);
         $space = disk_free_space($root);
@@ -320,9 +338,9 @@ function cloudSave(string $root, array $request): array {
     }
     $key = $request['token'] ?? '';
     if (is_string($key) && preg_match('/\A(' . ACCOUNT_NAME . ')\.(' . ACCOUNT_SESSION . ')\z/', $key, $session)) {
-        return accountSave($root, $request, $session[1], $session[2]);
+        return accountSave($root, $request, $session[1], $session[2], $profile);
     }
-    if (!is_string($key) || !preg_match('/\A[a-zA-Z0-9_-]{43}\z/',$key)) reject(404);
+    if ($profile !== 1 || !is_string($key) || !preg_match('/\A[a-zA-Z0-9_-]{43}\z/',$key)) reject(404);
     $path = $root . '/cloud-' . hash('sha256',$key) . '.json';
     if (!is_file($path)) reject(404);
     if ($op === 'load') return state($path, static fn(array &$record) => $record, true);
@@ -334,7 +352,7 @@ function cloudSave(string $root, array $request): array {
     });
 }
 
-function cloudWire(string $root, string $body): string {
+function cloudWire(string $root, string $body, int $profile): string {
     $lines = preg_split('/\r?\n/',rtrim($body,"\r\n"));
     $head = fields($lines[0] ?? '');
     $action = $head[0] ?? '';
@@ -346,28 +364,33 @@ function cloudWire(string $root, string $body): string {
         if (count($lines) === 3) {
             $request['snapshot'] = ['save'=>$lines[1], 'prefs'=>array_map(static fn($v)=>$v==='-'?null:$v,fields($lines[2]))];
         }
-        $result = cloudSave($root, $request);
+        $result = cloudSave($root, $request, $profile);
         return $result['token'].' '.$result['revision'].' '.(int)$result['restore'];
     }
     if ($action === 'X' && count($head) === 2 && count($lines) === 1) {
-        return (string)cloudSave($root,['op'=>'logout','token'=>$head[1]])['revision'];
+        return (string)cloudSave($root,['op'=>'logout','token'=>$head[1]],$profile)['revision'];
     }
     if (($action === 'C' && count($head) === 1) || ($action === 'U' && count($head) === 3)) {
         if (count($lines) !== 3) reject(400);
         $prefs = array_map(static fn(string $x) => $x === '-' ? null : $x, fields($lines[2]));
         $request = ['op'=>$action==='C'?'create':'upload','snapshot'=>['save'=>$lines[1],'prefs'=>$prefs]];
         if ($action === 'U') {$request['token']=$head[1];$request['revision']=integer($head[2]);}
-        $result = cloudSave($root,$request);
+        $result = cloudSave($root,$request,$profile);
         return (isset($result['token']) ? $result['token'].' ' : '') . $result['revision'];
     }
     if ($action !== 'R' || count($head) !== 2 || count($lines) !== 1) reject(400);
-    $result = cloudSave($root,['op'=>'load','token'=>$head[1]]);
+    $result = cloudSave($root,['op'=>'load','token'=>$head[1]],$profile);
     $snapshot = $result['snapshot'];
     if ($snapshot === null) return (string)$result['revision'];
     return $result['revision']."\n".$snapshot['save']."\n".implode(' ',array_map(static fn($v)=>$v??'-',$snapshot['prefs']));
 }
 
 $route = basename(parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?? '');
+$profile = 1;
+if (preg_match('/\A(cloud-(?:save|slot))-([23])\z/', $route, $match)) {
+    $route = $match[1];
+    $profile = (int)$match[2];
+}
 $json = $route === 'cloud-save';
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
@@ -393,11 +416,11 @@ try {
     $root = getenv('ROOKFALL_DATA_DIR') ?: dirname(__DIR__,3) . '/.rookfall-service-v3';
     if (!is_dir($root) && !mkdir($root,0700,true) && !is_dir($root)) reject(503);
     if ($route === 'room-relay' || $route === 'room-input') echo relay($root,$body);
-    elseif ($route === 'cloud-slot') echo cloudWire($root,$body);
+    elseif ($route === 'cloud-slot') echo cloudWire($root,$body,$profile);
     else {
         $request = json_decode($body,true,16,JSON_THROW_ON_ERROR);
         if (!is_array($request)) reject(400);
-        echo json_encode(cloudSave($root,$request),JSON_THROW_ON_ERROR);
+        echo json_encode(cloudSave($root,$request,$profile),JSON_THROW_ON_ERROR);
     }
 } catch (RequestError $error) {
     http_response_code($error->getCode());
