@@ -2446,7 +2446,7 @@ static void panel(){
    upgradeIcon(royal?UpgradeCount+id:id,plate+5,faceY+7,1,paper);
    if(stamped)royalSeal(cardX+8,faceY,w-18,31,cardAge-draftTravel*.77f);
    const char* tierInk=rarity==Rarity::Royal?"ROYAL":rarity==Rarity::Rare?"RARE":"STANDARD";
-   float stampWidth=std::strlen(tierInk)*3.25f+5;
+   float stampWidth=labelWidth(tierInk,.59f)+5;
    float stampX=cardX+w-12-stampWidth;
    rect(stampX,faceY+4,stampWidth,9,stamped?paper:rarity==Rarity::Standard?black:red);
    label(stampX+2,faceY+6,tierInk,.59f,stamped?black:paper);
