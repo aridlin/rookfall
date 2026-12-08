@@ -1,6 +1,17 @@
 #pragma once
 
-static void drawEnemyDoors(std::vector<Vertex>& mesh,const ViewVolume& view){
+static void bakeEnemyDoorRecess(Mesh& mesh,const EnemyDoor& door){
+ const vec3 center(door.wall.x,0,door.wall.y),forward(door.inward.x,0,door.inward.y);
+ const vec3 side(forward.z,0,-forward.x);
+ auto p=[&](float x,float y,float depth){return center+side*x+vec3(0,y,0)+forward*depth;};
+ const float w=doorHalfWidth,h=doorHeight,d=-doorDepth;
+ quad(mesh,p(-w,0,d),p(w,0,d),p(w,h,d),p(-w,h,d),1,34);
+ quad(mesh,p(-w,0,0),p(-w,0,d),p(-w,h,d),p(-w,h,0),.34f,8);
+ quad(mesh,p(w,0,d),p(w,0,0),p(w,h,0),p(w,h,d),.34f,8);
+ quad(mesh,p(-w,0,0),p(w,0,0),p(w,0,d),p(-w,0,d),.29f,8);
+ quad(mesh,p(-w,h,d),p(w,h,d),p(w,h,0),p(-w,h,0),.20f,8);
+}
+static void drawEnemyDoors(Mesh& mesh,Mesh& sprites,const ViewVolume& view,vec3 eye){
  if(enemyDoorGeneration!=dungeon.generation)return;
  for(const auto& door:enemyDoors){
   vec3 center(door.wall.x,0,door.wall.y);
@@ -10,12 +21,22 @@ static void drawEnemyDoors(std::vector<Vertex>& mesh,const ViewVolume& view){
    vec3 a=center+side*x+vec3(0,y,0)+forward*offset;
    quad(mesh,a,a+side*width,a+side*width+vec3(0,height,0),a+vec3(0,height,0),1,ink);
   };
-  plate(-.54f,0,1.08f,2.13f,.010f,7);
-  plate(-.49f,.07f,.98f,1.95f,.016f,34);
+  plate(-doorHalfWidth,0,.065f,doorHeight,.010f,7);
+  plate(doorHalfWidth-.065f,0,.065f,doorHeight,.010f,7);
+  plate(-doorHalfWidth,0,2*doorHalfWidth,.063f,.012f,7);
+  if(door.entrant.hp>0){
+   const auto& unit=door.entrant;
+   const vec2 position=doorEntryPosition(door,door.entry);
+   const float stride=sinf(door.entry*2*Pi);
+   const float tilt=accessibilityMode?0.f:.07f*stride*(1-door.entry);
+   const float rise=accessibilityMode?0.f:.09f*std::abs(stride)*(1-door.entry);
+   piece(sprites,{position.x,rise,position.y},eye,unit.heading,int(unit.kind),
+         unit.kind?PieceSize::Opponent:PieceSize::Pawn,tilt);
+  }
   const float lift=1.94f*smooth(0.f,1.f,door.opening);
-  const float visible=1.88f-lift;
+  const float visible=1.90f-lift;
   if(visible>0){
-   plate(-.465f,.075f+lift,.93f,visible,.026f,5);
+   plate(-.478f,.061f+lift,.956f,visible,.026f,5);
    plate(-.443f,.075f+lift,.026f,visible,.032f,7);
    plate(.409f,.075f+lift,.026f,visible,.032f,7);
    if(visible>.42f){

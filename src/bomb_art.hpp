@@ -90,6 +90,23 @@ static void drawBombSmoke(Mesh& smoke,vec3 center,vec3 eye,float age){
   quad(smoke,at-right-up,at+right-up,at+right+up,at-right+up,opacity*.72f,38);
  }
 }
+static void drawBombReady(Mesh& mesh,vec3 rook,vec3 eye,float age){
+ const vec3 up=glm::normalize(glm::cross(eye-rook,spriteRight));
+ for(int i=0;i<4;++i){
+  const float phase=accessibilityMode?0.f:age*1.6f+i*1.93f;
+  const float side=i%2==0?-1.f:1.f;
+  const float glint=accessibilityMode?1.f:.65f+.35f*sinf(phase*2.f);
+  const vec3 point=rook+spriteRight*(side*(.70f+.075f*cosf(phase)))+
+                   vec3(0,.27f+.22f*(i/2)+.07f*sinf(phase),0);
+  const vec3 width=spriteRight*(.076f*glint),height=up*(.112f*glint);
+  const vec3 tips[]={point+height,point+width,point-height,point-width};
+  for(int j=0;j<4;++j){
+   const vec3 corner=point+((tips[j]+tips[(j+1)%4])*.5f-point)*.43f;
+   tri(mesh,point,tips[j],corner,1,6);
+   tri(mesh,point,corner,tips[(j+1)%4],1,6);
+  }
+ }
+}
 static void drawBombAttack(Mesh& mesh,Mesh& smoke,vec3 eye,const ViewVolume& view){
  vec3 center(bomb.target.x,.025f,bomb.target.y);
  if(!view.containsSphere(center,bombReach()+2.f))return;

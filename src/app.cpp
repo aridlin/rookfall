@@ -34,7 +34,7 @@ static bool trailerActionAllowed(int id);
 static bool debugTouchInput(int phase,vec2 point);
 static void debugConsolePointer(int phase,vec2 point);
 static constexpr int tauntAction=76,tauntKey=23;
-static constexpr float tauntLength=1.12f,tauntHonk=.23f;
+static constexpr float tauntLength=.97f;
 static std::array<float,2> tauntTime{};
 #ifndef __EMSCRIPTEN__
 static void nativeCloudChanged();
@@ -600,6 +600,17 @@ static void chooseOnlineRoyal(int seat,int id){
   else{castleReadyPulse=0;rig.reset();flashAge=10;runIris=false;show(Screen::Play);}
  });
 }
+static bool startTaunt(int seat,bool alive){
+ auto& remaining=tauntTime[seat];
+ if(!alive||remaining>0)return false;
+ remaining=tauntLength;
+ worldUploadNeeded=renderRequested=true;
+ if(sound){
+  const vec2 at=seat&&!guestFighterActive?partnerPosition():vec2(g.x,g.z);
+  playClip(ClownHornCue,.65f/(1.f+.09f*glm::distance(at,cameraRook())));
+ }
+ return true;
+}
 static void invoke(int id){
  if(roomDraftPending()&&id==79){roomDraftDeferred=false;renderRequested=true;return;}
  if(roomDraftControl){
@@ -628,7 +639,12 @@ static void invoke(int id){
    renderRequested=true;
    return;
   }
-  if(onlineSeat==1&&screen==Screen::Play&&((id>=2&&id<=4)||id==75||id==tauntAction)){sendRoomInput(2,id,0);return;}
+  if(onlineSeat==1&&screen==Screen::Play&&id==tauntAction){
+   audioWake();
+   if(startTaunt(1,guestRook.hp>0))sendRoomInput(2,id,0);
+   return;
+  }
+  if(onlineSeat==1&&screen==Screen::Play&&((id>=2&&id<=4)||id==75)){sendRoomInput(2,id,0);return;}
   if(networkCoop&&screen==Screen::Play&&id==1){requestRoomCastle();return;}
   if(onlineSeat==1&&screen==Screen::Play&&id==1){
    sendRoomInput(1,17,1);sendRoomInput(1,17,0);return;
@@ -973,10 +989,7 @@ static void invoke(int id){
  case Screen::Play:
   if(id==0)pauseRun();
   else if(id==1)castle(stick);
-  else if(id==tauntAction){
-   auto& remaining=tauntTime[guestFighterActive?1:0];
-   if(g.hp>0&&remaining<=0){remaining=tauntLength;worldUploadNeeded=renderRequested=true;audioWake();}
-  }
+  else if(id==tauntAction)startTaunt(guestFighterActive?1:0,g.hp>0);
   else if(id==75){
    vec2 aim=guestFighterActive?partnerMove:playMovement();
    if(throwBomb(aim)&&sound)playClip(CardCut,.47f);
@@ -1372,16 +1385,7 @@ static void tickFrame(float elapsed){
  }
  if(screen==Screen::Puzzle){if(checkerThrow.active)advanceCheckerThrow(dt);else advanceArbiter(dt);return;}
  if(screen!=Screen::Play)return;
- for(int seat=0;seat<(coopActive?2:1);++seat){
-  auto& wait=tauntTime[seat];
-  if(wait<=0)continue;
-  const float before=wait;
-  wait=std::max(0.f,wait-dt);
-  if(sound&&before>tauntLength-tauntHonk&&wait<=tauntLength-tauntHonk){
-   const vec2 at=seat?partnerPosition():vec2(g.x,g.z);
-   playClip(ClownHornCue,.65f/(1.f+.09f*glm::distance(at,cameraRook())));
-  }
- }
+ for(auto& remaining:tauntTime)remaining=std::max(0.f,remaining-dt);
  if(!onlineMatch())tickTouchActions(dt);
  if(!networkCoop){
   if(bombDashTap.advance(dt))castle(playMovement());
@@ -1595,6 +1599,7 @@ static void tickFrame(float elapsed){
 }
 #include "landmark_art.hpp"
 #include "floor_art.hpp"
+#include "reinforcement_art.hpp"
 static void createMap(){
  mapMesh.clear();
  const int theme=floorThemeIndex(court.floor);
@@ -1615,8 +1620,10 @@ static void createMap(){
   quad(mapMesh,{edge(x),0,edge(z)},{edge(x),0,edge(endZ)},
        {edge(endX),0,edge(endZ)},{edge(endX),0,edge(z)},1,12);
  }
- auto wall=[&](float x1,float z1,float x2,float z2){
-  quad(mapMesh,{x1,0,z1},{x1,4.2f,z1},{x2,4.2f,z2},{x2,0,z2},2.f+2.f*theme+float(x1!=x2),11);
+ auto wall=[&](vec2 from,vec2 to,float bottom=0.f){
+  if(from==to)return;
+  quad(mapMesh,{from.x,bottom,from.y},{from.x,4.2f,from.y},
+       {to.x,4.2f,to.y},{to.x,bottom,to.y},2.f+2.f*theme+float(from.x!=to.x),11);
  };
  for(int row=1;row<Dungeon::side-1;row++)for(int facing:{-1,1}){
   for(bool horizontal:{true,false}){
@@ -1624,13 +1631,31 @@ static void createMap(){
     return horizontal?(dungeon.open(along,row)&&!dungeon.open(along,row+facing))
                     :(dungeon.open(row,along)&&!dungeon.open(row+facing,along));
    };
+   const float fixed=edge(row+(facing>0));
+   auto segment=[&](float lo,float hi,float bottom=0.f){
+    if(facing<0)std::swap(lo,hi);
+    wall(horizontal?vec2(lo,fixed):vec2(fixed,hi),
+         horizontal?vec2(hi,fixed):vec2(fixed,lo),bottom);
+   };
+   const vec2 inward=horizontal?vec2(0,-facing):vec2(-facing,0);
    for(int a=1;a<Dungeon::side-1;){
     if(!exposed(a)){++a;continue;}
     int b=a+1;
     while(b<Dungeon::side-1&&exposed(b))++b;
-    float fixed=edge(row+(facing>0)),lo=edge(a),hi=edge(b);
-    if(horizontal)wall(facing<0?hi:lo,fixed,facing<0?lo:hi,fixed);
-    else wall(fixed,facing<0?lo:hi,fixed,facing<0?hi:lo);
+    float start=edge(a);
+    for(int along=a;along<b;++along){
+     const int cell=horizontal?Dungeon::index(along,row):Dungeon::index(row,along);
+     const auto door=std::find_if(enemyDoors.begin(),enemyDoors.end(),[&](const EnemyDoor& candidate){
+      return enemyDoorGeneration==dungeon.generation&&candidate.cell==cell&&candidate.inward==inward;
+     });
+     if(door==enemyDoors.end())continue;
+     const float center=Dungeon::center(along);
+     segment(start,center-doorHalfWidth);
+     segment(center-doorHalfWidth,center+doorHalfWidth,doorHeight);
+     bakeEnemyDoorRecess(mapMesh,*door);
+     start=center+doorHalfWidth;
+    }
+    segment(start,edge(b));
     a=b;
    }
   }
@@ -1893,7 +1918,6 @@ static void drawCards(bool upload){
 #include "burst_art.hpp"
 #include "scooter_art.hpp"
 #include "tutorial_art.hpp"
-#include "reinforcement_art.hpp"
 #include "arc_art.hpp"
 #include "bomb_art.hpp"
 static float cooldownFill(float remaining,float period){
@@ -1904,7 +1928,7 @@ static void cooldownRing(Mesh& mesh,vec3 p,float radius,float fill,int ink){
  const auto& circle=unitCircle(sectors);
  const float filled=fill*sectors;
  auto paint=[&](vec2 a,vec2 b,float width,float tone,int material,float y){
-  const vec3 start(a.y,y,-a.x),end(b.y,y,-b.x);
+  const vec3 start(-a.y,y,a.x),end(-b.y,y,b.x);
   const vec3 h(0,y,0);
   quad(mesh,p+h+(start-h)*radius,p+h+(end-h)*radius,p+h+(end-h)*(radius+width),
        p+h+(start-h)*(radius+width),tone,material);
@@ -1920,21 +1944,21 @@ static void cooldownRing(Mesh& mesh,vec3 p,float radius,float fill,int ink){
 static float drawTaunt(Mesh& mesh,vec3 rook,vec3 eye,float remaining){
  if(remaining<=0)return 0;
  const float age=tauntLength-remaining;
- const float raise=smooth(0.f,.19f,age)*(1.f-smooth(.53f,.78f,age));
- const float bow=smooth(.54f,.72f,age)*(1.f-smooth(.76f,1.10f,age));
+ const float raise=(.60f+.40f*smooth(0.f,.075f,age))*(1.f-smooth(.34f,.59f,age));
+ const float bow=smooth(.35f,.53f,age)*(1.f-smooth(.57f,.95f,age));
  if(raise>.02f){
   const vec3 toward=glm::normalize((eye-rook)*vec3(1,0,1)+vec3(.0001f,0,0));
   const vec3 outward=glm::normalize(spriteRight*vec3(1,0,1)+toward*.30f);
   const vec3 across(outward.z,0,-outward.x);
   const vec3 bulb=rook+outward*(.36f+.18f*raise)+toward*.24f+vec3(0,.41f+.86f*raise,0);
   const vec3 neck=bulb+outward*.23f,bell=neck+outward*.29f+vec3(0,.065f,0);
-  const float squeeze=1.f-.35f*(smooth(.19f,.24f,age)-smooth(.29f,.42f,age));
+  const float squeeze=1.f-.35f*(smooth(0.f,.055f,age)-smooth(.10f,.23f,age));
   tube(mesh,bulb-outward*.09f,bulb+outward*.09f,.12f*squeeze,.14f*squeeze,9,1,6);
   tube(mesh,bulb+outward*.06f,neck,.055f,.044f,8,.95f,8);
   tube(mesh,neck,bell,.05f,.15f,10,.94f,8);
   tube(mesh,bell,bell+outward*.03f,.158f,.158f,10,1,6);
-  if(age>=tauntHonk&&age<.55f){
-   const float pop=(age-tauntHonk)/(.55f-tauntHonk);
+  if(age<.32f){
+   const float pop=age/.32f;
    for(int i=-1;i<=1;++i){
     const vec3 lead=bell+outward*(.20f+.70f*pop)+across*(i*.21f)*(1+pop)+vec3(0,.14f+.20f*pop,0);
     const vec3 tail=lead-outward*(.22f+.17f*(1-pop));
@@ -1993,6 +2017,7 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
  if(g.hp>0){
   if(!ridingScooter())cooldownRing(m,p,.54f,cooldownFill(castleCooldown,castlePeriod()),6);
   if(guardEquipped())cooldownRing(m,p,.70f,cooldownFill(guardTimer,guardPeriod()),7);
+  if(ranks[Bomb]&&bomb.cooldown<=0&&screen==Screen::Play)drawBombReady(m,p,eye,screenAge);
  }
  if(echoAt>=0)ring(m,{echoX,.026f,echoZ},1.6f-3.1f*echoAt,.045f,0,2*Pi,1,6);
  if(g.serial>0&&g.weapon==SpoolSlot&&phase<spoolCatch)drawSpool(m,p);
@@ -2078,7 +2103,7 @@ static void worldActors(const mat4& vp){
   drawLootGuide(m,view);
   drawLessonCues(m,view);
  }
- drawEnemyDoors(m,view);royalBoard(m);drawLoot(m,view);drawDiscoveries(m,view);drawWorldBursts(m,view,eye);
+ drawEnemyDoors(m,actorSprites,view,eye);royalBoard(m);drawLoot(m,view);drawDiscoveries(m,view);drawWorldBursts(m,view,eye);
  for(const auto& site:landmarks)if(site.kind==ObservationCell&&view.containsSphere({site.center.x,.5f,site.center.y-1.45f},1.6f)){
   unsigned index=unsigned(&site-landmarks.data());
   float search=.68f*sinf(g.clock*1.6f);

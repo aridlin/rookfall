@@ -107,7 +107,7 @@ static void submit(const char* outcome){
  account();
  std::string out;
  out.reserve(1024+160*floor.hands.size()+28*floor.levels.size());
- out="{\"schema\":1,\"rules\":2,\"synthetic\":0";
+ out="{\"schema\":1,\"rules\":3,\"synthetic\":0";
  auto key=[&](const char* name){out+=",\"";out+=name;out+="\":";};
  auto text=[&](const char* name,const std::string& value){key(name);out+='"';out+=value;out+='"';};
  auto integer=[&](const char* name,auto value){key(name);number(out,value);};

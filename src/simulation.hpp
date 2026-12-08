@@ -112,9 +112,8 @@ static int pieceHealth(const Unit& unit,int floor,float clock,int difficulty){
  int base=elite(unit)?6:unit.kind==2?4:unit.kind?2:1;
  return base+floor/2+int(clock/120)+difficulty/2;
 }
-static bool releaseEnemy(vec2 at,vec2 inward){
- int i=0;while(i<kingSlot&&(units[i].hp>0||units[i].dead>0))++i;if(i==kingSlot)return false;
- auto &u=units[i];u={};u.x=at.x;u.z=at.y;
+static Unit makeReinforcement(vec2 inward){
+ Unit u{};
  u.vx=inward.x*2.7f;u.vz=inward.y*2.7f;u.stun=.16f;
  u.heading=atan2f(inward.x,inward.y);
  static constexpr int opening[]={0,1,3};
@@ -130,7 +129,7 @@ static bool releaseEnemy(vec2 at,vec2 inward){
   u.phase=-2.f;
  }
  u.hp=u.maxHp=pieceHealth(u,court.floor,g.clock,runDifficulty);
- u.wait=.4f+random01();return true;
+ u.wait=.4f+random01();return u;
 }
 #include "reinforcements.hpp"
 static float guestMintRate(){return 1.f+.30f*guestBuild.ranks[MintDies];}
@@ -323,7 +322,7 @@ static void fireMirrorGuard(){
   damage(unit,2,direction.x,direction.y,4.f,.6f,true);
  }
 }
-static float bombPeriod(){return 9.f-.55f*std::max(0,ranks[Bomb]-1);}
+static float bombPeriod(){return 10.f-.55f*std::max(0,ranks[Bomb]-1);}
 static float bombReach(){return 4.0f+.18f*ranks[Bomb]+(hasRelic(CounterMortar)?1.f:0.f);}
 static float bombThrowRange(){return hasRelic(CounterMortar)?4.85f:3.25f;}
 static vec2 aimBomb(vec2 start,vec2 fallback){
@@ -434,7 +433,7 @@ static void stepBomb(float dt){
   if(distance>=radius||!dungeon.clear(bomb.target.x,bomb.target.y,unit.x,unit.z,.045f))continue;
   const float strength=1.f-distance/radius;
   const vec2 push=gap/(distance+.001f);
-  const int power=repeat?2+ranks[Bomb]:3+ranks[Bomb]+int(strength*4);
+  const int power=repeat?1+ranks[Bomb]:2+ranks[Bomb]+int(strength*3);
   damage(unit,power,push.x,push.y,3.8f+4*strength,1.2f+1.5f*strength,counter,false,BombSlot);
  }
  if(!repeat&&hasRelic(CounterExitStamp)&&g.levels[Cards]>0)burstBombCards(bomb.target);

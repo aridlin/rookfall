@@ -92,7 +92,7 @@ Send one JSON object with `POST /telemetry-v1`, content type `application/json` 
 
 | Fields | Meaning |
 | --- | --- |
-| `schema, rules, game` | Wire version 1, balance ruleset 2, ASCII game version or development build label. |
+| `schema, rules, game` | Wire version 1, balance ruleset 3, ASCII game version or development build label. |
 | `run, seq, resumed, synthetic` | Per-run 32-digit lowercase hex ID, zero-based sequence, checkpoint-resume flag, fixture flag. HTTP ingestion accepts only `synthetic=0`. |
 | `scope` | `party` (default for earlier schema-1 batches) or `guest_choices`. Only the latter carries an independent guest's level events and hands. All shared counters, durations, damage arrays and HP summary must be zero in a guest-choice batch. Draft times still measure the local guest's decision and active time since start. |
 | `platform, mode, players, difficulty` | Linux/Windows/Android/web as lowercase strings, campaign/Endless/Sandbox as lowercase strings, 1 or 2 players, tier 0–20. |
@@ -119,7 +119,7 @@ node tools/verify-balance-browser.cjs
 python3 -m unittest discover -s ports/telemetry -v
 python3 ports/telemetry/fixtures.py /tmp/rookfall-fixture.sqlite --runs 24
 python3 ports/telemetry/report.py /tmp/rookfall-fixture.sqlite --synthetic --game fixture-v1 --rules 2
-python3 ports/telemetry/report.py /var/lib/rookfall-telemetry/balance.sqlite --mode campaign --players 1 --difficulty 0 --rules 2
+python3 ports/telemetry/report.py /var/lib/rookfall-telemetry/balance.sqlite --mode campaign --players 1 --difficulty 0 --rules 3
 ```
 
 Output is JSON. The fixture generator creates a new file, labels every payload synthetic, and uses a fixed random seed. It generates party sessions as well as independent guest-choice observations to exercise co-op reporting. The report excludes synthetic rows by default. `--synthetic` displays only fixtures. Each output cohort has one game version, ruleset, mode, party size and difficulty.
