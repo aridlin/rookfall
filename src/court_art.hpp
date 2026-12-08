@@ -181,7 +181,21 @@ static void royalPiece(Mesh& m,const Unit& king){
  static const Mesh iron=makeIronKing(),glass=makeGlassRegent(),gate=makeGatekeeper(),knight=makeHollowKnight();
  const Mesh& model=court.gatekeeper()?gate:court.hollowKnight()?knight:court.regent()?glass:iron;
  if(king.hp<=0){brokenRoyal(m,model,king);return;}
- mat4 t=glm::translate(mat4(1),{king.x,.02f+king.y,king.z});
+ float rise=0;
+ if(king.wait>0){
+  const float time=1.f-king.wait/royalEntryTime;
+  const float hatch=smooth(0.f,.30f,time);
+  const vec3 center(king.x,.027f,king.z);
+  const auto& circle=unitCircle(8);
+  for(int i=0;i<8;++i){
+   const vec3 a(circle[i].x,0,circle[i].y),b(circle[i+1].x,0,circle[i+1].y);
+   tri(m,center,center+a*.83f,center+b*.83f,.14f+.15f*hatch,10);
+   quad(m,center+a*.77f,center+b*.77f,center+b*.88f,center+a*.88f,1,i%2?7:6);
+  }
+  rise=-2.15f*(1.f-smooth(.22f,.95f,time));
+  if(time<.22f)return;
+ }
+ mat4 t=glm::translate(mat4(1),{king.x,.02f+king.y+rise,king.z});
  float wind=std::clamp(1.f-court.warning,0.f,1.f);
  float charge=court.warning>0?wind*wind:0;
  float snap=court.strike>0?sinf(Pi*std::clamp(court.strike/royalStrikeTime(),0.f,1.f)):0;

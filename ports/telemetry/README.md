@@ -86,6 +86,18 @@ raw addresses in its batches. Pass the private directory to
 `report.py` instead of a SQLite file. The reserved `telemetry-smoke` cohort
 is always synthetic and excluded from normal reports.
 
+### Production forwarding to ProLiant
+
+The game keeps posting to `https://aridlin.pl/rookfall/telemetry-v1`. On shared hosting,
+`apache-forward.php` forwards only that intake route to the collector through the
+Hetzner HTTPS reverse proxy and WireGuard. The collector stores new batches in
+`/var/lib/rookfall-telemetry/balance.sqlite` on ProLiant. The file stays outside
+the web root and reporting runs locally on ProLiant over administrative SSH.
+
+```sh
+ssh proliant-lan 'python3 /opt/rookfall-telemetry/ports/telemetry/report.py /var/lib/rookfall-telemetry/balance.sqlite'
+```
+
 ## Batch contract
 
 Send one JSON object with `POST /telemetry-v1`, content type `application/json` or `text/plain`. The initial schema-1 defaults for `scope` and draft seat are described below. All other fields are required. Durations use integer milliseconds. Counts and numeric flags use JSON integers. A batch closes on floor transition, session end or reaching a buffer limit. Its counters cover only that segment. All array indices use the serialized game identifiers.

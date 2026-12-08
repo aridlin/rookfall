@@ -249,7 +249,10 @@ class Handler(BaseHTTPRequestHandler):
                 chunk = self.rfile.read1(length - len(body))
                 require(chunk)
                 body.extend(chunk)
-            store(self.server.path, decode(body))
+            batch = decode(body)
+            if batch["game"] == "telemetry-smoke":
+                batch["synthetic"] = 1
+            store(self.server.path, batch)
         except Rejected as error:
             status, response = error.status, b""
         except TimeoutError:

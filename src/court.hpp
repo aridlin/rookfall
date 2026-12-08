@@ -110,6 +110,7 @@ static void hurtRook(float x,float z,int amount,int source=4){
  court.bearingX=d>.01f?delta.x/d:0;court.bearingZ=d>.01f?delta.y/d:1;
  if(g.hp<=0&&!coopActive)g.mode=3;
 }
+static constexpr float royalEntryTime=1.40f;
 static void summonKing(){
  // Choose an accessible tile a few steps away, preferring a clear entrance.
  int spawnCell=dungeon.source,best=-100;
@@ -131,9 +132,9 @@ static void summonKing(){
  court.kingHealth=12+8*depth+2*std::max(0,depth-1)*std::max(0,depth-1);
  court.kingHealth+=court.kingHealth*runDifficulty/10;
  king.phase=float(court.bossPhase());
- king.hp=king.maxHp=court.kingHealth;court.summoned=true;court.timer=1.6f;
- emitBurst(BurstKind::Royal,king.x,.42f,king.z);
- if(court.arbiter()){court.beat=0;g.mode=6;}
+ king.hp=king.maxHp=court.kingHealth;king.wait=royalEntryTime;
+ court.summoned=true;court.timer=.68f;
+ if(court.arbiter())court.beat=0;
 }
 static void creditSeal(){
  earnMarks(hasRelic(CounterChit)?8:2);
@@ -296,6 +297,14 @@ static void hitRoyalMarks(const Unit& king){
  if(coopActive&&guestRook.hp>0&&onRoyalMark(partnerPosition()))hurtPartner(king.x,king.z,2);
 }
 static void stepKing(Unit &king,float dt,bool sight,float dist,vec2 player){
+ if(king.wait>0){
+  king.wait=std::max(0.f,king.wait-dt);
+  if(king.wait==0){
+   emitBurst(BurstKind::Royal,king.x,.42f,king.z);
+   if(court.arbiter())g.mode=6;
+  }
+  return;
+ }
  king.stun=std::max(0.f,king.stun-dt);
  bool resting=court.warning>0||court.strike>0;
  if(court.warning>0){

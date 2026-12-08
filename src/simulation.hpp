@@ -256,7 +256,7 @@ void promote(int choice){
 void pauseGame(){if(g.mode==1)g.mode=4;else if(g.mode==4)g.mode=1;}
 }
 static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bool checked=false,bool continuous=false,int source=7){
- if(u.hp<=0)return;
+ if(u.hp<=0||(u.kind==4&&u.wait>0))return;
  amount+=court.temper;
  if(u.kind!=4&&u.y>.40f&&hasRelic(CounterPunchDie))amount+=2;
  if(hasRelic(CounterKnuckle)||hasRelic(CounterLongglass)){
@@ -623,7 +623,7 @@ static void fireDeadbolt(){
   const vec2 direction=distanceSquared>.001f?gap/std::sqrt(distanceSquared):castleDirection;
   damage(unit,2,direction.x,direction.y,4.4f,1.05f,true);
  }
- emitBurst(BurstKind::Guard,g.x,.48f,g.z);
+ emitBurst(BurstKind::Check,g.x,.25f,g.z,castleDirection);
 }
 static void moveFighter(float dt,float mx,float mz){
  if(ridingScooter())stepScooter(dt,mx);
@@ -642,7 +642,7 @@ static float arcReach(){return 4.55f+.35f*ranks[ArcLance];}
 static constexpr float arcPulseInterval=.20f;
 static bool arcCanReach(int slot){
  const auto& target=units[slot];
- if(target.hp<=0||(target.kind==4&&court.hollowKnight()&&target.y>.45f))return false;
+ if(target.hp<=0||(target.kind==4&&(target.wait>0||(court.hollowKnight()&&target.y>.45f))))return false;
  const vec2 gap(target.x-g.x,target.z-g.z);
  return glm::dot(gap,gap)<arcReach()*arcReach()&&dungeon.clear(g.x,g.z,target.x,target.z,.04f);
 }
@@ -889,7 +889,7 @@ extern "C" void tick(float dt,float mx,float mz){
  float dx=g.x-u.x,dz=g.z-u.z,d=sqrtf_(dx*dx+dz*dz)+.0001f;
  if(u.hp<=0){u.dead-=dt;}else{
  bool sight=g.hp>0&&d<8&&dungeon.clear(u.x,u.z,g.x,g.z,.09f);
- if(sight&&d<nearest){nearest=d;ax=-dx/d;az=-dz/d;}
+ if(sight&&d<nearest&&!(u.kind==4&&u.wait>0)){nearest=d;ax=-dx/d;az=-dz/d;}
  vec2 player(g.x,g.z);
  bool targetPartner=false;
  if(coopActive&&guestRook.hp>0){
@@ -899,7 +899,7 @@ extern "C" void tick(float dt,float mx,float mz){
    player=partnerPosition();dx=to.x;dz=to.y;d=distance;sight=targetPartner=true;
   }
  }
- if(u.kind==4){stepKing(u,dt,sight,d,player);if(g.mode==3)return;continue;}
+ if(u.kind==4){stepKing(u,dt,sight,d,player);if(g.mode==3||g.mode==6)return;continue;}
  u.stun=clamp(u.stun-dt,0,2);
  if(u.stun<=0){
  vec2 target=player;

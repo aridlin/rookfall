@@ -644,7 +644,8 @@ static void invoke(int id){
    if(startTaunt(1,guestRook.hp>0))sendRoomInput(2,id,0);
    return;
   }
-  if(onlineSeat==1&&screen==Screen::Play&&((id>=2&&id<=4)||id==75)){sendRoomInput(2,id,0);return;}
+  if(networkCoop&&screen==Screen::Play&&id==75){sendRoomInput(2,id,0);return;}
+  if(onlineSeat==1&&screen==Screen::Play&&id>=2&&id<=4){sendRoomInput(2,id,0);return;}
   if(networkCoop&&screen==Screen::Play&&id==1){requestRoomCastle();return;}
   if(onlineSeat==1&&screen==Screen::Play&&id==1){
    sendRoomInput(1,17,1);sendRoomInput(1,17,0);return;
@@ -1226,7 +1227,16 @@ static void pointer(int phase,float nx,float ny,bool finger){
      return b.id==75&&p.x>=b.x&&p.x<b.x+b.w&&p.y>=b.y&&p.y<b.y+b.h;
     });
     if(hit!=buttons.end()){touchDashWait=touchTauntWait=0;invoke(75);}
-    else if(dragging){touchDashAim=stick;touchDashWait=.12f;}
+    else if(dragging){
+     const bool bombReady=onlineSeat==1?guestBuild.ranks[Bomb]&&guestBuild.bomb.cooldown<=0:
+                                      ranks[Bomb]&&bomb.cooldown<=0;
+     if(bombReady&&touchDashWait>0){
+      touchDashWait=0;invoke(75);
+     }else{
+      touchDashAim=stick;
+      touchDashWait=bombReady?.30f:.12f;
+     }
+    }
    }
   }
   return;
@@ -1502,7 +1512,7 @@ static void tickFrame(float elapsed){
   if(g.xp>xp){xpGain=int(g.xp)-xp;xpPulse=.32f;}
   if(court.seals>seals){sealPulse=.62f;if(sound)playClip(SealPickup,.69f);}
   if(checks!=castleChecks){checkAge=0;if(sound)playClip(CastleCheckCue,.81f);}
-  if(!hadBoss&&court.summoned&&!court.arbiter()){bossIntro=1.2f;if(sound)playClip(BossArriveCue,.76f);}
+  if(!hadBoss&&court.summoned){bossIntro=1.2f;if(sound)playClip(BossArriveCue,.76f);}
   if(sound&&mint.strokes>strokes)playClip(Reel,.44f);
   if(sound&&oldMintWarning>0&&mint.warning==0)playClip(HammerHit,.61f);
   bool award=g.kills>0&&unlockAward(FirstCapture);
@@ -2017,7 +2027,7 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
  if(g.hp>0){
   if(!ridingScooter())cooldownRing(m,p,.54f,cooldownFill(castleCooldown,castlePeriod()),6);
   if(guardEquipped())cooldownRing(m,p,.70f,cooldownFill(guardTimer,guardPeriod()),7);
-  if(ranks[Bomb]&&bomb.cooldown<=0&&screen==Screen::Play)drawBombReady(m,p,eye,screenAge);
+  if(ranks[Bomb]&&bomb.cooldown<=0&&screen==Screen::Play)drawBombReady(m,p,screenAge);
  }
  if(echoAt>=0)ring(m,{echoX,.026f,echoZ},1.6f-3.1f*echoAt,.045f,0,2*Pi,1,6);
  if(g.serial>0&&g.weapon==SpoolSlot&&phase<spoolCatch)drawSpool(m,p);
@@ -2127,7 +2137,7 @@ static void worldActors(const mat4& vp){
   float limit=e.wind>0||e.burst>0?8.f:3.5f+e.y;
   if(!view.containsSphere(base+vec3(0,1,0),limit))continue;
   if(e.kind==4){
-   if(e.hp>0)contact(m,base,.36f);
+   if(e.hp>0&&e.wait<=0)contact(m,base,.36f);
    royalPiece(m,e);continue;
   }
   if(i==driven.slot||(coopActive&&i==guestBuild.driven.slot))drivenTrail(m,e,base,accessibilityMode);
@@ -3262,6 +3272,16 @@ static void hud(){
   rect(mapX+2*(x+7)-1,mapY+2*(z+7)-1,4,4,red);rect(mapX+2*(x+7),mapY+2*(z+7),2,2,paper);
  }
  rect(mapX+13,mapY+13,4,4,red);
+ const auto& boss=units[kingSlot];
+ if(court.summoned&&!court.defeated&&boss.hp>0){
+  const auto cell=Dungeon::cell(boss.x,boss.z);
+  const int dx=cell.x-c.x,dz=cell.z-c.z,range=std::max({7,std::abs(dx),std::abs(dz)});
+  const float x=mapX+14+std::clamp(std::round(14.f*dx/range),-12.f,12.f),
+              y=mapY+14+std::clamp(std::round(14.f*dz/range),-12.f,12.f);
+  rect(x-3,y-3,7,7,black);rect(x-2,y-2,5,5,red);
+  rect(x-2,y-1,5,1,black);rect(x-1,y-2,1,1,black);rect(x+1,y-2,1,1,black);
+  rect(x-2,y+2,5,1,paper);
+ }
  lootGuideHud();
  if(touch&&screen==Screen::Play){
   vec2 p=dragging?anchor:vec2(34,bottom-35);
