@@ -115,8 +115,9 @@ public:
   if(!source.data)return;
   if(!playing){playing=true;fade=0;}
   const float step=float(sourceRate)/rate;
+  const float volume=(track==shopTrack?shopMusicGain:soundtrackGain)*channelGain(MusicVolume);
   for(int i=0;i<frames;i++){
-   float gain=(track==shopTrack?shopMusicGain:soundtrackGain)*float(std::min(fade,256u))/256.f;
+   float gain=volume*float(std::min(fade,256u))/256.f;
    if(fade<256)++fade;
    out[2*i]+=(current.left+(next.left-current.left)*fraction)*gain;
    out[2*i+1]+=(current.right+(next.right-current.right)*fraction)*gain;
@@ -170,15 +171,15 @@ public:
 };
 static CueQueue soundCues;
 struct CueVoice {int id=-1;float position=0,gain=1,pitch=1;};
-static void mixCue(CueVoice& voice,float* stereo,int frames,float rate){
+static void mixCue(CueVoice& voice,float* stereo,int frames,float rate,float effects){
  if(voice.id<0)return;
  const auto& clip=clips[voice.id];
- const float step=rate*voice.pitch;
+ const float step=rate*voice.pitch,gain=voice.gain*effects;
  for(int i=0;i<frames;++i){
   const size_t at=size_t(voice.position);
   if(at>=clip.size()){voice.id=-1;break;}
   const float base=clip[at],next=clip[std::min(at+1,clip.size()-1)];
-  const float sample=(base+(next-base)*(voice.position-at))*voice.gain;
+  const float sample=(base+(next-base)*(voice.position-at))*gain;
   stereo[2*i]+=sample;stereo[2*i+1]+=sample;
   voice.position+=step;
  }

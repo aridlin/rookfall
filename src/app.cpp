@@ -8,6 +8,7 @@
 #include "performance.hpp"
 #include "font.hpp"
 #include "audio.hpp"
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 
@@ -24,7 +25,15 @@ static void setSoundtrack(int track,bool playing);
 static bool lineMusicAvailable();
 static void chooseLineMusic();
 #include "soundtrack.hpp"
-void savePrefs();
+void savePrefs(bool syncCloud=true);
+enum VolumeChannel {MasterVolume,MusicVolume,EffectsVolume,VolumeCount};
+static std::atomic<int> volumeLevels[VolumeCount]={{100},{100},{100}};
+static int volumePercent(int channel){return volumeLevels[channel].load(std::memory_order_relaxed);}
+static void loadVolume(int channel,int percent){volumeLevels[channel].store(std::clamp(percent,0,100),std::memory_order_relaxed);}
+static float channelGain(VolumeChannel channel){return volumePercent(MasterVolume)*volumePercent(channel)*.0001f;}
+#ifdef __EMSCRIPTEN__
+static void applyWebVolumes();
+#endif
 static void animateRoomGuest(float elapsed);
 static void updateRoomView(float elapsed);
 static void requestRoomCastle();
@@ -76,7 +85,8 @@ static int indexPages();
 static int settingsList=-1;
 static constexpr int cloudSetting=supportsRooms?settingsBack-1:-1;
 static constexpr int balanceSetting=settingsBack-1-int(supportsRooms),mouseLookSetting=balanceSetting-1,darkSetting=mouseLookSetting-1,accessibilitySetting=darkSetting-1;
-static constexpr int replaySetupSetting=72,saveProfilesSetting=73;
+static constexpr int replaySetupSetting=72,saveProfilesSetting=73,volumeSetting=80;
+static bool volumeRow(int id){return id>=volumeSetting&&id<volumeSetting+VolumeCount;}
 static constexpr int saveProfileCount=3;
 static int saveProfile=0;
 static bool saveProfileError=false,setupBackupError=false;
@@ -90,7 +100,7 @@ static constexpr SettingsTab settingsTabs[]={
 #else
  {"VIDEO",{0,2,darkSetting,3}},
 #endif
- {"AUDIO",{1,4}},
+ {"AUDIO",{1,4,volumeSetting+MasterVolume,volumeSetting+MusicVolume,volumeSetting+EffectsVolume}},
  {"CONTROLS",{mouseLookSetting,accessibilitySetting}},
  {"ONLINE",{cloudSetting,balanceSetting,saveProfilesSetting,replaySetupSetting}},
 };
@@ -260,6 +270,7 @@ static void toggleGraph(){
  graphUploadNeeded=true;
 }
 struct Button{float x,y,w,h;int id;};
+static constexpr float sliderMargin=6.f;
 static std::vector<Button> buttons;
 static int hovered=-1, pointerPress=-1, keyPress=-1;
 enum class DashTap { Wait, Dash, Throw };
@@ -285,7 +296,12 @@ static vec2 lastBombTapAt{},touchDashAim{};
 static float touchDashWait=0,touchTauntWait=0;
 static vec2 titleRookCenter{},titleRookRadius{};
 static bool multiTouchTap=false;
-static void clearInput(){lastBombTap=-10;bombDashTap=partnerBombDashTap={};touchDashWait=touchTauntWait=0;multiTouchTap=false;renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};padTravel={};stick={};mouseAim={};dragging=false;roomLocalTouch={};roomLocalDirections={};}
+static bool volumeChanged=false;
+static void finishVolumeDrag(){
+ if(volumeChanged){savePrefs(false);volumeChanged=false;}
+}
+
+static void clearInput(){finishVolumeDrag();lastBombTap=-10;bombDashTap=partnerBombDashTap={};touchDashWait=touchTauntWait=0;multiTouchTap=false;renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};padTravel={};stick={};mouseAim={};dragging=false;roomLocalTouch={};roomLocalDirections={};}
 static void refreshSoundtrack(bool focusedWindow=true){
  bool playing=screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Upgrade||
               screen==Screen::Promotion||(screen==Screen::Settings&&previewSoundtrack);
@@ -295,6 +311,21 @@ static void refreshSoundtrack(bool focusedWindow=true){
  playing|=shop;
  int track=shop?shopTrack:lineScreen&&lineMusicActive&&lineMusicAvailable()?lineTrack:soundtrack;
  setSoundtrack(track,focusedWindow&&sound&&playing&&track>0);
+}
+static bool adjustVolume(int id,int percent){
+ const int channel=id-volumeSetting;
+ percent=std::clamp(percent,0,100);
+ if(volumePercent(channel)==percent)return false;
+ loadVolume(channel,percent);
+#ifdef __EMSCRIPTEN__
+ applyWebVolumes();
+#endif
+ if(channel!=EffectsVolume&&!previewSoundtrack&&sound&&soundtrack>0){
+  previewSoundtrack=true;
+  refreshSoundtrack();
+ }
+ renderRequested=true;
+ return true;
 }
 struct RoomSettingsScope {
  Screen actual=screen,parent=settingsParent;
@@ -862,6 +893,7 @@ static void invoke(int id){
   if(id==saveProfilesSetting&&settingAvailable(id)){saveProfileError=false;show(Screen::SaveProfiles,saveProfile);break;}
   if(id==accessibilitySetting){show(Screen::Accessibility);break;}
   if(id==cloudSetting){clearCloudForm();cloudConfirm=0;show(Screen::Cloud);cloudAction(0);break;}
+  if(volumeRow(id))break;
   if(settingsChoices(id)){openSettingsList(id);break;}
   if(id==darkSetting){darkMode=!darkMode;resetHit();}
   if(id==mouseLookSetting){mouseLook=!mouseLook;mouseAim={};rig.lookPull={};}
@@ -1114,6 +1146,13 @@ static void inputKey(int k,bool down,bool repeat){
   if(down&&!repeat&&(k==5||k==0))closeSettingsList();
   return;
  }
+ if(screen==Screen::Settings&&setupStep<0&&volumeRow(focused)&&down&&(k==0||k==1)){
+  if(adjustVolume(focused,volumePercent(focused-volumeSetting)+(k==0?-5:5))){
+   savePrefs(false);
+   if(sound&&focused!=volumeSetting+MusicVolume)playClip(MenuDetentCue,.55f);
+  }
+  return;
+ }
  if(!down||repeat)return;
  hovered=pointerPress=keyPress=-1;
  if(k==5){if(screen==Screen::SaveProfiles){invoke(saveProfileCount);return;}if(screen==Screen::Multiplayer){invoke(3);return;}if(screen==Screen::Rooms){invoke(4);return;}if(screen==Screen::BalanceData){invoke(1);return;}if(screen==Screen::Cloud){invoke(5);return;}if(screen==Screen::Accessibility){invoke(2);return;}if(screen==Screen::Sandbox){invoke(5);return;}if(screen==Screen::Skins){invoke(5);return;}if(screen==Screen::Index){invoke(4);return;}if(screen==Screen::Counter){invoke(7);return;}if(screen==Screen::Intro){invoke(1);return;}if(screen==Screen::Difficulty){invoke(2);return;}if(screen==Screen::Upgrade&&selectBanish){selectBanish=false;return;}if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Awards||screen==Screen::Loadout||screen==Screen::RunLog){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
@@ -1258,6 +1297,21 @@ static void pointer(int phase,float nx,float ny,bool finger){
   if(p.x>=b.x&&p.x<b.x+b.w&&p.y>=b.y&&p.y<b.y+b.h){target=b.id;break;}
  }
  if(target<0&&screen==Screen::CheckerBattle&&checkerBattle.winner<0)target=checkerTileAt(p);
+ if(screen==Screen::Settings&&settingsList<0&&(volumeRow(pointerPress)||phase==0&&volumeRow(target))){
+  if(phase==0){finishVolumeDrag();audioWake();focused=hovered=pointerPress=target;keyPress=-1;}
+  if(phase<=2){
+   const auto bound=std::find_if(buttons.begin(),buttons.end(),[](const Button& b){return b.id==pointerPress;});
+   if(bound!=buttons.end()){
+    const float slider=(p.x-bound->x-sliderMargin)/(bound->w-2*sliderMargin);
+    volumeChanged|=adjustVolume(pointerPress,int(std::round(std::clamp(slider,0.f,1.f)*100.f)));
+   }
+  }
+  if(phase>=2){
+   if(phase==2&&sound&&pointerPress!=volumeSetting+MusicVolume)playClip(MenuDetentCue,.55f);
+   finishVolumeDrag();pointerPress=-1;hovered=finger?-1:target;renderRequested=true;
+  }
+  return;
+ }
  if(phase!=1||target!=hovered)renderRequested=true;
  if(phase==0){
   audioWake();keyPress=-1;pointerPress=hovered=target;
@@ -2541,6 +2595,24 @@ static void settingsDropdown(float x,float anchor,float width){
  }
  buttons.push_back({0,0,uw,uh,settingsDismiss});
 }
+static void drawVolumeSlider(int id,float x,float y,float width){
+ constexpr const char* names[]={"MASTER VOLUME","MUSIC VOLUME","EFFECTS VOLUME"};
+ const int channel=id-volumeSetting;
+ const int percent=volumePercent(channel);
+ const bool active=id==focused||id==hovered||id==pointerPress;
+ const float track=width-2*sliderMargin;
+ const float knob=x+sliderMargin+track*percent*.01f;
+ buttons.push_back({x,y,width,23.f,id});
+ rect(x,y,width,23.f,active?red:black);
+ rect(x+1,y+1,width-2,21,paper);
+ label(x+sliderMargin,y+4,names[channel],.78f,black);
+ char value[8];snprintf(value,sizeof value,"%d%%",percent);
+ const float number=labelWidth(value,.78f);
+ label(x+width-sliderMargin-number,y+4,value,.78f,black);
+ rect(x+sliderMargin,y+15,track,3,black);
+ rect(x+sliderMargin,y+15,track*percent*.01f,3,red);
+ rect(knob-2,y+13,4,7,active?red:black);
+}
 static void drawSettingsTabs(float x,float y,float width){
  constexpr float gap=3,height=20;
  const float tabWidth=(width-gap*(settingsTabCount-1))/settingsTabCount;
@@ -2790,6 +2862,7 @@ static void panel(){
   float row=y+(setup?60:67),anchor=row;
   for(int id:settingsRows){
    if(!settingAvailable(id))continue;
+   if(volumeRow(id)){drawVolumeSlider(id,x+10,row,w-20);row+=settingsStep;continue;}
    const char* text;
    int checked=-1;
    if(id==0){snprintf(s,sizeof s,"ACCENT / %s",accents[accent].name);text=s;}

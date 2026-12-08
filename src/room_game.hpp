@@ -162,6 +162,7 @@ static void updateRoomView(float elapsed){
  }
 }
 static void roomFocusLost(){
+ finishVolumeDrag();
  padTravel={};roomLocalDirections={};roomLocalTouch={};localCastlePress=false;touchDashWait=touchTauntWait=0;bombDashTap={};dragging=false;pointerPress=-1;mouseAim={};
  if(onlineMatch())sendRoomInput(4,0,0);
 }

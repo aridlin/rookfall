@@ -20,6 +20,9 @@ EM_JS(void,webWake,(),{
   Module.audioLimiter=Module.audio.createDynamicsCompressor();
   Module.audioLimiter.threshold.value=-5;Module.audioLimiter.knee.value=6;
   Module.audioLimiter.connect(Module.audio.destination);
+  Module.effectsGain=Module.audio.createGain();
+  Module.effectsGain.gain.value=Module.effectsLevel??1;
+  Module.effectsGain.connect(Module.audioLimiter);
  }
  if(Module.audio.state!=="running"&&Module.audio.state!=="closed")Module.audio.resume().catch(()=>{});}catch(e){}
 });
@@ -29,7 +32,7 @@ EM_JS(void,webClip,(int id,const float* samples,int length,int sampleRate,float 
  if(!buffer){buffer=ctx.createBuffer(1,length,sampleRate);buffer.copyToChannel(HEAPF32.subarray(samples>>2,(samples>>2)+length),0);Module.sounds[id]=buffer;}
  let node=ctx.createBufferSource(),volume=ctx.createGain();
  node.buffer=buffer;node.playbackRate.value=pitch;volume.gain.value=gain;
- node.connect(volume);volume.connect(Module.audioLimiter||ctx.destination);
+ node.connect(volume);volume.connect(Module.effectsGain);
  node.onended=()=>{node.disconnect();volume.disconnect();};
  node.start();
 });
@@ -55,12 +58,16 @@ EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume),{
   player=players[lane]=new Audio();
   player.loop=true;player.preload="none";
   if(Module.audio){
-   const gain=Module.audio.createGain();gain.gain.value=volume;
+   const gain=Module.audio.createGain();
    Module.audio.createMediaElementSource(player).connect(gain);
-   gain.connect(Module.audioLimiter||Module.audio.destination);
-  }else player.volume=volume;
-  player.rookfallVolume=volume;
+   gain.connect(Module.audioLimiter);
+   player.rookfallGain=gain;
+  }
  }
+ player.rookfallBaseVolume=volume;
+ player.rookfallVolume=volume*(Module.musicLevel??1);
+ if(player.rookfallGain)player.rookfallGain.gain.value=player.rookfallVolume;
+ else player.volume=player.rookfallVolume;
  Module.trackPlayer=player;
  let source=lane==='line'?(Module.lineMusicUrl||'music-line.mp3'):file;
  if(file.endsWith('.ogg')&&!player.canPlayType('audio/ogg; codecs="opus"'))
@@ -76,6 +83,16 @@ EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume),{
  if(playing&&player.paused)player.play().catch(()=>{});
  else if(!playing&&!player.paused)player.pause();
 });
+EM_JS(void,webVolumeLevels,(float music,float effects),{
+ Module.musicLevel=music;Module.effectsLevel=effects;
+ if(Module.effectsGain)Module.effectsGain.gain.value=effects;
+ for(const player of Object.values(Module.trackPlayers||{})){
+  player.rookfallVolume=player.rookfallBaseVolume*music;
+  if(player.rookfallGain)player.rookfallGain.gain.value=player.rookfallVolume;
+  else player.volume=player.rookfallVolume;
+ }
+});
+static void applyWebVolumes(){webVolumeLevels(channelGain(MusicVolume),channelGain(EffectsVolume));}
 static void setSoundtrack(int track,bool playing){
  if(playing)webWake();
  webSoundtrack(track==lineTrack?"@line":track==shopTrack?shopMusicFile:soundtracks[track].file,playing,track==shopTrack?shopMusicGain:soundtrackGain);
@@ -115,16 +132,20 @@ EM_JS(void,webLineMusic,(int choose,int limit),{
 });
 static bool lineMusicAvailable(){return true;}
 static void chooseLineMusic(){webLineMusic(1,lineMusicLimit);}
-EM_JS(int,readPref,(int n),{try{return Number(localStorage.getItem('rookfall.cpp.'+n)?? (n===1?1:n===5?-1:0))|0;}catch(e){return n===1?1:n===5?-1:0;}});
+EM_JS(int,readPref,(int n),{try{return Number(localStorage.getItem('rookfall.cpp.'+n)?? (n>=12?100:n===1?1:n===5?-1:0))|0;}catch(e){return n>=12?100:n===1?1:n===5?-1:0;}});
 EM_JS(void,writePref,(int n,int value),{try{localStorage.setItem('rookfall.cpp.'+n,value);}catch(e){}});
 EM_JS(void,cloudPreferencesChanged,(),{globalThis.rookCloud?.changed();});
-void savePrefs(){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);writePref(6,accessibilityFlags());writePref(7,int(learnedCues));writePref(8,darkMode);writePref(9,rookStyle);writePref(10,int(weaponStylesPacked));writePref(11,mouseLook);if(!setupReplay)cloudPreferencesChanged();}
+void savePrefs(bool syncCloud){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);writePref(6,accessibilityFlags());writePref(7,int(learnedCues));writePref(8,darkMode);writePref(9,rookStyle);writePref(10,int(weaponStylesPacked));writePref(11,mouseLook);
+ for(int channel=0;channel<VolumeCount;++channel)writePref(12+channel,volumePercent(channel));
+ if(syncCloud&&!setupReplay)cloudPreferencesChanged();}
 static void loadWebPrefs(){
  accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;
  soundtrack=loadSoundtrack(readPref(5));loadAccessibilityFlags(readPref(6));learnedCues=unsigned(readPref(7))&lessonMask;
  darkMode=readPref(8)!=0;loadCosmetics(readPref(9),unsigned(readPref(10)));mouseLook=readPref(11)!=0;
  const int dither=readPref(3);
  ditherIndex=dither>=1&&dither<=6?dither-1:1;
+ for(int channel=0;channel<VolumeCount;++channel)loadVolume(channel,readPref(12+channel));
+ applyWebVolumes();
 }
 EM_JS(int, pollWebCloud,(bool safe),{return Number(globalThis.rookCloud?.poll(safe)===true);});
 EM_JS(int,slotLength,(),{
@@ -272,6 +293,7 @@ EMSCRIPTEN_KEEPALIVE void gameConsentChanged(int enabled){
  balance::applyConsent(readBalanceConsent());renderRequested=true;
 }
 EMSCRIPTEN_KEEPALIVE void gamePageExit(){
+ finishVolumeDrag();
  resumeBalanceOnPageShow=balance::active;
  balance::close(coopActive?"leave":"suspend");balance::pump();
 }
@@ -509,7 +531,8 @@ static void mixAudio(void*,Uint8* bytes,int size){
  float* dst=(float*)bytes;int frames=size/(2*sizeof(float));std::fill_n(dst,2*frames,0.f);
  musicStream.mix(dst,frames,audioSampleRate);
  soundCues.drain([](int id,float gain,float pitch){voices[nextVoice++%8]={id,0,gain,pitch};});
- for(auto& voice:voices)mixCue(voice,dst,frames,1.f);
+ const float effects=channelGain(EffectsVolume);
+ for(auto& voice:voices)mixCue(voice,dst,frames,1.f,effects);
 }
 static void openAudio(){
  if(device)return;
@@ -610,10 +633,11 @@ static void chooseLineMusic(){
  SDL_OpenURL(url.c_str());
 }
 #endif
-void savePrefs(){
+void savePrefs(bool syncCloud){
  if(FILE* f=fopen(prefs().c_str(),"w")){
-  fprintf(f,"%d %d %d %d %d %d %d %d %d %u %d %d %u %d\n",accent,sound,best,ditherIndex,perf.enabled,soundtrack,frameSync,borderless,accessibilityFlags(),learnedCues,darkMode,rookStyle,weaponStylesPacked,mouseLook);
-  fclose(f);nativeCloudChanged();
+  fprintf(f,"%d %d %d %d %d %d %d %d %d %u %d %d %u %d",accent,sound,best,ditherIndex,perf.enabled,soundtrack,frameSync,borderless,accessibilityFlags(),learnedCues,darkMode,rookStyle,weaponStylesPacked,mouseLook);
+  for(int channel=0;channel<VolumeCount;++channel)fprintf(f," %d",volumePercent(channel));
+  fputc('\n',f);fclose(f);if(syncCloud)nativeCloudChanged();
  }
 }
 unsigned runSeed(){return unsigned(std::time(nullptr))^unsigned(SDL_GetPerformanceCounter());}
@@ -650,6 +674,7 @@ static void loadDesktopPrefs(){
    accent=std::clamp(a,0,accentCount-1);sound=s!=0;best=b;ditherIndex=std::clamp(d,0,5);
    perf.enabled=graph!=0;soundtrack=loadSoundtrack(m);frameSync=sync!=0;borderless=full!=0;loadAccessibilityFlags(access);learnedCues=lessons&lessonMask;
    darkMode=dark!=0;loadCosmetics(rook,weaponLook);mouseLook=mouse!=0;
+   for(int channel=0,level=0;channel<VolumeCount&&fscanf(f,"%d",&level)==1;++channel)loadVolume(channel,level);
   }
   fclose(f);
  }

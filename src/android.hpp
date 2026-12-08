@@ -17,7 +17,10 @@ static void requestQuit(){ANativeActivity_finish(activity->activity);}
 static std::filesystem::path mobilePath(const char* name){return std::filesystem::path(activity->activity->internalDataPath)/name;}
 static std::filesystem::path slotPath(){return mobilePath(saveProfileFilename("run.rf").c_str());}
 unsigned runSeed(){return unsigned(std::chrono::steady_clock::now().time_since_epoch().count());}
-void savePrefs(){std::ofstream f(mobilePath("settings"));f<<accent<<' '<<sound<<' '<<best<<' '<<ditherIndex<<' '<<perf.enabled<<' '<<soundtrack<<' '<<accessibilityFlags()<<' '<<learnedCues<<' '<<darkMode<<' '<<rookStyle<<' '<<weaponStylesPacked<<' '<<mouseLook;nativeCloudChanged();}
+void savePrefs(bool syncCloud){std::ofstream f(mobilePath("settings"));f<<accent<<' '<<sound<<' '<<best<<' '<<ditherIndex<<' '<<perf.enabled<<' '<<soundtrack<<' '<<accessibilityFlags()<<' '<<learnedCues<<' '<<darkMode<<' '<<rookStyle<<' '<<weaponStylesPacked<<' '<<mouseLook;
+ for(int channel=0;channel<VolumeCount;++channel)f<<' '<<volumePercent(channel);
+ if(syncCloud)nativeCloudChanged();
+}
 #include "cloud_native.hpp"
 static AAsset* trackAssets[shopTrack+1]{};
 static MusicBytes trackBytes[shopTrack+1]{};
@@ -61,7 +64,8 @@ static aaudio_data_callback_result_t androidAudio(AAudioStream* device,void*,voi
  int rate=AAudioStream_getSampleRate(device);musicStream.mix(out,count,rate);
  soundCues.drain([](int id,float gain,float pitch){voices[nextVoice++%8]={id,0,gain,pitch};});
  float step=float(audioSampleRate)/rate;
- for(auto& voice:voices)mixCue(voice,out,count,step);
+ const float effects=channelGain(EffectsVolume);
+ for(auto& voice:voices)mixCue(voice,out,count,step,effects);
  return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 static void openAudio(){
@@ -229,7 +233,9 @@ void android_main(android_app* app){
   int dark=0,rook=0,mouse=0;unsigned weaponLook=0;
   if(prefs>>dark)darkMode=dark!=0;
   if(prefs>>rook>>weaponLook)loadCosmetics(rook,weaponLook);
-  if(prefs>>mouse)mouseLook=mouse!=0;}
+  if(prefs>>mouse)mouseLook=mouse!=0;
+  for(int channel=0,level=0;channel<VolumeCount&&prefs>>level;++channel)loadVolume(channel,level);
+ }
  loadSaveProfile();loadSlot();balance::consent=readBalanceConsent();loadCloudLink();
  if(needsNativeSetup(mobilePath("settings")))startSetup();
  using Clock=std::chrono::steady_clock;auto last=Clock::now();
