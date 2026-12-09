@@ -113,7 +113,25 @@ struct CeilingRig {
   return target;
  }
  mat4 cameraMatrix(float aspect,vec2 pull)const{
-  return glm::perspective(fieldOfView(aspect),aspect,.055f,70.f)*glm::lookAt(lens(),lookTarget(aspect,pull),vec3(0,0,-1));
+  const vec3 eye=lens(),up(0,0,-1),target=lookTarget(aspect,pull);
+  const auto& boss=units[kingSlot];
+  if(debt.active&&boss.wait<=0&&boss.hp>0){
+   const vec2 rook=cameraRook();
+   const vec3 rookCenter(rook.x,.71f,rook.y),bossCenter(boss.x,1.05f,boss.z);
+   const vec3 forward=normalize(normalize(rookCenter-eye)+normalize(bossCenter-eye));
+   const vec3 focus=eye+forward*glm::distance(eye,rookCenter)+(target-aim)*.64f;
+   const mat4 view=glm::lookAt(eye,focus,up);
+   float halfAngle=fieldOfView(aspect)*.5f;
+   for(vec3 point:{rookCenter,bossCenter}){
+    for(float y:{.1f,point==rookCenter?1.32f:2.f}){
+     const glm::vec4 p=view*glm::vec4(point.x,y,point.z,1);
+     halfAngle=std::max(halfAngle,atan2f(std::max(std::abs(p.x)/aspect,std::abs(p.y))+.34f,-p.z*.84f));
+    }
+   }
+   if(halfAngle<=glm::radians(47.f))
+    return glm::perspective(2*halfAngle,aspect,.055f,70.f)*view;
+  }
+  return glm::perspective(fieldOfView(aspect),aspect,.055f,70.f)*glm::lookAt(eye,target,up);
  }
  bool rookInFrame(float aspect,vec2 pull,float inset)const{
   const auto vp=cameraMatrix(aspect,pull);

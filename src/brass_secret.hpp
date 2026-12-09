@@ -16,38 +16,57 @@ static void brassParty(){
   rect(px,py,2.1f,3.8f,24+i%6);
  }
 
- // An animated, paper-cut caricature with a cassock, skullcap and glasses.
- float beat=t*7.9f;
- vec2 center(x+sin(beat*.5f)*14*s,y-std::abs(sin(beat))*9*s);
- float tilt=.11f*sinf(beat*.5f);
- auto point=[&](float a,float b){
-  return vec3(center.x+s*(a*cosf(tilt)-b*sinf(tilt)),center.y+s*(a*sinf(tilt)+b*cosf(tilt)),0);
+ // The cassock, skullcap, and portrait turn together as the arms dance.
+ const float beat=t*7.9f;
+ const vec2 center(x+sin(beat*.5f)*14*s,y-std::abs(sin(beat))*9*s);
+ const float tilt=.11f*sinf(beat*.5f);
+ const float cosine=cosf(tilt),sine=sinf(tilt);
+ auto point=[&](vec2 p){return vec3(center.x+s*(p.x*cosine-p.y*sine),center.y+s*(p.x*sine+p.y*cosine),0);};
+ auto shape=[&](std::initializer_list<vec2> path,int ink,float tone=1.f){
+  const auto* p=path.begin();
+  for(size_t i=2;i<path.size();++i)tri(ui,point(p[0]),point(p[i-1]),point(p[i]),tone,ink);
  };
- auto cut=[&](float a,float b,float c,float d,float e,float f,int ink){
-  tri(ui,point(a,b),point(c,d),point(e,f),1,ink);
+ auto stroke=[&](vec2 a,vec2 b,float width,int ink){
+  const vec2 normal=normalize(vec2(a.y-b.y,b.x-a.x))*width*.5f;
+  shape({a-normal,b-normal,b+normal,a+normal},ink);
  };
  auto panel=[&](float a,float b,float w,float h,int ink){
-  quad(ui,point(a,b),point(a+w,b),point(a+w,b+h),point(a,b+h),1,ink);
+  shape({{a,b},{a+w,b},{a+w,b+h},{a,b+h}},ink);
  };
  for(float side:{-1.f,1.f}){
-  float hand=-13+side*22*sinf(beat);
-  cut(side*3,-15,side*46,hand,side*26,11,black);
-  cut(side*7,-11,side*43,hand+1,side*26,7,paper);
-  panel(side*44-4,hand-3,8,7,paper);
-  float stride=side*6*cosf(beat);
-  panel(side*13+stride-7,47,14,7,paper);
+  const float hand=-13+side*22*sinf(beat);
+  shape({{side*8,-11},{side*26,-9},{side*43,hand-3},{side*42,hand+6},{side*22,12}},paper);
+  stroke({side*35,hand+2},{side*42,hand+5},1.f,black);
+  shape({{side*41,hand-4},{side*48,hand-6},{side*51,hand-1},{side*48,hand+4},{side*42,hand+4}},paper);
+  const float stride=side*6*cosf(beat);
+  panel(side*13+stride-7,47,14,7,black);
+  panel(side*13+stride-7,51,14,2,26);
  }
- cut(-13,-17,-25,49,26,49,black);
- cut(-11,-15,-21,45,21,45,paper);
- cut(-11,-15,21,45,13,-15,paper);
- panel(-19,18,40,4,27);
- panel(-.7f,-10,1.4f,27,black);
- panel(-4,-2,8,1.5f,black);panel(-.8f,-5,1.6f,11,black);
- panel(-14,-46,28,30,paper);
- panel(-11,-50,21,6,paper);
- panel(-12,-37,24,2.5f,black);
- panel(-8,-34,3,3,black);panel(5,-34,3,3,black);
- panel(-1,-33,2,6,black);panel(-5,-23,10,1.6f,black);
+ shape({{-14,-18},{14,-18},{23,47},{13,50},{-16,50},{-25,46}},paper);
+ shape({{8,-16},{14,-16},{23,45},{15,48},{8,44}},15,1.35f);
+ shape({{-14,-17},{14,-17},{24,-7},{12,-4},{0,-9},{-12,-4},{-24,-7}},24);
+ shape({{-7,-20},{7,-20},{11,-15},{4,-11},{-4,-11},{-11,-15}},paper);
+ panel(-19,18,40,4,paper);
+ stroke({-17,21},{20,21},1.f,black);
+ for(int i=0;i<5;++i)panel(-.6f,11+i*6,1.2f,1.2f,black);
+ stroke({-6,-12},{0,3},1.25f,black);
+ stroke({6,-12},{0,3},1.25f,black);
+ panel(-1,2,2,12,26);panel(-4,6,8,2,26);
+
+ // High forehead, wisps of white hair, heavy brows, and a long nose.
+ shape({{-15,-44},{-11,-51},{1,-54},{12,-49},{16,-41},{14,-29},{8,-18},{-1,-16},{-10,-20},{-15,-31}},paper);
+ shape({{-15,-44},{-11,-49},{-9,-42},{-11,-34},{-15,-31}},15,1.42f);
+ shape({{16,-41},{14,-29},{8,-18},{4,-18},{10,-31},{11,-39}},15,1.34f);
+ shape({{-14,-37},{-18,-36},{-17,-30},{-13,-28}},paper);
+ shape({{14,-37},{18,-36},{17,-30},{13,-28}},paper);
+ shape({{-12,-48},{-10,-54},{-5,-58},{4,-58},{10,-54},{12,-49},{4,-47},{-7,-47}},paper);
+ stroke({-11,-49},{0,-48},1.f,black);stroke({0,-48},{11,-50},1.f,black);
+ stroke({-10,-36},{-5,-38},1.6f,black);stroke({-5,-38},{-2,-36},1.6f,black);
+ stroke({4,-37},{9,-37},1.65f,black);
+ stroke({-9,-33},{-4,-33},1.4f,black);stroke({4,-33},{8,-33},1.4f,black);
+ shape({{0,-37},{2,-32},{5,-28},{2,-26},{-1,-27}},15,1.0f);
+ stroke({-7,-27},{-9,-23},1.f,black);stroke({7,-27},{9,-23},1.f,black);
+ stroke({-5,-22},{0,-21},1.2f,black);stroke({0,-21},{5,-23},1.2f,black);
 
  rect(x-52,y+72*s,104,23,black);
  label(x-44,y+78*s,"2137 BRASS",1.58f,paper);

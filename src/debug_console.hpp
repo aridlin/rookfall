@@ -299,7 +299,7 @@ static bool sandboxChordKey(char letter,bool down,bool repeat){
   if(!repeat){
    cancelSandboxChord();
    if(sandboxShortcut){
-    if(down&&!onlineMatch()&&(!coopActive||trailerTake)&&!competitive(screen)&&screen!=Screen::Rooms){
+    if(down&&brassPartyAge<0&&!onlineMatch()&&(!coopActive||trailerTake)&&!competitive(screen)&&screen!=Screen::Rooms){
      debugConsoleOpen=!debugConsoleOpen;
      clearInput();
     }
@@ -345,7 +345,7 @@ static bool debugTouchInput(int phase,vec2 point){
  if(phase==6){
   touchDashWait=touchTauntWait=0;multiTouchTap=true;
   const vec2 firstGap=glm::abs(pressAt-titleRookCenter);
-  if(sandboxShortcut&&!onlineMatch()&&(!coopActive||trailerTake)&&!competitive(screen)&&screen!=Screen::Rooms){
+  if(sandboxShortcut&&brassPartyAge<0&&!onlineMatch()&&(!coopActive||trailerTake)&&!competitive(screen)&&screen!=Screen::Rooms){
    debugConsoleOpen=!debugConsoleOpen;clearInput();step=0;
   }else if(!sandboxShortcut&&overRook&&firstGap.x<titleRookRadius.x&&firstGap.y<titleRookRadius.y){
    step=1;lastGesture=menuTime;clearInput();

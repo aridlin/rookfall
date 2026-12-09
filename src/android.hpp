@@ -25,6 +25,7 @@ void savePrefs(bool syncCloud){std::ofstream f(mobilePath("settings"));f<<accent
 static AAsset* trackAssets[shopTrack+1]{};
 static MusicBytes trackBytes[shopTrack+1]{};
 static MusicBytes musicBytes(int track){
+ if(track==brassPartyTrack)return {barkaMusic,sizeof barkaMusic};
  if(track==lineTrack){
   const auto imported=lineMusicBytes();
   if(imported.data)return imported;
@@ -80,7 +81,7 @@ static void openAudio(){
 }
 void audioWake(){if(sound&&screen==Screen::Play)openAudio();}
 static void setSoundtrack(int track,bool playing){
- musicRequest.store(playing?track:-track,std::memory_order_relaxed);
+ requestMusic(track,playing);
  if(playing)openAudio();
 }
 void playClip(int id,float gain){

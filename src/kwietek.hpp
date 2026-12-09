@@ -6,7 +6,8 @@ struct CounterDebt {
 static CounterDebt debt;
 static constexpr int counterCreditLimit=20;
 static constexpr float kwietekIntroTime=6.65f;
-static constexpr float kwietekTell=.66f,kwietekCadence=.14f,kwietekReload=1.38f;
+static constexpr float kwietekTell=.66f,kwietekCadence=.14f,kwietekBurstGap=.90f,kwietekReload=4.2f;
+static constexpr int kwietekBurstsPerReload=3;
 static constexpr float kwietekAimLock=.22f;
 
 static bool counterCreditAvailable(int gap){

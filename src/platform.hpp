@@ -42,10 +42,10 @@ EM_JS(void,retryWebMusicAfterInput,(),{
 });
 void audioWake(){webWake();retryWebMusicAfterInput();}
 void playClip(int id,float gain){webClip(id,clips[id].data(),clips[id].size(),audioSampleRate,gain,cuePitch(id));}
-EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume),{
+EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume,const unsigned char* cue,int bytes,unsigned serial),{
  const file=UTF8ToString(filename);
  Module.trackShouldPlay=!!playing;
- const lane=file==='@line'?'line':file==='music-shop.ogg'?'shop':'regular';
+ const lane=file==='@papaj'?'papaj':file==='@line'?'line':file==='music-shop.ogg'?'shop':'regular';
  const players=Module.trackPlayers||=(Object.create(null));
  if(Module.trackPlayer&&Module.trackPlayer!==players[lane])Module.trackPlayer.pause();
  if(!file){
@@ -56,7 +56,7 @@ EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume),{
  if(!player&&!playing)return;
  if(!player){
   player=players[lane]=new Audio();
-  player.loop=true;player.preload="none";
+  player.loop=lane!=='papaj';player.preload="none";
   if(Module.audio){
    const gain=Module.audio.createGain();
    Module.audio.createMediaElementSource(player).connect(gain);
@@ -69,7 +69,10 @@ EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume),{
  if(player.rookfallGain)player.rookfallGain.gain.value=player.rookfallVolume;
  else player.volume=player.rookfallVolume;
  Module.trackPlayer=player;
- let source=lane==='line'?(Module.lineMusicUrl||'music-line.mp3'):file;
+ if(lane==='papaj'&&!player.rookfallCue){
+  player.rookfallCue=URL.createObjectURL(new Blob([HEAPU8.slice(cue,cue+bytes)],{type:'audio/mpeg'}));
+ }
+ let source=lane==='papaj'?player.rookfallCue:lane==='line'?(Module.lineMusicUrl||'music-line.mp3'):file;
  if(file.endsWith('.ogg')&&!player.canPlayType('audio/ogg; codecs="opus"'))
   source=file.slice(0,-4)+'.mp3';
  if(source!==player.rookfallFile){
@@ -79,6 +82,10 @@ EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume),{
    const base=document.querySelector('script[src$="rook-runtime.js"]').src;
    player.src=new URL(source,base).href;
   }else{player.removeAttribute("src");player.load();}
+ }
+ if(lane==='papaj'&&player.rookfallSerial!==serial){
+  player.currentTime=0;
+  player.rookfallSerial=serial;
  }
  if(playing&&player.paused)player.play().catch(()=>{});
  else if(!playing&&!player.paused)player.pause();
@@ -95,7 +102,8 @@ EM_JS(void,webVolumeLevels,(float music,float effects),{
 static void applyWebVolumes(){webVolumeLevels(channelGain(MusicVolume),channelGain(EffectsVolume));}
 static void setSoundtrack(int track,bool playing){
  if(playing)webWake();
- webSoundtrack(track==lineTrack?"@line":track==shopTrack?shopMusicFile:soundtracks[track].file,playing,track==shopTrack?shopMusicGain:soundtrackGain);
+ const char* file=track==brassPartyTrack?"@papaj":track==lineTrack?"@line":track==shopTrack?shopMusicFile:soundtracks[track].file;
+ webSoundtrack(file,playing,trackGain(track),barkaMusic,sizeof barkaMusic,brassPartySerial);
 }
 EM_JS(void,webLineMusic,(int choose,int limit),{
  const apply=file=>{
@@ -505,6 +513,7 @@ extern const unsigned char rook_music_lofi[],rook_music_rush[],rook_music_breakc
 extern const int rook_music_lofi_size,rook_music_rush_size,rook_music_breakcore_size,rook_music_jazz_size,rook_music_line_size,rook_music_shop_size;
 }
 static MusicBytes musicBytes(int track){
+ if(track==brassPartyTrack)return {barkaMusic,sizeof barkaMusic};
  if(track==shopTrack)return {rook_music_shop,rook_music_shop_size};
  if(track==lineTrack){
   const auto imported=lineMusicBytes();
@@ -548,7 +557,7 @@ static void wakeDevice(){
  if(device&&!audioRunning){SDL_PauseAudioDevice(device,0);audioRunning=true;}
 }
 static void setSoundtrack(int track,bool playing){
- musicRequest.store(playing?track:-track,std::memory_order_relaxed);
+ requestMusic(track,playing);
  if(playing){openAudio();wakeDevice();}
 }
 void playClip(int id,float gain){

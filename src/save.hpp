@@ -132,6 +132,7 @@ static bool unpack(const Bytes& data,bool apply){
    if(savedDebt.due!=s.courtState.floor+1||s.run.mode!=1||boss.kind!=4||
       !(boss.wait>=0&&boss.wait<=kwietekIntroTime)||!std::isfinite(boss.wind)||
       !(boss.burst>=0&&boss.burst<=5)||!std::isfinite(boss.dead)||
+      !(boss.phase>=0&&boss.phase<kwietekBurstsPerReload&&boss.phase==std::floor(boss.phase))||
       !std::isfinite(boss.ax)||!std::isfinite(boss.az))return false;
   }
  }

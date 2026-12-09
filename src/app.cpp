@@ -177,6 +177,7 @@ static constexpr float minorHold=1.35f;
 static const char* pickedName=nullptr;
 static int pickedIcon=0;
 static float cardCueWait=0,captureCueWait=0,brassPartyAge=-1;
+static unsigned brassPartySerial=0;
 static constexpr uint32_t brassPartySeen=1u<<31,introSeen=1u<<30;
 static int introPage=0;
 static int receipt=-1,brassGained=0,workshopPage=0,awardPage=0;
@@ -303,6 +304,10 @@ static void finishVolumeDrag(){
 
 static void clearInput(){finishVolumeDrag();lastBombTap=-10;bombDashTap=partnerBombDashTap={};touchDashWait=touchTauntWait=0;multiTouchTap=false;renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};padTravel={};stick={};mouseAim={};dragging=false;roomLocalTouch={};roomLocalDirections={};}
 static void refreshSoundtrack(bool focusedWindow=true){
+ if(brassPartyAge>=0){
+  setSoundtrack(brassPartyTrack,focusedWindow&&sound&&soundtrack>0);
+  return;
+ }
  bool playing=screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Upgrade||
               screen==Screen::Promotion||(screen==Screen::Settings&&previewSoundtrack);
  bool lineScreen=screen==Screen::Play||screen==Screen::Paused;
@@ -1058,6 +1063,9 @@ static void invoke(int id){
  }
 }
 static void startBrassParty();
+static void endBrassParty(){
+ brassPartyAge=-1;clearInput();refreshSoundtrack();
+}
 #include "debug_console.hpp"
 static void tickTouchActions(float dt){
  if(touchTauntWait>0){
@@ -1081,7 +1089,7 @@ static void inputKey(int k,bool down,bool repeat){
  }
  if(irisDuration>0)return;
  if(brassPartyAge>=0){
-  if(down&&!repeat&&k==5){brassPartyAge=-1;clearInput();}
+  if(down&&!repeat&&k==5)endBrassParty();
   return;
  }
  if(!repeat)renderRequested=true;
@@ -1256,7 +1264,7 @@ static void pointer(int phase,float nx,float ny,bool finger){
  if(debugConsoleOpen){debugConsolePointer(phase,p);return;}
  if(trailerCountdown>0||irisDuration>0)return;
  if(brassPartyAge>=0){
-  if(phase==2&&brassPartyAge>.5f){brassPartyAge=-1;clearInput();}
+  if(phase==2&&brassPartyAge>.5f)endBrassParty();
   return;
  }
  if(phase>=4){
@@ -1398,9 +1406,8 @@ static void soundToolCycle(const Run& rook,float previousPhase,float previousSer
  if(pulse>int(previousArc/arcPulseInterval)&&pulse%4==1)playClip(ArcContactCue,.36f*gain);
 }
 static void startBrassParty(){
- brassPartyAge=0;
- clearInput();
- if(sound)playClip(AwardCue,.66f);
+ brassPartyAge=0;++brassPartySerial;
+ clearInput();refreshSoundtrack();
 }
 static void tickFrame(float elapsed){
  float dt=std::min(std::max(elapsed,0.f),.1f);
@@ -1422,7 +1429,7 @@ static void tickFrame(float elapsed){
  menuTime+=dt;screenAge+=dt;shutterAge+=dt;checkAge+=dt;redrawPulse=std::max(0.f,redrawPulse-dt);shopPulse=std::max(0.f,shopPulse-dt);brassPulse=std::max(0.f,brassPulse-dt);
  if(brassPartyAge>=0){
   brassPartyAge+=dt;
-  if(brassPartyAge>=6.f){brassPartyAge=-1;clearInput();}
+  if(brassPartyAge>=6.f)endBrassParty();
   renderRequested=true;
   return;
  }
@@ -3434,11 +3441,15 @@ static void collectionOverlay(){
   return;
  }
  const float w=std::min(172.f,uw*.64f);
- const float x=(uw-w)*.5f,y=uh-35.f;
+ const float x=(uw-w)*.5f,y=30.f;
  rect(x,y,w,14,black);
  if(boss.hp>0){
   fitLabel(x+6,y+3,w-12,"EL LIL KWIETEK",.98f,paper);
   rect(x,y+14,w,3,paper);rect(x,y+14,w*std::clamp(boss.hp/boss.maxHp,0.f,1.f),3,red);
+  if(boss.phase==0&&boss.burst==0&&boss.wind>kwietekTell){
+   rect(x,y+17,65,11,black);
+   fitLabel(x+5,y+19,55,"RELOADING",.78f,paper);
+  }
  }else fitLabel(x+6,y+3,w-12,"TAB PAID",1.f,paper);
 }
 static void render(){

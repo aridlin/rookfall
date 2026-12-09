@@ -43,6 +43,11 @@ static MusicBytes lineMusicBytes(){
 // Only the callback owns the decoder and its current position. The main thread
 // publishes one word with the selection and whether the transport is playing.
 static std::atomic<int> musicRequest{0};
+static std::atomic<unsigned> musicPartySerial{0};
+static void requestMusic(int track,bool playing){
+ if(track==brassPartyTrack)musicPartySerial.store(brassPartySerial,std::memory_order_relaxed);
+ musicRequest.store(playing?track:-track,std::memory_order_release);
+}
 static bool soundtrackPlaying(){return musicRequest.load(std::memory_order_relaxed)>0;}
 
 class MusicVoice {
@@ -73,7 +78,10 @@ class MusicVoice {
     if(count==0&&!stb_vorbis_seek_start(vorbis))break;
     continue;
    }
-   if(offset>=source.size){mp3dec_init(&decoder);offset=0;}
+   if(offset>=source.size){
+    if(track==brassPartyTrack)return {};
+    mp3dec_init(&decoder);offset=0;
+   }
    mp3dec_frame_info_t info{};
    int frames=mp3dec_decode_frame(&decoder,source.data+offset,source.size-offset,decoded,&info);
    offset+=info.frame_bytes;
@@ -99,11 +107,11 @@ public:
    reset();
    track=wanted;source=loaded=bytes;
    offset=count=index=0;
-   if(track!=lineTrack){
+   if(track!=lineTrack&&track!=brassPartyTrack){
     if(source.data&&source.size>0)opus=op_open_memory(source.data,source.size,nullptr);
     if(opus){channels=2;sourceRate=48000;}
     else source={};
-   }else if(source.size>=4&&std::memcmp(source.data,"OggS",4)==0){
+   }else if(track==lineTrack&&source.size>=4&&std::memcmp(source.data,"OggS",4)==0){
     vorbis=stb_vorbis_open_memory(source.data,source.size,nullptr,nullptr);
     if(vorbis){
      const auto info=stb_vorbis_get_info(vorbis);
@@ -115,7 +123,7 @@ public:
   if(!source.data)return;
   if(!playing){playing=true;fade=0;}
   const float step=float(sourceRate)/rate;
-  const float volume=(track==shopTrack?shopMusicGain:soundtrackGain)*channelGain(MusicVolume);
+  const float volume=trackGain(track)*channelGain(MusicVolume);
   for(int i=0;i<frames;i++){
    float gain=volume*float(std::min(fade,256u))/256.f;
    if(fade<256)++fade;
@@ -129,16 +137,24 @@ public:
 // Keep decoded lookahead and the resampler cursor with each source. Switching
 // or pausing never consumes samples from the inactive voice.
 class MusicStream {
- MusicVoice regular,line,shop;
+ MusicVoice regular,line,shop,party;
+ unsigned partySerial=0;
 public:
- void reset(){regular.reset();line.reset();shop.reset();}
+ void reset(){regular.reset();line.reset();shop.reset();party.reset();}
  void replaceLine(){line.reset();}
  void mix(float* out,int frames,int rate){
-  const int wanted=musicRequest.load(std::memory_order_relaxed);
-  if(wanted<=0){regular.pause();line.pause();shop.pause();}
-  else if(wanted==lineTrack){regular.pause();shop.pause();line.mix(out,frames,rate,wanted);}
-  else if(wanted==shopTrack){regular.pause();line.pause();shop.mix(out,frames,rate,wanted);}
-  else {line.pause();shop.pause();regular.mix(out,frames,rate,wanted);}
+  const int wanted=musicRequest.load(std::memory_order_acquire);
+  if(wanted!=lineTrack)line.pause();
+  if(wanted!=shopTrack)shop.pause();
+  if(wanted!=brassPartyTrack)party.pause();
+  if(wanted<=0||wanted>=lineTrack)regular.pause();
+  if(wanted==brassPartyTrack){
+   const auto serial=musicPartySerial.load(std::memory_order_relaxed);
+   if(serial!=partySerial){party.reset();partySerial=serial;}
+   party.mix(out,frames,rate,wanted);
+  }else if(wanted==lineTrack)line.mix(out,frames,rate,wanted);
+  else if(wanted==shopTrack)shop.mix(out,frames,rate,wanted);
+  else if(wanted>0)regular.mix(out,frames,rate,wanted);
  }
 };
 static MusicStream musicStream;

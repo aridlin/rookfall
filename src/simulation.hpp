@@ -898,7 +898,11 @@ static void tickCollection(float dt,float mx,float mz){
   if(g.hp<before)g.inv=.11f;
  }
  boss.vy=.056f;
- boss.wind=--boss.burst>0?kwietekCadence:kwietekReload;
+ if(--boss.burst>0)boss.wind=kwietekCadence;
+ else{
+  boss.phase=float((int(boss.phase)+1)%kwietekBurstsPerReload);
+  boss.wind=boss.phase==0?kwietekReload:kwietekBurstGap;
+ }
 }
 extern "C" void tick(float dt,float mx,float mz){
  if(g.mode!=1)return;

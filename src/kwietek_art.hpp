@@ -26,7 +26,8 @@ static void kwietekActor(Mesh& sprites,vec3 eye){
  const auto& boss=units[kingSlot];
  if(boss.hp<=0&&boss.dead<.83f)return;
  const float elapsed=kwietekIntroTime-boss.wait;
- const int pose=boss.wait>0?(elapsed>4.18f?1:0):boss.vy>0?2:boss.burst>0||boss.wind<kwietekTell?1:3;
+ const bool reloading=boss.burst==0&&boss.phase==0&&boss.wind>kwietekTell;
+ const int pose=boss.wait>0?(elapsed>4.18f?1:0):boss.vy>0?2:reloading?3:1;
  constexpr float scale=.034f;
  const vec3 p(boss.x,0,boss.z);
  const vec3 ray=glm::normalize(eye-(p+vec3(0,.84f,0)));
