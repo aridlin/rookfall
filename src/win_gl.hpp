@@ -45,6 +45,7 @@ static PFNGLGETUNIFORMLOCATIONPROC glGetUniformLocation;
 static PFNGLLINKPROGRAMPROC glLinkProgram;
 static PFNGLSHADERSOURCEPROC glShaderSource;
 static PFNGLTEXIMAGE2DPROC glTexImage2D;
+static PFNGLTEXSUBIMAGE2DPROC glTexSubImage2D;
 static PFNGLTEXPARAMETERIPROC glTexParameteri;
 static PFNGLUNIFORM1FPROC glUniform1f;
 static PFNGLUNIFORM1IPROC glUniform1i;
@@ -102,6 +103,7 @@ static bool loadGL(){
  LOAD(glLinkProgram)
  LOAD(glShaderSource)
  LOAD(glTexImage2D)
+ LOAD(glTexSubImage2D)
  LOAD(glTexParameteri)
  LOAD(glUniform1f)
  LOAD(glUniform1i)
