@@ -37,3 +37,6 @@ https://github.com/lieff/minimp3
 
 Shop soundtrack: “Buy Something! (Radio Edit)” by Cleyton Kauffman, CC0 1.0.
 https://opengameart.org/content/shop-theme
+
+Kwietek’s fight uses “Jazzy Battle Theme” by MintoDog, CC0 1.0.
+https://opengameart.org/content/jazzy-battle-theme

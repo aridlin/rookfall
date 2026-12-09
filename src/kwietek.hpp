@@ -4,6 +4,7 @@ struct CounterDebt {
  int marks=0,due=0,active=0;
 };
 static CounterDebt debt;
+static unsigned kwietekMusicSerial=0;
 static constexpr int counterCreditLimit=20;
 static constexpr float kwietekIntroTime=6.65f;
 static constexpr float kwietekTell=.66f,kwietekCadence=.14f,kwietekBurstGap=.90f,kwietekReload=4.2f;
@@ -30,6 +31,7 @@ static void setCollectionLayout(){
 
 static void startCollection(){
  debt.active=1;
+ ++kwietekMusicSerial;
  drops.clear();court.target.clear();court.summoned=court.defeated=false;
  court.warning=court.strike=court.hurt=court.block=court.arrival=0;
  for(auto& unit:units)unit={};

@@ -308,6 +308,11 @@ static void refreshSoundtrack(bool focusedWindow=true){
   setSoundtrack(brassPartyTrack,focusedWindow&&sound&&soundtrack>0);
   return;
  }
+ if(debt.active&&(screen==Screen::Play||screen==Screen::Paused)){
+  const auto& boss=units[kingSlot];
+  setSoundtrack(kwietekTrack,focusedWindow&&sound&&soundtrack>0&&screen==Screen::Play&&boss.wait<=0&&boss.hp>0);
+  return;
+ }
  bool playing=screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Upgrade||
               screen==Screen::Promotion||(screen==Screen::Settings&&previewSoundtrack);
  bool lineScreen=screen==Screen::Play||screen==Screen::Paused;
@@ -1520,7 +1525,7 @@ static void tickFrame(float elapsed){
   const vec2 intent=playMovement();
   const bool wasCollection=debt.active;
   const auto& collector=units[kingSlot];
-  const float beforeEntry=collector.wait,beforeShot=collector.vy;
+  const float beforeEntry=collector.wait,beforeShot=collector.vy,beforeCollectorHp=collector.hp;
   const int beforeFloor=court.floor;
   tick(step,intent.x,intent.y);
   if(wasCollection&&debt.active){
@@ -1530,10 +1535,11 @@ static void tickFrame(float elapsed){
     if(then<4.48f&&now>=4.48f)playClip(KwietekCollectionCue,.86f);
    }
    if(sound&&collector.vy>beforeShot&&collector.vy>0)playClip(RivetShotCue,.72f);
+   if((beforeEntry>0&&collector.wait<=0)||(beforeCollectorHp>0&&collector.hp<=0))refreshSoundtrack();
   }
   if(wasCollection!=bool(debt.active)||(wasCollection&&beforeFloor!=court.floor)){
-    rig.reset();checkpoint(true);
-   }
+   rig.reset();checkpoint(true);refreshSoundtrack();
+  }
 
   if(balance::active&&networkCoop&&onlineDrafts[onlineSeat].pending&&!balance::offered){
    GuestFighter seat(onlineSeat==1);balance::offer(false);

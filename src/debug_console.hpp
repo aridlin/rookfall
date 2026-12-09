@@ -287,7 +287,7 @@ static void runDebugCommand(){
   if(court.summoned){debugStatus="BOSS ALREADY SUMMONED";return;}
   court.seals=court.quota();summonKing();debugStatus="BOSS SUMMONED";
  }else{
-  advanceFloor();rig.reset();debugStatus="FLOOR ADVANCED";
+  advanceFloor();rig.reset();refreshSoundtrack();debugStatus="FLOOR ADVANCED";
   if(g.mode==counterMode){counterSelection=counterShelf=0;show(Screen::Counter);}
  }
  renderRequested=worldUploadNeeded=true;

@@ -44,8 +44,10 @@ static MusicBytes lineMusicBytes(){
 // publishes one word with the selection and whether the transport is playing.
 static std::atomic<int> musicRequest{0};
 static std::atomic<unsigned> musicPartySerial{0};
+static std::atomic<unsigned> musicKwietekSerial{0};
 static void requestMusic(int track,bool playing){
  if(track==brassPartyTrack)musicPartySerial.store(brassPartySerial,std::memory_order_relaxed);
+ if(track==kwietekTrack)musicKwietekSerial.store(kwietekMusicSerial,std::memory_order_relaxed);
  musicRequest.store(playing?track:-track,std::memory_order_release);
 }
 static bool soundtrackPlaying(){return musicRequest.load(std::memory_order_relaxed)>0;}
@@ -137,21 +139,26 @@ public:
 // Keep decoded lookahead and the resampler cursor with each source. Switching
 // or pausing never consumes samples from the inactive voice.
 class MusicStream {
- MusicVoice regular,line,shop,party;
- unsigned partySerial=0;
+ MusicVoice regular,line,shop,party,kwietek;
+ unsigned partySerial=0,kwietekSerial=0;
 public:
- void reset(){regular.reset();line.reset();shop.reset();party.reset();}
+ void reset(){regular.reset();line.reset();shop.reset();party.reset();kwietek.reset();}
  void replaceLine(){line.reset();}
  void mix(float* out,int frames,int rate){
   const int wanted=musicRequest.load(std::memory_order_acquire);
   if(wanted!=lineTrack)line.pause();
   if(wanted!=shopTrack)shop.pause();
   if(wanted!=brassPartyTrack)party.pause();
+  if(wanted!=kwietekTrack)kwietek.pause();
   if(wanted<=0||wanted>=lineTrack)regular.pause();
   if(wanted==brassPartyTrack){
    const auto serial=musicPartySerial.load(std::memory_order_relaxed);
    if(serial!=partySerial){party.reset();partySerial=serial;}
    party.mix(out,frames,rate,wanted);
+  }else if(wanted==kwietekTrack){
+   const auto serial=musicKwietekSerial.load(std::memory_order_relaxed);
+   if(serial!=kwietekSerial){kwietek.reset();kwietekSerial=serial;}
+   kwietek.mix(out,frames,rate,wanted);
   }else if(wanted==lineTrack)line.mix(out,frames,rate,wanted);
   else if(wanted==shopTrack)shop.mix(out,frames,rate,wanted);
   else if(wanted>0)regular.mix(out,frames,rate,wanted);

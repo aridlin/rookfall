@@ -22,8 +22,8 @@ void savePrefs(bool syncCloud){std::ofstream f(mobilePath("settings"));f<<accent
  if(syncCloud)nativeCloudChanged();
 }
 #include "cloud_native.hpp"
-static AAsset* trackAssets[shopTrack+1]{};
-static MusicBytes trackBytes[shopTrack+1]{};
+static AAsset* trackAssets[kwietekTrack+1]{};
+static MusicBytes trackBytes[kwietekTrack+1]{};
 static MusicBytes musicBytes(int track){
  if(track==brassPartyTrack)return {barkaMusic,sizeof barkaMusic};
  if(track==lineTrack){
@@ -48,9 +48,9 @@ static void chooseLineMusic(){
 }
 static void openTrackAssets(AAssetManager* manager){
  if(!manager)return;
- for(int i=1;i<=shopTrack;i++){
-  std::filesystem::path asset=i==shopTrack?shopMusicFile:i==lineTrack?"music-line.ogg":soundtracks[i].file;
-  trackAssets[i]=AAssetManager_open(manager,asset.c_str(),AASSET_MODE_BUFFER);
+ for(int i=1;i<=kwietekTrack;i++){
+  const char* asset=i==kwietekTrack?kwietekMusicFile:i==shopTrack?shopMusicFile:i==lineTrack?"music-line.ogg":soundtracks[i].file;
+  trackAssets[i]=AAssetManager_open(manager,asset,AASSET_MODE_BUFFER);
   if(trackAssets[i]){
    trackBytes[i]={static_cast<const unsigned char*>(AAsset_getBuffer(trackAssets[i])),
                   int(AAsset_getLength(trackAssets[i]))};
@@ -263,7 +263,7 @@ void android_main(android_app* app){
  balance::close(coopActive?"leave":"suspend");balance::pump();
  mobilePause();releaseWindow();
  musicStream.reset();
- for(int i=1;i<=shopTrack;i++){
+ for(int i=1;i<=kwietekTrack;i++){
   if(trackAssets[i])AAsset_close(trackAssets[i]);
   trackAssets[i]=nullptr;trackBytes[i]={};
  }
