@@ -151,16 +151,16 @@ static std::array<unsigned char,tileSize*tileSize> makeFractureMask(){
  }
  return mask;
 }
-static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned char,tileSize*tileSize>& fracture,bool overhead=false){
-    int columns=overhead?views:atlasColumns, rows=overhead?atlasActors:atlasRows;
+static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned char,tileSize*tileSize>& fracture,bool overhead=false,const AtlasMesh* actor=nullptr){
+    int columns=actor||overhead?views:atlasColumns, rows=actor?(overhead?1:tiers):overhead?atlasActors:atlasRows;
     int width=tileSize*columns,height=tileSize*rows;
     // Red holds the intact ink, green the depth, and blue the first damage
     // stage that reveals each fissure. All stages share the same texel grid.
     std::vector<unsigned char> result(width*height*3);
     std::vector<float> depth(tileSize*tileSize);
     std::vector<unsigned char> tone(tileSize*tileSize);
-    for(int type=0;type<atlasActors;type++){
-      AtlasMesh mesh=pieceMesh(type);
+    for(int type=0;type<(actor?1:atlasActors);type++){
+      AtlasMesh mesh=actor?*actor:pieceMesh(type);
       std::vector<vec2> projected(mesh.points.size());
       for(int tier=0;tier<(overhead?1:tiers);tier++)for(int view=0;view<views;view++){
         float az=view*2*Pi/views,el=glm::radians(overhead?overheadElevation:tier==3?74.f:10.f+20*tier);
@@ -229,7 +229,7 @@ static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned c
             result[dest+2]=line||type==4?0:fracture[id];
           }
         }
-        spriteBounds[(overhead?overheadBase:0)+tile]=bounds;
+        if(!actor)spriteBounds[(overhead?overheadBase:0)+tile]=bounds;
       }
     }
     return result;

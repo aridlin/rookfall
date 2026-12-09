@@ -208,6 +208,31 @@ static void runDebugCommand(){
   debugHelp=true;debugStatus="SANDBOX  HEAL  GOD  MARKS  BOSS  NEXT  EXIT";return;
  }
  if(command=="trailer"||command.substr(0,8)=="trailer "){runTrailerCommand();return;}
+ if(command=="kwietek"||command=="papaj"){
+  if(onlineMatch()||coopActive||competitive(screen)||trailerTake||irisDuration>0||brassPartyAge>=0){
+   debugStatus="PREVIEW REQUIRES SOLO PLAY / WAIT FOR SCENE END";return;
+  }
+  if(command=="papaj"){
+   debugConsoleOpen=false;
+   audioWake();
+   startBrassParty();
+   return;
+  }
+  if(!sandboxRun){
+   checkpoint(true);
+   if(saveError){debugStatus="COULD NOT SAVE CURRENT RUN";return;}
+   sandboxRun=true;sandboxInvincible=false;
+   beginRun();
+  }else if(screen!=Screen::Play)beginRun();
+  debt={10,court.floor+1,0};
+  startCollection();
+  runIris=false;bossIntro=0;
+  resetHit();rig.reset();show(Screen::Play);
+  audioWake();
+  debugConsoleOpen=false;debugStatus="KWIETEK TEST / EXIT TO LEAVE SANDBOX";
+  renderRequested=worldUploadNeeded=true;
+  return;
+ }
  if(command=="sandbox"){
   if(trailerTake||irisDuration>0||brassPartyAge>=0){debugStatus="WAIT UNTIL THE SCENE ENDS";return;}
   if(sandboxRun){debugStatus="SANDBOX IS ALREADY ACTIVE";return;}

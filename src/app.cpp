@@ -530,6 +530,7 @@ static void cycleStarter(int direction){
  while(starting==SpoolSlot&&!spoolUnlocked);
 }
 static void castle(vec2 direction){
+ if(debt.active&&units[kingSlot].wait>0)return;
  if(!launchCastle(direction))return;
  worldUploadNeeded=true;
  emitBurst(BurstKind::Dust,g.x,.08f,g.z,-castleDirection);
@@ -966,7 +967,7 @@ static void invoke(int id){
  case Screen::Counter:
   if(id>=0&&id<counterStockSize){counterSelection=id;focused=id;renderRequested=true;break;}
   if(id==5){
-   if(buyCounterItem(counterSelection,counterShelf)){
+   if(buyCounterItem(counterSelection,counterShelf,true)){
     if(sound)playClip(MintCashCue,.68f);
     checkpoint(true);
    }else if(sound)playClip(MenuOpenCue,.30f);
@@ -1056,6 +1057,7 @@ static void invoke(int id){
   break;
  }
 }
+static void startBrassParty();
 #include "debug_console.hpp"
 static void tickTouchActions(float dt){
  if(touchTauntWait>0){
@@ -1395,6 +1397,11 @@ static void soundToolCycle(const Run& rook,float previousPhase,float previousSer
  const int pulse=int(arc/arcPulseInterval);
  if(pulse>int(previousArc/arcPulseInterval)&&pulse%4==1)playClip(ArcContactCue,.36f*gain);
 }
+static void startBrassParty(){
+ brassPartyAge=0;
+ clearInput();
+ if(sound)playClip(AwardCue,.66f);
+}
 static void tickFrame(float elapsed){
  float dt=std::min(std::max(elapsed,0.f),.1f);
  if(debugConsoleOpen||tickTrailer(dt))return;
@@ -1422,7 +1429,7 @@ static void tickFrame(float elapsed){
  if(!trailerTake&&!onlineMatch()&&profile.brass>=2137&&!(profile.awards&brassPartySeen)&&!saveError){
   Profile next=profile;next.awards|=brassPartySeen;
   if(storeProfile(next,savedRun)){
-   brassPartyAge=0;clearInput();if(sound)playClip(AwardCue,.66f);
+   startBrassParty();
    return;
   }
  }
@@ -1504,7 +1511,23 @@ static void tickFrame(float elapsed){
   balance::observedStep(step);
   ageBursts(step);
   const vec2 intent=playMovement();
+  const bool wasCollection=debt.active;
+  const auto& collector=units[kingSlot];
+  const float beforeEntry=collector.wait,beforeShot=collector.vy;
+  const int beforeFloor=court.floor;
   tick(step,intent.x,intent.y);
+  if(wasCollection&&debt.active){
+   if(sound&&beforeEntry>0){
+    const float then=kwietekIntroTime-beforeEntry,now=kwietekIntroTime-collector.wait;
+    if(then<.58f&&now>=.58f)playClip(KwietekDemandCue,.86f);
+    if(then<4.48f&&now>=4.48f)playClip(KwietekCollectionCue,.86f);
+   }
+   if(sound&&collector.vy>beforeShot&&collector.vy>0)playClip(RivetShotCue,.72f);
+  }
+  if(wasCollection!=bool(debt.active)||(wasCollection&&beforeFloor!=court.floor)){
+    rig.reset();checkpoint(true);
+   }
+
   if(balance::active&&networkCoop&&onlineDrafts[onlineSeat].pending&&!balance::offered){
    GuestFighter seat(onlineSeat==1);balance::offer(false);
   }
@@ -1664,6 +1687,7 @@ static void tickFrame(float elapsed){
 #include "landmark_art.hpp"
 #include "floor_art.hpp"
 #include "reinforcement_art.hpp"
+#include "kwietek_art.hpp"
 static void createMap(){
  mapMesh.clear();
  const int theme=floorThemeIndex(court.floor);
@@ -1773,6 +1797,7 @@ static void createMap(){
 }
 #include "impact.hpp"
 static void initGame(){
+ kwietekTexture=0;
  if(clips[0].empty())decodeRecordings();
  drawnGeneration=0;activeAccent=activeDither=activeAccessibility=activeDark=-1;
  prog=glCreateProgram();
@@ -1832,6 +1857,7 @@ static void initGame(){
  glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,tileSize*atlasColumns,tileSize*atlasRows,0,GL_RGB,GL_UNSIGNED_BYTE,atlas.data());
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
  glUseProgram(prog);glUniform1i(glGetUniformLocation(prog,"spritesOverhead"),4);
+ glUniform1i(glGetUniformLocation(prog,"kwietekAtlas"),5);
  GLuint overheadTexture;
  glGenTextures(1,&overheadTexture);glActiveTexture(GL_TEXTURE4);glBindTexture(GL_TEXTURE_2D,overheadTexture);
  auto overhead=generateChessAtlas(fractures,true);
@@ -2157,9 +2183,16 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
   ring(m,p+vec3(0,.035,0),r,.08f*(1-age/.32f),a,1.74f,1,6);}
 }
 #include "capture_art.hpp"
-static void worldActors(const mat4& vp){
- auto &m=actorsMesh;m.clear();actorSprites.clear();bombSmoke.clear();vec3 eye=rig.lens();
+static void worldActors(const mat4& vp,vec3 eye){
+ auto &m=actorsMesh;m.clear();actorSprites.clear();bombSmoke.clear();
  const ViewVolume view(vp);
+ if(debt.active){
+  activeCards[0]=activeCards[1]=0;rookOutline.clear();
+  if(units[kingSlot].wait<=0)drawRunRook(m,eye,view,false);
+  kwietekActor(actorSprites,eye);
+  collectionTelegraph(m);drawWorldBursts(m,view,eye);
+  return;
+ }
  if(screen==Screen::Play){
   updateLootGuide(vp);
   bool active=lootGuide.age>=guideLineDelay;
@@ -3208,26 +3241,28 @@ static void hud(){
   float lift=std::min(checkAge*20.f,4.f);
   rect(8,33-lift,32,12,black);label(11,35-lift,"CHECK!",.9f,paper);
  }
- char objective[64];
- if(court.defeated&&units[kingSlot].dead>bossBreakDuration-crownSettleTime)
-  snprintf(objective,sizeof objective,"%s / DEFEATED",court.bossName());
- else if(court.defeated)snprintf(objective,sizeof objective,"TAKE THE CROWN");
- else if(court.summoned)snprintf(objective,sizeof objective,"%s",court.bossName());
- else if(court.floor>runFinalFloor)snprintf(objective,sizeof objective,"ENDLESS F%d  SEALS %d/%d",court.floor,court.seals,court.quota());
- else snprintf(objective,sizeof objective,"F%d/%d  SEALS %d/%d",court.floor,runFinalFloor,court.seals,court.quota());
- float ow=strlen(objective)*6+10;
- rect((uw-ow)/2,bottom-19,ow,14,black);label((uw-ow)/2+5,bottom-16,objective,1,paper);
- if(sealPulse>0){
-  float lift=6*(1-sealPulse/.62f);
-  float x=(uw-ow)/2,y=bottom-22-lift;
-  rect(x,y,ow,1.3f,red);
-  for(float side:{-1.f,1.f}){
-   float at=uw*.5f+side*(ow*.5f+6+lift);
-   tri(ui,{at-2,y+5,0},{at+2,y+5,0},{at,y-1,0},1,red);
+ if(!debt.active){
+  char objective[64];
+  if(court.defeated&&units[kingSlot].dead>bossBreakDuration-crownSettleTime)
+   snprintf(objective,sizeof objective,"%s / DEFEATED",court.bossName());
+  else if(court.defeated)snprintf(objective,sizeof objective,"TAKE THE CROWN");
+  else if(court.summoned)snprintf(objective,sizeof objective,"%s",court.bossName());
+  else if(court.floor>runFinalFloor)snprintf(objective,sizeof objective,"ENDLESS F%d  SEALS %d/%d",court.floor,court.seals,court.quota());
+  else snprintf(objective,sizeof objective,"F%d/%d  SEALS %d/%d",court.floor,runFinalFloor,court.seals,court.quota());
+  float ow=strlen(objective)*6+10;
+  rect((uw-ow)/2,bottom-19,ow,14,black);label((uw-ow)/2+5,bottom-16,objective,1,paper);
+  if(sealPulse>0){
+   float lift=6*(1-sealPulse/.62f);
+   float x=(uw-ow)/2,y=bottom-22-lift;
+   rect(x,y,ow,1.3f,red);
+   for(float side:{-1.f,1.f}){
+    float at=uw*.5f+side*(ow*.5f+6+lift);
+    tri(ui,{at-2,y+5,0},{at+2,y+5,0},{at,y-1,0},1,red);
+   }
   }
- }
- if(court.summoned&&!court.defeated){
-  rect((uw-ow)/2,bottom-8,ow,3,paper);rect((uw-ow)/2,bottom-8,ow*units[kingSlot].hp/court.kingHealth,3,red);
+  if(court.summoned&&!court.defeated){
+   rect((uw-ow)/2,bottom-8,ow,3,paper);rect((uw-ow)/2,bottom-8,ow*units[kingSlot].hp/court.kingHealth,3,red);
+  }
  }
  if(bossIntro>0&&court.summoned&&!court.defeated){
   float progress=smooth(0.f,.17f,1.2f-bossIntro);
@@ -3328,13 +3363,13 @@ static void hud(){
   rect(mapX+2*(x+7),mapY+2*(z+7),2*(end-x),2,black);
   x=end;
  }
- if(!mint.cleared){
+ if(!debt.active&&!mint.cleared){
   auto cell=Dungeon::cell(mintCenter.x,mintCenter.y);
   int dx=cell.x-c.x,dz=cell.z-c.z,range=std::max({7,std::abs(dx),std::abs(dz)});
   float x=mapX+14+std::round(14.f*dx/range),y=mapY+14+std::round(14.f*dz/range);
   rect(x-2,y-2,5,5,red);rect(x-1,y-1,3,3,paper);rect(x,y,1,1,black);
  }
- if(court.floor>=2&&!court.summoned&&trial.phase==TrialPhase::Ready){
+ if(!debt.active&&court.floor>=2&&!court.summoned&&trial.phase==TrialPhase::Ready){
   auto cell=Dungeon::cell(trialCenter.x,trialCenter.y);
   int dx=cell.x-c.x,dz=cell.z-c.z,range=std::max({7,std::abs(dx),std::abs(dz)});
   float x=mapX+14+std::round(14.f*dx/range),y=mapY+14+std::round(14.f*dz/range);
@@ -3346,7 +3381,7 @@ static void hud(){
  }
  rect(mapX+13,mapY+13,4,4,red);
  const auto& boss=units[kingSlot];
- if(court.summoned&&!court.defeated&&boss.hp>0){
+ if((court.summoned||debt.active)&&!court.defeated&&boss.hp>0){
   const auto cell=Dungeon::cell(boss.x,boss.z);
   const int dx=cell.x-c.x,dz=cell.z-c.z,range=std::max({7,std::abs(dx),std::abs(dz)});
   const float x=mapX+14+std::clamp(std::round(14.f*dx/range),-12.f,12.f),
@@ -3355,7 +3390,7 @@ static void hud(){
   rect(x-2,y-1,5,1,black);rect(x-1,y-2,1,1,black);rect(x+1,y-2,1,1,black);
   rect(x-2,y+2,5,1,paper);
  }
- lootGuideHud();
+ if(!debt.active)lootGuideHud();
  if(touch&&screen==Screen::Play){
   vec2 p=dragging?anchor:vec2(34,bottom-35);
   for(int j=0;j<20;j++){float a=j*Pi/10;rect(p.x+18*cosf(a),p.y+18*sinf(a),2,2,black);}
@@ -3373,6 +3408,39 @@ static void hud(){
 #include "index_ui.hpp"
 #include "counter_ui.hpp"
 #include "debug_console_ui.hpp"
+static void collectionOverlay(){
+ const auto& boss=units[kingSlot];
+ if(boss.wait>0){
+  const float age=kwietekIntroTime-boss.wait;
+  const bool second=age>=4.18f;
+  const float bar=second?uh*.19f:uh*.13f;
+  rect(0,0,uw,bar,black);rect(0,uh-bar,uw,bar,black);
+  if(!accessibilityMode){
+   const float kick=second?1.f-smooth(4.18f,4.52f,age):1.f-smooth(.10f,.55f,age);
+   for(int i=0;i<20&&kick>.02f;++i){
+    const float a=2*Pi*i/20;
+    const vec2 ray(cosf(a),sinf(a)),side(-ray.y,ray.x);
+    const vec2 at=vec2(uw,uh)*.5f+ray*(uh*.46f+25*hash(i+70));
+    const vec2 tip=at-ray*(16.f+42.f*hash(i+110))*kick;
+    tri(ui,vec3(at-side*1.15f,0),vec3(at+side*1.15f,0),vec3(tip,0),1,i%4==0?red:black);
+   }
+  }
+  const float x=std::max(9.f,(uw-210.f)*.5f),w=uw-2*x;
+  const float y=uh-std::min(bar-2.f,second?29.f:34.f);
+  rect(x,y+1,2.f,second?19.f:27.f,red);
+  fitLabel(x+7,y,w-14,"EL LIL KWIETEK",.94f,paper);
+  fitLabel(x+7,y+11,w-14,second?"COLLECTION STARTS NOW.":"YOU DIDN'T PAY YOUR PROTECTION",.90f,paper);
+  if(!second)fitLabel(x+7,y+21,w-14,"MONEY ON TIME, AMIGO.",.90f,paper);
+  return;
+ }
+ const float w=std::min(172.f,uw*.64f);
+ const float x=(uw-w)*.5f,y=uh-35.f;
+ rect(x,y,w,14,black);
+ if(boss.hp>0){
+  fitLabel(x+6,y+3,w-12,"EL LIL KWIETEK",.98f,paper);
+  rect(x,y+14,w,3,paper);rect(x,y+14,w*std::clamp(boss.hp/boss.maxHp,0.f,1.f),3,red);
+ }else fitLabel(x+6,y+3,w-12,"TAB PAID",1.f,paper);
+}
 static void render(){
  perf.calls=perf.triangles=0;
  glViewport(0,0,fw,fh);usePalette();
@@ -3402,9 +3470,24 @@ static void render(){
   drawSelfieScene(screenAge,selfiePose);
   selfieControls();
  }else if(inDungeon){
-  mat4 vp=rig.matrix(float(fw)/fh);
+  const float aspect=float(fw)/fh;
+  mat4 vp=rig.matrix(aspect);
+  vec3 eye=rig.lens();
+  if(debt.active){
+   loadKwietekAtlas();
+   const auto& boss=units[kingSlot];
+   if(screen==Screen::Play&&boss.wait>0){
+    const float age=kwietekIntroTime-boss.wait;
+    const bool cut=age>=4.18f;
+    const vec3 subject(boss.x,cut?1.26f:1.13f,boss.z);
+    const float pan=accessibilityMode?0.f:smooth(0.f,3.8f,age)*.36f;
+    eye=subject+(cut?vec3(-2.20f,.68f,2.72f):vec3(-1.04f+pan,.78f,2.95f));
+    vp=glm::perspective(glm::radians(aspect<1?51.f:35.f),aspect,.055f,70.f)*
+       glm::lookAt(eye,subject,vec3(0,1,0));
+   }
+  }
   if(!cachedHit){
-   glEnable(GL_DEPTH_TEST);vec3 eye=rig.lens();
+   glEnable(GL_DEPTH_TEST);
    glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3f(uEye,eye.x,eye.y,eye.z);
 
    if(drawnGeneration!=dungeon.generation)createMap();
@@ -3412,7 +3495,7 @@ static void render(){
    // same scene geometry again without rebuilding and uploading it.
    if(worldUploadNeeded){
     spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
-    worldActors(vp);
+    worldActors(vp,eye);
    }
    drawDungeonMap(vp,true);
    useFlatInk(vp);drawMesh(1,actorsMesh,worldUploadNeeded);drawCards(worldUploadNeeded);
@@ -3431,7 +3514,8 @@ static void render(){
   if(useHitFrame)impact(vp);
   if(screen==Screen::Play)drawHammerContacts(vp,useHitFrame,lead);
   if(screen!=Screen::Victory&&screen!=Screen::Paused&&!draftScreen()&&!roomDraftVisible()&&!roomSettingsOpen()){
-   {GuestFighter fighter(coopActive&&onlineSeat==1);hud();}
+   if(!debt.active||units[kingSlot].wait<=0){GuestFighter fighter(coopActive&&onlineSeat==1);hud();}
+   if(debt.active)collectionOverlay();
    if(coopActive)coopHud(vp);
   }
  }else if(screen==Screen::Title)title();else if(screen==Screen::Intro)openingTape();else if(screen!=Screen::Workshop)mast();

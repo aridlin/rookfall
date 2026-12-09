@@ -19,7 +19,7 @@ static void debugConsoleHud(){
  }
  if(!debugConsoleOpen)return;
  float w=std::min(242.f,uw-20),x=(uw-w)*.5f,y=16;
- const float height=debugHelp?85.f:59.f;
+ const float height=debugHelp?98.f:59.f;
  rect(x-1,y-1,w+2,height+2,black);
  rect(x,y,w,height,paper);
  rect(x,y,w,18,black);
@@ -31,8 +31,9 @@ static void debugConsoleHud(){
  if(debugHelp){
   fitLabel(x+8,y+38,w-16,"GIVE <WEAPON>   TRAILER <SHOT>",1.f,black);
   fitLabel(x+8,y+52,w-16,"SPAWN  CLEAR  REFILL  DRAFT  SEALS",1.f,black);
+  fitLabel(x+8,y+65,w-16,"KWIETEK  /  PAPAJ",1.f,black);
  }
- const float inputY=y+(debugHelp?68:41);
+ const float inputY=y+(debugHelp?81:41);
  fitLabel(x+8,inputY,w-23,prompt,1.10f,black);
  const float cursor=x+8+std::min(w-23,labelWidth(prompt,1.10f));
  rect(cursor+1,inputY,1.2f,9,red);

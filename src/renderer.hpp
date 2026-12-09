@@ -277,7 +277,7 @@ void main(){
 )";
 const char* frag=R"(#version 300 es
 precision highp float;precision highp int;
-uniform float inverseDitherCell;uniform sampler2D sprites;uniform sampler2D spritesOverhead;uniform sampler2D fractureMask;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
+uniform float inverseDitherCell;uniform sampler2D sprites;uniform sampler2D spritesOverhead;uniform sampler2D kwietekAtlas;uniform sampler2D fractureMask;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
 out vec4 outColor;
 uniform bool darkPalette;uniform vec3 accent;uniform vec3 eye;uniform mat4 vp;flat in float unit;flat in int surfaceCrack;
 #ifdef DUNGEON_ONLY
@@ -329,6 +329,18 @@ void main(){
   }
 #ifndef OPAQUE_MAP
   gl_FragDepth=gl_FragCoord.z;
+  if(kind==45){
+    float index=mod(cellId,512.);
+    vec2 tile=vec2(mod(index,16.),floor(index/16.));
+    vec3 texel=texture(kwietekAtlas,(tile+clamp(uv,.001,.999))/vec2(16,20)).rgb;
+    if(texel.r<.5/255.)discard;
+    float tone=fractured(texel.r,texel.b,int(cellId)>>9);
+    vec3 surface=pos+normalize(eye-pos)*(texel.g*128.-32.)*.034;
+    vec4 projected=vp*vec4(surface,1.);
+    gl_FragDepth=.5+.5*projected.z/projected.w-.00006;
+    outColor=vec4(tone>253.5/255.&&tone<254.5/255.?accent:grayInk(tone),1);
+    return;
+  }
   if(kind==14||kind>=16){
     float sprite=mod(cellId,512.);
     bool overhead=sprite>=384.;

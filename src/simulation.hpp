@@ -81,12 +81,18 @@ static void move(float &x,float &z,float dx,float dz,float radius){
 #include "scooter.hpp"
 #include "pomeranian.hpp"
 #include "coop_build.hpp"
-static bool buyCounterItem(int slot,int shelf=0){
+#include "kwietek.hpp"
+static bool buyCounterItem(int slot,int shelf=0,bool onCredit=false){
  if(g.mode!=counterMode||slot<0||slot>=counterStockSize)return false;
  const int item=counterItemAt(court.floor,court.seed,slot,shelf);
  const auto& offer=counterOffers[item];
- if(ownsCounterItem(item)||!counterItemCompatible(item)||marks<offer.price)return false;
- marks-=offer.price;
+ if(ownsCounterItem(item)||!counterItemCompatible(item))return false;
+ const int gap=offer.price-marks;
+ if(gap>0){
+  if(!onCredit||!counterCreditAvailable(gap))return false;
+  debt={gap,court.floor+3+int((court.seed>>7)&1u),0};
+ }
+ marks=std::max(0,marks-offer.price);
  if(item==ScooterItem){ranks[Kukirin]=1;mountScooter();}
  else if(item==KikoItem){ranks[Pomeranian]=1;callPomeranian();}
  else carriedRelics|=1u<<offer.relic;
@@ -196,7 +202,7 @@ static bool advanceEarnedLevels(){
  return false;
 }
 extern "C" {
-void start(int weapon,unsigned seed,int difficulty=0){runWon=false;marks=0;disabledLoadout=0;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};scooterContact=false;dog={};g={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
+void start(int weapon,unsigned seed,int difficulty=0){runWon=false;debt={};marks=0;disabledLoadout=0;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};scooterContact=false;dog={};g={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
  court=Court{};court.seed=seed;court.arrival=1.5f;drops.clear();dungeon.generateDistrict(seed,court.floor);mint={};trial={};discoveries={};placeMint();placeTrial();placeDiscoveries();placeLandmarks();spawnCount=0;guardTimer=0;echoAt=-1;
  std::fill(ranks,ranks+UpgradeCount,0);std::fill(previousOffers,previousOffers+3,-1);std::fill(offers,offers+3,-1);
  lastMinorUpgrade=-1;minorGrantSerial=0;
@@ -216,7 +222,9 @@ void pick(int slot){
  g.mode=1;
 }
 static void advanceFloor(){
- if(balance::active)balance::flush("floor");
+ if(balance::active)balance::flush(debt.active?"partial":"floor");
+ if(!debt.active&&debt.due==court.floor+1){startCollection();return;}
+ if(debt.active)debt={};
  resetCastle();resetBursts();scooterContact=false;++court.floor;court.captures=court.seals=court.issued=court.beat=0;
  court.summoned=court.defeated=false;court.warning=court.strike=court.hurt=court.block=0;
  court.arrival=1.5f;court.target.clear();drops.clear();
@@ -264,6 +272,13 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
   bool close=dx*dx+dz*dz<2.1f*2.1f;
   bool preferred=close==hasRelic(CounterKnuckle);
   amount=std::max(1,amount+(preferred?2:-1));
+ }
+ if(debt.active&&u.kind==4){
+  amount+=hasRelic(KingBrand)?2:0;
+  balance::hit(source,4,amount,int(u.hp));
+  u.hp=std::max(0.f,u.hp-amount);
+  if(u.hp==0){u.dead=1.45f;emitBurst(BurstKind::Royal,u.x,.9f,u.z);}
+  return;
  }
  if(u.kind==4){
   amount+=hasRelic(KingBrand)?2:0;
@@ -372,7 +387,7 @@ static vec2 aimBomb(vec2 start,vec2 fallback){
  return best;
 }
 static bool throwBomb(vec2 motion){
- if(!ranks[Bomb]||g.mode!=1||g.hp<=0||bomb.cooldown>0)return false;
+ if((debt.active&&units[kingSlot].wait>0)||!ranks[Bomb]||g.mode!=1||g.hp<=0||bomb.cooldown>0)return false;
  const vec2 start(g.x,g.z);
  const vec2 aim=glm::dot(motion,motion)>.012f?glm::normalize(motion):travelDirection;
  vec2 end=start;
@@ -840,10 +855,56 @@ static void attackNearest(float dt){
  }
  stepFighterWeapons(dt,nearest,ax,az);
 }
+static void tickCollection(float dt,float mx,float mz){
+ auto& boss=units[kingSlot];
+ if(boss.wait>0){boss.wait=std::max(0.f,boss.wait-dt);return;}
+ if(boss.hp<=0){
+  if((boss.dead-=dt)<=0)advanceFloor();
+  return;
+ }
+ g.clock+=dt;g.inv=std::max(0.f,g.inv-dt);
+ boss.vy=std::max(0.f,boss.vy-dt);
+ prepareFighter(dt);
+ if(g.freeze<=0){
+  moveFighter(dt,mx,mz);
+  attackNearest(dt);
+ }else{
+  g.freeze=std::max(0.f,g.freeze-dt);
+  stepCards(dt);
+ }
+ stepBomb(dt);
+ if(ranks[ArcLance])stepArc(dt);
+ if(boss.hp<=0)return;
+ const vec2 origin(boss.x,boss.z),player(g.x,g.z);
+ const vec2 delta=player-origin;
+ const float distance=glm::length(delta);
+ boss.wind-=dt;
+ if(boss.burst<=0){
+  if(boss.wind>kwietekTell)return;
+  if(boss.wind>0){
+   if(boss.wind>kwietekAimLock&&distance>.001f){
+    boss.ax=delta.x/distance;boss.az=delta.y/distance;
+    boss.heading=atan2f(boss.ax,boss.az);
+   }
+   return;
+  }
+  boss.burst=boss.hp<boss.maxHp*.5f?5:4;
+ }else if(boss.wind>0)return;
+ const vec2 aim(boss.ax,boss.az);
+ if(glm::dot(delta,aim)>0&&std::abs(delta.x*aim.y-delta.y*aim.x)<.31f&&
+    dungeon.clear(origin.x,origin.y,player.x,player.y,.02f)){
+  const float before=g.hp;
+  hurtRook(boss.x,boss.z,2);
+  if(g.hp<before)g.inv=.11f;
+ }
+ boss.vy=.056f;
+ boss.wind=--boss.burst>0?kwietekCadence:kwietekReload;
+}
 extern "C" void tick(float dt,float mx,float mz){
  if(g.mode!=1)return;
  court.hurt=std::max(0.f,court.hurt-dt);court.block=std::max(0.f,court.block-dt);
  court.arrival=std::max(0.f,court.arrival-dt);
+ if(debt.active){tickCollection(dt,mx,mz);return;}
  if(!coopActive&&g.freeze>0){g.freeze-=dt;stepBomb(dt);if(ranks[ArcLance])stepArc(dt);stepTrial(dt);return;}
  const bool playerReady=g.hp>0&&g.freeze<=0;
  if(playerReady)prepareFighter(dt);
