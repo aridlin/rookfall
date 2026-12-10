@@ -158,7 +158,10 @@ static void drawWorldBursts(Mesh& mesh,const ViewVolume& view,vec3 eye){
    vec3 tail=head-radial*(style.streak*size*(.35f+fade));
    tail.y=std::max(.04f,tail.y-.12f*fade);
    float width=.054f*fade+.012f;
-   tri(mesh,head,tail-side*width,tail+side*width,1,i%3==0?7:6);
+   if(stainedTheme()&&burst.kind==BurstKind::Shatter){
+    const int glass=52+int((burst.seed+2*i)%5);
+    tri(mesh,head+vec3(0,.15f*fade,0),tail-side*width*1.65f,tail+side*width*1.24f,size,glass);
+   }else tri(mesh,head,tail-side*width,tail+side*width,1,i%3==0?7:6);
   }
  }
 }

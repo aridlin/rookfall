@@ -19,7 +19,7 @@ static std::filesystem::path slotPath(){return mobilePath(saveProfileFilename("r
 unsigned runSeed(){return unsigned(std::chrono::steady_clock::now().time_since_epoch().count());}
 void savePrefs(bool syncCloud){std::ofstream f(mobilePath("settings"));f<<accent<<' '<<sound<<' '<<best<<' '<<ditherIndex<<' '<<perf.enabled<<' '<<soundtrack<<' '<<accessibilityFlags()<<' '<<learnedCues<<' '<<darkMode<<' '<<rookStyle<<' '<<weaponStylesPacked<<' '<<mouseLook;
  for(int channel=0;channel<VolumeCount;++channel)f<<' '<<volumePercent(channel);
- f<<' '<<activeTheme;
+ f<<' '<<selectedTheme;
  if(syncCloud)nativeCloudChanged();
 }
 #include "cloud_native.hpp"

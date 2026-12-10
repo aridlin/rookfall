@@ -259,7 +259,7 @@ static bool cloudFormKey(char key,bool down,bool repeat){
  return true;
 }
 static int displayedTheme=-1;
-struct ThemeUniforms {GLint enabled,eye;};
+struct ThemeUniforms {GLint choice,eye;};
 static ThemeUniforms sceneTheme,mapTheme,dungeonTheme;
 static int activeAccent=-1,activeDither=-1,activeAccessibility=-1,activeDark=-1;
 static GLint uEye,uVP,uAccent,uDither,uDark,mapDark,dungeonDark;
@@ -1884,7 +1884,7 @@ static void initGame(){
  glUseProgram(prog);uEye=glGetUniformLocation(prog,"eye");uVP=glGetUniformLocation(prog,"vp");
  uDither=glGetUniformLocation(prog,"inverseDitherCell");uAccent=glGetUniformLocation(prog,"accent");
  uDark=glGetUniformLocation(prog,"darkPalette");
- sceneTheme={glGetUniformLocation(prog,"theme2011"),glGetUniformLocation(prog,"themeEye")};
+ sceneTheme={glGetUniformLocation(prog,"visualTheme"),glGetUniformLocation(prog,"themeEye")};
  std::string mapFragment(frag);
  mapFragment.insert(mapFragment.find('\n')+1,"#define OPAQUE_MAP\n");
  std::string mapVertex(vert);
@@ -1898,7 +1898,7 @@ static void initGame(){
  mapAccent=glGetUniformLocation(mapProgram,"accent");
  mapDither=glGetUniformLocation(mapProgram,"inverseDitherCell");
  mapDark=glGetUniformLocation(mapProgram,"darkPalette");
- mapTheme={glGetUniformLocation(mapProgram,"theme2011"),glGetUniformLocation(mapProgram,"themeEye")};
+ mapTheme={glGetUniformLocation(mapProgram,"visualTheme"),glGetUniformLocation(mapProgram,"themeEye")};
  // A discard-free program lets the GPU reject hidden dungeon pixels before shading.
  std::string dungeonFragment(frag);
  dungeonFragment.insert(dungeonFragment.find('\n')+1,"#define OPAQUE_MAP\n#define DUNGEON_ONLY\n");
@@ -1912,7 +1912,7 @@ static void initGame(){
  dungeonDither=glGetUniformLocation(dungeonProgram,"inverseDitherCell");
  dungeonAccessibility=glGetUniformLocation(dungeonProgram,"accessibleDungeon");
  dungeonDark=glGetUniformLocation(dungeonProgram,"darkPalette");
- dungeonTheme={glGetUniformLocation(dungeonProgram,"theme2011"),glGetUniformLocation(dungeonProgram,"themeEye")};
+ dungeonTheme={glGetUniformLocation(dungeonProgram,"visualTheme"),glGetUniformLocation(dungeonProgram,"themeEye")};
  GLuint tex;
  glGenVertexArrays(worldBuffers,vertexArrays);glGenBuffers(worldBuffers,buffers);glGenBuffers(2,uiElements);
  graphUploadNeeded=renderRequested=worldUploadNeeded=true;
@@ -1957,21 +1957,22 @@ static void drawMesh(int buffer,const Mesh& m,bool upload=true){
  glDrawArrays(GL_TRIANGLES,0,m.size());
 }
 static void usePalette(){
- if(displayedTheme==activeTheme&&activeAccent==accent&&activeDither==ditherIndex&&activeAccessibility==accessibilityMode&&activeDark==darkMode)return;
- displayedTheme=activeTheme;activeAccent=accent;activeDither=ditherIndex;activeAccessibility=accessibilityMode;activeDark=darkMode;
+ const int theme=equippedTheme();
+ if(displayedTheme==theme&&activeAccent==accent&&activeDither==ditherIndex&&activeAccessibility==accessibilityMode&&activeDark==darkMode)return;
+ displayedTheme=theme;activeAccent=accent;activeDither=ditherIndex;activeAccessibility=accessibilityMode;activeDark=darkMode;
  unsigned color=accents[accent].rgb;
  float red=((color>>16)&255)/255.f,green=((color>>8)&255)/255.f,blue=(color&255)/255.f;
  if(darkMode){red=.18f+.82f*red;green=.18f+.82f*green;blue=.18f+.82f*blue;}
  float cell=1.f/ditherCells[ditherIndex];
  glUseProgram(dungeonProgram);
- glUniform1i(dungeonTheme.enabled,theme2011());
+ glUniform1i(dungeonTheme.choice,theme);
  glUniform1i(dungeonDark,darkMode);glUniform1i(dungeonAccessibility,accessibilityMode);
  glUniform1f(dungeonDither,cell);glUniform3f(dungeonAccent,red,green,blue);
  glUseProgram(mapProgram);
- glUniform1i(mapTheme.enabled,theme2011());
+ glUniform1i(mapTheme.choice,theme);
  glUniform1i(mapDark,darkMode);glUniform1f(mapDither,cell);glUniform3f(mapAccent,red,green,blue);
  glUseProgram(prog);
- glUniform1i(sceneTheme.enabled,theme2011());
+ glUniform1i(sceneTheme.choice,theme);
  glUniform1i(uDark,darkMode);glUniform1f(uDither,cell);glUniform3f(uAccent,red,green,blue);
 }
 static void useFlatInk(const mat4& vp){
@@ -2353,12 +2354,13 @@ static void indexPlainUi(){
 static void rect(float x,float y,float w,float h,int ink){
  indexPlainUi();
  uint32_t first=static_cast<uint32_t>(ui.size());
- vec2 pigment(1,theme2011()&&ink==paper?46:theme2011()&&ink==black?47:theme2011()&&ink==red?48:ink);
+ const bool themed=displayedTheme!=ClassicTheme;
+ vec2 pigment(1,themed&&ink==paper?46:themed&&ink==black?47:themed&&ink==red?48:ink);
  ui.emplace_back(vec3(x,y,0),pigment);
  ui.emplace_back(vec3(x+w,y,0),pigment);
  ui.emplace_back(vec3(x+w,y+h,0),pigment);
  ui.emplace_back(vec3(x,y+h,0),pigment);
- if(pigment.y>=46&&pigment.y<=50){
+ if(pigment.y>=46&&pigment.y<=51){
   constexpr vec2 corners[]={{0,0},{1,0},{1,1},{0,1}};
   for(unsigned i=0;i<4;++i)ui[first+i].setSpriteCorner(corners[i]);
  }
@@ -3588,7 +3590,8 @@ static void collectionOverlay(){
 static void render(){
  perf.calls=perf.triangles=0;
  bool inDungeon=screen!=Screen::SaveProfiles&&screen!=Screen::BalanceData&&screen!=Screen::Cloud&&screen!=Screen::Rooms&&screen!=Screen::Multiplayer&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&((screen!=Screen::Settings&&screen!=Screen::Accessibility)||settingsParent==Screen::Paused);
- const bool downscaled=theme2011()&&inDungeon&&
+ const int theme=equippedTheme();
+ const bool downscaled=theme==Theme2011&&inDungeon&&
   screen!=Screen::Puzzle&&screen!=Screen::Duel&&screen!=Screen::CheckerBattle&&
   screen!=Screen::Skins&&screen!=Screen::Counter&&screen!=Screen::Index&&screen!=Screen::Selfie&&
   themeWorld.bind(std::max(1,fw/2),std::max(1,fh/2));
@@ -3601,7 +3604,8 @@ static void render(){
  if(!cachedHit&&useHitFrame)beginImpactCapture(worldWidth,worldHeight,worldFramebuffer);
  if(!cachedHit){
   float fill=paperClear();
-  if(theme2011())glClearColor(.11f,.16f,.28f,1);
+  if(stainedTheme())glClearColor(.047f,.042f,.091f,1);
+  else if(theme==Theme2011)glClearColor(.11f,.16f,.28f,1);
   else glClearColor(fill,fill,fill,1);
   glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  }
@@ -3640,7 +3644,7 @@ static void render(){
    }
   }
   if(!cachedHit){
-   if(theme2011()){
+   if(theme!=ClassicTheme){
     glUseProgram(dungeonProgram);glUniform3fv(dungeonTheme.eye,1,glm::value_ptr(eye));
     glUseProgram(mapProgram);glUniform3fv(mapTheme.eye,1,glm::value_ptr(eye));
     glUseProgram(prog);glUniform3fv(sceneTheme.eye,1,glm::value_ptr(eye));

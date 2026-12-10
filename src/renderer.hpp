@@ -275,20 +275,21 @@ void main(){
   level=2.*tone;
 }
 )";
-enum Theme {ClassicTheme,Theme2011,ThemeCount};
-static int activeTheme=ClassicTheme;
-static bool theme2011(){return activeTheme==Theme2011;}
+enum Theme {ClassicTheme,Theme2011,StainedGlassTheme,ThemeCount};
+static int selectedTheme=ClassicTheme;
 static void loadTheme(int theme){
- activeTheme=theme>=0&&theme<ThemeCount?theme:ClassicTheme;
+ selectedTheme=theme>=0&&theme<ThemeCount?theme:ClassicTheme;
 }
 const char* frag=R"(#version 300 es
 precision highp float;precision highp int;
 uniform float inverseDitherCell;uniform sampler2D sprites;uniform sampler2D spritesOverhead;uniform sampler2D kwietekAtlas;uniform sampler2D fractureMask;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
 out vec4 outColor;
-uniform bool darkPalette;uniform bool theme2011;uniform vec3 themeEye;uniform vec3 accent;uniform vec3 eye;uniform mat4 vp;flat in float unit;flat in int surfaceCrack;
+uniform bool darkPalette;uniform int visualTheme;uniform vec3 themeEye;uniform vec3 accent;uniform vec3 eye;uniform mat4 vp;flat in float unit;flat in int surfaceCrack;
 #ifdef DUNGEON_ONLY
 uniform bool accessibleDungeon;
 #endif
+#define theme2011 (visualTheme==1)
+#define stained (visualTheme==2)
 float ditherThreshold(){
   // Pixel centers are half-integers. A reciprocal preserves cell boundaries.
   ivec2 cell=ivec2(gl_FragCoord.xy*inverseDitherCell)&3;
@@ -370,9 +371,107 @@ vec3 eraTool(vec3 p){
  if(kind==5)steel=mix(steel,vec3(.84,.95,1.),.45);
  return eraFog(steel,p);
 }
+const vec3 leadInk=vec3(.025,.027,.059);
+const vec3 jewel[5]=vec3[5](
+ vec3(.91,.18,.37),vec3(.99,.53,.15),vec3(.31,.22,.79),
+ vec3(.06,.68,.76),vec3(.23,.87,.61));
+float facetEdge(float x){return abs(fract(x+.5)-.5);}
+vec3 glassFacet(vec2 p,float offset){
+ vec2 a=vec2(p.x+p.y,p.x-p.y)*1.62;
+ vec2 id=floor(a+.5);
+ int color=int(mod(id.x+2.*id.y+offset,5.));
+ float seam=min(facetEdge(a.x),facetEdge(a.y));
+ float streak=1.-smoothstep(.0,.125,abs(fract(a.x+.5)-.29));
+ return mix(leadInk,jewel[color]*(.74+.26*fract(a.y+.5))+streak*.18,
+            smoothstep(.032,.068,seam));
+}
+float windowShape(vec2 p){
+ // Straight jambs, a semicircular head, and a flat sill.
+ return min(p.y,min(1.-abs(p.x),1.-length(vec2(p.x,max(p.y-1.42,0.)))));
+}
+vec3 glassWindow(vec2 p,float offset){
+ vec2 petal=p-vec2(0,1.58);
+ float radius=length(petal);
+ if(radius<.51){
+  float sector=(atan(petal.y,petal.x)+3.141593)*.95493;
+  float spoke=facetEdge(sector+.5)*radius;
+  float line=min(min(abs(radius-.463),abs(radius-.137)),spoke);
+  vec3 petals=jewel[int(mod(floor(sector),5.))];
+  if(radius<.115)petals=vec3(1.,.84,.46);
+  return mix(leadInk,petals*1.25,smoothstep(.023,.038,line));
+ }
+ vec3 glass=glassFacet(p,offset);
+ return mix(leadInk,glass,smoothstep(.032,.061,abs(p.x)));
+}
+vec3 stainedHall(vec3 p){
+ if(kind==12){
+  vec2 tile=p.xz*.78;
+  float seam=min(facetEdge(tile.x),facetEdge(tile.y));
+  float radius=length(p.xz-themeEye.xz*.32);
+  vec3 stone=mix(vec3(.047,.054,.106),vec3(.20,.20,.33),1.-smoothstep(1.,11.,radius));
+  stone*=mix(.67,1.,smoothstep(.014,.042,seam));
+  vec2 projected=vec2(fract((p.x+.48*p.z)/4.+.5)-.5,fract((p.z+.64)/8.));
+  vec2 q=vec2(projected.x*5.45,projected.y*5.80);
+  float mask=windowShape(q);
+  if(mask>0.){
+   vec3 tint=glassWindow(q,1.);
+   stone+=tint*(.62-.09*q.y)*smoothstep(0.,.09,mask);
+  }
+  return mix(stone,vec3(.057,.053,.11),smoothstep(8.,23.,radius)*.63);
+ }
+ float x=mod(cellId,2.)>.5?p.x:p.z,y=p.y;
+ float arch=fract(x*.25+.5)-.5;
+ vec2 q=vec2(arch*5.2,(y-.50)*.9);
+ float aperture=windowShape(q);
+ float buttress=1.-smoothstep(.007,.048,.5-abs(arch));
+ float mortar=1.-smoothstep(.018,.037,facetEdge(y*1.65));
+ vec3 stone=mix(vec3(.115,.111,.228),vec3(.27,.25,.40),smoothstep(.2,2.4,y));
+ stone*=1.-buttress*.38-mortar*.13;
+ stone+=vec3(.21,.12,.17)*(1.-smoothstep(0.,.43,abs(aperture)));
+ if(aperture>0.){
+  float trim=1.-smoothstep(.049,.091,abs(aperture-.062));
+  vec3 glass=glassWindow(q,mod(floor(x*.25+.5),5.))*1.13;
+  return mix(glass,vec3(.72,.58,.40),trim);
+ }
+ if(abs(y-.42)<.033||abs(y-3.35)<.033)stone+=vec3(.13,.092,.10);
+ return stone;
+}
+vec3 stainedTool(vec3 p){
+ vec3 n=normalize(cross(dFdx(p),dFdy(p)));
+ float sun=.30+.70*abs(dot(n,normalize(vec3(-.6,.9,.42))));
+ if(kind==1||kind==4||kind==6)return vec3(1.,.68,.22)*sun;
+ if(kind==7||kind==15)return leadInk;
+ if(kind==2||kind==3||kind==5){
+  vec2 q=vec2(p.x+p.z,p.y)*2.1;
+  return mix(vec3(.12,.07,.07),glassFacet(q,kind==3?1.:3.)*1.28,sun);
+ }
+ return mix(vec3(.085,.075,.14),vec3(.44,.45,.57),sun*(.24+.52*cellId));
+}
+vec3 stainedPiece(vec2 uv,float original,float tone,bool dyed,bool player,int actor){
+ if(abs(tone-original)>.01)return dyed?vec3(1.,.87,.59):leadInk;
+ if(tone<.021)return leadInk;
+ if(dyed)return player?vec3(1.,.82,.33):vec3(.98,.48,.54);
+ vec2 p=uv*vec2(3.55,4.85)+vec2(.16,.10);
+ vec2 a=vec2(p.x+p.y,p.x-p.y);
+ float seam=min(facetEdge(a.x),facetEdge(a.y));
+ float pane=mod(floor(a.x+.5)+floor(a.y+.5)*2.,3.);
+ int slot=player?1:actor==0?3:actor==1?0:actor==2?2:4;
+ vec3 tint=jewel[slot];
+ vec3 glint=player?vec3(1.,.82,.28):jewel[(slot+1)%5];
+ vec3 glass=mix(tint,glint,pane*.29)*(.50+.49*tone);
+ glass+=vec3(.19,.16,.12)*(1.-smoothstep(.07,.28,abs(uv.x-.34)))*(.4+.6*tone);
+ return mix(leadInk,glass,smoothstep(.026,.068,seam));
+}
 void main(){
+  if(stained&&(kind==11||kind==12)){outColor=vec4(stainedHall(pos),1.);return;}
   if(theme2011&&(kind==11||kind==12)){outColor=vec4(eraHall(pos),1.);return;}
-  if(kind>=46&&kind<=50&&eraHud()){
+  if(kind>=46&&kind<=51&&eraHud()){
+   if(kind==51){
+    vec2 p=vec2((uv.x-.5)*7.5,(1.-uv.y)*2.65-.12);
+    float edge=windowShape(p);
+    vec3 pane=edge>0.?glassWindow(p,2.):vec3(.12,.11,.24);
+    outColor=vec4(pane,1.);return;
+   }
    if(kind==49){
     float paper=step(.24,uv.y);
     float dots=step(ditherThreshold(),smoothstep(.68,1.,uv.y)*.45);
@@ -384,10 +483,17 @@ void main(){
     outColor=vec4(uv.y<.59?wall:uv.y<.62?vec3(.54,.91,.99):floor,1.);return;
    }
    float rim=(uv.y<.055||uv.x<.012||uv.x>.988)?.10:uv.y>.93?-.055:0.;
-   outColor=vec4(max(vec3(.02),eraGlass(uv.y,kind)+rim),1.);
+   vec3 panel=eraGlass(uv.y,kind);
+   if(stained){
+    panel=kind==46?mix(vec3(1.,.96,.81),vec3(.77,.65,.49),uv.y):
+          kind==47?mix(vec3(.20,.16,.31),vec3(.059,.047,.108),uv.y):
+                   mix(vec3(1.,.70,.31),vec3(.66,.34,.11),uv.y);
+   }
+   outColor=vec4(max(vec3(.02),panel+rim),1.);
    return;
   }
 #ifndef DUNGEON_ONLY
+  if(stained&&kind>=52&&kind<=56){outColor=vec4(jewel[kind-52]*(.77+.23*cellId),1.);return;}
   if(kind==34){outColor=vec4(0.,0.,0.,1.);return;}
   if(kind==38){
     vec2 p=uv*2.-1.;
@@ -435,9 +541,10 @@ void main(){
     vec3 surface=pos+normalize(eye-pos)*(texel.g*128.-32.)*unit;
     vec4 projected=vp*vec4(surface,1.);
     gl_FragDepth=.5+.5*projected.z/projected.w-.00006;
-    if(theme2011&&kind!=20&&kind!=21){
+    if((theme2011||stained)&&kind!=20&&kind!=21){
      int actor=int(index)/(overhead?16:64);
      bool player=kind==22||(kind>=31&&kind<=33)||(kind>=40&&kind<=43);
+     if(stained){outColor=vec4(stainedPiece(uv,texel.r,tone,dyed,player,actor),1.);return;}
      vec3 shadow=player?vec3(.11,.063,.029):vec3(.115,.043,.073);
      vec3 body=player?vec3(.84,.59,.20):actor==1?vec3(.48,.27,.39):actor==2?vec3(.53,.19,.29):vec3(.63,.24,.20);
      if(kind>=35&&kind<=37){shadow=vec3(.21,.11,.08);body=vec3(.82,.66,.48);}
@@ -517,8 +624,13 @@ void main(){
     outColor=vec4(dyed?accent:grayInk(paint),1);return;
   }
 #endif
-  if(theme2011&&!eraHud()&&(kind<9||kind==10||kind==15)){
-   outColor=vec4(eraTool(pos),1.);return;
+  if((theme2011||stained)&&!eraHud()&&(kind<9||kind==10||kind==15)){
+   outColor=vec4(stained?stainedTool(pos):eraTool(pos),1.);return;
+  }
+  if(stained&&eraHud()){
+   if(kind==5){outColor=vec4(.99,.94,.80,1.);return;}
+   if(kind==7){outColor=vec4(.075,.052,.11,1.);return;}
+   if(kind==6||kind==1||kind==4){outColor=vec4(1.,.66,.25,1.);return;}
   }
   if(theme2011&&eraHud()){
    if(kind==5){outColor=vec4(.91,.96,1.,1.);return;}

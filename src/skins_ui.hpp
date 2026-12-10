@@ -61,7 +61,7 @@ static void skinsScreen(){
  const char* category=browsingThemes?"THEMES":skinCategory==0?"PLAYER ROOK":skinCategory==kikoCategory?"KIKO™":names[skinCategory-1];
  float titleWidth=std::min(w-88,labelWidth(category,1.f));
  fitLabel(x+(w-titleWidth)*.5f,y+44,titleWidth,category,1,black);
- if(browsingThemes)rect(x+10,y+65,w-20,84,skinPreview==ClassicTheme?49:50);
+ if(browsingThemes)rect(x+10,y+65,w-20,84,49+skinPreview);
  else skinStage(x+10,y+65,w-20,84);
  rect(x+10,y+65,w-20,1,black);rect(x+10,y+149,w-20,1,black);
  rect(x+10,y+66,1,83,black);rect(x+w-11,y+66,1,83,black);

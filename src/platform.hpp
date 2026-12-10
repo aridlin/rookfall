@@ -147,7 +147,7 @@ EM_JS(void,writePref,(int n,int value),{try{localStorage.setItem('rookfall.cpp.'
 EM_JS(void,cloudPreferencesChanged,(),{globalThis.rookCloud?.changed();});
 void savePrefs(bool syncCloud){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);writePref(6,accessibilityFlags());writePref(7,int(learnedCues));writePref(8,darkMode);writePref(9,rookStyle);writePref(10,int(weaponStylesPacked));writePref(11,mouseLook);
  for(int channel=0;channel<VolumeCount;++channel)writePref(12+channel,volumePercent(channel));
- writePref(15,activeTheme);
+ writePref(15,selectedTheme);
  if(syncCloud&&!setupReplay)cloudPreferencesChanged();}
 static void loadWebPrefs(){
  accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;
@@ -651,7 +651,7 @@ void savePrefs(bool syncCloud){
  if(FILE* f=fopen(prefs().c_str(),"w")){
   fprintf(f,"%d %d %d %d %d %d %d %d %d %u %d %d %u %d",accent,sound,best,ditherIndex,perf.enabled,soundtrack,frameSync,borderless,accessibilityFlags(),learnedCues,darkMode,rookStyle,weaponStylesPacked,mouseLook);
   for(int channel=0;channel<VolumeCount;++channel)fprintf(f," %d",volumePercent(channel));
-  fprintf(f," %d\n",activeTheme);fclose(f);if(syncCloud)nativeCloudChanged();
+  fprintf(f," %d\n",selectedTheme);fclose(f);if(syncCloud)nativeCloudChanged();
  }
 }
 unsigned runSeed(){return unsigned(std::time(nullptr))^unsigned(SDL_GetPerformanceCounter());}
