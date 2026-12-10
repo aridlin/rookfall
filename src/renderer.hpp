@@ -275,11 +275,17 @@ void main(){
   level=2.*tone;
 }
 )";
+enum Theme {ClassicTheme,Theme2011,ThemeCount};
+static int activeTheme=ClassicTheme;
+static bool theme2011(){return activeTheme==Theme2011;}
+static void loadTheme(int theme){
+ activeTheme=theme>=0&&theme<ThemeCount?theme:ClassicTheme;
+}
 const char* frag=R"(#version 300 es
 precision highp float;precision highp int;
 uniform float inverseDitherCell;uniform sampler2D sprites;uniform sampler2D spritesOverhead;uniform sampler2D kwietekAtlas;uniform sampler2D fractureMask;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
 out vec4 outColor;
-uniform bool darkPalette;uniform vec3 accent;uniform vec3 eye;uniform mat4 vp;flat in float unit;flat in int surfaceCrack;
+uniform bool darkPalette;uniform bool theme2011;uniform vec3 themeEye;uniform vec3 accent;uniform vec3 eye;uniform mat4 vp;flat in float unit;flat in int surfaceCrack;
 #ifdef DUNGEON_ONLY
 uniform bool accessibleDungeon;
 #endif
@@ -306,7 +312,81 @@ float fractured(float base,float mask,int damage){
   if(damage<level)return base;
   return mark>3?254./255.:1./255.;
 }
+bool eraHud(){return vp[2].w==0.&&vp[1].w==0.&&vp[3].w==1.;}
+vec3 eraFog(vec3 color,vec3 p){
+ float range=length(p-themeEye);
+ return mix(color,vec3(.11,.16,.28),smoothstep(8.,22.,range)*.76);
+}
+vec3 eraWallRamp(float t){
+ vec3 shadow=vec3(.10,.12,.25),mid=vec3(.26,.39,.61),light=vec3(.67,.84,.96);
+ return t<.58?mix(shadow,mid,t/.58):mix(mid,light,(t-.58)/.42);
+}
+vec3 eraGlass(float y,int kind){
+ vec3 top=kind==46?vec3(.97,1.,1.):kind==47?vec3(.40,.70,.94):vec3(.53,.95,1.);
+ vec3 band=kind==46?vec3(.71,.86,.96):kind==47?vec3(.16,.36,.61):vec3(.15,.64,.84);
+ vec3 shadow=kind==46?vec3(.47,.67,.85):kind==47?vec3(.038,.085,.20):vec3(.037,.24,.46);
+ vec3 bottom=kind==46?vec3(.68,.85,.96):kind==47?vec3(.09,.24,.43):vec3(.09,.49,.70);
+ if(y<.45)return mix(top,band,y/.45);
+ float t=(y-.45)/.55;
+ return t<.68?mix(shadow,band,t*.46):mix(mix(shadow,band,.313),bottom,(t-.68)/.32);
+}
+vec3 eraHall(vec3 p){
+ if(kind==12){
+  vec2 tile=p.xz*.78;
+  vec2 center=abs(fract(tile)-.5);
+  float edge=.5-max(center.x,center.y);
+  float seam=1.-smoothstep(.007,.009+min(.045,max(fwidth(tile.x),fwidth(tile.y))*.75),edge);
+  float range=length(p.xz-themeEye.xz*.33);
+  float glow=1.-smoothstep(.5,11.,range);
+  vec3 floor=mix(vec3(.12,.17,.31),vec3(.37,.57,.72),glow);
+  float row=fract(tile.y);
+  floor+=mix(vec3(-.028,-.033,-.055),vec3(.057,.086,.093),row);
+  return eraFog(mix(floor,floor*.62,seam*.68),p);
+ }
+ bool alongX=mod(cellId,2.)>.5;
+ float x=alongX?p.x:p.z,y=p.y;
+ float panel=abs(fract(x*.25+.5)-.5);
+ float glow=1.-smoothstep(.07,.55,panel);
+ float height=clamp(y/3.65,0.,1.);
+ vec3 wall=eraWallRamp(clamp(.12+.72*height+.14*glow,0.,1.));
+ if(y<1.17){
+  wall=mix(vec3(.065,.092,.22),vec3(.24,.62,.75),smoothstep(.06,1.17,y));
+  wall*=.87+.13*glow;
+ }
+ if(abs(y-1.17)<.045)wall=mix(vec3(.16,.47,.68),vec3(.76,.97,1.),glow);
+ if(y>3.32)wall=mix(wall,vec3(.12,.17,.29),smoothstep(3.32,3.55,y));
+ if(abs(y-2.54)<.052&&panel<.061)wall=vec3(1.,.75,.39);
+ return eraFog(wall,p);
+}
+vec3 eraTool(vec3 p){
+ vec3 n=normalize(cross(dFdx(p),dFdy(p)));
+ float sun=abs(dot(n,normalize(vec3(-.55,.91,.38))));
+ if(kind==1||kind==4||kind==6)return vec3(.34,.80,1.)*(.72+.28*sun);
+ if(kind==15||kind==7)return vec3(.08,.11,.21);
+ float band=smoothstep(.15,1.5,p.y);
+ float coat=clamp(.19*cellId+.45*sun+.34*band,0.,1.);
+ vec3 steel=mix(vec3(.095,.12,.25),vec3(.67,.88,1.),coat);
+ if(kind==2||kind==3)steel=mix(steel,mix(vec3(.27,.12,.074),vec3(.93,.68,.39),coat),.70);
+ if(kind==5)steel=mix(steel,vec3(.84,.95,1.),.45);
+ return eraFog(steel,p);
+}
 void main(){
+  if(theme2011&&(kind==11||kind==12)){outColor=vec4(eraHall(pos),1.);return;}
+  if(kind>=46&&kind<=50&&eraHud()){
+   if(kind==49){
+    float paper=step(.24,uv.y);
+    float dots=step(ditherThreshold(),smoothstep(.68,1.,uv.y)*.45);
+    outColor=vec4(vec3(paper*(1.-dots)),1.);return;
+   }
+   if(kind==50){
+    vec3 wall=eraWallRamp(clamp(1.05-uv.y+.1*(1.-abs(uv.x*2.-1.)),0.,1.));
+    vec3 floor=mix(vec3(.50,.75,.86),vec3(.13,.21,.38),smoothstep(.61,1.,uv.y));
+    outColor=vec4(uv.y<.59?wall:uv.y<.62?vec3(.54,.91,.99):floor,1.);return;
+   }
+   float rim=(uv.y<.055||uv.x<.012||uv.x>.988)?.10:uv.y>.93?-.055:0.;
+   outColor=vec4(max(vec3(.02),eraGlass(uv.y,kind)+rim),1.);
+   return;
+  }
 #ifndef DUNGEON_ONLY
   if(kind==34){outColor=vec4(0.,0.,0.,1.);return;}
   if(kind==38){
@@ -355,6 +435,22 @@ void main(){
     vec3 surface=pos+normalize(eye-pos)*(texel.g*128.-32.)*unit;
     vec4 projected=vp*vec4(surface,1.);
     gl_FragDepth=.5+.5*projected.z/projected.w-.00006;
+    if(theme2011&&kind!=20&&kind!=21){
+     int actor=int(index)/(overhead?16:64);
+     bool player=kind==22||(kind>=31&&kind<=33)||(kind>=40&&kind<=43);
+     vec3 shadow=player?vec3(.11,.063,.029):vec3(.115,.043,.073);
+     vec3 body=player?vec3(.84,.59,.20):actor==1?vec3(.48,.27,.39):actor==2?vec3(.53,.19,.29):vec3(.63,.24,.20);
+     if(kind>=35&&kind<=37){shadow=vec3(.21,.11,.08);body=vec3(.82,.66,.48);}
+     float stripe=abs(uv.x-.36);
+     float lobe=1.-smoothstep(.04,.44,stripe);
+     float height=1.-smoothstep(.17,.95,uv.y);
+     float coat=clamp(.08+.27*tone+.39*lobe+.23*height,0.,1.);
+     vec3 enamel=mix(shadow,body,coat);
+     enamel+=lobe*lobe*height*(player?vec3(.63,.48,.23):vec3(.47,.34,.43));
+     if(tone<.018)enamel=mix(enamel,shadow,.65);
+     if(dyed)enamel=player?vec3(.30,.75,.91):vec3(.91,.40,.27);
+     outColor=vec4(eraFog(enamel,surface),1.);return;
+    }
     if(kind==21){outColor=vec4(tone<.14?paletteTone(0.):accent,1);return;}
     if(kind==20){
       if(tone>.12&&!dyed&&ditherThreshold()>.14)discard;
@@ -421,6 +517,14 @@ void main(){
     outColor=vec4(dyed?accent:grayInk(paint),1);return;
   }
 #endif
+  if(theme2011&&!eraHud()&&(kind<9||kind==10||kind==15)){
+   outColor=vec4(eraTool(pos),1.);return;
+  }
+  if(theme2011&&eraHud()){
+   if(kind==5){outColor=vec4(.91,.96,1.,1.);return;}
+   if(kind==7){outColor=vec4(.064,.102,.164,1.);return;}
+   if(kind==6||kind==1||kind==4){outColor=vec4(.26,.69,.94,1.);return;}
+  }
   if(surfaceCrack>0){
     float tone=fractured(0.,texture(fractureMask,uv).r,surfaceCrack);
     if(tone>0.){outColor=vec4(tone>.5?accent:paletteTone(0.),1.);return;}

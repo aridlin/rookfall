@@ -81,56 +81,56 @@ static int impactSeat(){
 static bool hasHammerImpact(){
  return !accessibilityMode&&contactVisible(hammerContact[impactSeat()],hammerStop);
 }
-static bool reuseImpact(){
- return hasHammerImpact()&&latched&&latchedContact==hammerContact[impactSeat()].sequence&&snapW==fw&&snapH==fh;
+static bool reuseImpact(int width,int height){
+ return hasHammerImpact()&&latched&&latchedContact==hammerContact[impactSeat()].sequence&&snapW==width&&snapH==height;
 }
-static void resizeImpactBuffers(){
+static void resizeImpactBuffers(int width,int height,GLuint target){
  // White, black and the one accent already have distinct red values.
  // A single channel can store the impact capture without changing its ink.
- glTexImage2D(GL_TEXTURE_2D,0,GL_R8,fw,fh,0,GL_RED,GL_UNSIGNED_BYTE,nullptr);
+ glTexImage2D(GL_TEXTURE_2D,0,GL_R8,width,height,0,GL_RED,GL_UNSIGNED_BYTE,nullptr);
  glBindFramebuffer(GL_FRAMEBUFFER,captureFramebuffer);
  glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,hitTexture,0);
  glBindRenderbuffer(GL_RENDERBUFFER,captureDepth);
- glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT24,fw,fh);
+ glRenderbufferStorage(GL_RENDERBUFFER,GL_DEPTH_COMPONENT24,width,height);
  glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_DEPTH_ATTACHMENT,GL_RENDERBUFFER,captureDepth);
  captureSupported=glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE;
- if(!captureSupported)glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,fw,fh,0,GL_RGB,GL_UNSIGNED_BYTE,nullptr);
+ if(!captureSupported)glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,width,height,0,GL_RGB,GL_UNSIGNED_BYTE,nullptr);
  glActiveTexture(GL_TEXTURE2);
- glTexImage2D(GL_TEXTURE_2D,0,GL_R8,fw,fh,0,GL_RED,GL_UNSIGNED_BYTE,nullptr);
+ glTexImage2D(GL_TEXTURE_2D,0,GL_R8,width,height,0,GL_RED,GL_UNSIGNED_BYTE,nullptr);
  glBindFramebuffer(GL_FRAMEBUFFER,edgeFramebuffer);
  glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,edgeTexture,0);
  edgeSupported=glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE;
- glBindFramebuffer(GL_FRAMEBUFFER,0);
- glActiveTexture(GL_TEXTURE1);snapW=fw;snapH=fh;
+ glBindFramebuffer(GL_FRAMEBUFFER,target);
+ glActiveTexture(GL_TEXTURE1);snapW=width;snapH=height;
 }
-static void beginImpactCapture(){
+static void beginImpactCapture(int width,int height,GLuint target){
  if(!hasHammerImpact())return;
- if(snapW!=fw||snapH!=fh){
-  glActiveTexture(GL_TEXTURE1);resizeImpactBuffers();glActiveTexture(GL_TEXTURE0);
+ if(snapW!=width||snapH!=height){
+  glActiveTexture(GL_TEXTURE1);resizeImpactBuffers(width,height,target);glActiveTexture(GL_TEXTURE0);
  }
  writingCapture=captureSupported;
  if(writingCapture)glBindFramebuffer(GL_FRAMEBUFFER,captureFramebuffer);
 }
-static void renderImpactEdges(){
+static void renderImpactEdges(GLuint target){
  glActiveTexture(GL_TEXTURE2);
  glBindTexture(GL_TEXTURE_2D,0);
  glBindFramebuffer(GL_FRAMEBUFFER,edgeFramebuffer);
  glUniform1i(hitPhase,-1);
  glDrawArrays(GL_TRIANGLES,0,3);
- glBindFramebuffer(GL_FRAMEBUFFER,0);
+ glBindFramebuffer(GL_FRAMEBUFFER,target);
  glBindTexture(GL_TEXTURE_2D,edgeTexture);
  glActiveTexture(GL_TEXTURE0);
  edgeReady=true;perf.calls++;perf.triangles++;
 }
-static void impact(const mat4& vp){
+static void impact(const mat4& vp,int width,int height,GLuint target){
  if(!hasHammerImpact()){latched=false;return;}
  auto& contact=hammerContact[impactSeat()];
- if(!reuseImpact()){
+ if(!reuseImpact(width,height)){
   glActiveTexture(GL_TEXTURE1);
-  if(snapW!=fw||snapH!=fh)resizeImpactBuffers();
+  if(snapW!=width||snapH!=height)resizeImpactBuffers(width,height,target);
   edgeReady=false;
-  if(writingCapture){glBindFramebuffer(GL_FRAMEBUFFER,0);writingCapture=false;}
-  else glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,fw,fh);
+  if(writingCapture){glBindFramebuffer(GL_FRAMEBUFFER,target);writingCapture=false;}
+  else glCopyTexSubImage2D(GL_TEXTURE_2D,0,0,0,0,0,width,height);
   glActiveTexture(GL_TEXTURE0);latched=true;latchedContact=contact.sequence;
  }
  // The first presented image is the inked pose even after a long frame.
@@ -141,8 +141,8 @@ static void impact(const mat4& vp){
  glUniform3fv(hitAccent,1,glm::value_ptr(palette));
  glUniform1i(hitDark,darkMode);
  glUniform1f(hitLuminance,glm::dot(palette,vec3(.21f,.72f,.07f)));
- if(edgeSupported&&!edgeReady)renderImpactEdges();
- glUniform2f(hitFocus,fw*(.5f+.5f*at.x/at.w),fh*(.5f+.5f*at.y/at.w));glUniform1i(hitPhase,(edgeReady?2:0)+(!contact.pending&&contact.age>.053f));
+ if(edgeSupported&&!edgeReady)renderImpactEdges(target);
+ glUniform2f(hitFocus,width*(.5f+.5f*at.x/at.w),height*(.5f+.5f*at.y/at.w));glUniform1i(hitPhase,(edgeReady?2:0)+(!contact.pending&&contact.age>.053f));
  perf.calls++;perf.triangles++;glDrawArrays(GL_TRIANGLES,0,3);glUseProgram(prog);
  contact.pending=false;
 }

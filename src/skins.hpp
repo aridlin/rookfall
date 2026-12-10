@@ -20,8 +20,9 @@ static constexpr Cosmetic weaponStyles[weaponKinds][weaponStyleCount]={
 static constexpr Cosmetic kikoStyles[]={
  {"ORIGINAL",-1},{"MINT FOAM",FirstMint},{"SOOT",TrialVictory},{"ROYAL SABLE",FinalCrown}
 };
+static constexpr Cosmetic themes[ThemeCount]={{"CLASSIC",-1},{"2011",-1}};
 static constexpr int rookStyleCount=std::size(rookStyles),kikoStyleCount=std::size(kikoStyles);
-static constexpr int kikoCategory=weaponKinds+1,skinCategoryCount=kikoCategory+1,kikoStyleShift=10;
+static constexpr int kikoCategory=weaponKinds+1,themeCategory=kikoCategory+1,skinCategoryCount=themeCategory+1,kikoStyleShift=10;
 static int rookStyle=0;
 static unsigned weaponStylesPacked=0;
 static int skinCategory=0,skinPreview=0;
@@ -55,12 +56,13 @@ static int equippedKiko(){
 }
 static int rookMaterial(int skin){return skin==kingerRookStyle?14:skin==0?22:skin>kingerRookStyle?34+skin:29+skin;}
 static int kikoMaterial(int skin){return skin==0?14:34+skin;}
-static int previewCount(){return skinCategory==0?rookStyleCount:skinCategory==kikoCategory?kikoStyleCount:weaponSkinCount(skinCategory-1);}
-static int equippedPreview(){return skinCategory==0?equippedRook():skinCategory==kikoCategory?equippedKiko():equippedWeapon(skinCategory-1);}
-static const Cosmetic& previewStyle(){return skinCategory==0?rookStyles[skinPreview]:skinCategory==kikoCategory?kikoStyles[skinPreview]:weaponStyles[skinCategory-1][skinPreview];}
+static int previewCount(){return skinCategory==themeCategory?ThemeCount:skinCategory==0?rookStyleCount:skinCategory==kikoCategory?kikoStyleCount:weaponSkinCount(skinCategory-1);}
+static int equippedPreview(){return skinCategory==themeCategory?activeTheme:skinCategory==0?equippedRook():skinCategory==kikoCategory?equippedKiko():equippedWeapon(skinCategory-1);}
+static const Cosmetic& previewStyle(){return skinCategory==themeCategory?themes[skinPreview]:skinCategory==0?rookStyles[skinPreview]:skinCategory==kikoCategory?kikoStyles[skinPreview]:weaponStyles[skinCategory-1][skinPreview];}
 static bool equipPreview(){
  if(!skinUnlocked(previewStyle())||equippedPreview()==skinPreview)return false;
- if(skinCategory==0)rookStyle=skinPreview;
+ if(skinCategory==themeCategory)loadTheme(skinPreview);
+ else if(skinCategory==0)rookStyle=skinPreview;
  else if(skinCategory==kikoCategory){
   weaponStylesPacked=(weaponStylesPacked&~(3u<<kikoStyleShift))|(unsigned(skinPreview)<<kikoStyleShift)|extendedSkinEncoding;
  }else{
