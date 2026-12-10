@@ -267,6 +267,7 @@ static bool unpack(const Bytes& data,bool apply){
  if(g.mode==2){
   if(std::all_of(offers,offers+3,[](int id){return id<0;})||
      std::any_of(offers,offers+3,[](int id){return id>=0&&id!=Recovery&&!rankAvailable(id);}))draft();
+  else if(keepSoloDraftRoute())std::copy(offers,offers+3,previousOffers);
   else for(int slot=0;slot<3;++slot)if(counterExclusive(offers[slot]))draft(slot);
  }
  dungeon.updateFlow(g.x,g.z);return true;

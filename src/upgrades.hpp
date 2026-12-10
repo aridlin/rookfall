@@ -146,6 +146,25 @@ static bool majorEligible(int id){
  if(id==Recovery)return g.hp>0&&g.hp<=3;
  return rankAvailable(id)&&!chassisUpgrade(id)&&rankOf(id)==0;
 }
+static bool keepsWeaponCount(int id){
+ return id>=0&&id!=GrandArsenal&&(!isWeaponUpgrade(id)||rankOf(id)>0);
+}
+static bool keepSoloDraftRoute(int replacement=2){
+ if(equippedWeaponCount()!=1||std::none_of(offers,offers+3,[](int id){return id>=0;})||
+    std::any_of(offers,offers+3,keepsWeaponCount))return false;
+ // Prefer improving the equipped weapon, then an available support rank.
+ // Field Repair also remains pickable at full health when every rank is capped.
+ int support=Recovery;
+ for(int id=0;id<UpgradeCount;++id){
+  if(!keepsWeaponCount(id)||!rankAvailable(id))continue;
+  if(isWeaponUpgrade(id)){support=id;break;}
+  if(support==Recovery)support=id;
+ }
+ auto blank=std::find(offers,offers+3,-1);
+ if(blank!=offers+3)*blank=support;
+ else offers[replacement]=support;
+ return true;
+}
 static bool draft(int replace=-1,bool repairFallback=true){
  int pool[UpgradeCount],n=0;
  for(int id=0;id<UpgradeCount;id++){
@@ -177,6 +196,7 @@ static bool draft(int replace=-1,bool repairFallback=true){
  // A banish can consume the final candidate. The outstanding level must
  // remain redeemable, even if health recovered during an online draft.
  if(repairFallback&&std::all_of(offers,offers+3,[](int id){return id<0;}))offers[0]=Recovery;
+ keepSoloDraftRoute(replace<0?2:replace);
  std::copy(offers,offers+3,previousOffers);
  return std::any_of(offers,offers+3,[](int id){return id>=0;});
 }
