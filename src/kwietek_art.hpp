@@ -24,10 +24,11 @@ static void loadKwietekAtlas(){
 
 static void kwietekActor(Mesh& sprites,vec3 eye){
  const auto& boss=units[kingSlot];
- if(boss.hp<=0&&boss.dead<.83f)return;
+ const bool defeated=boss.hp<=0;
+ const float fall=defeated?smooth(.09f,.47f,kwietekWinTime-boss.dead):0;
  const float elapsed=kwietekIntroTime-boss.wait;
  const bool reloading=boss.burst==0&&boss.phase==0&&boss.wind>kwietekTell;
- const int pose=boss.wait>0?(elapsed>4.18f?1:0):boss.vy>0?2:reloading?3:1;
+ const int pose=defeated?3:boss.wait>0?(elapsed>4.18f?1:0):boss.vy>0?2:reloading?3:1;
  constexpr float scale=.034f;
  const vec3 p(boss.x,0,boss.z);
  const vec3 ray=glm::normalize(eye-(p+vec3(0,.84f,0)));
@@ -37,8 +38,8 @@ static void kwietekActor(Mesh& sprites,vec3 eye){
  const int facing=(int(std::round((azimuth-boss.heading)*views/(2*Pi)))+4*views)%views;
  const int tile=(pose*5+tier)*views+facing;
  const float height=tileSize*scale;
- const vec3 bottom=p-right*(height*.5f)-up*(29.f*scale);
- const vec3 across=right*height,rise=up*height;
+ const vec3 across=right*height,rise=(up*(1.f-.79f*fall)+right*(.38f*fall))*height;
+ const vec3 bottom=p-across*.5f-rise*(29.f/tileSize);
  quad(sprites,bottom,bottom+across,bottom+across+rise,bottom+rise,
       tile+512*fractureStage(boss.hp,boss.maxHp),45);
  const vec2 uv[]={{0,1},{1,1},{1,0},{0,1},{1,0},{0,0}};

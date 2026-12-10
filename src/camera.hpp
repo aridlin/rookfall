@@ -115,7 +115,7 @@ struct CeilingRig {
  mat4 cameraMatrix(float aspect,vec2 pull)const{
   const vec3 eye=lens(),up(0,0,-1),target=lookTarget(aspect,pull);
   const auto& boss=units[kingSlot];
-  if(debt.active&&boss.wait<=0&&boss.hp>0){
+  if(debt.active&&boss.wait<=0&&(boss.hp>0||boss.dead>0)){
    const vec2 rook=cameraRook();
    const vec3 rookCenter(rook.x,.71f,rook.y),bossCenter(boss.x,1.05f,boss.z);
    const vec3 forward=normalize(normalize(rookCenter-eye)+normalize(bossCenter-eye));

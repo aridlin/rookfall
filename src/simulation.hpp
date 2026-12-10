@@ -277,7 +277,7 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
   amount+=hasRelic(KingBrand)?2:0;
   balance::hit(source,4,amount,int(u.hp));
   u.hp=std::max(0.f,u.hp-amount);
-  if(u.hp==0){u.dead=1.45f;emitBurst(BurstKind::Royal,u.x,.9f,u.z);}
+  if(u.hp==0){u.dead=kwietekWinTime;emitBurst(BurstKind::Royal,u.x,.9f,u.z);}
   return;
  }
  if(u.kind==4){
@@ -859,7 +859,11 @@ static void tickCollection(float dt,float mx,float mz){
  auto& boss=units[kingSlot];
  if(boss.wait>0){boss.wait=std::max(0.f,boss.wait-dt);return;}
  if(boss.hp<=0){
-  if((boss.dead-=dt)<=0)advanceFloor();
+  const float before=boss.dead;
+  boss.dead-=dt;
+  if(before>kwietekWinTime-.44f&&boss.dead<=kwietekWinTime-.44f)
+   emitBurst(BurstKind::Dust,boss.x,.08f,boss.z);
+  if(boss.dead<=0)advanceFloor();
   return;
  }
  g.clock+=dt;g.inv=std::max(0.f,g.inv-dt);

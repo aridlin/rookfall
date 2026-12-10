@@ -7,6 +7,7 @@ static CounterDebt debt;
 static unsigned kwietekMusicSerial=0;
 static constexpr int counterCreditLimit=20;
 static constexpr float kwietekIntroTime=6.65f;
+static constexpr float kwietekWinTime=2.35f,kwietekStampAt=.62f,kwietekIrisTime=.24f;
 static constexpr float kwietekTell=.66f,kwietekCadence=.14f,kwietekBurstGap=.90f,kwietekReload=4.2f;
 static constexpr int kwietekBurstsPerReload=3;
 static constexpr float kwietekAimLock=.22f;
