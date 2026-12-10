@@ -4,7 +4,12 @@ static bool debugConsoleOpen=false,sandboxChordHeld=false;
 static unsigned sandboxChordLength=0,debugInputLength=0;
 static char debugInput[32]{};
 static const char* debugStatus="TYPE HELP FOR COMMANDS";
-static bool debugHelp=false;
+static int debugHelp=0;
+static constexpr const char* debugHelpPages[][3]={
+ {"SANDBOX   HEAL   GOD   MARKS   EXIT", "HELP RUN     /     HELP SCENES", "UNLOCKS DEFEAT   /   UNLOCKS WIN"},
+ {"FLOOR <1-10>   MINT   HURT <1-20>", "ENEMY <PAWN / BISHOP / SENTRY / HOPPER>", "GIVE <WEAPON>   SPAWN   CLEAR   REFILL"},
+ {"TRAILER <SHOT>   KWIETEK   PAPAJ", "BOSS   NEXT   DRAFT   SEALS", "UNLOCKS DEFEAT   /   UNLOCKS WIN"}
+};
 static constexpr int trailerTakeCount=3;
 static constexpr float trailerTakeDuration=8.f;
 static float trailerCountdown=0,trailerRemaining=0;
@@ -200,12 +205,51 @@ static void runTrailerCommand(){
  prepareTrailerTake();
 }
 
+static int debugNumber(std::string_view input,int maximum){
+ int value=0;
+ for(char letter:input){
+  if(letter<'0'||letter>'9')return 0;
+  value=value*10+letter-'0';
+  if(value>maximum)return 0;
+ }
+ return value;
+}
+static bool debugSpawnPiece(int kind){
+ int slot=0;
+ while(slot<kingSlot&&(units[slot].hp>0||units[slot].dead>0))++slot;
+ if(slot==kingSlot)return false;
+ const vec2 at(g.x,g.z);
+ const vec2 away[]={{0,-1},{1,0},{0,1},{-1,0},{1,-1},{1,1},{-1,1},{-1,-1}};
+ for(float distance:{1.85f,1.25f,1.f})for(vec2 direction:away){
+  const vec2 target=at+direction*distance;
+  if(!dungeon.fits(target.x,target.y,.34f)||!dungeon.clear(at.x,at.y,target.x,target.y,.12f))continue;
+  if(std::any_of(units,units+N,[&](const Unit& unit){
+   return unit.hp>0&&glm::distance(vec2(unit.x,unit.z),target)<.69f;
+  }))continue;
+  Unit example{};
+  example.kind=kind;
+  trailerPlaceUnit(slot,kind,target,pieceHealth(example,court.floor,g.clock,runDifficulty));
+  return units[slot].hp>0;
+ }
+ return false;
+}
 static void runDebugCommand(){
- debugHelp=false;
+ debugHelp=0;
  const std::string_view command(debugInput);
  if(command.empty())return;
- if(command=="help"){
-  debugHelp=true;debugStatus="SANDBOX  HEAL  GOD  MARKS  BOSS  NEXT  EXIT";return;
+ if(command=="help"||command=="help run"||command=="help scenes"){
+  debugHelp=command=="help run"?2:command=="help scenes"?3:1;
+  debugStatus=debugHelp==2?"SANDBOX COMMANDS":debugHelp==3?"SCENE AND TRAILER COMMANDS":"COMMANDS";
+  return;
+ }
+ if(command=="unlocks"||command=="unlocks defeat"||command=="unlocks win"){
+  if(screen!=Screen::Title||onlineMatch()||coopActive||trailerTake||irisDuration>0||brassPartyAge>=0){
+   debugStatus="OPEN UNLOCKS FROM THE MAIN MENU";return;
+  }
+  debugConsoleOpen=false;
+  previewUnlockReview(command=="unlocks win");
+  debugStatus="UNLOCK PREVIEW COMPLETE";
+  return;
  }
  if(command=="trailer"||command.substr(0,8)=="trailer "){runTrailerCommand();return;}
  if(command=="kwietek"||command=="papaj"){
@@ -248,8 +292,9 @@ static void runDebugCommand(){
   else{leaveSandbox();debugStatus="LEFT SANDBOX";}
   return;
  }
- const bool gear=command.substr(0,5)=="give ";
- const bool tool=command=="heal"||command=="god"||command=="marks"||command=="boss"||command=="next"||
+ const bool gear=command.substr(0,5)=="give ",floor=command.substr(0,6)=="floor ",
+            enemy=command.substr(0,6)=="enemy ",hurt=command.substr(0,5)=="hurt ";
+ const bool tool=floor||enemy||hurt||command=="mint"||command=="heal"||command=="god"||command=="marks"||command=="boss"||command=="next"||
   command=="spawn"||command=="clear"||command=="refill"||command=="draft"||command=="seals";
  if(!gear&&!tool){debugStatus="UNKNOWN COMMAND / TYPE HELP";return;}
  if(!sandboxRun||trailerTake||screen!=Screen::Play||irisDuration>0){
@@ -260,6 +305,34 @@ static void runDebugCommand(){
   const auto found=std::find(std::begin(weapon),std::end(weapon),command.substr(5));
   if(found==std::end(weapon)){debugStatus="GIVE HAMMER CHAIR CARDS SPOOL RIVET ARC OR BOMB";return;}
   debugStatus=sandboxGrantUpgrade(weaponUpgradeIds[found-std::begin(weapon)])?"WEAPON GRANTED":"WEAPON AT MAX RANK";
+ }else if(floor){
+  const int destination=debugNumber(command.substr(6),10);
+  if(!destination){debugStatus="USE FLOOR 1 THROUGH FLOOR 10";return;}
+  debt={};
+  court.floor=destination-1;
+  advanceFloor();
+  rig.reset();resetHit();refreshSoundtrack();
+  debugStatus="MOVED TO FLOOR";
+ }else if(enemy){
+  constexpr std::string_view names[]={"pawn","bishop","sentry","hopper"};
+  const auto found=std::find(std::begin(names),std::end(names),command.substr(6));
+  if(found==std::end(names)){debugStatus="USE ENEMY PAWN, BISHOP, SENTRY OR HOPPER";return;}
+  debugStatus=debugSpawnPiece(int(found-std::begin(names)))?"PIECE SPAWNED":"NO ROOM FOR ANOTHER PIECE";
+ }else if(hurt){
+  const int amount=debugNumber(command.substr(5),20);
+  if(!amount){debugStatus="USE HURT 1 THROUGH HURT 20";return;}
+  if(sandboxInvincible){debugStatus="TURN OFF GOD BEFORE TESTING DAMAGE";return;}
+  const float before=g.hp;
+  g.inv=0;
+  hurtRook(g.x,g.z,amount);
+  if(g.mode==3){show(Screen::Over);debugConsoleOpen=false;}
+  debugStatus=g.hp<before?"DAMAGE APPLIED":"GUARD BLOCKED THE HIT";
+ }else if(command=="mint"){
+  if(debt.active){debugStatus="THE COLLECTION ROOM HAS NO MINT";return;}
+  g.x=mintCenter.x;g.z=mintCenter.y;
+  dungeon.updateFlow(g.x,g.z);
+  rig.reset();resetHit();
+  debugStatus=mint.cleared?"MOVED TO THE SPENT MINT":"MOVED TO BRASS MINT";
  }else if(command=="heal"){
   g.hp=float(court.maxHP());debugStatus="HEALTH RESTORED";
  }else if(command=="god"){

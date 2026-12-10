@@ -28,7 +28,7 @@ static constexpr AwardInfo awards[]={
  {"LONE BASTION","WIN AT +2 OR HIGHER WITH ONE WEAPON EQUIPPED",Hammer},
  {"ENDLESS WATCH","REACH FLOOR 15 IN ENDLESS",ArcLance}
 };
-static_assert(std::size(awards)==AwardCount&&AwardCount<=29);
+static_assert(std::size(awards)==AwardCount&&(1u<<AwardCount)-1u<=runAwardMask);
 static int awardQueue[AwardCount],awardRead=0,awardWrite=0;
 static constexpr float awardDuration=3.8f;
 static float awardAge=0;
@@ -36,6 +36,7 @@ static bool unlockedAward(int id){return (profile.awards&(1u<<id))!=0;}
 static bool unlockAward(Award id){
  if(sandboxRun||coopActive||unlockedAward(id))return false;
  profile.awards|=1u<<id;
+ if(id!=WorkshopFit&&id!=FullWorkshop)runUnlocks.awards|=1u<<id;
  awardQueue[awardWrite++]=id;
  renderRequested=true;
  return true;

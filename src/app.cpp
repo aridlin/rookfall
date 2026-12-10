@@ -357,6 +357,7 @@ struct RoomSettingsScope {
   else if(roomSettingsView==Screen::Play)refreshSoundtrack();
  }
 };
+static void prepareUnlockReview();
 static void show(Screen next,int focus=0){
  if(next==Screen::Settings&&focus==0)focus=firstSetting();
  if(roomSettingsControl){
@@ -364,6 +365,7 @@ static void show(Screen next,int focus=0){
   hovered=pointerPress=keyPress=-1;renderRequested=true;return;
  }
  balance::transition(next);
+ if(next==Screen::Over||next==Screen::Victory)prepareUnlockReview();
  if(next==Screen::Promotion){coopDraftSeat=0;onlineRoyalPicked=0;}
  tauntTime={};worldUploadNeeded=true;screen=next;selectBanish=false;screenAge=0;shopPulse=redrawPulse=0;focused=focus;
  settingsList=-1;previewSoundtrack=false;buttons.clear();clearInput();accumulator=0;
@@ -470,6 +472,7 @@ static void irisCut(void (*cut)(),float duration);
 static void leaveCoop();
 static void leaveSandbox();
 #include "arbiter.hpp"
+#include "unlock_review.hpp"
 static void resumeRun(){
  if(!unpack(savedRun,true))return;
  if(g.mode!=7)balance::startRun(true,runWon);
@@ -509,6 +512,7 @@ static void beginRun(){
  balance::startRun(false);
  if(coopActive&&!onlineMatch())coopSkins={equippedRook(),1};
  if(!sandboxRun&&!coopActive){
+  runUnlocks={};
   Profile next=profile;next.claimed=0;
   recordProgress(next,captureRun());
  }
@@ -712,6 +716,10 @@ static void invoke(int id){
  }
  audioWake();
  if(saveError&&(screen==Screen::Over||screen==Screen::Title))storeProfile(profile,savedRun);
+ if(unlockReviewPending()){
+  if(id==0||id==1)acknowledgeUnlocks(id==1);
+  return;
+ }
  if(sound&&!draftScreen()&&screen!=Screen::Play&&screen!=Screen::Workshop&&screen!=Screen::Selfie)playClip(DraftCardCue,.34f);
  switch(screen){
  case Screen::Intro:
@@ -1187,6 +1195,7 @@ static void inputKey(int k,bool down,bool repeat){
  }
  if(!down||repeat)return;
  hovered=pointerPress=keyPress=-1;
+ if(k==5&&unlockReviewPending()){acknowledgeUnlocks(true);return;}
  if(k==5){if(screen==Screen::SaveProfiles){invoke(saveProfileCount);return;}if(screen==Screen::Multiplayer){invoke(3);return;}if(screen==Screen::Rooms){invoke(4);return;}if(screen==Screen::BalanceData){invoke(1);return;}if(screen==Screen::Cloud){invoke(5);return;}if(screen==Screen::Accessibility){invoke(2);return;}if(screen==Screen::Sandbox){invoke(5);return;}if(screen==Screen::Skins){invoke(5);return;}if(screen==Screen::Index){invoke(4);return;}if(screen==Screen::Counter){invoke(7);return;}if(screen==Screen::Intro){invoke(1);return;}if(screen==Screen::Difficulty){invoke(2);return;}if(screen==Screen::Upgrade&&selectBanish){selectBanish=false;return;}if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Awards||screen==Screen::Loadout||screen==Screen::RunLog){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
  if(k>=6&&k<9){if(screen==Screen::Upgrade||screen==Screen::Promotion)invoke(k-6);else if(screen==Screen::Title)starting=k-6;return;}
  if(screen==Screen::Settings){
@@ -1203,6 +1212,7 @@ static void inputKey(int k,bool down,bool repeat){
   return;
  }
  int count=screen==Screen::Title?titleMultiplayer+1:(screen==Screen::Over||screen==Screen::Victory)?2:3;
+ if(unlockReviewVisible()&&unlockCard+1==unlockCards.size())count=1;
  const bool guestDraft=coopActive&&screen==Screen::Upgrade&&coopDraftSeat==1;
  const int* inputOffers=guestDraft?guestBuild.offers:offers;
  if(screen==Screen::Upgrade)count=(guestDraft?int(guestBuild.banished.count())<banishesPerRun:banishesLeft()>0)?5:4;
@@ -1466,7 +1476,8 @@ static void tickFrame(float elapsed){
    return;
   }
  }
- tickAwards(dt);
+ if(!unlockReviewVisible())tickAwards(dt);
+ tickUnlockReview(dt);
  if(competitive(screen)){
   matchAccumulator+=dt;
   constexpr float frame=1.f/60;
@@ -1702,7 +1713,7 @@ static void tickFrame(float elapsed){
     if(runDifficulty>0)unlockAward(Ascendant);
     if(court.hits==0)unlockAward(FlawlessCourt);
     if(mint.brass>=mintPayout*runFinalFloor)unlockAward(MasterMinter);
-    if(runDifficulty==profile.highestDifficulty&&runDifficulty<maximumDifficulty)++profile.highestDifficulty;
+    if(runDifficulty==profile.highestDifficulty&&runDifficulty<maximumDifficulty)runUnlocks.ascension=++profile.highestDifficulty;
     if(runDifficulty>=3&&court.hits==0)unlockAward(Unbroken);
     if(runDifficulty>=2&&std::count_if(std::begin(weaponUpgradeIds),std::end(weaponUpgradeIds),[](int id){return rankOf(id)>0;})==1)
      unlockAward(LoneBastion);
@@ -3141,7 +3152,9 @@ static void panel(){
   else if(coopActive)snprintf(s,sizeof s,"CO-OP RUN");
   else if(sandboxRun)snprintf(s,sizeof s,"SANDBOX RUN");
   else snprintf(s,sizeof s,"%d BRASS EARNED / %d IN BANK",runBrass(),profile.brass);label(x+10,y+62,s,.9f,red);
-  button(0,x+10,y+76,w-20,"PLAY AGAIN",true);button(1,x+10,y+110,w-20,"MAIN MENU");
+  if(!unlockReviewPending()){
+   button(0,x+10,y+76,w-20,"PLAY AGAIN",true);button(1,x+10,y+110,w-20,"MAIN MENU");
+  }
  }
 }
 static void lootGuideHud(){
@@ -3487,6 +3500,7 @@ static void hud(){
 #include "index_ui.hpp"
 #include "counter_ui.hpp"
 #include "debug_console_ui.hpp"
+#include "unlock_review_ui.hpp"
 static void campaignVictory(){
  const float w=std::min(242.f,uw-20.f),x=(uw-w)*.5f;
  const float age=accessibilityMode?victoryCelebrationTime:screenAge;
@@ -3497,20 +3511,8 @@ static void campaignVictory(){
   rect(0,uh*.23f,uw,uh*.39f,blackout);
   inkMask(0,uh*.23f,uw,uh*.39f,.33f,39);
  }
- if(age>=victoryLanding&&age<victoryCelebrationTime){
-  const float burst=age-victoryLanding;
-  for(int i=0;i<60;++i){
-   const float angle=hash(i+498)*Pi*2.f;
-   const float speed=35.f+hash(i+311)*126.f;
-   const vec2 start(uw*.5f,uh*.44f);
-   const vec2 point=start+vec2(cosf(angle)*speed*burst,sinf(angle)*speed*burst-38.f*burst+43.f*burst*burst);
-   const float turn=angle+burst*(3.f+hash(i+232)*5.f);
-   const vec2 longEdge(cosf(turn)*4.f,sinf(turn)*4.f),shortEdge(-longEdge.y*.34f,longEdge.x*.34f);
-   if(point.x<0||point.x>uw||point.y<0||point.y>uh)continue;
-   quad(ui,vec3(point-longEdge-shortEdge,0),vec3(point+longEdge-shortEdge,0),
-        vec3(point+longEdge+shortEdge,0),vec3(point-longEdge+shortEdge,0),1,i%4==0?black:i%3==0?paper:red);
-  }
- }
+ if(age>=victoryLanding&&age<victoryCelebrationTime)
+  drawConfetti({uw*.5f,uh*.44f},age-victoryLanding,60,0);
  if(age<victoryResultsAt){
   const float drop=smooth(0.f,victoryLanding,age);
   const float landing=age<victoryLanding?0.f:sinf((age-victoryLanding)*18.f)*expf(-(age-victoryLanding)*10.f)*5.f;
@@ -3536,8 +3538,10 @@ static void campaignVictory(){
  if(coopActive||sandboxRun)snprintf(line,sizeof line,"%s / FINAL FLOOR CLEARED",coopActive?"CO-OP":"SANDBOX");
  else snprintf(line,sizeof line,"+%d BRASS   /   ASCENSION +%d AVAILABLE",finalFloorBrass,profile.highestDifficulty);
  fitLabel(x+12,y+122,w-24,line,.86f,red);
- button(0,x+11,y+148,w-22,"CONTINUE ENDLESS");
- button(1,x+11,y+181,w-22,"END RUN");
+ if(!unlockReviewPending()){
+  button(0,x+11,y+148,w-22,"CONTINUE ENDLESS");
+  button(1,x+11,y+181,w-22,"END RUN");
+ }
 }
 static void collectionOverlay(){
  const auto& boss=units[kingSlot];
@@ -3589,7 +3593,8 @@ static void collectionOverlay(){
 }
 static void render(){
  perf.calls=perf.triangles=0;
- bool inDungeon=screen!=Screen::SaveProfiles&&screen!=Screen::BalanceData&&screen!=Screen::Cloud&&screen!=Screen::Rooms&&screen!=Screen::Multiplayer&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&((screen!=Screen::Settings&&screen!=Screen::Accessibility)||settingsParent==Screen::Paused);
+ const bool showUnlocks=unlockReviewVisible();
+ const bool inDungeon=!showUnlocks&&screen!=Screen::SaveProfiles&&screen!=Screen::BalanceData&&screen!=Screen::Cloud&&screen!=Screen::Rooms&&screen!=Screen::Multiplayer&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&((screen!=Screen::Settings&&screen!=Screen::Accessibility)||settingsParent==Screen::Paused);
  const int theme=equippedTheme();
  const bool downscaled=theme==Theme2011&&inDungeon&&
   screen!=Screen::Puzzle&&screen!=Screen::Duel&&screen!=Screen::CheckerBattle&&
@@ -3611,7 +3616,9 @@ static void render(){
   glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  }
  buttons.clear();clearUi();
- if(screen==Screen::Puzzle){
+ if(showUnlocks){
+  unlockReviewHud();
+ }else if(screen==Screen::Puzzle){
   if(checkerThrow.active)checkerThrowScene();else arbiterScene();
  }else if(screen==Screen::Duel){
   duelScreen();
@@ -3686,8 +3693,8 @@ static void render(){
    if(coopActive)coopHud(vp);
   }
  }else if(screen==Screen::Title)title();else if(screen==Screen::Intro)openingTape();else if(screen!=Screen::Workshop)mast();
- if(screen==Screen::Victory)campaignVictory();
- else if(screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Selfie&&screen!=Screen::Puzzle&&screen!=Screen::Counter&&screen!=Screen::Index&&screen!=Screen::Skins&&!competitive(screen)){
+ if(!showUnlocks&&screen==Screen::Victory)campaignVictory();
+ else if(!showUnlocks&&screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Selfie&&screen!=Screen::Puzzle&&screen!=Screen::Counter&&screen!=Screen::Index&&screen!=Screen::Skins&&!competitive(screen)){
   GuestFighter fighter(coopActive&&screen==Screen::Upgrade&&coopDraftSeat==1);
   panel();
   if(coopChoiceScreen()){
@@ -3722,7 +3729,7 @@ static void render(){
  if(screen==Screen::Puzzle&&irisDuration==0)irisOpen({uw*.5f,uh*.5f},arbiter.boardAge/.34f);
  else if(screen==Screen::Play&&runIris)irisOpen({uw*.5f,uh*.60f},screenAge/.41f);
  else if(draftScreen()&&!accessibilityMode)cutToCards(screenAge);
- if(brassPartyAge>=0)brassParty();else achievementToast();
+ if(brassPartyAge>=0)brassParty();else if(!showUnlocks)achievementToast();
  if(irisDuration>0){
   float aperture=std::abs(irisElapsed/irisDuration-1.f);
   irisOpen({uw*.5f,uh*.5f},aperture);
@@ -3763,7 +3770,8 @@ static bool runFrame(float elapsed){
   ||(screen==Screen::Puzzle&&(checkerThrow.active||arbiter.turn!=ArbiterTurn::White||arbiter.markAge>0||arbiter.hintNotice>0||arbiter.moveAge<.21f||arbiter.boardAge<.42f))
   ||(onTitle&&(oldView!=coverView()||oldScan!=coverScan()));
  const bool contactTransition=menuContact.advance(std::clamp(elapsed,0.f,.1f));
- const bool panelTransition=!accessibilityMode&&screen!=Screen::Play&&screenAge<(screen==Screen::Victory?victoryCelebrationTime:draftScreen()?.45f:.18f);
+ const bool panelTransition=unlockReviewAnimating()||
+   (!accessibilityMode&&screen!=Screen::Play&&screenAge<(screen==Screen::Victory?victoryCelebrationTime:draftScreen()?.45f:.18f));
  if(!live&&!contactTransition&&!panelTransition&&!renderRequested)return false;
  renderRequested=contactTransition||panelTransition;
  auto b=measure?Clock::now():Clock::time_point{};

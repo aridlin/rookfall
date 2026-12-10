@@ -29,9 +29,8 @@ static void debugConsoleHud(){
  char prompt[36]={'>',' '};
  for(unsigned i=0;i<debugInputLength;++i){const char c=debugInput[i];prompt[2+i]=c>='a'&&c<='z'?char(c-'a'+'A'):c;}
  if(debugHelp){
-  fitLabel(x+8,y+38,w-16,"GIVE <WEAPON>   TRAILER <SHOT>",1.f,black);
-  fitLabel(x+8,y+52,w-16,"SPAWN  CLEAR  REFILL  DRAFT  SEALS",1.f,black);
-  fitLabel(x+8,y+65,w-16,"KWIETEK  /  PAPAJ",1.f,black);
+  for(int row=0;row<3;++row)
+   fitLabel(x+8,y+38+13*row,w-16,debugHelpPages[debugHelp-1][row],1.f,black);
  }
  const float inputY=y+(debugHelp?81:41);
  fitLabel(x+8,inputY,w-23,prompt,1.10f,black);
