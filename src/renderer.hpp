@@ -275,7 +275,7 @@ void main(){
   level=2.*tone;
 }
 )";
-enum Theme {ClassicTheme,Theme2011,StainedGlassTheme,ThemeCount};
+enum Theme {ClassicTheme,Theme2011,StainedGlassTheme,FeltTheme,ThemeCount};
 static int selectedTheme=ClassicTheme;
 static void loadTheme(int theme){
  selectedTheme=theme>=0&&theme<ThemeCount?theme:ClassicTheme;
@@ -290,6 +290,7 @@ uniform bool accessibleDungeon;
 #endif
 #define theme2011 (visualTheme==1)
 #define stained (visualTheme==2)
+#define craft (visualTheme==3)
 float ditherThreshold(){
   // Pixel centers are half-integers. A reciprocal preserves cell boundaries.
   ivec2 cell=ivec2(gl_FragCoord.xy*inverseDitherCell)&3;
@@ -462,9 +463,165 @@ vec3 stainedPiece(vec2 uv,float original,float tone,bool dyed,bool player,int ac
  glass+=vec3(.19,.16,.12)*(1.-smoothstep(.07,.28,abs(uv.x-.34)))*(.4+.6*tone);
  return mix(leadInk,glass,smoothstep(.026,.068,seam));
 }
+const vec3 threadInk=vec3(.20,.15,.13);
+const vec3 cream=vec3(.98,.89,.73);
+float paperHash(vec2 p){
+ vec3 v=fract(vec3(p.xyx)*.1031);
+ v+=dot(v,v.yzx+33.33);
+ return fract((v.x+v.y)*v.z);
+}
+float fabricGrain(vec2 p){
+ vec2 cell=p*32.;
+ float grain=(paperHash(floor(cell))-.5)*.084;
+ vec2 fiber=vec2(p.x*3.+p.y*24.,p.y*2.+p.x*72.);
+ float fleck=step(.78,paperHash(floor(fiber)))*(1.-smoothstep(.16,.42,abs(fract(fiber.y)-.5)));
+ return grain+fleck*.10;
+}
+float runningStitch(float distance,float along){
+ float dash=1.-smoothstep(.28,.39,abs(fract(along*8.)-.5));
+ return dash*(1.-smoothstep(.012,.024,abs(distance)));
+}
+float kraftGrain(vec2 p){
+ float fleck=paperHash(floor(p*46.))-.5;
+ float pulp=paperHash(floor(p*vec2(12.,35.)))-.5;
+ return fleck*.061+pulp*.033;
+}
+float cardboardFlute(float along){
+ return smoothstep(.16,.88,.5+.5*cos(along*59.));
+}
+float packingTape(vec2 p,vec2 size){
+ vec2 edge=abs(p)-size;
+ return 1.-smoothstep(-.008,.012,max(edge.x,edge.y));
+}
+vec3 cartonEdge(vec3 board,float flute){
+ return mix(board*.43,board*1.12,flute);
+}
+float upArrows(vec2 pos){
+ vec2 p=vec2(abs(pos.x)-.20,pos.y);
+ float stem=max(abs(p.x)-.045,max(p.y-.21,-p.y-.14));
+ // The triangular heads point towards the top edge of the board.
+ float head=max(abs(p.x)*1.13+p.y*.85-.0,max(p.y+.06,-p.y-.30));
+ float frame=abs(max(abs(pos.x)-.54,abs(pos.y)-.49));
+ return max(1.-smoothstep(.006,.021,min(stem,head)),1.-smoothstep(.014,.028,frame))*
+        (1.-smoothstep(.014,.06,max(abs(pos.x)-.54,abs(pos.y)-.49)));
+}
+vec3 craftFloor(vec3 p){
+ vec2 tile=p.xz*vec2(.45,.60);
+ vec2 id=floor(tile);
+ vec2 u=fract(tile)-.5;
+ vec2 edge=.5-abs(u);
+ float cut=min(edge.x,edge.y);
+ float side=edge.x<edge.y?tile.y:tile.x;
+ float facing=mod(id.x+id.y,2.);
+ float grain=kraftGrain(p.xz);
+ float warmth=.06*paperHash(id);
+ float light=1.-smoothstep(1.,11.,length(p.xz-themeEye.xz*.4));
+ vec3 board=mix(vec3(.63,.424,.255),vec3(.785,.594,.385),light)+warmth+grain;
+ board+=facing*vec3(.042,.023,.009);
+ float folded=.5-u.x;
+ float flap=1.-smoothstep(.005,.017,abs(u.y*.89+.03*u.x));
+ board=mix(board,board*.79,flap*folded*.57);
+ vec3 cutEdge=cartonEdge(board,cardboardFlute(side*1.66));
+ board=mix(cutEdge,board,smoothstep(.017,.041,cut));
+ board=mix(board,vec3(.255,.127,.066),1.-smoothstep(.003,.012,cut));
+ // The tape bridges the central fold and wraps over the short edges.
+ vec2 tape=vec2(u.x-.12*(1.-2.*facing),u.y+.10*u.x);
+ float taped=max(packingTape(tape,vec2(.083,.32)),packingTape(vec2(u.x,u.y+.47),vec2(.19,.035)));
+ vec3 adhesive=mix(board*.95,vec3(.93,.73,.405),.54+.19*smoothstep(-.081,.081,tape.x));
+ board=mix(board,adhesive,taped*.88);
+ float stamp=upArrows((u-vec2(-.268,.13))*vec2(4.5,4.0));
+ return mix(board,vec3(.38,.245,.144),.73*stamp*facing);
+}
+vec3 craftWall(vec3 p){
+ float x=mod(cellId,2.)>.5?p.x:p.z,y=p.y;
+ float u=fract(x*.25+.5)-.5;
+ float panel=abs(u),grain=kraftGrain(vec2(x,y));
+ bool banner=mod(floor(x*.25+.5),2.)<.5;
+ vec3 board=mix(vec3(.55,.35,.19),vec3(.82,.61,.364),smoothstep(.17,2.52,y));
+ board+=grain+.043*paperHash(vec2(floor(x*.25+.5),0.));
+ // Dark scores and compressed edges mark where the carton was folded.
+ float fold=min(abs(y-1.11),abs(y-2.86));
+ board*=mix(.76,1.,smoothstep(.010,.060,fold));
+ float lip=min(min(abs(y-.27),abs(y-3.24)),(.5-panel)*3.2);
+ if(lip<.074||y<.255||y>3.32){
+  float axis=(.5-panel)*3.2<lip+.0002?y:x;
+  board=cartonEdge(board,cardboardFlute(axis));
+ }
+ if(abs(y-.31)<.023||abs(y-3.25)<.024)board=vec3(.83,.63,.36)+grain;
+ // Short pieces of semi-transparent packing tape join the vertical panels.
+ vec2 tape=vec2((panel-.48)*4.,y-1.63);
+ tape.y+=tape.x*.62;
+ float wrapped=packingTape(tape,vec2(.108,.29));
+ board=mix(board,mix(board,vec3(.96,.75,.43),.57),wrapped);
+ float labelArea=packingTape(vec2((u+.22)*4.,y-.78),vec2(.31,.24));
+ float mark=upArrows(vec2((u+.22)*7.4,(.78-y)*2.34));
+ vec3 label=mix(vec3(.83,.69,.45),vec3(.385,.22,.12),mark*.88)+grain*.7;
+ board=mix(board,label,labelArea*.78);
+ // A sparse felt emblem survives among the paper labels.
+ float v=2.88-y;
+ float wing=.18-abs(u-.10),hem=.93-v-abs(u-.10)*1.9;
+ if(banner&&v>0.&&wing>0.&&hem>0.){
+  float edge=min(min(v,wing),hem);
+  float stitch=runningStitch(edge-.019,wing<hem?v:u*4.);
+  vec3 cloth=vec3(.46,.29,.34)+fabricGrain(vec2(x,y))*.79;
+  vec2 emblem=vec2((u-.10)*4.,v-.35);
+  float diamond=abs(emblem.x)+abs(emblem.y);
+  float border=1.-smoothstep(.012,.024,abs(diamond-.19));
+  cloth=mix(cloth,cream,max(stitch*.8,border*.79));
+  return mix(cloth,threadInk,(1.-smoothstep(.001,.012,edge))*.49);
+ }
+ return board;
+}
+vec3 craftWeapon(vec3 p){
+ vec3 n=normalize(cross(dFdx(p),dFdy(p)));
+ float sun=abs(dot(n,normalize(vec3(-.72,.88,.38))));
+ if(kind==1||kind==4||kind==6)return vec3(.73,.28,.16)*(.77+.23*sun);
+ if(kind==7||kind==15)return vec3(.34,.20,.11);
+ if(kind==10)return vec3(.87,.64,.40);
+ float light=.18+.49*sun+.21*cellId;
+ vec3 board=mix(vec3(.52,.315,.162),vec3(.96,.74,.43),light);
+ float strip=p.x+p.z*.61+p.y*.23;
+ if(kind==2||kind==3||kind==5||abs(n.y)<.38)board=cartonEdge(board,cardboardFlute(strip));
+ else if(fract(strip*1.94)<.21)board=mix(board,vec3(.92,.72,.44),.47);
+ return board+kraftGrain(vec2(p.x+p.z,p.y));
+}
+vec3 craftPiece(vec2 p,float original,float tone,bool dyed,bool player,int actor){
+ vec3 paint=player?vec3(.88,.365,.202):actor==0?vec3(.22,.49,.56):
+  actor==1?vec3(.51,.32,.47):actor==2?vec3(.79,.70,.46):vec3(.60,.33,.31);
+ if(abs(tone-original)>.01)return dyed?vec3(.99,.78,.45):threadInk;
+ vec3 board=vec3(.815,.563,.309);
+ vec3 color=mix(threadInk,paint,.48+.47*tone);
+ // Rolled strips of layered card show through the paint at the base and collar.
+ float base=1.-smoothstep(.029,.044,abs(p.y-.82));
+ float shoulder=1.-smoothstep(.015,.024,abs(p.y-.608));
+ float exposed=max(base,shoulder*.81);
+ float ridges=cardboardFlute(p.x*3.1+.05*sin(p.y*11.));
+ color=mix(color,cartonEdge(board,ridges),exposed);
+ if(dyed)color=board*.98;
+ if(tone<.024)color=mix(threadInk,board,.29);
+ float seam=1.-smoothstep(.006,.016,abs(p.x-.54+.034*sin(p.y*7.)));
+ color=mix(color,color*.69,seam*.39);
+ if(player){
+  float tape=packingTape(vec2(p.x-.48,p.y-.69+(p.x-.48)*.35),vec2(.159,.033));
+  color=mix(color,vec3(.93,.72,.435),tape*.71);
+ }
+ return color+kraftGrain(p*3.4);
+}
 void main(){
+  if(craft&&(kind==11||kind==12)){outColor=vec4(kind==12?craftFloor(pos):craftWall(pos),1.);return;}
   if(stained&&(kind==11||kind==12)){outColor=vec4(stainedHall(pos),1.);return;}
   if(theme2011&&(kind==11||kind==12)){outColor=vec4(eraHall(pos),1.);return;}
+  if(kind==57&&eraHud()){
+   vec2 p=uv*vec2(3.2,1.8);
+   float trim=abs(uv.y-.60);
+   float stamp=upArrows(vec2((uv.x-.29)*4.0,(uv.y-.31)*3.6));
+   float tape=packingTape(vec2((uv.x-.67)*2.,uv.y-.42+(uv.x-.67)*.31),vec2(.15,.43));
+   vec3 tint=uv.y<.60?vec3(.83,.61,.34):vec3(.64,.42,.23);
+   tint=mix(tint,vec3(.47,.28,.14),stamp*.83);
+   tint=mix(tint,cartonEdge(tint,cardboardFlute(p.x)),1.-smoothstep(.027,.043,trim));
+   tint=mix(tint,vec3(.94,.75,.44),tape*.65);
+   outColor=vec4(tint+kraftGrain(p),1.);return;
+  }
   if(kind>=46&&kind<=51&&eraHud()){
    if(kind==51){
     vec2 p=vec2((uv.x-.5)*7.5,(1.-uv.y)*2.65-.12);
@@ -484,6 +641,10 @@ void main(){
    }
    float rim=(uv.y<.055||uv.x<.012||uv.x>.988)?.10:uv.y>.93?-.055:0.;
    vec3 panel=eraGlass(uv.y,kind);
+   if(craft){
+    panel=kind==46?cream:kind==47?vec3(.24,.175,.157):vec3(.75,.31,.225);
+    panel+=kraftGrain(uv*1.6)*.52;
+   }
    if(stained){
     panel=kind==46?mix(vec3(1.,.96,.81),vec3(.77,.65,.49),uv.y):
           kind==47?mix(vec3(.20,.16,.31),vec3(.059,.047,.108),uv.y):
@@ -541,10 +702,11 @@ void main(){
     vec3 surface=pos+normalize(eye-pos)*(texel.g*128.-32.)*unit;
     vec4 projected=vp*vec4(surface,1.);
     gl_FragDepth=.5+.5*projected.z/projected.w-.00006;
-    if((theme2011||stained)&&kind!=20&&kind!=21){
+    if((theme2011||stained||craft)&&kind!=20&&kind!=21){
      int actor=int(index)/(overhead?16:64);
      bool player=kind==22||(kind>=31&&kind<=33)||(kind>=40&&kind<=43);
      if(stained){outColor=vec4(stainedPiece(uv,texel.r,tone,dyed,player,actor),1.);return;}
+     if(craft){outColor=vec4(craftPiece(uv,texel.r,tone,dyed,player,actor),1.);return;}
      vec3 shadow=player?vec3(.11,.063,.029):vec3(.115,.043,.073);
      vec3 body=player?vec3(.84,.59,.20):actor==1?vec3(.48,.27,.39):actor==2?vec3(.53,.19,.29):vec3(.63,.24,.20);
      if(kind>=35&&kind<=37){shadow=vec3(.21,.11,.08);body=vec3(.82,.66,.48);}
@@ -624,6 +786,14 @@ void main(){
     outColor=vec4(dyed?accent:grayInk(paint),1);return;
   }
 #endif
+  if(craft&&!eraHud()&&(kind<9||kind==10||kind==15)){
+   outColor=vec4(craftWeapon(pos),1.);return;
+  }
+  if(craft&&eraHud()){
+   if(kind==5){outColor=vec4(.98,.89,.73,1.);return;}
+   if(kind==7){outColor=vec4(.20,.15,.13,1.);return;}
+   if(kind==6||kind==1||kind==4){outColor=vec4(.77,.32,.23,1.);return;}
+  }
   if((theme2011||stained)&&!eraHud()&&(kind<9||kind==10||kind==15)){
    outColor=vec4(stained?stainedTool(pos):eraTool(pos),1.);return;
   }

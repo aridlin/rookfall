@@ -20,7 +20,8 @@ static constexpr Cosmetic weaponStyles[weaponKinds][weaponStyleCount]={
 static constexpr Cosmetic kikoStyles[]={
  {"ORIGINAL",-1},{"MINT FOAM",FirstMint},{"SOOT",TrialVictory},{"ROYAL SABLE",FinalCrown}
 };
-static constexpr Cosmetic themes[ThemeCount]={{"CLASSIC",-1},{"2011",FirstMint},{"STAINED GLASS",FinalCrown}};
+static constexpr Cosmetic themes[ThemeCount]={{"CLASSIC",-1},{"2011",FirstMint},{"STAINED GLASS",FinalCrown},{"FELT & CARDBOARD",-1}};
+static int themeSwatch(int style){return style==FeltTheme?57:49+style;}
 static constexpr int rookStyleCount=std::size(rookStyles),kikoStyleCount=std::size(kikoStyles);
 static constexpr int kikoCategory=weaponKinds+1,themeCategory=kikoCategory+1,skinCategoryCount=themeCategory+1,kikoStyleShift=10;
 static int rookStyle=0;

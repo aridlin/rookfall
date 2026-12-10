@@ -2360,7 +2360,7 @@ static void rect(float x,float y,float w,float h,int ink){
  ui.emplace_back(vec3(x+w,y,0),pigment);
  ui.emplace_back(vec3(x+w,y+h,0),pigment);
  ui.emplace_back(vec3(x,y+h,0),pigment);
- if(pigment.y>=46&&pigment.y<=51){
+ if((pigment.y>=46&&pigment.y<=51)||pigment.y==57){
   constexpr vec2 corners[]={{0,0},{1,0},{1,1},{0,1}};
   for(unsigned i=0;i<4;++i)ui[first+i].setSpriteCorner(corners[i]);
  }
@@ -3604,7 +3604,8 @@ static void render(){
  if(!cachedHit&&useHitFrame)beginImpactCapture(worldWidth,worldHeight,worldFramebuffer);
  if(!cachedHit){
   float fill=paperClear();
-  if(stainedTheme())glClearColor(.047f,.042f,.091f,1);
+  if(theme==FeltTheme)glClearColor(.24f,.18f,.15f,1);
+  else if(stainedTheme())glClearColor(.047f,.042f,.091f,1);
   else if(theme==Theme2011)glClearColor(.11f,.16f,.28f,1);
   else glClearColor(fill,fill,fill,1);
   glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
