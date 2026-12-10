@@ -693,6 +693,23 @@ static void loadDesktopPrefs(){
 }
 static void setDesktopMode(SDL_Window* win,bool borderlessMode,const SDL_Rect& windowed){
  const char* driver=SDL_GetCurrentVideoDriver();
+#ifdef __linux__
+ // The window manager reserves space for panels when maximizing. Desktop
+ // fullscreen asks it to cover the output at the current display mode.
+ if(borderlessMode){
+  if(SDL_SetWindowFullscreen(win,SDL_WINDOW_FULLSCREEN_DESKTOP)==0)return;
+  SDL_Log("Could not enter borderless fullscreen: %s",SDL_GetError());
+ }else if(SDL_GetWindowFlags(win)&SDL_WINDOW_FULLSCREEN){
+  if(SDL_SetWindowFullscreen(win,0)==0){
+   // X11 may restore the old client origin as the decorated frame origin.
+   if(driver&&std::strcmp(driver,"x11")==0){
+    SDL_PumpEvents();
+    SDL_SetWindowPosition(win,windowed.x,windowed.y);
+   }
+   return;
+  }
+ }
+#endif
  const char* session=SDL_getenv("XDG_SESSION_TYPE");
  const bool compositorPlacement=driver&&(std::strcmp(driver,"wayland")==0||
   (std::strcmp(driver,"x11")==0&&session&&std::strcmp(session,"wayland")==0));
@@ -766,7 +783,9 @@ int main(int argc,char** argv){
  );SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);
  SDL_Rect windowed{SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,960,540};
  Uint32 flags=SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI;
+#ifndef __linux__
  if(borderless)flags|=SDL_WINDOW_BORDERLESS;
+#endif
  auto win=SDL_CreateWindow("Rookfall",windowed.x,windowed.y,windowed.w,windowed.h,flags);
  if(!win){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
  setDesktopMode(win,borderless,windowed);
