@@ -7,7 +7,8 @@ from secrets import randbelow, randbits, token_urlsafe
 from threading import Lock
 from time import monotonic
 
-PROTOCOL = 12
+PROTOCOL = 13
+SUPPORTED_PROTOCOLS = tuple(str(version) for version in range(3, PROTOCOL + 1))
 LOCK = Lock()
 ROOMS = {}
 
@@ -64,7 +65,7 @@ def relay(body, account_name=None):
     if not lines or len(lines) > 85:
         raise RelayError(HTTPStatus.BAD_REQUEST)
     head = lines[0].split()
-    if len(head) < 3 or head[0] not in ("3", "4", "5", "6", "7", "8", "9", "10", "11", str(PROTOCOL)):
+    if len(head) < 3 or head[0] not in SUPPORTED_PROTOCOLS:
         raise RelayError(HTTPStatus.PRECONDITION_FAILED)
     version, operation, key, *tail = head
     version = int(version)

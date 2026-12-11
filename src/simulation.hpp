@@ -138,7 +138,8 @@ static Unit makeReinforcement(vec2 inward){
   u.kind=(spawnCount/eliteCadence)%2?2:1;
   u.phase=-2.f;
  }
- const int varietyCadence=court.floor<4&&runDifficulty<2?6:3;
+ int varietyCadence=3;
+ if(runDifficulty<2&&court.floor<=4)varietyCadence=court.floor==4?5:6;
  if(court.floor>=2&&!elite(u)&&spawnCount>=5&&(spawnCount-5)%varietyCadence==0&&
     std::count_if(units,units+kingSlot,[](const Unit& piece){return piece.hp>0&&variantKind(piece.kind);})<4){
   const int variants=std::min(3,court.floor-1);

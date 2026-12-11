@@ -13,7 +13,7 @@ from threading import Lock
 from time import monotonic
 
 from cloud import CloudError, MAX_BODY as CLOUD_MAX_BODY, cloud, cloud_wire, session_username
-from relay import RelayError, relay
+from relay import RelayError, SUPPORTED_PROTOCOLS, relay
 
 PUBLIC = Path(__file__).resolve().parents[2] / "public"
 RATE_LOCK = Lock()
@@ -73,7 +73,8 @@ class Handler(SimpleHTTPRequestHandler):
             address = self.client_address[0]
             if route in ("/room-relay", "/room-input"):
                 data = raw.decode("ascii")
-                if data.startswith(("3 H ", "3 J ", "4 H ", "4 J ", "5 H ", "5 J ", "6 H ", "6 J ", "7 H ", "7 J ", "8 H ", "8 J ", "9 H ", "9 J ", "10 H ", "10 J ", "11 H ", "11 J ", "12 H ", "12 J ")):
+                version, operation, _ = (data.split(maxsplit=2) + ["", ""])[:3]
+                if version in SUPPORTED_PROTOCOLS and operation in ("H", "J"):
                     rate_limit(address, "room", 16, 45)
                 result = relay(data, lambda token: session_username(self.server.cloud_dir, token))
             elif wire:

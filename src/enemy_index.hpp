@@ -15,7 +15,7 @@ static constexpr EnemyEntry enemyEntries[]={
  {"THE ARBITER","SOLVE THE BOARD. ASKING FOR A HINT COSTS HEALTH.",.90f,.46f,-1},
  {"THE GATEKEEPER","STAMPS A STRIP OF TILES. DODGE ACROSS THE OPEN AXIS.",1.24f,.26f,-1},
  {"HOLLOW KNIGHT","LEAPS IN AN L AND SHOCKS THE TILES AROUND ITS LANDING.",.85f,.48f,-1},
- {"SWEEPER","SWEEPS THE RED FAN. DODGE PAST ITS SHOULDER OR INTERRUPT THE WIND-UP.",variantAttacks[0].wind,variantAttacks[0].flash,SweeperKind},
+ {"SWEEPER","DODGE OUT OF THE MARKED FAN OR INTERRUPT THE WIND-UP.",variantAttacks[0].wind,variantAttacks[0].flash,SweeperKind},
  {"MORTAR","LOCKS A SPOT WHEN THE RING APPEARS. MOVE OUT BEFORE IT CLOSES.",variantAttacks[1].wind,variantAttacks[1].flash,MortarKind},
  {"BELLMAN","CHARGES A RING IN EVERY DIRECTION. BACK PAST ITS EDGE OR INTERRUPT IT.",variantAttacks[2].wind,variantAttacks[2].flash,BellKind}
 };
