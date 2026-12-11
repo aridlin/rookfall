@@ -50,9 +50,15 @@ static void skinStage(float x,float y,float width,float height,int category,int 
 
 static void skinsScreen(){
  float w=std::min(246.f,uw-24),x=(uw-w)*.5f,y=(uh-250)*.5f;
+ constexpr float stageInset=10,stageTop=65,stageHeight=84,stageBottom=stageTop+stageHeight;
  rect(x-2,y-2,w+4,2,red);rect(x-2,y+250,w+4,2,red);
  rect(x-2,y,2,250,red);rect(x+w,y,2,250,red);
  rect(x,y,w,30,black);
+ // Leave the stage open for the model that draws before the UI pass.
+ rect(x,y+30,w,stageTop-30,paper);
+ rect(x,y+stageTop,stageInset,stageHeight,paper);
+ rect(x+w-stageInset,y+stageTop,stageInset,stageHeight,paper);
+ rect(x,y+stageBottom,w,250-stageBottom,paper);
  label(x+11,y+8,"SKINS",1.82f,paper);
  const bool browsingThemes=skinCategory==themeCategory;
  button(6,x+w-70,y+3,62,browsingThemes?"GEAR":"THEMES");
@@ -61,10 +67,11 @@ static void skinsScreen(){
  const char* category=browsingThemes?"THEMES":skinCategory==0?"PLAYER ROOK":skinCategory==kikoCategory?"KIKO™":names[skinCategory-1];
  float titleWidth=std::min(w-88,labelWidth(category,1.f));
  fitLabel(x+(w-titleWidth)*.5f,y+44,titleWidth,category,1,black);
- if(browsingThemes)rect(x+10,y+65,w-20,84,themeSwatch(skinPreview));
- else skinStage(x+10,y+65,w-20,84,skinCategory,skinPreview,screenAge);
- rect(x+10,y+65,w-20,1,black);rect(x+10,y+149,w-20,1,black);
- rect(x+10,y+66,1,83,black);rect(x+w-11,y+66,1,83,black);
+ const float stageX=x+stageInset,stageY=y+stageTop,stageWidth=w-2*stageInset;
+ if(browsingThemes)rect(stageX,stageY,stageWidth,stageHeight,themeSwatch(skinPreview));
+ else skinStage(stageX,stageY,stageWidth,stageHeight,skinCategory,skinPreview,screenAge);
+ rect(stageX,stageY,stageWidth,1,black);rect(stageX,y+stageBottom,stageWidth,1,black);
+ rect(stageX,stageY+1,1,stageHeight-1,black);rect(stageX+stageWidth-1,stageY+1,1,stageHeight-1,black);
  const auto& style=previewStyle();
  bool unlocked=skinUnlocked(style);
  fitLabel(x+12,y+156,w-68,style.name,1.12f,black);
