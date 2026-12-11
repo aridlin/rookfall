@@ -54,7 +54,7 @@ constexpr WhiteOption whiteOptions[][3]={
   {WhiteDeal::RedLedger,"RED LEDGER","+1 HP PER 12 CAPTURES","REPAIR PACKS STOP DROPPING"}}
 };
 static constexpr float tauntLength=.97f,tauntHold=.42f;
-static constexpr float danceBeat=60.f/110.f,danceTauntLength=8.f*danceBeat;
+static constexpr float danceBeat=60.f/110.f,danceTauntLength=3600.f;
 static std::array<float,2> tauntTime{},danceTime{};
 static float tauntKeyAge=-1.f,tauntPointerAge=-1.f;
 #ifndef __EMSCRIPTEN__
@@ -319,8 +319,13 @@ static void finishVolumeDrag(){
  if(volumeChanged){savePrefs(false);volumeChanged=false;}
 }
 
-static void clearInput(){tauntKeyAge=tauntPointerAge=-1;finishVolumeDrag();lastBombTap=-10;bombDashTap=partnerBombDashTap={};touchDashWait=touchTauntWait=0;multiTouchTap=false;renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};padTravel={};stick={};mouseAim={};dragging=false;roomLocalTouch={};roomLocalDirections={};}
+static void stopHeldDance();
+static void clearInput(){if(!applyingOnlineFrame&&danceTime[onlineSeat==1?1:0]>0)stopHeldDance();tauntKeyAge=tauntPointerAge=-1;finishVolumeDrag();lastBombTap=-10;bombDashTap=partnerBombDashTap={};touchDashWait=touchTauntWait=0;multiTouchTap=false;renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};padTravel={};stick={};mouseAim={};dragging=false;roomLocalTouch={};roomLocalDirections={};}
 static void refreshSoundtrack(bool focusedWindow=true){
+ if(screen==Screen::Play&&(danceTime[0]>0||danceTime[1]>0)){
+  setSoundtrack(danceTrack,focusedWindow&&sound);
+  return;
+ }
  if(brassPartyAge>=0){
   setSoundtrack(brassPartyTrack,focusedWindow&&sound&&soundtrack>0);
   return;
@@ -669,7 +674,7 @@ static bool startTaunt(int seat,bool alive,bool dance){
  if(dance){
   remaining=0;danceTime[seat]=danceTauntLength;
   worldUploadNeeded=renderRequested=true;
-  if(sound&&!clips[DanceTauntCue].empty())playClip(DanceTauntCue,.78f);
+  refreshSoundtrack();
   return true;
  }
  if(remaining>0)return false;
@@ -711,7 +716,7 @@ static void invoke(int id,bool dance=false){
   }
   if(onlineSeat==1&&screen==Screen::Play&&id==tauntAction){
    audioWake();
-   if(startTaunt(1,guestRook.hp>0,dance))sendRoomInput(2,id,dance);
+   if(startTaunt(1,guestRook.hp>0,dance))sendRoomInput(2,dance?77:id,0);
    return;
   }
   if(networkCoop&&screen==Screen::Play&&id==75){sendRoomInput(2,id,0);return;}
@@ -730,7 +735,7 @@ static void invoke(int id,bool dance=false){
    bool second=(id>=14&&id<18)||id>=100+boardWidth*boardHeight;
    if(second!=(onlineSeat==1))return;
   }
-  if(onlineSeat==0||screen==Screen::CheckerBattle)sendRoomInput(2,id,id==tauntAction&&dance);
+  if(onlineSeat==0||screen==Screen::CheckerBattle)sendRoomInput(2,id==tauntAction&&dance?77:id,0);
   return;
  }
  audioWake();
@@ -1143,12 +1148,18 @@ static void tickTouchActions(float dt){
  if(onlineMatch())invoke(1);
  else castle(touchDashAim);
 }
+static void stopHeldDance(){
+ const int seat=onlineSeat==1?1:0;
+ if(onlineMatch())sendRoomInput(2,78,0);
+ danceTime[seat]=0;worldUploadNeeded=renderRequested=true;refreshSoundtrack();
+}
 static void tauntKeyInput(bool down,bool repeat){
  if(repeat)return;
  if(down){audioWake();tauntKeyAge=0;return;}
  const bool tapped=tauntKeyAge>=0;
  tauntKeyAge=-1;
  if(tapped)invoke(tauntAction);
+ else stopHeldDance();
 }
 
 static void advanceTaunt(float elapsed){
@@ -1159,7 +1170,8 @@ static void advanceTaunt(float elapsed){
  const float dt=std::clamp(elapsed,0.f,.1f);
  for(auto& remaining:danceTime){
   if(remaining<=0)continue;
-  remaining=std::max(0.f,remaining-dt);
+  remaining-=dt;
+  if(remaining<=danceBeat)remaining+=danceTauntLength-danceBeat;
   worldUploadNeeded=true;
  }
  if(pointerPress!=tauntAction||hovered!=tauntAction)tauntPointerAge=-1;
@@ -1443,6 +1455,7 @@ static void pointer(int phase,float nx,float ny,bool finger){
    const bool tapped=tauntPointerAge>=0;
    tauntPointerAge=-1;
    if(phase==2&&target==id&&tapped)invoke(id);
+   else if(!tapped)stopHeldDance();
   }else if(phase==2&&screen==Screen::Play&&id==1){
    vec2 aim=p-anchor;
    if(!onlineMatch()&&glm::length(aim)>5.f)castle(aim);else if(target==id)invoke(id);

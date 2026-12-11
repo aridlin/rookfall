@@ -74,7 +74,12 @@ static void applyRoomAction(int seat,int operation,int code,int value){
   if(seat==0&&code!=9&&code!=10)inputKey(code,value&1,value&2);
   if(seat==1&&code>=13&&code<=22&&code!=18&&code!=21&&pairedControls())inputKey(code,value&1,value&2);
  }else if(operation==2){
-  if(coopChoiceScreen()){
+  if(code==78&&screen==Screen::Play){
+   danceTime[seat]=0;worldUploadNeeded=renderRequested=true;refreshSoundtrack();
+  }else if(code==77&&screen==Screen::Play){
+   if(seat==1&&coopActive){GuestFighter fighter;invoke(tauntAction,true);}
+   else if(seat==0)invoke(tauntAction,true);
+  }else if(coopChoiceScreen()){
    chooseOnlineRoyal(seat,code);
   }else if(coopActive&&screen==Screen::Counter&&code>=80&&code<80+2*counterStockSize){
    int choice=code-80;buyCoopCounterItem(seat,choice%counterStockSize,choice/counterStockSize);

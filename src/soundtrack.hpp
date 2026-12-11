@@ -14,7 +14,8 @@ static constexpr SoundtrackChoice soundtracks[]={
 };
 static constexpr int soundtrackCount=sizeof soundtracks/sizeof soundtracks[0];
 static constexpr int defaultSoundtrack=3;
-static constexpr int lineTrack=soundtrackCount,shopTrack=lineTrack+1,kwietekTrack=shopTrack+1,brassPartyTrack=kwietekTrack+1;
+static constexpr int lineTrack=soundtrackCount,shopTrack=lineTrack+1,kwietekTrack=shopTrack+1,brassPartyTrack=kwietekTrack+1,danceTrack=brassPartyTrack+1;
+static constexpr char danceMusicFile[]="music-dance.ogg";
 static constexpr char shopMusicFile[]="music-shop.ogg";
 static constexpr char kwietekMusicFile[]="music-kwietek.ogg";
 static constexpr float shopMusicGain=.39f;

@@ -139,10 +139,10 @@ public:
 // Keep decoded lookahead and the resampler cursor with each source. Switching
 // or pausing never consumes samples from the inactive voice.
 class MusicStream {
- MusicVoice regular,line,shop,party,kwietek;
+ MusicVoice regular,line,shop,party,kwietek,dance;
  unsigned partySerial=0,kwietekSerial=0;
 public:
- void reset(){regular.reset();line.reset();shop.reset();party.reset();kwietek.reset();}
+ void reset(){regular.reset();line.reset();shop.reset();party.reset();kwietek.reset();dance.reset();}
  void replaceLine(){line.reset();}
  void mix(float* out,int frames,int rate){
   const int wanted=musicRequest.load(std::memory_order_acquire);
@@ -150,8 +150,10 @@ public:
   if(wanted!=shopTrack)shop.pause();
   if(wanted!=brassPartyTrack)party.pause();
   if(wanted!=kwietekTrack)kwietek.pause();
+  if(wanted!=danceTrack)dance.pause();
   if(wanted<=0||wanted>=lineTrack)regular.pause();
-  if(wanted==brassPartyTrack){
+  if(wanted==danceTrack)dance.mix(out,frames,rate,wanted);
+  else if(wanted==brassPartyTrack){
    const auto serial=musicPartySerial.load(std::memory_order_relaxed);
    if(serial!=partySerial){party.reset();partySerial=serial;}
    party.mix(out,frames,rate,wanted);

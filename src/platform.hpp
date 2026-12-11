@@ -45,7 +45,7 @@ void playClip(int id,float gain){webClip(id,clips[id].data(),clips[id].size(),au
 EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume,const unsigned char* cue,int bytes,unsigned serial,int preload),{
  const file=UTF8ToString(filename);
  Module.trackShouldPlay=!!playing;
- const lane=file==='@papaj'?'papaj':file==='@line'?'line':file==='music-shop.ogg'?'shop':file==='music-kwietek.ogg'?'kwietek':'regular';
+ const lane=file==='@papaj'?'papaj':file==='@line'?'line':file==='music-shop.ogg'?'shop':file==='music-kwietek.ogg'?'kwietek':file==='music-dance.ogg'?'dance':'regular';
  const players=Module.trackPlayers||=(Object.create(null));
  if(Module.trackPlayer&&Module.trackPlayer!==players[lane])Module.trackPlayer.pause();
  if(!file){
@@ -103,7 +103,7 @@ static void applyWebVolumes(){webVolumeLevels(channelGain(MusicVolume),channelGa
 static void setSoundtrack(int track,bool playing){
  if(playing)webWake();
  const char* file=track==brassPartyTrack?"@papaj":track==lineTrack?"@line":
-                  track==shopTrack?shopMusicFile:track==kwietekTrack?kwietekMusicFile:soundtracks[track].file;
+                  track==shopTrack?shopMusicFile:track==kwietekTrack?kwietekMusicFile:track==danceTrack?danceMusicFile:soundtracks[track].file;
  const bool boss=track==kwietekTrack;
  webSoundtrack(file,playing,trackGain(track),barkaMusic,sizeof barkaMusic,boss?kwietekMusicSerial:brassPartySerial,boss&&sound&&soundtrack>0);
 }
@@ -513,11 +513,12 @@ int main(){
 #include <ctime>
 #ifndef ROOK_BENCH
 extern "C" {
-extern const unsigned char rook_music_lofi[],rook_music_rush[],rook_music_breakcore[],rook_music_jazz[],rook_music_line[],rook_music_shop[],rook_music_kwietek[];
-extern const int rook_music_lofi_size,rook_music_rush_size,rook_music_breakcore_size,rook_music_jazz_size,rook_music_line_size,rook_music_shop_size,rook_music_kwietek_size;
+extern const unsigned char rook_music_lofi[],rook_music_rush[],rook_music_breakcore[],rook_music_jazz[],rook_music_line[],rook_music_shop[],rook_music_kwietek[],rook_music_dance[];
+extern const int rook_music_lofi_size,rook_music_rush_size,rook_music_breakcore_size,rook_music_jazz_size,rook_music_line_size,rook_music_shop_size,rook_music_kwietek_size,rook_music_dance_size;
 }
 static MusicBytes musicBytes(int track){
  if(track==brassPartyTrack)return {barkaMusic,sizeof barkaMusic};
+ if(track==danceTrack)return {rook_music_dance,rook_music_dance_size};
  if(track==shopTrack)return {rook_music_shop,rook_music_shop_size};
  if(track==kwietekTrack)return {rook_music_kwietek,rook_music_kwietek_size};
  if(track==lineTrack){
