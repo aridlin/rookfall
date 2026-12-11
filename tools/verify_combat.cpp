@@ -162,9 +162,9 @@ static void royals(){
  const float afterFirst=victim.hp;
  assert(afterFirst<40);
  for(int i=0;i<30;++i)stepBomb(frame);
- assert(victim.hp==afterFirst-3);
+ assert(victim.hp==afterFirst-(1+ranks[Bomb]));
  for(int i=0;i<150;++i)stepBomb(frame);
- assert(victim.hp==afterFirst-3);
+ assert(victim.hp==afterFirst-(1+ranks[Bomb]));
 
  arena(Hammer);ranks[Counterplay]=ranks[Bomb]=ranks[Plating]=1;
  bomb.cooldown=8.f;guardTimer=6.f;cool[Hammer]=1.4f;

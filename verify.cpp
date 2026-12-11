@@ -124,6 +124,8 @@ int main(){
  Bytes snap=captureRun();unsigned randomState=rng;int shape=dungeon.reachable;
  start(Chair,11);assert(unpack(snap,true));assert(court.summoned&&court.target.size()>=3&&g.hp==hp-2&&dungeon.reachable==shape&&rng==randomState);
  Bytes broken=snap;broken.back()^=1;assert(!unpack(broken,true));
+ // This direct damage check starts after the monarch's entrance animation.
+ units[kingSlot].wait=0;
  damage(units[kingSlot],100,0,1,10,1);assert(court.defeated);
  g.x=units[kingSlot].x;g.z=units[kingSlot].z;
  for(int i=0;i<40;i++)gather(.02f);

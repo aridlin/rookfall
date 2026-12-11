@@ -50,7 +50,8 @@ static void monarchCapture(int weapon,int floor){
  court.floor=floor;dungeon.generateDistrict(court.seed,floor);
  summonKing();
  auto& king=units[kingSlot];
- king.x=g.x+.8f;king.z=g.z;king.hp=1;king.y=0;
+ // These fixtures jump past the entrance since they advance weapons directly.
+ king.x=g.x+.8f;king.z=g.z;king.hp=1;king.y=0;king.wait=0;
  court.warning=0;
  attackStationaryTarget(weapon);
  assert(court.defeated&&court.warning==0&&court.strike==0&&court.target.empty());
@@ -78,7 +79,7 @@ int main(){
  for(int weapon=Hammer;weapon<weaponKinds;++weapon)
   for(int floor:{1,2,4,8})monarchCapture(weapon,floor);
  stageRun(Hammer,false);summonKing();
- auto& king=units[kingSlot];king.x=g.x+.8f;king.z=g.z;king.wind=.8f;
+ auto& king=units[kingSlot];king.x=g.x+.8f;king.z=g.z;king.wind=.8f;king.wait=0;
  const float before=king.hp;
  attackStationaryTarget(castleSource);
  assert(king.hp==before&&castleChecks==0&&!court.defeated);

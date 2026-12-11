@@ -185,9 +185,9 @@ static CounterRoomCamera counterRoomView(float aspect){
 static void counterTouchWalk(float nx,float ny){
  const auto camera=counterRoomView(float(fw)/fh);
  const auto inverse=glm::inverse(camera.vp);
- const glm::vec4 at= inverse*glm::vec4(nx*2-1,1-ny*2,-1,1);
- const glm::vec4 far= inverse*glm::vec4(nx*2-1,1-ny*2,1,1);
- const vec3 origin=vec3(at)/at.w,ray=vec3(far)/far.w-origin;
+ const glm::vec4 nearClip=inverse*glm::vec4(nx*2-1,1-ny*2,-1,1);
+ const glm::vec4 farClip=inverse*glm::vec4(nx*2-1,1-ny*2,1,1);
+ const vec3 origin=vec3(nearClip)/nearClip.w,ray=vec3(farClip)/farClip.w-origin;
  if(std::abs(ray.y)<.001f)return;
  const vec3 hit=origin-ray*(origin.y/ray.y);
  vec2 target=glm::clamp(vec2(hit.x,hit.z),vec2(-4.2f,-.35f),vec2(4.2f,3.55f));
