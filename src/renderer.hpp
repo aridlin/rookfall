@@ -26,6 +26,11 @@ static constexpr int overheadBase=atlasActors*tiers*views,spriteTiles=overheadBa
 static_assert(atlasColumns*atlasRows>=overheadBase&&spriteTiles<512);
 static constexpr float overheadElevation=86.f;
 struct SpriteBounds { unsigned char left=tileSize-1,top=tileSize-1,right=0,bottom=0; };
+struct AtlasLayout {
+ int width=tileSize,height=tileSize,anchorX=56,anchorY=83,channels=3;
+ float depthOffset=32.f,depthSpan=128.f,edgeDepth=4.f;
+};
+static constexpr AtlasLayout whiteLayout{80,176,40,165,2,16.f,192.f,6.f};
 static std::array<SpriteBounds,spriteTiles> spriteBounds{};
 // Chess pieces only use three scales. Store the scale selector next to the
 // atlas coordinates so regular vertices don't carry another float.
@@ -264,7 +269,8 @@ void main(){
   unit=scales[int(spriteInfo.w)];kind=ink;cellId=value;pos=world;
   const vec2 corners[6]=vec2[](vec2(0,1),vec2(1,1),vec2(1,0),vec2(0,1),vec2(1,0),vec2(0,0));
   surfaceCrack=ink<14?int(spriteInfo.w):0;
-  uv=(ink==14||(ink>=16&&ink!=38)||surfaceCrack>0)?spriteInfo.yz/112.:corners[gl_VertexID%6];
+  uv=ink==58?spriteInfo.yz/vec2(80.,176.):
+      (ink==14||(ink>=16&&ink!=38)||surfaceCrack>0)?spriteInfo.yz/112.:corners[gl_VertexID%6];
   float tone;
   if (ink==8) tone=value;
   else if (ink==9) tone=value>.67?.5:0.;
@@ -282,7 +288,7 @@ static void loadTheme(int theme){
 }
 const char* frag=R"(#version 300 es
 precision highp float;precision highp int;
-uniform float inverseDitherCell;uniform sampler2D sprites;uniform sampler2D spritesOverhead;uniform sampler2D kwietekAtlas;uniform sampler2D fractureMask;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
+uniform float inverseDitherCell;uniform sampler2D sprites;uniform sampler2D spritesOverhead;uniform sampler2D kwietekAtlas;uniform sampler2D whiteAtlas;uniform sampler2D fractureMask;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
 out vec4 outColor;
 uniform bool darkPalette;uniform int visualTheme;uniform vec3 themeEye;uniform vec3 accent;uniform vec3 eye;uniform mat4 vp;flat in float unit;flat in int surfaceCrack;
 #ifdef DUNGEON_ONLY
@@ -654,10 +660,6 @@ void main(){
    return;
   }
 #ifndef DUNGEON_ONLY
-  if(kind==58||kind==62){
-    if(kind==62&&gl_FrontFacing)discard;
-    outColor=vec4(grayInk(kind==62?0.:cellId),1.);return;
-  }
   if(kind>=59&&kind<=61){
     if(kind==59&&ditherThreshold()>cellId)discard;
     vec3 iceInk=kind==60?vec3(.11,.20,.27):kind==61?vec3(.64,.89,.95):vec3(.44,.67,.76);
@@ -685,13 +687,15 @@ void main(){
   }
 #ifndef OPAQUE_MAP
   gl_FragDepth=gl_FragCoord.z;
-  if(kind==45){
+  if(kind==45||kind==58){
     float index=mod(cellId,512.);
-    vec2 tile=vec2(mod(index,16.),floor(index/16.));
-    vec3 texel=texture(kwietekAtlas,(tile+clamp(uv,.001,.999))/vec2(16,20)).rgb;
+    vec2 tile=vec2(mod(index,16.),floor(index/16.))+clamp(uv,.001,.999);
+    bool white=kind==58;
+    vec3 texel=white?texture(whiteAtlas,tile/vec2(16,5)).rgb: texture(kwietekAtlas,tile/vec2(16,20)).rgb;
     if(texel.r<.5/255.)discard;
-    float tone=fractured(texel.r,texel.b,int(cellId)>>9);
-    vec3 surface=pos+normalize(eye-pos)*(texel.g*128.-32.)*.034;
+    float tone=white?texel.r:fractured(texel.r,texel.b,int(cellId)>>9);
+    float depth=white?(texel.g*192.-16.)*.011:(texel.g*128.-32.)*.034;
+    vec3 surface=pos+normalize(eye-pos)*depth;
     vec4 projected=vp*vec4(surface,1.);
     gl_FragDepth=.5+.5*projected.z/projected.w-.00006;
     outColor=vec4(tone>253.5/255.&&tone<254.5/255.?accent:grayInk(tone),1);
@@ -904,31 +908,40 @@ static vec3 spriteRight(1,0,0);
 static int pieceElevation(float degrees){
  return degrees>=80.f?tiers:std::clamp(int(std::round((degrees-10)/20)),0,tiers-1);
 }
+struct PieceView {vec3 right,up;float azimuth;int tier;};
+static PieceView pieceView(vec3 focus,vec3 eye){
+ const vec3 ray=glm::normalize(eye-focus);
+ const vec3 right=glm::normalize(spriteRight-ray*glm::dot(ray,spriteRight));
+ const vec3 up=glm::normalize(glm::cross(ray,right));
+ const float elevation=glm::degrees(asinf(std::clamp(ray.y,-1.f,1.f)));
+ const int tier=pieceElevation(elevation);
+ return {right,up,tier==tiers?atan2f(-right.z,right.x):atan2f(ray.x,ray.z),tier};
+}
+static int atlasAngle(float azimuth,float heading){
+ return (int(std::round((azimuth-heading)*views/(2*Pi)))+4*views)%views;
+}
+static void drawAtlasCell(Mesh& mesh,vec3 p,vec3 right,vec3 up,float scale,SpriteBounds bounds,
+                          int tile,int ink,PieceSize size=PieceSize::Flat,const AtlasLayout& layout={}){
+ const vec3 anchor=p+right*(float(bounds.left)-layout.anchorX)*scale+
+                    up*(layout.anchorY-float(bounds.bottom))*scale;
+ const vec3 across=right*(float(bounds.right)-bounds.left)*scale;
+ const vec3 upExtent=up*(float(bounds.bottom)-bounds.top)*scale;
+ quad(mesh,anchor,anchor+across,anchor+across+upExtent,anchor+upExtent,tile,ink);
+ const std::pair<uint8_t,uint8_t> corners[]={{bounds.left,bounds.bottom},{bounds.right,bounds.bottom},
+  {bounds.right,bounds.top},{bounds.left,bounds.bottom},{bounds.right,bounds.top},{bounds.left,bounds.top}};
+ for(int j=0;j<6;++j){
+  auto& v=mesh[mesh.size()-6+j];
+  v.u=corners[j].first;v.v=corners[j].second;
+  v.variant=static_cast<unsigned char>(size);
+ }
+}
 void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,PieceSize size,float tilt,int state=14,int fracture=0,float squash=0){
-  float scale=pieceScales[int(size)];
-  vec3 ray=glm::normalize(eye-(p+vec3(0,.8f,0)));
-  vec3 right=glm::normalize(spriteRight-ray*glm::dot(ray,spriteRight));
-  vec3 up=glm::normalize(glm::cross(ray,right));
-  float elevation=glm::degrees(asinf(std::clamp(ray.y,-1.f,1.f)));
-  int tier=pieceElevation(elevation);
-  float azimuth=tier==tiers?atan2f(-right.z,right.x):atan2f(ray.x,ray.z);
-  int view=(int(std::round((azimuth-heading)*16/(2*Pi)))+32)%16;
-  vec3 oldRight=right;right=right*cosf(tilt)-up*sinf(tilt);up=up*cosf(tilt)+oldRight*sinf(tilt);
-  // Draw only the inked portion of the atlas cell, with one texel of padding.
-  int tile=tier==tiers?overheadBase+type*views+view:(type*tiers+tier)*views+view;
-  auto bounds=spriteBounds[tile];
-  const float u0=bounds.left/float(tileSize),u1=bounds.right/float(tileSize);
-  const float v0=bounds.top/float(tileSize),v1=bounds.bottom/float(tileSize);
-  // Scale about the contact point, preserving the grounded silhouette.
-  if(squash!=0){right*=1.f+squash;up*=1.f-squash;}
-  vec3 left=p-right*(tileSize*.5f)*scale-up*29.f*scale;
-  vec3 across=tileSize*scale*right,rise=tileSize*scale*up;
-  left+=across*u0+rise*(1.f-v1);
-  across*=u1-u0;rise*=v1-v0;
-  quad(m,left,left+across,left+across+rise,left+rise,tile+512*fracture,state);
-  const vec2 uv[6]={{u0,v1},{u1,v1},{u1,v0},{u0,v1},{u1,v0},{u0,v0}};
-  for(int j=0;j<6;j++){m[m.size()-6+j].setSpriteCorner(uv[j]);m[m.size()-6+j].variant=static_cast<unsigned char>(size);}
-
+ const auto facing=pieceView(p+vec3(0,.8f,0),eye);
+ const int view=atlasAngle(facing.azimuth,heading),tier=facing.tier;
+ const int tile=tier==tiers?overheadBase+type*views+view:(type*tiers+tier)*views+view;
+ const vec3 right=(facing.right*cosf(tilt)-facing.up*sinf(tilt))*(1.f+squash);
+ const vec3 up=(facing.up*cosf(tilt)+facing.right*sinf(tilt))*(1.f-squash);
+ drawAtlasCell(m,p,right,up,pieceScales[int(size)],spriteBounds[tile],tile+512*fracture,state,size);
 }
 void contact(Mesh&m,vec3 p,float radius){
  const auto& circle=unitCircle(20);

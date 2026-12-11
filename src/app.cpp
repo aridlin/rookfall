@@ -1917,7 +1917,7 @@ static ThemeWorldBuffer themeWorld;
 
 static void initGame(){
  themeWorld={};
- kwietekTexture=0;
+ kwietekTexture=whiteTexture=0;
  if(clips[0].empty())decodeRecordings();
  drawnGeneration=0;displayedTheme=-1;activeAccent=activeDither=activeAccessibility=activeDark=-1;
  prog=glCreateProgram();
@@ -1981,6 +1981,7 @@ static void initGame(){
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
  glUseProgram(prog);glUniform1i(glGetUniformLocation(prog,"spritesOverhead"),4);
  glUniform1i(glGetUniformLocation(prog,"kwietekAtlas"),5);
+ glUniform1i(glGetUniformLocation(prog,"whiteAtlas"),6);
  GLuint overheadTexture;
  glGenTextures(1,&overheadTexture);glActiveTexture(GL_TEXTURE4);glBindTexture(GL_TEXTURE_2D,overheadTexture);
  auto overhead=generateChessAtlas(fractures,true);
@@ -2327,7 +2328,7 @@ static void worldActors(const mat4& vp,vec3 eye){
   drawLootGuide(m,view);
   drawLessonCues(m,view);
  }
- drawEnemyDoors(m,actorSprites,view,eye);royalBoard(m);drawLoot(m,view);drawDiscoveries(m,view);drawWhite(m,view,eye);drawWorldBursts(m,view,eye);
+ drawEnemyDoors(m,actorSprites,view,eye);royalBoard(m);drawLoot(m,view);drawDiscoveries(m,view);drawWhite(m,actorSprites,view,eye);drawWorldBursts(m,view,eye);
  for(const auto& site:landmarks)if(site.kind==ObservationCell&&view.containsSphere({site.center.x,.5f,site.center.y-1.45f},1.6f)){
   unsigned index=unsigned(&site-landmarks.data());
   float search=.68f*sinf(g.clock*1.6f);

@@ -151,14 +151,14 @@ static std::array<unsigned char,tileSize*tileSize> makeFractureMask(){
  }
  return mask;
 }
-static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned char,tileSize*tileSize>& fracture,bool overhead=false,const AtlasMesh* actor=nullptr){
+static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned char,tileSize*tileSize>& fracture,bool overhead=false,const AtlasMesh* actor=nullptr,SpriteBounds* actorBounds=nullptr,const AtlasLayout& cell={}){
     int columns=actor||overhead?views:atlasColumns, rows=actor?(overhead?1:tiers):overhead?atlasActors:atlasRows;
-    int width=tileSize*columns,height=tileSize*rows;
+    int width=cell.width*columns,height=cell.height*rows;
     // Red holds the intact ink, green the depth, and blue the first damage
     // stage that reveals each fissure. All stages share the same texel grid.
-    std::vector<unsigned char> result(width*height*3);
-    std::vector<float> depth(tileSize*tileSize);
-    std::vector<unsigned char> tone(tileSize*tileSize);
+    std::vector<unsigned char> result(width*height*cell.channels);
+    std::vector<float> depth(cell.width*cell.height);
+    std::vector<unsigned char> tone(cell.width*cell.height);
     for(int type=0;type<(actor?1:atlasActors);type++){
       AtlasMesh mesh=actor?*actor:pieceMesh(type);
       std::vector<vec2> projected(mesh.points.size());
@@ -168,7 +168,7 @@ static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned c
         std::fill(depth.begin(),depth.end(),-1000);
         for(size_t i=0;i<mesh.points.size();i++){
           vec3 point=mesh.points[i];
-          projected[i]={56+glm::dot(point,right),83-glm::dot(point,up)};
+          projected[i]={cell.anchorX+glm::dot(point,right),cell.anchorY-glm::dot(point,up)};
         }
         for(size_t i=0;i<mesh.triangles.size();i+=3){
           unsigned first=mesh.triangles[i],second=mesh.triangles[i+1],third=mesh.triangles[i+2];
@@ -183,9 +183,9 @@ static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned c
           const float bound=std::abs(area)*(1.f+1e-5f);
           // Only cover pixels whose centers land inside the projected bounds.
           const int top=std::max(0,int(ceil(std::min({A.y,B.y,C.y})-.5f)));
-          const int bottom=std::min(tileSize-1,int(floor(std::max({A.y,B.y,C.y})-.5f)));
+          const int bottom=std::min(cell.height-1,int(floor(std::max({A.y,B.y,C.y})-.5f)));
           const int left=std::max(0,int(ceil(std::min({A.x,B.x,C.x})-.5f)));
-          const int rightEdge=std::min(tileSize-1,int(floor(std::max({A.x,B.x,C.x})-.5f)));
+          const int rightEdge=std::min(cell.width-1,int(floor(std::max({A.x,B.x,C.x})-.5f)));
           for(int y=top;y<=bottom;y++)for(int x=left;x<=rightEdge;x++){
             vec2 q=vec2(x+.5f,y+.5f)-A;
             float vNumerator=cross(q,C-A)*facing,wNumerator=cross(B-A,q)*facing;
@@ -194,7 +194,7 @@ static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned c
             if(vNumerator<0||wNumerator<0||vNumerator+wNumerator>bound)continue;
             float v=vNumerator/std::abs(area),w=wNumerator/std::abs(area);
             if(v+w>1)continue;
-            vec3 p=a+v*(b-a)+w*(c-a);int id=y*tileSize+x;float z=dot(p,front);
+            vec3 p=a+v*(b-a)+w*(c-a);int id=y*cell.width+x;float z=dot(p,front);
             if(z<depth[id])continue;
             depth[id]=z;
             unsigned char ink=dot(p,right)<-9?178:255;
@@ -212,24 +212,25 @@ static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned c
           }
         }
         const int tile=overhead?type*views+view:(type*tiers+tier)*views+view;
-        const int origin=tileSize*((tile/columns)*width+tile%columns);
-        SpriteBounds bounds;
-        for(int y=1;y<tileSize-1;y++){
-          for(int x=1;x<tileSize-1;x++){
-            int id=y*tileSize+x;if(depth[id]<-900)continue;
+        const int origin=(tile/columns)*cell.height*width+(tile%columns)*cell.width;
+        SpriteBounds bounds{static_cast<uint8_t>(cell.width-1),static_cast<uint8_t>(cell.height-1),0,0};
+        for(int y=1;y<cell.height-1;y++){
+          for(int x=1;x<cell.width-1;x++){
+            int id=y*cell.width+x;if(depth[id]<-900)continue;
             bounds.left=std::min(bounds.left,static_cast<unsigned char>(x-1));
             bounds.top=std::min(bounds.top,static_cast<unsigned char>(y-1));
             bounds.right=std::max(bounds.right,static_cast<unsigned char>(x+2));
             bounds.bottom=std::max(bounds.bottom,static_cast<unsigned char>(y+2));
-            bool line=false;for(int off:{-1,1,-tileSize,tileSize})if(depth[id]-depth[id+off]>4)line=true;
-            int dest=3*(origin+y*width+x);
+            bool line=false;for(int off:{-1,1,-cell.width,cell.width})if(depth[id]-depth[id+off]>cell.edgeDepth)line=true;
+            int dest=cell.channels*(origin+y*width+x);
             unsigned char intact=line?1:tone[id];
             result[dest]=intact;
-            result[dest+1]=static_cast<unsigned char>(glm::clamp((depth[id]+32.f)*255.f/128.f,0.f,255.f));
-            result[dest+2]=line||type==4?0:fracture[id];
+            result[dest+1]=static_cast<unsigned char>(glm::clamp((depth[id]+cell.depthOffset)*255.f/cell.depthSpan,0.f,255.f));
+            if(cell.channels==3)result[dest+2]=line||type==4?0:fracture[id];
           }
         }
-        if(!actor)spriteBounds[(overhead?overheadBase:0)+tile]=bounds;
+        if(actorBounds)actorBounds[tile]=bounds;
+        else if(!actor)spriteBounds[(overhead?overheadBase:0)+tile]=bounds;
       }
     }
     return result;
