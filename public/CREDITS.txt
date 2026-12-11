@@ -47,3 +47,10 @@ https://opengameart.org/content/jazzy-battle-theme
 
 The campaign victory uses “Classic fanfare lick” by fvcalderan, CC0 1.0.
 https://opengameart.org/content/classic-fanfare-lick
+
+Dance taunt music
+"Echo (Corporate)" by Infraction, Music from InAudio
+https://inaudio.org/track/echo/
+Excerpt from Corporate Music Compilation by Infraction
+https://www.youtube.com/watch?v=RmisQTg1EdY
+Trimmed, faded, downmixed, resampled, and ADPCM-compressed.

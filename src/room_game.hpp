@@ -79,8 +79,8 @@ static void applyRoomAction(int seat,int operation,int code,int value){
   }else if(coopActive&&screen==Screen::Counter&&code>=80&&code<80+2*counterStockSize){
    int choice=code-80;buyCoopCounterItem(seat,choice%counterStockSize,choice/counterStockSize);
   }else if(coopActive&&screen==Screen::Play&&seat==1&&((code>=2&&code<=4)||code==75||code==tauntAction)&&guestRook.hp>0){
-   GuestFighter fighter;invoke(code);
-  }else if(seat==0&&code>=0&&code<184)invoke(code);
+   GuestFighter fighter;invoke(code,code==tauntAction&&value==1);
+  }else if(seat==0&&code>=0&&code<184)invoke(code,code==tauntAction&&value==1);
   if(seat==1&&screen==Screen::CheckerBattle&&(code>=14&&code<18||code>=142&&code<184))invoke(code);
  }else if(operation==3&&seat==0){
   stick={std::clamp(code,-100,100)/100.f,std::clamp(value,-100,100)/100.f};
@@ -162,7 +162,7 @@ static void updateRoomView(float elapsed){
  }
 }
 static void roomFocusLost(){
- finishVolumeDrag();
+ finishVolumeDrag();tauntKeyAge=tauntPointerAge=-1;
  padTravel={};roomLocalDirections={};roomLocalTouch={};localCastlePress=false;touchDashWait=touchTauntWait=0;bombDashTap={};dragging=false;pointerPress=-1;mouseAim={};
  if(onlineMatch())sendRoomInput(4,0,0);
 }
@@ -207,7 +207,7 @@ static void platformGameKey(int k,int down,int repeat){
    return;
   }
   if(k==18){if(down&&!repeat){bombDashTap={};invoke(75);}return;}
-  if(k==tauntKey){if(down&&!repeat)invoke(tauntAction);return;}
+  if(k==tauntKey){tauntKeyInput(down,repeat);return;}
  }
  if(coopChoiceScreen()&&k!=5&&k!=9){
   if(onlineRoyalReady())inputKey(k,down,repeat);

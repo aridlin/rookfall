@@ -6,11 +6,12 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include "dance_music.hpp"
 enum Clip { HammerHit, ChairHit, CardThrow, Landing, Hurt, Wood, Bass, Tine, Reel, Stamp, FirstNote,
  Shutter=FirstNote+12, BoardMove, BoardReply, BoardMate, RepairPickup, SealPickup, IrisSlide,
  HammerDrive, ChairClang, CardCut, CardStick, CastleCue, AwardCue, RivetShotCue, RivetHitCue, DraftSlamCue, DraftCardCue, RoyalCardCue, DraftLockCue,
  CastleCheckCue, RookDamageCue, RookGuardCue, BossArriveCue, BossBreakCue,
- MintCashCue, RoomFindCue, TrialWinCue, SpoolImpactCue, MenuOpenCue, CeilingTing, CeilingTingAlt, BombBlastCue, ClownHornCue, MenuDetentCue, MinorLevelCue, ArcContactCue, AirPistonCue, SpringCatchCue, BankCutCue, CaptureSnapCue, CaptureScatterCue, RoyalShearCue, KwietekDemandCue, KwietekCollectionCue, VictoryFanfareCue, WhiteFreezeCue, ClipCount };
+ MintCashCue, RoomFindCue, TrialWinCue, SpoolImpactCue, MenuOpenCue, CeilingTing, CeilingTingAlt, BombBlastCue, ClownHornCue, MenuDetentCue, MinorLevelCue, ArcContactCue, AirPistonCue, SpringCatchCue, BankCutCue, CaptureSnapCue, CaptureScatterCue, RoyalShearCue, KwietekDemandCue, KwietekCollectionCue, VictoryFanfareCue, WhiteFreezeCue, DanceTauntCue, ClipCount };
 static std::vector<float> clips[ClipCount];
 static float cuePitch(int id){
  switch(id){
@@ -86,6 +87,7 @@ static void decodeRecordings(){
  decodeLowRate(kwietekVoice0,kwietekVoice0Samples,KwietekDemandCue);
  decodeLowRate(kwietekVoice1,kwietekVoice1Samples,KwietekCollectionCue);
  decodeLowRate(victoryFanfareData,victoryFanfareSamples,VictoryFanfareCue);
+ decodeLowRate(danceMusicData,danceMusicSamples,DanceTauntCue);
 
  // Pitch-shift the recorded chip tap for pickup and achievement cues.
  constexpr float hz[]={110,130.81f,146.83f,164.81f,174.61f,196,220,261.63f,293.66f,329.63f,349.23f,392};

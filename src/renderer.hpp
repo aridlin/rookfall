@@ -288,7 +288,7 @@ static void loadTheme(int theme){
 }
 const char* frag=R"(#version 300 es
 precision highp float;precision highp int;
-uniform float inverseDitherCell;uniform sampler2D sprites;uniform sampler2D spritesOverhead;uniform sampler2D kwietekAtlas;uniform sampler2D whiteAtlas;uniform sampler2D fractureMask;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
+uniform float inverseDitherCell;uniform sampler2D sprites;uniform sampler2D spritesOverhead;uniform sampler2D kwietekAtlas;uniform sampler2D whiteAtlas;uniform sampler2D danceAtlas;uniform sampler2D fractureMask;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
 out vec4 outColor;
 uniform bool darkPalette;uniform int visualTheme;uniform vec3 themeEye;uniform vec3 accent;uniform vec3 eye;uniform mat4 vp;flat in float unit;flat in int surfaceCrack;
 #ifdef DUNGEON_ONLY
@@ -687,14 +687,16 @@ void main(){
   }
 #ifndef OPAQUE_MAP
   gl_FragDepth=gl_FragCoord.z;
-  if(kind==45||kind==58){
+  if(kind==45||kind==58||kind==62){
     float index=mod(cellId,512.);
     vec2 tile=vec2(mod(index,16.),floor(index/16.))+clamp(uv,.001,.999);
     bool white=kind==58;
-    vec3 texel=white?texture(whiteAtlas,tile/vec2(16,5)).rgb: texture(kwietekAtlas,tile/vec2(16,20)).rgb;
+    vec3 texel=kind==62?texture(danceAtlas,(vec2(mod(index,8.),floor(index/8.))+clamp(uv,.001,.999))/vec2(8,12)).rgb:
+      white?texture(whiteAtlas,tile/vec2(16,5)).rgb:texture(kwietekAtlas,tile/vec2(16,20)).rgb;
     if(texel.r<.5/255.)discard;
-    float tone=white?texel.r:fractured(texel.r,texel.b,int(cellId)>>9);
-    float depth=white?(texel.g*192.-16.)*.011:(texel.g*128.-32.)*.034;
+    float tone=kind!=45?texel.r:fractured(texel.r,texel.b,int(cellId)>>9);
+    float depth=kind==62?(texel.g*128.-32.)*.019:
+      white?(texel.g*192.-16.)*.011:(texel.g*128.-32.)*.034;
     vec3 surface=pos+normalize(eye-pos)*depth;
     vec4 projected=vp*vec4(surface,1.);
     gl_FragDepth=.5+.5*projected.z/projected.w-.00006;

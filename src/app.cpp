@@ -53,8 +53,10 @@ constexpr WhiteOption whiteOptions[][3]={
   {WhiteDeal::OpenSeason,"OPEN SEASON","MELEE, CARDS, YO-YO, RIVET RECHARGE +50%","GUARD DISABLED"},
   {WhiteDeal::RedLedger,"RED LEDGER","+1 HP PER 12 CAPTURES","REPAIR PACKS STOP DROPPING"}}
 };
-static constexpr float tauntLength=.97f;
-static std::array<float,2> tauntTime{};
+static constexpr float tauntLength=.97f,tauntHold=.42f;
+static constexpr float danceBeat=60.f/110.f,danceTauntLength=8.f*danceBeat;
+static std::array<float,2> tauntTime{},danceTime{};
+static float tauntKeyAge=-1.f,tauntPointerAge=-1.f;
 #ifndef __EMSCRIPTEN__
 static void nativeCloudChanged();
 #endif
@@ -317,7 +319,7 @@ static void finishVolumeDrag(){
  if(volumeChanged){savePrefs(false);volumeChanged=false;}
 }
 
-static void clearInput(){finishVolumeDrag();lastBombTap=-10;bombDashTap=partnerBombDashTap={};touchDashWait=touchTauntWait=0;multiTouchTap=false;renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};padTravel={};stick={};mouseAim={};dragging=false;roomLocalTouch={};roomLocalDirections={};}
+static void clearInput(){tauntKeyAge=tauntPointerAge=-1;finishVolumeDrag();lastBombTap=-10;bombDashTap=partnerBombDashTap={};touchDashWait=touchTauntWait=0;multiTouchTap=false;renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};padTravel={};stick={};mouseAim={};dragging=false;roomLocalTouch={};roomLocalDirections={};}
 static void refreshSoundtrack(bool focusedWindow=true){
  if(brassPartyAge>=0){
   setSoundtrack(brassPartyTrack,focusedWindow&&sound&&soundtrack>0);
@@ -377,7 +379,7 @@ static void show(Screen next,int focus=0){
  balance::transition(next);
  if(next==Screen::Over||next==Screen::Victory)prepareUnlockReview();
  if(next==Screen::Promotion){coopDraftSeat=0;onlineRoyalPicked=0;}
- tauntTime={};worldUploadNeeded=true;screen=next;selectBanish=false;screenAge=0;shopPulse=redrawPulse=0;focused=focus;
+ tauntTime=danceTime={};worldUploadNeeded=true;screen=next;selectBanish=false;screenAge=0;shopPulse=redrawPulse=0;focused=focus;
  settingsList=-1;previewSoundtrack=false;buttons.clear();clearInput();accumulator=0;
  if(next==Screen::Play){
   const auto* objective=overdueObjective();
@@ -661,9 +663,16 @@ static void chooseOnlineRoyal(int seat,int id){
   else{castleReadyPulse=0;rig.reset();flashAge=10;runIris=false;show(Screen::Play);}
  });
 }
-static bool startTaunt(int seat,bool alive){
+static bool startTaunt(int seat,bool alive,bool dance){
  auto& remaining=tauntTime[seat];
- if(!alive||remaining>0)return false;
+ if(!alive||danceTime[seat]>0)return false;
+ if(dance){
+  remaining=0;danceTime[seat]=danceTauntLength;
+  worldUploadNeeded=renderRequested=true;
+  if(sound&&!clips[DanceTauntCue].empty())playClip(DanceTauntCue,.78f);
+  return true;
+ }
+ if(remaining>0)return false;
  remaining=tauntLength;
  worldUploadNeeded=renderRequested=true;
  if(sound){
@@ -672,7 +681,7 @@ static bool startTaunt(int seat,bool alive){
  }
  return true;
 }
-static void invoke(int id){
+static void invoke(int id,bool dance=false){
  if(roomDraftPending()&&id==79){roomDraftDeferred=false;renderRequested=true;return;}
  if(roomDraftControl){
   if(id==78){roomDraftDeferred=true;selectBanish=false;renderRequested=true;return;}
@@ -702,7 +711,7 @@ static void invoke(int id){
   }
   if(onlineSeat==1&&screen==Screen::Play&&id==tauntAction){
    audioWake();
-   if(startTaunt(1,guestRook.hp>0))sendRoomInput(2,id,0);
+   if(startTaunt(1,guestRook.hp>0,dance))sendRoomInput(2,id,dance);
    return;
   }
   if(networkCoop&&screen==Screen::Play&&id==75){sendRoomInput(2,id,0);return;}
@@ -721,7 +730,7 @@ static void invoke(int id){
    bool second=(id>=14&&id<18)||id>=100+boardWidth*boardHeight;
    if(second!=(onlineSeat==1))return;
   }
-  if(onlineSeat==0||screen==Screen::CheckerBattle)sendRoomInput(2,id,0);
+  if(onlineSeat==0||screen==Screen::CheckerBattle)sendRoomInput(2,id,id==tauntAction&&dance);
   return;
  }
  audioWake();
@@ -1084,7 +1093,7 @@ static void invoke(int id){
    whitePage=0;show(Screen::WhiteOffer);
    if(sound)playClip(WhiteFreezeCue,.98f);
   }
-  else if(id==tauntAction)startTaunt(guestFighterActive?1:0,g.hp>0);
+  else if(id==tauntAction)startTaunt(guestFighterActive?1:0,g.hp>0,dance);
   else if(id==75){
    vec2 aim=guestFighterActive?partnerMove:playMovement();
    if(throwBomb(aim)&&sound)playClip(CardCut,.47f);
@@ -1134,6 +1143,33 @@ static void tickTouchActions(float dt){
  if(onlineMatch())invoke(1);
  else castle(touchDashAim);
 }
+static void tauntKeyInput(bool down,bool repeat){
+ if(repeat)return;
+ if(down){audioWake();tauntKeyAge=0;return;}
+ const bool tapped=tauntKeyAge>=0;
+ tauntKeyAge=-1;
+ if(tapped)invoke(tauntAction);
+}
+
+static void advanceTaunt(float elapsed){
+ if(screen!=Screen::Play||debugConsoleOpen||roomSettingsOpen()||roomDraftVisible()||irisDuration>0||brassPartyAge>=0){
+  tauntKeyAge=tauntPointerAge=-1;
+  return;
+ }
+ const float dt=std::clamp(elapsed,0.f,.1f);
+ for(auto& remaining:danceTime){
+  if(remaining<=0)continue;
+  remaining=std::max(0.f,remaining-dt);
+  worldUploadNeeded=true;
+ }
+ if(pointerPress!=tauntAction||hovered!=tauntAction)tauntPointerAge=-1;
+ for(float* press:{&tauntKeyAge,&tauntPointerAge}){
+  if(*press<0)continue;
+  *press+=dt;
+  if(*press>=tauntHold){*press=-1;invoke(tauntAction,true);}
+ }
+}
+
 static vec2 playMovement(){
  return stick+(networkCoop?vec2(0):padTravel[0])+vec2(float(keys[1])-keys[0],float(keys[3])-keys[2]);
 }
@@ -1192,7 +1228,7 @@ static void inputKey(int k,bool down,bool repeat){
   }
   if(k==5&&down&&!repeat)pauseRun();
   if(k==18&&down&&!repeat){if(!networkCoop)bombDashTap={};invoke(75);}
-  if(k==tauntKey&&down&&!repeat)invoke(tauntAction);
+  if(k==tauntKey)tauntKeyInput(down,repeat);
   if(k==12&&down&&!repeat&&g.hp>0)invoke(nearWhite()?whiteAction:nearTrial()?2:nearDiscovery()>=0?4:3);
   return;
  }
@@ -1388,10 +1424,12 @@ static void pointer(int phase,float nx,float ny,bool finger){
  if(phase!=1||target!=hovered)renderRequested=true;
  if(phase==0){
   audioWake();keyPress=-1;pointerPress=hovered=target;
+  if(screen==Screen::Play&&target==tauntAction)tauntPointerAge=0;
   if(target>=0){if(target!=settingsDismiss)focused=target;anchor=p;return;}
   if((screen==Screen::Play&&(finger||!mouseLook))||(screen==Screen::Duel&&finger)){dragging=true;anchor=p;stick={};}
  }else if(phase==1){
   hovered=target;
+  if(target!=tauntAction)tauntPointerAge=-1;
   if(dragging){vec2 d=(p-anchor)/22.f;float len=glm::length(d);stick=len>1?d/len:d;}
  }else{
   int id=pointerPress;pointerPress=-1;hovered=finger||phase!=2?-1:target;
@@ -1401,7 +1439,11 @@ static void pointer(int phase,float nx,float ny,bool finger){
    else{lastBombTap=screenAge;lastBombTapAt=p;}
   }
   dragging=false;stick={};
-  if(phase==2&&screen==Screen::Play&&id==1){
+  if(id==tauntAction){
+   const bool tapped=tauntPointerAge>=0;
+   tauntPointerAge=-1;
+   if(phase==2&&target==id&&tapped)invoke(id);
+  }else if(phase==2&&screen==Screen::Play&&id==1){
    vec2 aim=p-anchor;
    if(!onlineMatch()&&glm::length(aim)>5.f)castle(aim);else if(target==id)invoke(id);
   }else if(phase==2&&id>=0&&id==target)invoke(id);
@@ -1770,6 +1812,7 @@ static void tickFrame(float elapsed){
 #include "reinforcement_art.hpp"
 #include "kwietek_art.hpp"
 #include "white_art.hpp"
+#include "dance_art.hpp"
 static void createMap(){
  mapMesh.clear();
  const int theme=floorThemeIndex(court.floor);
@@ -1917,7 +1960,7 @@ static ThemeWorldBuffer themeWorld;
 
 static void initGame(){
  themeWorld={};
- kwietekTexture=whiteTexture=0;
+ kwietekTexture=whiteTexture=danceTexture=0;
  if(clips[0].empty())decodeRecordings();
  drawnGeneration=0;displayedTheme=-1;activeAccent=activeDither=activeAccessibility=activeDark=-1;
  prog=glCreateProgram();
@@ -1982,6 +2025,7 @@ static void initGame(){
  glUseProgram(prog);glUniform1i(glGetUniformLocation(prog,"spritesOverhead"),4);
  glUniform1i(glGetUniformLocation(prog,"kwietekAtlas"),5);
  glUniform1i(glGetUniformLocation(prog,"whiteAtlas"),6);
+ glUniform1i(glGetUniformLocation(prog,"danceAtlas"),7);
  GLuint overheadTexture;
  glGenTextures(1,&overheadTexture);glActiveTexture(GL_TEXTURE4);glBindTexture(GL_TEXTURE_2D,overheadTexture);
  auto overhead=generateChessAtlas(fractures,true);
@@ -2215,10 +2259,15 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
  const vec2 travel=predicted?roomLocalVelocity:walkVelocity;
  const float lean=!accessibilityMode?std::clamp(travel.x*.029f,-.12f,.12f):0.f;
  const float squash=accessibilityMode?0.f:.11f*castleTime/castleDuration+.045f*load;
- const float tilt=g.hp>0?drawTaunt(m,rider,eye,tauntTime[second])+lean:0;
- piece(actorSprites,rider,eye,heading,rookActor(rookLook),PieceSize::Rook,g.hp<=0?1.12f:-.12f*load+tilt,
-       !accessibilityMode&&court.hurt>.48f?21:rookMaterial(rookLook),fractureStage(g.hp,float(court.maxHP())),squash);
- if(local){rookOutline.assign(actorSprites.end()-6,actorSprites.end());for(auto &v:rookOutline)v.kind=20;}
+ if(g.hp>0&&danceTime[second]>0){
+  danceBillboard(actorSprites,rider,eye,heading,danceTime[second]);
+  if(local)rookOutline.clear();
+ }else{
+  const float tilt=g.hp>0?drawTaunt(m,rider,eye,tauntTime[second])+lean:0;
+  piece(actorSprites,rider,eye,heading,rookActor(rookLook),PieceSize::Rook,g.hp<=0?1.12f:-.12f*load+tilt,
+        !accessibilityMode&&court.hurt>.48f?21:rookMaterial(rookLook),fractureStage(g.hp,float(court.maxHP())),squash);
+  if(local){rookOutline.assign(actorSprites.end()-6,actorSprites.end());for(auto &v:rookOutline)v.kind=20;}
+ }
  if(kikoActive()){
   vec3 companion(dog.position.x,.012f,dog.position.y);
   if(view.containsSphere(companion,.95f)){
@@ -3899,6 +3948,7 @@ static bool runFrame(float elapsed){
  if(!onlineMatch())tickFrame(elapsed);
  else if(onlineSeat==1)animateRoomGuest(elapsed);
  if(onlineMatch())updateRoomView(elapsed);
+ advanceTaunt(elapsed);
  const bool live=brassPartyAge>=0||screen==Screen::Play||screen==Screen::Intro||screen==Screen::Selfie||screen==Screen::Skins||(screen==Screen::Index&&indexTab==3)||competitive(screen)||(screen==Screen::Counter&&!accessibilityMode)||awardRead<awardWrite
   ||(screen==Screen::Puzzle&&(checkerThrow.active||arbiter.turn!=ArbiterTurn::White||arbiter.markAge>0||arbiter.hintNotice>0||arbiter.moveAge<.21f||arbiter.boardAge<.42f))
   ||(onTitle&&(oldView!=coverView()||oldScan!=coverScan()));
