@@ -8,7 +8,8 @@ static void captureFragments(Mesh& sprites,const Unit& unit,int slot,vec3 base,v
  if(unit.hp>0||unit.dead<=0||age>=(steady?.20f:captureFragmentTime))return;
  const float t=age/captureFragmentTime;
  const size_t first=sprites.size();
- piece(sprites,base,eye,unit.heading,int(unit.kind),unit.kind?PieceSize::Opponent:PieceSize::Pawn,0,14,3);
+ drawEnemyPiece(sprites,unit,base,eye,0,3);
+ if(sprites.size()<first+6)return;
  const auto bottom=sprites[first],right=sprites[first+1],top=sprites[first+5];
  sprites.erase(sprites.begin()+first,sprites.end());
  const vec3 across=right.p-bottom.p,rise=top.p-bottom.p;

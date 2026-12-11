@@ -3,7 +3,10 @@
 static Mesh discoveryModel(bool field,bool opened){
  Mesh m;
  mat4 frame(1.f);
- auto plate=[&](vec3 at,vec3 size,int surface){b(m,frame,at,size,landmarkTone(surface),landmarkMaterial(surface));};
+ auto plate=[&](vec3 at,vec3 size,int surface){
+  const float tone=surface==5?.81f:landmarkTone(surface);
+  b(m,frame,at,size,tone,landmarkMaterial(surface));
+ };
  // The camera's enamel housing, exposed brackets and black recessed fittings
  // repeat here at a smaller scale. The top silhouette identifies the contents.
  for(float side:{-.39f,.39f}){

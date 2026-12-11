@@ -1,6 +1,8 @@
 #include "renderer.hpp"
 #include "simulation.hpp"
 #include "save.hpp"
+static constexpr bool accessibilityMode=false;
+#include "variation_art.hpp"
 #include "capture_art.hpp"
 #include <cassert>
 

@@ -106,8 +106,19 @@ static void drawBombAttack(Mesh& mesh,Mesh& smoke,vec3 eye,const ViewVolume& vie
  if(!view.containsSphere(center,bombReach()+2.f))return;
  if(bomb.age<bombFuse){
   const float t=bomb.age/bombFuse;
-  const vec2 at=glm::mix(bomb.origin,bomb.target,t);
-  drawBombBody(mesh,{at.x,.19f+.49f*(1-t)+1.4f*std::sin(Pi*t),at.y},equippedWeapon(BombSlot));
+  const auto flight=[&](float at){
+   const vec2 p=glm::mix(bomb.origin,bomb.target,at*(1.35f-.35f*at));
+   return vec3(p.x,.20f+.60f*(1-at)+1.40f*sinf(Pi*at),p.y);
+  };
+  const vec3 body=flight(t);
+  drawBombBody(mesh,body,equippedWeapon(BombSlot));
+  if(!accessibilityMode&&t>.08f){
+   const vec3 tail=flight(std::max(0.f,t-.14f));
+   const vec3 middle=flight(std::max(0.f,t-.065f));
+   const vec3 side=glm::normalize(spriteRight+vec3(.001f,0,0));
+   tri(mesh,body+side*.07f,body-side*.07f,middle,1,6);
+   tri(mesh,middle+side*.043f,middle-side*.043f,tail,.35f,10);
+  }
   // Four timing marks contract towards the landing point; the outer ring
   // stays put so the blast radius remains readable throughout the fuse.
   const float approach=accessibilityMode?.72f:1.f-t;

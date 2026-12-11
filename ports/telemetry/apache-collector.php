@@ -53,6 +53,7 @@ function balanceDecode(string $raw): array {
         $expected[]='player';
         balanceRequire(is_string($batch['player']) && preg_match('/\A[0-9a-f]{32}\z/',$batch['player']) === 1);
     }
+    if (array_key_exists('enemy_combat',$batch)) $expected[]='enemy_combat';
     balanceRequire(count($batch) === count($expected) && !array_diff($expected,array_keys($batch)));
     $scope = array_key_exists('scope',$batch) ? $batch['scope'] : 'party';
     balanceRequire(in_array($scope,['party','guest_choices'],true));
@@ -66,6 +67,18 @@ function balanceDecode(string $raw): array {
         foreach ($batch[$name] as $value) balanceInt($value,0,$scope==='guest_choices'?0:4294967295);
     }
     if ($scope === 'guest_choices') balanceRequire($batch['players'] === 2);
+    if (array_key_exists('enemy_combat',$batch)) {
+        balanceRequire($scope === 'party');
+        $combat=$batch['enemy_combat'];
+        balanceList($combat,16,16);
+        foreach ($combat as $row) {
+            balanceList($row,3,3);
+            foreach ($row as $value) balanceInt($value,0,4294967295);
+        }
+        balanceRequire(array_sum(array_column($combat,2)) === array_sum($batch['kills']));
+        balanceRequire(array_sum(array_column($combat,0)) <= array_sum($batch['damage']));
+        balanceRequire(array_sum(array_column($combat,1)) <= array_sum($batch['received']));
+    }
     foreach ($batch['boss_damage'] as $index=>$value) balanceRequire($value <= $batch['damage'][$index]);
     balanceRequire(array_sum($batch['kills']) === array_sum($batch['enemies']) && $batch['health'][0] <= $batch['health'][1]);
     balanceList($batch['levels'],0,64);

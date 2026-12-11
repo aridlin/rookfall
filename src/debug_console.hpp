@@ -339,7 +339,7 @@ static void runDebugCommand(){
   sandboxInvincible=!sandboxInvincible;
   debugStatus=sandboxInvincible?"INVULNERABILITY ON":"INVULNERABILITY OFF";
  }else if(command=="marks"){
-  earnMarks(100);debugStatus="ADDED 100 MARKS";
+  earnMarks(100);debugStatus="ADDED 100 ZŁ";
  }else if(command=="spawn"){
   queueEnemyWave(3);debugStatus="REINFORCEMENTS QUEUED";
  }else if(command=="clear"){
@@ -361,7 +361,7 @@ static void runDebugCommand(){
   court.seals=court.quota();summonKing();debugStatus="BOSS SUMMONED";
  }else{
   advanceFloor();rig.reset();refreshSoundtrack();debugStatus="FLOOR ADVANCED";
-  if(g.mode==counterMode){counterSelection=counterShelf=0;show(Screen::Counter);}
+  if(g.mode==counterMode){show(Screen::Counter);}
  }
  renderRequested=worldUploadNeeded=true;
 }

@@ -52,7 +52,7 @@ def upgrade(value):
 
 
 def validate(batch, *, synthetic=False):
-    require(type(batch) is dict and KEYS <= batch.keys() <= KEYS | {"scope", "player"})
+    require(type(batch) is dict and KEYS <= batch.keys() <= KEYS | {"scope", "player", "enemy_combat"})
     if "player" in batch:
         require(isinstance(batch["player"], str) and re.fullmatch(r"[0-9a-f]{32}", batch["player"]))
     scope = batch.get("scope", "party")
@@ -87,6 +87,17 @@ def validate(batch, *, synthetic=False):
         require(batch["players"] == 2)
         require(not any(batch[k] for k in COUNT_FIELDS))
         require(not any(any(batch[k]) for k in VECTOR_LENGTHS))
+    if "enemy_combat" in batch:
+        require(scope == "party")
+        combat = batch["enemy_combat"]
+        array(combat, 16, 16)
+        for row in combat:
+            array(row, 3, 3)
+            for value in row:
+                number(value, 0, UINT32)
+        require(sum(row[2] for row in combat) == sum(batch["kills"]))
+        require(sum(row[0] for row in combat) <= sum(batch["damage"]))
+        require(sum(row[1] for row in combat) <= sum(batch["received"]))
     # These are relationships between counters at the same authority, including co-op.
     require(all(boss <= total for boss, total in zip(batch["boss_damage"], batch["damage"])))
     require(sum(batch["kills"]) == sum(batch["enemies"]))

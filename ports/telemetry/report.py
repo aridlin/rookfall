@@ -12,6 +12,12 @@ import sqlite3
 WEAPONS = ("Hammer", "Chair", "Cards", "Yo-Yo", "Rivet", "Arc", "Bomb", "Other")
 TERMINAL = ("victory", "defeat", "leave")
 
+ENEMY_VARIANTS = (
+    "Pawn", "Bishop", "Sentry", "Hopper", "Pin Bishop", "Elite Bishop", "Elite Sentry",
+    "Iron King", "Glass Regent", "Arbiter", "Gatekeeper", "Hollow Knight", "Kwietek",
+    "Sweeper", "Mortar", "Bellman",
+)
+
 
 def loadouts(mask):
     return " + ".join(WEAPONS[i] for i in range(7) if mask & (1 << i)) or "none"
@@ -135,6 +141,8 @@ class Cohort:
         self.boss_damage = Counter()
         self.kills = Counter()
         self.enemies = Counter()
+        self.enemy_combat = defaultdict(Counter)
+        self.enemy_combat_batches = 0
         self.received = Counter()
         self.views = Counter()
         self.frequency = Counter()
@@ -177,6 +185,11 @@ class Cohort:
             self.combat.update({k: row[k] for k in ("castles", "checks", "healed")})
             for k, counter in (("damage", self.dealt), ("boss_damage", self.boss_damage), ("kills", self.kills)):
                 counter.update(dict(zip(WEAPONS, row[k])))
+            if "enemy_combat" in row:
+                self.enemy_combat_batches += 1
+                for name, (lost, dealt, defeats) in zip(ENEMY_VARIANTS, row["enemy_combat"]):
+                    if lost or dealt or defeats:
+                        self.enemy_combat[name].update(hp_lost=lost, hp_dealt=dealt, defeats=defeats)
             self.enemies.update(dict(enumerate(row["enemies"])))
             self.received.update(dict(enumerate(row["received"])))
         for floor_number, batches in floors.items():
@@ -243,7 +256,9 @@ class Cohort:
                                  "first_major": percentiles(self.first_major_s), "decision": percentiles(self.decision_s)},
             "time_ms": self.times, "menu_fraction_foreground": proportion(self.times["menu_ms"], plays),
             "combat": {**self.combat, "enemies_defeated_by_kind": self.enemies,
-                       "damage_received_by_source": self.received},
+                       "damage_received_by_source": self.received,
+                       "enemy_variant_batches": self.enemy_combat_batches,
+                       "by_enemy_variant": self.enemy_combat},
             "weapons": {w: {"damage": self.dealt[w], "boss_damage": self.boss_damage[w],
                             "other_damage": self.dealt[w]-self.boss_damage[w], "kills": self.kills[w],
                             "damage_share": proportion(self.dealt[w], total_damage),

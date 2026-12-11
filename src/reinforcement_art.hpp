@@ -30,8 +30,7 @@ static void drawEnemyDoors(Mesh& mesh,Mesh& sprites,const ViewVolume& view,vec3 
    const float stride=sinf(door.entry*2*Pi);
    const float tilt=accessibilityMode?0.f:.07f*stride*(1-door.entry);
    const float rise=accessibilityMode?0.f:.09f*std::abs(stride)*(1-door.entry);
-   piece(sprites,{position.x,rise,position.y},eye,unit.heading,int(unit.kind),
-         unit.kind?PieceSize::Opponent:PieceSize::Pawn,tilt);
+   drawEnemyPiece(sprites,unit,{position.x,rise,position.y},eye,tilt);
   }
   const float lift=1.94f*smooth(0.f,1.f,door.opening);
   const float visible=1.90f-lift;

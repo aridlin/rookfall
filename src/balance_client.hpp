@@ -111,7 +111,7 @@ static void submit(const char* outcome){
  account();
  std::string out;
  out.reserve(1024+160*floor.hands.size()+28*floor.levels.size());
- out="{\"schema\":1,\"rules\":3,\"synthetic\":0";
+ out="{\"schema\":1,\"rules\":4,\"synthetic\":0";
  auto key=[&](const char* name){out+=",\"";out+=name;out+="\":";};
  auto text=[&](const char* name,const std::string& value){key(name);out+='"';out+=value;out+='"';};
  auto integer=[&](const char* name,auto value){key(name);number(out,value);};
@@ -127,6 +127,11 @@ static void submit(const char* outcome){
  series("health",guestOnly?std::array<int,3>{}:std::array<int,3>{std::min(floor.minHp,int(g.hp)),int(g.hp),court.maxHP()});
  series("pressure",floor.pressure);series("damage",floor.damage);series("boss_damage",floor.bossDamage);
  series("kills",floor.kills);series("enemies",floor.enemies);series("received",floor.received);
+ if(!guestOnly){
+  key("enemy_combat");out+='[';
+  for(size_t i=0;i<floor.enemyCombat.size();++i){if(i)out+=',';array(out,floor.enemyCombat[i]);}
+  out+=']';
+ }
  key("levels");out+='[';
  for(size_t i=0;i<floor.levels.size();++i){if(i)out+=',';array(out,floor.levels[i]);}
  out+=']';key("drafts");out+='[';

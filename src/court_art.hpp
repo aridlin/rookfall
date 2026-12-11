@@ -57,7 +57,55 @@ static Mesh makeHollowKnight(){
  box(m,{0,1.02f,.63f},{.43f,.15f,.23f},.74f,8);
  return m;
 }
+static void variantTell(Mesh& m,const Unit& enemy,vec3 base,bool clipToWalls=false){
+ if(enemy.wind<=0&&enemy.burst<=0)return;
+ const auto& attack=variantAttack(int(enemy.kind));
+ const bool live=enemy.burst>0;
+ base.y=.038f;
+ if(enemy.kind==SweeperKind){
+  const float angle=atan2f(enemy.az,enemy.ax);
+  const auto point=[&](float at,float radius){
+   const vec3 direction(cosf(at),0,sinf(at));
+   if(clipToWalls){
+    const auto edge=base+radius*direction;
+    if(!dungeon.clear(base.x,base.z,edge.x,edge.z,.06f)){
+     float low=0,high=radius;
+     for(int step=0;step<5;++step){
+      const float middle=(low+high)*.5f;
+      const auto probe=base+middle*direction;
+      if(dungeon.clear(base.x,base.z,probe.x,probe.z,.06f))low=middle;
+      else high=middle;
+     }
+     radius=low;
+    }
+   }
+   return base+radius*direction;
+  };
+  constexpr int wedges=12;
+  for(int i=0;i<wedges;++i){
+   const float a=angle-sweeperHalfArc+2*sweeperHalfArc*i/wedges;
+   const float b=angle-sweeperHalfArc+2*sweeperHalfArc*(i+1)/wedges;
+   const vec3 left=point(a,sweeperReach),right=point(b,sweeperReach);
+   tri(m,base,left,right,live?.45f:.15f,10);
+   quad(m,glm::mix(left,base,.024f),glm::mix(right,base,.024f),right,left,1,6);
+  }
+  return;
+ }
+ const bool mortar=enemy.kind==MortarKind;
+ const float radius=mortar?mortarRadius:bellRadius;
+ if(mortar)base={enemy.ax,.039f,enemy.az};
+ const float charge=live?1.f:1.f-enemy.wind/attack.wind;
+ ring(m,base,radius,.06f,0,2*Pi,1,6);
+ ring(m,base+vec3(0,.01f,0),mortar?radius*(1.f-.62f*charge):radius*(.21f+.72f*charge),
+      live?.10f:.045f,0,2*Pi,1,mortar?7:6);
+ if(mortar)for(float sign:{-1.f,1.f}){
+  vec3 at=base+vec3(sign*.32f,.013f,0);
+  quad(m,at+vec3(-.14f,0,-.045f),at+vec3(.14f,0,-.045f),
+         at+vec3(.14f,0,.045f),at+vec3(-.14f,0,.045f),1,6);
+ }
+}
 static void enemyTell(Mesh& m,const Unit& enemy,vec3 base){
+ if(variantKind(enemy.kind)){variantTell(m,enemy,base,true);return;}
  if(elite(enemy)&&enemy.hp>0){
   vec3 center=base+vec3(0,.026f,0);
   for(float sign:{-1.f,1.f}){
@@ -65,24 +113,25 @@ static void enemyTell(Mesh& m,const Unit& enemy,vec3 base){
           center+vec3(.27f*sign,0,0),center+vec3(.39f*sign,0,-.24f),1,6);
   }
  }
- if(enemy.kind==2&&enemy.hp>0){
-  // Two runners and a painted ram distinguish the sentry from the player's rook.
-  mat4 pose=glm::rotate(glm::translate(mat4(1),base+vec3(0,enemy.y,0)),enemy.heading,vec3(0,1,0));
-  for(float side:{-.27f,.27f})b(m,pose,{side,.09f,0},{.11f,.15f,.89f},.12f,8);
-  b(m,pose,{0,.2f,.43f},{.75f,.24f,.11f},.12f,8);
-  b(m,pose,{0,.22f,.49f},{.44f,.09f,.025f},1,6);
- }
  if(enemy.kind==1&&enemy.phase<0&&(enemy.wind>0||enemy.burst>0)){
   vec3 direction{enemy.ax,0,enemy.az},cross{-enemy.az,0,enemy.ax};
   bool live=enemy.burst>0;
-  float width=live?pinWidth(enemy)*.53f:elite(enemy)?.059f:.025f;
+  const float width=pinWidth(enemy);
   base.y+=.04f;
-  // Stop the sight at the same walls that block the shot.
-  float range=pinRange(enemy);
+  // The dashed outer rails mark the actual hit width. The center lights only
+  // when the shot releases, so the warning never reads as an ongoing hit.
+  const float range=pinRange(enemy);
   for(float at=0;at<range;at+=.35f){
-   vec3 a=base+direction*at,b=base+direction*std::min(range,at+(live?.35f:.23f));
+   const vec3 a=base+direction*at;
+   const vec3 b=base+direction*std::min(range,at+(live?.35f:.23f));
    if(!dungeon.fits(b.x,b.z,.09f))break;
-   quad(m,a-cross*width,a+cross*width,b+cross*width,b-cross*width,1,6);
+   if(live)quad(m,a-cross*width,a+cross*width,b+cross*width,b-cross*width,.30f,10);
+   for(float sign:{-1.f,1.f}){
+    const vec3 edge=cross*(sign*width);
+    constexpr float rail=.023f;
+    quad(m,a+edge-cross*rail,a+edge+cross*rail,b+edge+cross*rail,b+edge-cross*rail,1,6);
+   }
+   if(live)quad(m,a-cross*.036f,a+cross*.036f,b+cross*.036f,b-cross*.036f,1,6);
   }
   return;
  }

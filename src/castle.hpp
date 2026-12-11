@@ -36,7 +36,10 @@ static void walkRook(float& x,float& z,vec2& velocity,vec2 input,int boots,float
  if(distance.y!=0&&z==before.y)velocity.y=0;
 }
 static void resetCastle(){walkVelocity={};castleTime=castleCooldown=0;castleCanCheck=false;castleChecks=0;travelDirection={0,-1};}
-static float castlePeriod(){return castleRecharge*(1.f-.15f*ranks[QuickCastle])*(ranks[Overclock]?1.30f:1.f);}
+static float castlePeriod(){
+ const float bearing=hasRelic(CounterBearing)&&!ridingScooter()?1.15f:1.f;
+ return castleRecharge*(1.f-.15f*ranks[QuickCastle])*(ranks[Overclock]?1.30f:1.f)/bearing;
+}
 static bool launchCastle(vec2 direction){
  if(ridingScooter()||g.mode!=1||g.hp<=0||castleCooldown>0||whiteCastlePending||g.freeze>0)return false;
  float length=glm::length(direction);

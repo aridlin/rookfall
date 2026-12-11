@@ -168,50 +168,191 @@ static Mesh counterModel(int item){
  return m;
 }
 
-static constexpr float counterTabGap=2.f;
-static void drawCounterStage(float x,float y,float width,float height){
- constexpr float slotPitch=1.68f;
+struct CounterRoomCamera {
+ vec3 eye,right,up,toward;
+ mat4 vp;
+};
+static constexpr vec3 counterClerk(-.85f,.66f,-1.47f);
+static CounterRoomCamera counterRoomView(float aspect){
+ const vec3 eye=counterRig.lens(),target=counterRig.aim;
+ const vec3 toward=glm::normalize(eye-target);
+ const vec3 right=glm::normalize(glm::cross(vec3(0,0,-1),toward));
+ const vec3 up=glm::cross(toward,right);
+ return {eye,right,up,toward,glm::perspective(CeilingRig::fieldOfView(aspect),aspect,.055f,70.f)*
+             glm::lookAt(eye,target,vec3(0,0,-1))};
+}
+
+static void counterTouchWalk(float nx,float ny){
+ const auto camera=counterRoomView(float(fw)/fh);
+ const auto inverse=glm::inverse(camera.vp);
+ const glm::vec4 at= inverse*glm::vec4(nx*2-1,1-ny*2,-1,1);
+ const glm::vec4 far= inverse*glm::vec4(nx*2-1,1-ny*2,1,1);
+ const vec3 origin=vec3(at)/at.w,ray=vec3(far)/far.w-origin;
+ if(std::abs(ray.y)<.001f)return;
+ const vec3 hit=origin-ray*(origin.y/ray.y);
+ vec2 target=glm::clamp(vec2(hit.x,hit.z),vec2(-4.2f,-.35f),vec2(4.2f,3.55f));
+ for(int display=0;display<counterDisplayCount;++display){
+  const vec2 at=counterDisplayPosition(display);
+  if(glm::distance(target,at)>=.56f)continue;
+  const vec2 delta=counterWalker-at;
+  const float length=glm::length(delta);
+  target=at+(length>.01f?delta/length:vec2(0,1))*.70f;
+  break;
+ }
+ counterTouchTarget=target;
+ counterTouchMoving=true;renderRequested=true;
+}
+
+static void shadeCounterSurfaces(Mesh& mesh){
+ for(size_t triangle=0;triangle+2<mesh.size();triangle+=3){
+  auto& a=mesh[triangle];
+  const auto& b=mesh[triangle+1];
+  const auto& c=mesh[triangle+2];
+  if(a.kind!=5&&a.kind!=7)continue;
+  const vec3 area=glm::cross(b.p-a.p,c.p-a.p);
+  if(glm::dot(area,area)<.021f*.021f)continue;
+  const float tone=a.kind==7?.094f+.075f*std::clamp(a.tone,0.f,1.f):
+                              .745f+.15f*std::clamp(a.tone,0.f,1.f);
+  for(size_t vertex=triangle;vertex<triangle+3;++vertex){
+   mesh[vertex].kind=8;
+   mesh[vertex].tone=tone;
+  }
+ }
+}
+
+static void drawCounterRoom(const CounterRoomCamera& camera,int selected){
+ static const Mesh room=[]{
+  Mesh m;
+  quad(m,{-4.75f,0,-3.85f},{-4.75f,0,6.6f},{4.75f,0,6.6f},{4.75f,0,-3.85f},1,12);
+  const auto wall=[&](vec2 from,vec2 to){
+   quad(m,{from.x,0,from.y},{from.x,4.2f,from.y},{to.x,4.2f,to.y},{to.x,0,to.y},
+        2.f+2.f*floorThemeIndex(4)+float(from.x!=to.x),11);
+  };
+  wall({-4.75f,-3.85f},{4.75f,-3.85f});
+  wall({4.75f,-3.85f},{4.75f,6.6f});
+  wall({4.75f,6.6f},{-4.75f,6.6f});
+  wall({-4.75f,6.6f},{-4.75f,-3.85f});
+  return m;
+ }();
+ static const Mesh furniture=[]{
+  Mesh m;
+  // Porcelain-faced cabinets with the black corner plates used on dungeon fixtures.
+  for(float rack:{-3.10f,2.42f}){
+   box(m,{rack,1.22f,-3.55f},{2.04f,2.40f,.38f},.47f,8);
+   for(float side:{-1.f,1.f})
+    box(m,{rack+side*1.03f,1.22f,-3.46f},{.075f,2.42f,.57f},0,7);
+   for(int shelf=0;shelf<3;++shelf){
+    const float y=.43f+shelf*.62f;
+    box(m,{rack,y,-3.29f},{2.10f,.12f,.58f},.77f,8);
+    box(m,{rack,y-.032f,-2.994f},{2.11f,.038f,.017f},0,7);
+    for(int parcel=0;parcel<3;++parcel){
+     const float x=rack-.65f+.62f*parcel;
+     const float h=.16f+.065f*((shelf+parcel)%3);
+     box(m,{x,y+.065f+h*.5f,-3.23f},{.35f,h,.35f},parcel%3==1?.38f:.69f,8);
+     box(m,{x,y+.08f+h*.43f,-3.05f},{.15f,.034f,.021f},1,parcel==1?6:7);
+    }
+   }
+   box(m,{rack,2.42f,-3.30f},{2.23f,.10f,.63f},0,7);
+   box(m,{rack,2.48f,-3.29f},{.51f,.026f,.62f},1,6);
+  }
+  // The counter and point of sale share the same parts as the supply cabinets.
+  box(m,{-1.07f,.42f,-.91f},{4.32f,.84f,.72f},.66f,8);
+  box(m,{-1.07f,.86f,-.91f},{4.48f,.10f,.84f},.83f,8);
+  box(m,{-1.07f,.79f,-.478f},{4.50f,.044f,.017f},0,7);
+  box(m,{-1.07f,.10f,-.518f},{4.32f,.17f,.036f},.12f,8);
+  for(float x:{-2.55f,-1.07f,.41f}){
+   box(m,{x,.43f,-.533f},{1.36f,.56f,.038f},.1f,8);
+   box(m,{x,.43f,-.508f},{1.28f,.47f,.025f},.71f,8);
+   box(m,{x,.52f,-.491f},{.30f,.045f,.021f},0,7);
+   box(m,{x+.57f,.26f,-.485f},{.044f,.043f,.022f},1,6);
+  }
+  box(m,{-.85f,.30f,-1.55f},{.70f,.60f,.53f},.63f,8);
+  box(m,{-.85f,.624f,-1.55f},{.76f,.065f,.60f},.12f,8);
+  box(m,{.65f,.954f,-.88f},{.61f,.13f,.42f},.72f,8);
+  box(m,{.65f,1.11f,-.98f},{.52f,.22f,.24f},.15f,8);
+  box(m,{.65f,1.16f,-.852f},{.40f,.066f,.024f},1,6);
+
+  box(m,{-.36f,2.21f,-3.76f},{1.34f,.93f,.10f},0,7);
+  box(m,{-.36f,2.21f,-3.700f},{1.27f,.85f,.028f},.87f,8);
+  const vec3 seal(-.36f,2.29f,-3.68f);
+  for(int blade=0;blade<4;++blade){
+   const float angle=blade*Pi*.5f;
+   const vec3 axis(cosf(angle),sinf(angle),0);
+   const vec3 side(-axis.y,axis.x,0);
+   tri(m,seal,seal+axis*.29f-side*.03f,seal+axis*.14f+side*.13f,1,6);
+  }
+  box(m,{-.36f,1.94f,-3.679f},{.52f,.042f,.025f},0,7);
+  for(float x:{-2.40f,1.07f}){
+   tube(m,{x,4.16f,-1.14f},{x,2.79f,-1.14f},.022f,.022f,8,.35f,8);
+   tube(m,{x,2.81f,-1.14f},{x,2.61f,-1.14f},.10f,.26f,10,.78f,8);
+   tube(m,{x,2.62f,-1.14f},{x,2.587f,-1.14f},.23f,.23f,10,1,6);
+  }
+  for(int display=0;display<counterDisplayCount;++display){
+   const vec2 at=counterDisplayPosition(display);
+   const auto position=[&](float x,float y,float z){return vec3(at.x+x,y,at.y+z);};
+   box(m,position(0,.055f,0),{.88f,.11f,.69f},.12f,8);
+   box(m,position(0,.225f,0),{.64f,.25f,.53f},.56f,8);
+   box(m,position(0,.388f,0),{.99f,.087f,.76f},.83f,8);
+   box(m,position(0,.363f,.389f),{.99f,.034f,.028f},.12f,8);
+   box(m,position(0,.184f,.274f),{.28f,.047f,.025f},1,6);
+   for(float x:{-.45f,.45f})
+    box(m,position(x,.433f,.32f),{.060f,.011f,.069f},0,7);
+  }
+
+  // The lift really sits in the side wall. Its frame and track stay visible in perspective.
+  box(m,{4.66f,1.40f,2.44f},{.21f,2.80f,2.20f},.1f,8);
+  for(float z:{1.95f,2.93f}){
+   box(m,{4.526f,1.38f,z},{.09f,2.48f,.88f},.75f,8);
+   box(m,{4.465f,1.63f,z},{.022f,.046f,.76f},1,6);
+  }
+  for(float z:{1.43f,3.45f})
+   box(m,{4.48f,1.43f,z},{.23f,2.80f,.11f},.86f,8);
+  box(m,{4.47f,2.84f,2.44f},{.24f,.13f,2.20f},0,7);
+  box(m,{4.02f,.012f,2.44f},{1.07f,.020f,1.56f},.9f,8);
+  for(float z:{1.73f,3.15f})box(m,{4.02f,.024f,z},{1.07f,.012f,.056f},1,6);
+  shadeCounterSurfaces(m);
+  return m;
+ }();
  static const auto models=[]{
   std::array<Mesh,std::size(counterOffers)> all;
-  for(size_t i=0;i<all.size();++i)all[i]=counterModel(int(i));
+  for(size_t item=0;item<all.size();++item){
+   all[item]=counterModel(int(item));
+   shadeCounterSurfaces(all[item]);
+  }
   return all;
  }();
- Mesh m,sprites;
- box(m,{0,-.52f,-.03f},{8.24f,.70f,2.1f},.17f,8);
- box(m,{0,-.17f,.0f},{8.32f,.26f,2.16f},1,5);
- box(m,{0,-.47f,1.03f},{8.24f,.056f,.032f},1,6);
- for(int slot=0;slot<counterStockSize;++slot){
-  float pos=(slot-(counterStockSize-1)*.5f)*slotPitch;
-  bool selected=slot==counterSelection;
-  box(m,{pos,-.026f,.02f},{1.37f,.048f,1.37f},selected?1:.09f,selected?6:8);
-  box(m,{pos,.005f,.02f},{1.26f,.017f,1.25f},.74f,8);
-  int item=counterItemAt(court.floor,court.seed,slot,counterShelf);
+ Mesh stock,sprites;
+ spriteRight=camera.right;
+ const int talkFrame=accessibilityMode?0:int(screenAge*5.5f)%4;
+ variationBillboard(sprites,counterClerk,camera.eye,1.08f,3,talkFrame,pigeonPose);
+ for(int display=0;display<counterDisplayCount;++display){
+  const vec2 at=counterDisplayPosition(display);
+  const int item=counterItemAt(court.floor,court.seed,display%counterStockSize,display/counterStockSize);
   if(ownsCounterItem(item)){
-   box(m,{pos,.047f,.02f},{.69f,.058f,.36f},.24f,8);
-   box(m,{pos,.08f,.02f},{.44f,.024f,.093f},1,6);
+   box(stock,{at.x,.438f,at.y},{.56f,.038f,.28f},1,7);
+   box(stock,{at.x,.46f,at.y},{.36f,.016f,.076f},1,6);
    continue;
   }
-  float turn=selected&&!accessibilityMode?.47f+sinf(screenAge*1.7f)*.38f:.44f;
+  const float turn=.42f+(display==selected&&!accessibilityMode?sinf(screenAge*2.f)*.21f:0);
+  const vec3 position(at.x,.431f,at.y);
   if(item==KikoItem){
-   spriteRight={1,0,0};
-   piece(sprites,{pos,.026f,.02f},{0,4.0f,7.8f},-.44f,4,PieceSize::Pawn,0);
+   piece(sprites,position,camera.eye,.3f,4,PieceSize::Pawn,0);
    continue;
   }
-  mat4 pose=glm::rotate(glm::translate(mat4(1),{pos,.025f,0}),turn,{0,1,0});
-  if(item==ScooterItem)pose=glm::rotate(glm::scale(pose,vec3(.67f)),.64f,{0,1,0});
+  auto pose=glm::rotate(glm::translate(mat4(1),position),turn,{0,1,0});
+  if(item==ScooterItem)pose=glm::rotate(glm::scale(pose,vec3(.62f)),.64f,{0,1,0});
   for(auto vertex:models[item]){
-   vertex.p=worldAt(pose,vertex.p);m.push_back(vertex);
+   vertex.p=worldAt(pose,vertex.p);stock.push_back(vertex);
   }
  }
- float aspect=width/height;
- float halfWidth=.5f*slotPitch*counterStockSize*width/(width+counterTabGap),halfHeight=halfWidth/aspect;
- mat4 vp=glm::ortho(-halfWidth,halfWidth,-halfHeight,halfHeight,.1f,30.f)*
-         glm::lookAt(vec3(0,4.0f,7.8f),vec3(0,.05f,0),vec3(0,1,0));
- glViewport(int(x*fw/uw),int((uh-y-height)*fh/uh),int(width*fw/uw),int(height*fh/uh));
- glEnable(GL_DEPTH_TEST);useFlatInk(vp);drawMesh(1,m);
- if(!sprites.empty()){
-  glUseProgram(prog);glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3f(uEye,0,4.0f,7.8f);
-  drawMesh(4,sprites);
- }
- glDisable(GL_DEPTH_TEST);glViewport(0,0,fw,fh);
+ const float step=accessibilityMode?0.f:.035f*std::abs(sinf(screenAge*17.f))*std::min(1.f,glm::length(counterWalkVelocity));
+ piece(sprites,{counterWalker.x,step,counterWalker.y},camera.eye,counterWalkerHeading,
+       rookActor(equippedRook()),PieceSize::Rook,0,rookMaterial(equippedRook()));
+ glEnable(GL_DEPTH_TEST);
+ glUseProgram(dungeonProgram);glUniformMatrix4fv(dungeonVP,1,GL_FALSE,glm::value_ptr(camera.vp));
+ drawMesh(1,room);
+ useFlatInk(camera.vp);drawMesh(1,furniture);drawMesh(1,stock);
+ glUseProgram(prog);glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(camera.vp));
+ glUniform3fv(uEye,1,glm::value_ptr(camera.eye));drawMesh(4,sprites);
+ glDisable(GL_DEPTH_TEST);
 }

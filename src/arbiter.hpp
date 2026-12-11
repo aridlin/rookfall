@@ -130,7 +130,7 @@ static void advanceCheckerThrow(float dt){
  if(before<checkerThrowDuration&&checkerThrow.flight>=checkerThrowDuration){
   if(sound)playClip(checkerThrow.hit?BoardMate:RookDamageCue,.76f);
   if(!checkerThrow.hit){
-   g.hp=std::max(0.f,g.hp-1.f);++court.hits;court.lastLoss=1;balance::received(4,1);
+   g.hp=std::max(0.f,g.hp-1.f);++court.hits;court.lastLoss=1;balance::received(4,1,balance::ArbiterEnemy);
    if(g.hp>0)checkpoint(true);
   }
  }

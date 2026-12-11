@@ -103,9 +103,19 @@ static AtlasMesh pieceMesh(int type){
         atlas.triangles.insert(atlas.triangles.end(),{a,uint16_t(a+1),uint16_t(b+1),a,uint16_t(b+1),b});
     }
     atlas.latheEnd=atlas.triangles.size();
-    if(type==2)for(int j=0;j<6;j++){
-        mat4 rot=glm::rotate(mat4(1),j*Pi/3,{0,1,0});
-        box(m,{0,68.5,14},{9,7,6},1,0,rot);
+    if(type==2){
+        for(int j=0;j<6;j++){
+            mat4 rot=glm::rotate(mat4(1),j*Pi/3,{0,1,0});
+            box(m,{0,68.5,14},{9,7,6},1,0,rot);
+        }
+        // The sentry's steel runners and ram are baked into the same depth
+        // billboard as its body so the base moves and fades with the piece.
+        for(float side:{-14.2f,14.2f})box(m,{side,4.7f,0},{5.8f,7.9f,46.8f},1,7);
+        box(m,{0,10.5f,22.6f},{39.5f,12.6f,5.8f},1,7);
+        box(m,{0,11.6f,26.f},{23.2f,4.7f,1.3f},1,6);
+        atlas.inks.resize(atlas.triangles.size()/3);
+        for(size_t i=0;i<m.size();i+=3)
+            atlas.inks.push_back(m[i].kind==6?254:m[i].kind==7?38:0);
     }
     if(type==3){
         // Extrude the neck, muzzle and ears in profile. A triangle fan from
@@ -213,7 +223,7 @@ static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned c
               // Center the marking on the rump so it stays attached as the view changes.
               vec3 rump=(p-vec3(2,17,-24))/vec3(10,8,7);
               bool patch=!pigment&&dot(rump,rump)<1.f+.14f*sinf(.6f*p.x+.8f*p.y);
-              tone[id]=patch?124:pigment?pigment:(dot(p,right)<-5?178:255);
+              tone[id]=type==2&&!pigment?(accent?254:ink):patch?124:pigment?pigment:(dot(p,right)<-5?178:255);
             }else tone[id]=accent?254:ink;
           }
         }

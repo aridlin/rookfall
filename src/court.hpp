@@ -54,6 +54,13 @@ struct Court : CourtState {
  int maxHP()const{return whiteDeal==WhiteDeal::ThreeHearts?3:6+2*vitality;}
 };
 static Court court;
+static int enemyStat(const Unit& unit){
+ if(variantKind(unit.kind))return balance::SweeperEnemy+int(unit.kind)-SweeperKind;
+ if(unit.kind==4)return balance::IronKingEnemy+std::clamp(-court.bossPhase(),0,4);
+ if(elite(unit))return unit.kind==1?balance::EliteBishopEnemy:balance::EliteSentryEnemy;
+ if(unit.kind==1&&unit.phase<0)return balance::PinBishopEnemy;
+ return int(unit.kind);
+}
 
 static void leaveDrop(Loot type,float x,float z,int value=1){
  // Combine old shards if players leave a full trail. Seals and the crown
@@ -72,7 +79,7 @@ static void leaveDrop(Loot type,float x,float z,int value=1){
 static void fireMirrorGuard();
 static bool guardEquipped(){return whiteDeal!=WhiteDeal::OpenSeason&&(ranks[Plating]||hasRelic(QuietBell)||hasRelic(CounterMirror)||hasRelic(CounterBreakawayPin));}
 static float guardPeriod(){return 9.f-2.f*ranks[Grounding]-(ranks[Plating]&&hasRelic(QuietBell)?2.f:0.f);}
-static void hurtRook(float x,float z,int amount,int source=4,bool toll=false){
+static void hurtRook(float x,float z,int amount,int source=4,bool toll=false,int enemy=-1){
  if(g.hp<=0||(!toll&&g.inv>0))return;
  if(!toll)g.inv=1.1f;
  if(!toll&&guardEquipped()&&guardTimer<=0){
@@ -94,7 +101,7 @@ static void hurtRook(float x,float z,int amount,int source=4,bool toll=false){
  }
  emitBurst(BurstKind::Hurt,g.x,.79f,g.z,{g.x-x,g.z-z});
  court.lastLoss=std::min(amount,int(g.hp));
- balance::received(source,court.lastLoss);
+ balance::received(source,court.lastLoss,enemy>=0?enemy:source==4?enemyStat(units[kingSlot]):-1);
  g.hp-=court.lastLoss;court.hurt=.74f;++court.hits;
  if(!toll&&hasRelic(CounterSpine)){
   emitBurst(BurstKind::Check,g.x,.45f,g.z);
@@ -144,12 +151,23 @@ static void summonKing(){
 }
 static void creditSeal(){
  earnMarks(hasRelic(CounterChit)?8:2);
+ if(ranks[SealShunt]){
+  bool interrupted=false;
+  for(auto& unit:units){
+   if(unit.hp<=0||unit.kind==4||unit.wind<=0||
+      std::hypot(unit.x-g.x,unit.z-g.z)>3.2f||!dungeon.clear(g.x,g.z,unit.x,unit.z,.045f))continue;
+   unit.wind=0;unit.wait=std::max(unit.wait,1.3f);interrupted=true;
+  }
+  if(interrupted)emitBurst(BurstKind::Check,g.x,.47f,g.z);
+ }
  if(hasRelic(CounterLocket))balance::heal(g.hp,std::min(float(court.maxHP()),g.hp+1));
  if(++court.seals==court.quota())summonKing();
 }
 static void applyRepair(){
  const float before=g.hp;
- balance::heal(g.hp,std::min(float(court.maxHP()),g.hp+1+ranks[PatchKit]+(g.hp<=2&&hasRelic(CounterTriage)?2:0)));
+ const bool emergency=g.hp<=2&&hasRelic(CounterTriage);
+ balance::heal(g.hp,std::min(float(court.maxHP()),g.hp+1+ranks[PatchKit]+(emergency?2:0)));
+ if(g.hp>before&&emergency&&!ridingScooter())castleCooldown=0;
  if(g.hp>before&&hasRelic(CounterReclaimer)){
   for(float& wait:cool)wait=std::max(0.f,wait-2.f);
   guardTimer=std::max(0.f,guardTimer-2.f);
@@ -157,7 +175,7 @@ static void applyRepair(){
   emitBurst(BurstKind::Check,g.x,.54f,g.z);
  }
 }
-static void hurtPartner(float x,float z,int amount,int source=4);
+static void hurtPartner(float x,float z,int amount,int source=4,int enemy=-1);
 static bool guestNeedsRepair();
 static void repairPartner();
 static float guestPickupRange(Loot type);

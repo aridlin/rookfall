@@ -138,6 +138,12 @@ static void upgradeIcon(int id,float x,float y,float scale,int ink){
  case PercussionFuse:
   path({{2,14},{5,11},{3,9},{6,7}},2);
   path({{5,3},{8,5},{9,1},{10,5},{14,4},{12,7},{15,9},{11,10},{11,14},{8,11}},1.5f);break;
+ case SealShunt: path({{4,5},{8,2},{12,5},{12,11},{8,14},{4,11},{4,5}},1.4f);
+  path({{9,4},{6,8},{10,8},{7,12}},1.25f);break;
+ case BlastSpring: path({{2,11},{5,7},{7,11},{10,7},{13,11},{15,7}},1.5f);
+  path({{8,5},{7,2},{10,3}},1.25f);break;
+ case ChargeDie: path({{3,5},{10,5},{10,8},{3,8},{3,5}},1.5f);
+  path({{7,8},{7,14},{12,14}},1.5f);break;
  case GrandArsenal:
   for(int row=0;row<2;++row)for(int col=0;col<2;++col){
    float a=2.f+7*col,b=2.f+7*row;

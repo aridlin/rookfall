@@ -185,21 +185,36 @@ static void drawSelfieScene(float age,int pose){
  glUseProgram(prog);
  auto& m=actorsMesh;m.clear();
  spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
- // Other pieces and physical drops stay in the shot where the player left them.
- ViewVolume view(vp);drawLoot(m,view);
+ const ViewVolume view(vp);
+ vec3 rook(g.x,0,g.z);
+ drawLoot(m,view);drawWorldBursts(m,view,worldEye);
+ contact(m,rook+vec3(0,.012f,0),.52f);
+
+ auto& enemies=actorSprites;enemies.clear();
  for(const Unit& u:units){
   if(u.hp<=0||std::hypot(u.x-g.x,u.z-g.z)>12.f||!view.containsSphere({u.x,1.f,u.z},3.5f+u.y))continue;
-  if(u.kind==4){royalPiece(m,u);continue;}
   vec3 at(u.x,.01f,u.z);
-  contact(m,at,.36f);at.y+=u.y;
-  piece(m,at,worldEye,u.heading,int(u.kind),u.kind?PieceSize::Opponent:PieceSize::Pawn,0,14,fractureStage(u.hp,u.maxHp));
+  contact(m,at,.36f);
+  if(u.kind==4){
+   if(debt.active){
+    loadKwietekAtlas();
+    kwietekActor(enemies,worldEye);
+   }else royalPiece(enemies,u);
+   continue;
+  }
+  enemyTell(m,u,at);
+  at.y+=u.y;
+  drawEnemyPiece(enemies,u,at,worldEye);
  }
  drawMesh(1,m);
- // Keep the posed subjects visible even when the boom crosses a tight corner.
- glClear(GL_DEPTH_BUFFER_BIT);m.clear();
- vec3 rook(g.x,0,g.z);
- contact(m,rook+vec3(0,.012f,0),.52f);
- piece(m,rook,worldEye,selfieBearing()-.30f,rookActor(equippedRook()),PieceSize::Rook,pose==1?-.065f:.032f,rookMaterial(equippedRook()),fractureStage(g.hp,float(court.maxHP())));
+
+ // Capture the true depth of the rook, dancer and camera rig, including sprite cutouts.
+ m.clear();
+ if(danceLatched&&danceTime[0]>0&&g.hp>0)
+  danceBillboard(m,rook,worldEye,selfieBearing()-.30f,danceTime[0]);
+ else
+  piece(m,rook,worldEye,selfieBearing()-.30f,rookActor(equippedRook()),PieceSize::Rook,
+        pose==1?-.065f:.032f,rookMaterial(equippedRook()),fractureStage(g.hp,float(court.maxHP())));
  size_t local=m.size();
  if(unfolding){
   const vec3 handle(.32f,-.27f,-.83f),tip(.12f,-.13f,-1.34f-extended*1.78f);
@@ -213,5 +228,36 @@ static void drawSelfieScene(float age,int pose){
   selfieStick(m,grip,eye,true);
   for(size_t i=local;i<m.size();++i)m[i].p=worldAt(stage,m[i].p);
  }
+ const bool masked=!enemies.empty()&&selfieDepth.bind(fw,fh);
+ if(masked){
+  glClear(GL_DEPTH_BUFFER_BIT);
+  drawMesh(4,m);
+  selfieDepth.sample();
+  glDepthFunc(GL_ALWAYS);
+  glUniform1i(uSelfieDepthMode,-1);
+  drawMesh(4,m,false);
+  glDepthFunc(GL_LESS);
+  glUniform1i(uSelfieDepthMode,std::clamp(fh/90,5,14));
+  drawMesh(4,enemies);
+  glUniform1i(uSelfieDepthMode,0);
+ }else{
+  drawMesh(4,enemies);
+  glClear(GL_DEPTH_BUFFER_BIT);
+  drawMesh(4,m);
+ }
+
+ // Use the frozen combat state and the same weapon art as the gameplay view.
+ m.clear();bombSmoke.clear();activeCards[0]=activeCards[1]=0;
+ if(bomb.age>=0)drawBombAttack(m,bombSmoke,worldEye,view);
+ drawRunWeapons(m,rook,worldEye,view,false);
+ useFlatInk(vp);
  drawMesh(1,m);
+ drawCards(true);
+ glUseProgram(prog);
+ if(!bombSmoke.empty()){
+  glDepthMask(GL_FALSE);
+  glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
+  drawMesh(smokeBuffer,bombSmoke);
+  glDisable(GL_BLEND);glDepthMask(GL_TRUE);
+ }
 }

@@ -59,9 +59,9 @@ private:
   swap(court.bearingX,player.bearingX);swap(court.bearingZ,player.bearingZ);
  }
 };
-static void hurtPartner(float x,float z,int amount,int source){
+static void hurtPartner(float x,float z,int amount,int source,int enemy){
  GuestFighter fighter;
- hurtRook(x,z,amount,source);
+ hurtRook(x,z,amount,source,false,enemy);
 }
 static void resetPartner(){
  guestBuild={};guestBuild.yoyoUnlocked=spoolUnlocked;guestRook=g;coopDraftSeat=0;

@@ -1,6 +1,6 @@
 #pragma once
 #include <bitset>
-enum Upgrade { Hammer, Chair, Cards, Boots, Spring, Plating, Aftershock, WideSweep, SplitDeck, Piercing, Recovery, SteelSpool, LongString, RatchetReturn, QuickCastle, MintDies, PatchKit, FieldCoil, Grounding, CrownBreaker, PileDriver, Counterweight, StraightFlush, ShortReel, RivetGun, BoredBarrel, PneumaticBolt, Counterplay, Overclock, Kukirin, Pomeranian, ArcLance, ArcBridge, ArcFocus, Bomb, BellowsBomb, PercussionFuse, GrandArsenal, UpgradeCount };
+enum Upgrade { Hammer, Chair, Cards, Boots, Spring, Plating, Aftershock, WideSweep, SplitDeck, Piercing, Recovery, SteelSpool, LongString, RatchetReturn, QuickCastle, MintDies, PatchKit, FieldCoil, Grounding, CrownBreaker, PileDriver, Counterweight, StraightFlush, ShortReel, RivetGun, BoredBarrel, PneumaticBolt, Counterplay, Overclock, Kukirin, Pomeranian, ArcLance, ArcBridge, ArcFocus, Bomb, BellowsBomb, PercussionFuse, GrandArsenal, SealShunt, BlastSpring, ChargeDie, UpgradeCount };
 enum class Rarity { Standard, Rare, Royal };
 struct UpgradeInfo {
  const char* title;
@@ -41,7 +41,10 @@ static constexpr UpgradeInfo catalog[]={
  {"BOMB","SPACE TWICE / DOUBLE-TAP FOR A WIDE BLAST",3,-1},
  {"BELLOWS BOMB","PULL THE CROWD IN BEFORE THE BLAST",1,Bomb,Rarity::Rare},
  {"PERCUSSION FUSE","COUNTER A WIND-UP / QUICK BLAST AND RELOAD",1,Bomb,Rarity::Rare},
- {"GRAND ARSENAL","FIT AND EQUIP A FOURTH WEAPON",1,-1,Rarity::Royal}
+ {"GRAND ARSENAL","FIT AND EQUIP A FOURTH WEAPON",1,-1,Rarity::Royal},
+ {"SEAL SHUNT","BANKING A SEAL CANCELS NEARBY ENEMY ATTACKS",1,-1,Rarity::Rare},
+ {"BLAST SPRING","CANCEL TWO ATTACKS WITH ONE BOMB / CASTLE READY",1,Bomb,Rarity::Rare},
+ {"CHARGE DIE","CASTLE CHECKS REARM YOUR HAMMER",1,Hammer,Rarity::Rare}
 };
 static_assert(std::size(catalog)==UpgradeCount);
 // Starter slots stay compact; upgrade IDs are stable across save versions.
@@ -96,7 +99,7 @@ static bool compatibleUpgrade(int id){
 }
 static bool bankShotUnlocked(){return rankOf(Cards)>=3&&rankOf(Piercing)>=1;}
 static const char* detailOf(int id){
- if(id==Recovery)return "HEAL TWO / AT FULL HEALTH GAIN 1 MARK";
+ if(id==Recovery)return "HEAL TWO / AT FULL HEALTH GAIN 1 ZŁ";
  if(id==Boots&&ridingScooter())return "RIDE 6 PERCENT FASTER";
  if(id==Overclock&&ridingScooter())return "DOUBLE STRIKES";
  if(id==GrandArsenal){

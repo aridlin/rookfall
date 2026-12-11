@@ -223,7 +223,7 @@ struct Lane {
   auto& at=tower[y*boardWidth+x];
   if(at.level>=3){note("MAX LEVEL");return;}
   int cost=at.level?towers[at.kind].price*at.level:towers[style].price;
-  if(cash<cost){note("NEED MORE MARKS");return;}
+  if(cash<cost){note("NEED MORE ZŁOTY");return;}
   cash-=cost;
   if(!at.level)at.kind=style;
   ++at.level;note(at.level==1?"TOWER BUILT":"TOWER UPGRADED");
@@ -236,7 +236,7 @@ struct Lane {
  void trySend(Lane& opponent){
   auto& parcel=checkers[send];
   if(sendWait>0||opponent.checker.size()+parcel.count>132){note("LANE BUSY");return;}
-  if(cash<parcel.price){note("NEED MORE MARKS");return;}
+  if(cash<parcel.price){note("NEED MORE ZŁOTY");return;}
   cash-=parcel.price;income=std::min(70,income+parcel.income);sendWait=.72f;
   opponent.addBatch(send,parcel.count);note("CHECKERS SENT");
  }

@@ -81,8 +81,8 @@ static void applyRoomAction(int seat,int operation,int code,int value){
    else if(seat==0)invoke(tauntAction,true);
   }else if(coopChoiceScreen()){
    chooseOnlineRoyal(seat,code);
-  }else if(coopActive&&screen==Screen::Counter&&code>=80&&code<80+2*counterStockSize){
-   int choice=code-80;buyCoopCounterItem(seat,choice%counterStockSize,choice/counterStockSize);
+  }else if(coopActive&&screen==Screen::Counter&&code>=counterBuyAction&&code<counterBuyAction+counterDisplayCount){
+   int choice=code-counterBuyAction;buyCoopCounterItem(seat,choice%counterStockSize,choice/counterStockSize);
   }else if(coopActive&&screen==Screen::Play&&seat==1&&((code>=2&&code<=4)||code==75||code==tauntAction)&&guestRook.hp>0){
    GuestFighter fighter;invoke(code,code==tauntAction&&value==1);
   }else if(seat==0&&code>=0&&code<184)invoke(code,code==tauntAction&&value==1);

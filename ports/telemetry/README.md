@@ -95,12 +95,13 @@ marked browser gameplay upload and read the matching batch back from private sto
 
 ## Batch contract
 
-Send one JSON object with `POST /telemetry-v1`, content type `application/json` or `text/plain`. The initial schema-1 defaults for `scope` and draft seat are described below. The player identifier is optional. All remaining fields are required. Durations use integer milliseconds. Counts and numeric flags use JSON integers. A batch closes on floor transition, session end or reaching a buffer limit. Its counters cover only that segment. All array indices use the serialized game identifiers.
+Send one JSON object with `POST /telemetry-v1`, content type `application/json` or `text/plain`. The initial schema-1 defaults for `scope` and draft seat are described below. The player identifier and enemy variant table are optional. All remaining fields are required. Durations use integer milliseconds. Counts and numeric flags use JSON integers. A batch closes on floor transition, session end or reaching a buffer limit. Its counters cover only that segment. All array indices use the serialized game identifiers.
 
 | Fields | Meaning |
 | --- | --- |
-| `schema, rules, game` | Wire version 1, balance ruleset 3, ASCII game version or development build label. |
+| `schema, rules, game` | Wire version 1, balance ruleset 4, ASCII game version or development build label. |
 | `run, seq, resumed, synthetic` | Per-run 32-digit lowercase hex ID, zero-based sequence, checkpoint-resume flag, fixture flag. HTTP ingestion accepts only `synthetic=0`. |
+| `enemy_combat` | Optional party-only table of 16 rows. Each row gives enemy HP lost, party HP lost to that enemy, and defeats. The first 13 rows are Pawn, Bishop, Sentry, Hopper, Pin Bishop, Elite Bishop, Elite Sentry, Iron King, Glass Regent, Arbiter, Gatekeeper, Hollow Knight and Kwietek. Rows 13–15 are Sweeper, Mortar and Bellman. The legacy vectors group these by existing attack archetype. |
 | `player` | Optional per-player 32-digit lowercase hex ID. Generated independently of account credentials and the run ID. |
 | `scope` | `party` (default for earlier schema-1 batches) or `guest_choices`. Only the latter carries an independent guest's level events and hands. All shared counters, durations, damage arrays and HP summary must be zero in a guest-choice batch. Draft times still measure the local guest's decision and active time since start. |
 | `platform, mode, players, difficulty` | Linux/Windows/Android/web as lowercase strings, campaign/Endless/Sandbox as lowercase strings, 1 or 2 players, tier 0–20. |

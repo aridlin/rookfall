@@ -6,6 +6,7 @@ static float sqrtf_(float a){return __builtin_sqrtf(a);}
 static float absf(float x){return x<0?-x:x;}
 static float clamp(float x,float low,float high){return x<low?low:x>high?high:x;}
 static const int N=38, P=48;
+#include "enemy_variants.hpp"
 static constexpr float unitDeathHold=1.2f;
 struct Unit {float x,z,kind,hp,vx,vz,y,vy,stun,dust,maxHp,heading,dead,phase,wait,wind,burst,ax,az;};
 struct Shot {float x,z,vx,vz,life,bounces,pierce; unsigned long long touched;};
@@ -21,7 +22,7 @@ static int fractureStage(float hp,float maxHp){
 }
 static bool elite(const Unit& unit){return (unit.kind==1||unit.kind==2)&&unit.phase==-2.f;}
 static float pinRange(const Unit& unit){return elite(unit)?7.7f:7.f;}
-static float pinWidth(const Unit& unit){return elite(unit)?.42f:.32f;}
+static float pinWidth(const Unit& unit){return elite(unit)?.36f:.32f;}
 static float chargeRange(const Unit& unit){
  return unit.kind==1?2.45f:unit.kind==2?(elite(unit)?4.f:3.15f):2.68f;
 }
@@ -33,7 +34,7 @@ static vec2 enemyChargeDirection(int kind,vec2 aim){
  return {x*(horizontal?.8944f:.4472f),z*(horizontal?.4472f:.8944f)};
 }
 static constexpr float enemyWind(int kind,bool pin,bool reinforced){
- return pin?(reinforced?.96f:.86f):kind==1?.48f:kind==2?(reinforced?.86f:.72f):.54f;
+ return pin?(reinforced?1.14f:.86f):kind==1?.48f:kind==2?(reinforced?.86f:.72f):.54f;
 }
 static constexpr float enemyBurst(int kind,bool pin,bool reinforced){
  return pin?.17f:kind==1?.36f:kind==2?(reinforced?.50f:.45f):.48f;
@@ -86,7 +87,7 @@ static void move(float &x,float &z,float dx,float dz,float radius){
 #include "coop_build.hpp"
 #include "kwietek.hpp"
 static bool buyCounterItem(int slot,int shelf=0,bool onCredit=false){
- if(g.mode!=counterMode||slot<0||slot>=counterStockSize)return false;
+ if(g.mode!=counterMode||slot<0||slot>=counterStockSize||shelf<0||shelf>1)return false;
  const int item=counterItemAt(court.floor,court.seed,slot,shelf);
  const auto& offer=counterOffers[item];
  if(ownsCounterItem(item)||!counterItemCompatible(item))return false;
@@ -118,7 +119,7 @@ static bool toggleLoadout(int gear){
  return false;
 }
 static int pieceHealth(const Unit& unit,int floor,float clock,int difficulty){
- int base=elite(unit)?6:unit.kind==2?4:unit.kind?2:1;
+ int base=unit.kind==SweeperKind?4:unit.kind==MortarKind?3:unit.kind==BellKind?5:elite(unit)?6:unit.kind==2?4:unit.kind?2:1;
  return base+floor/2+int(clock/120)+difficulty/2;
 }
 static Unit makeReinforcement(vec2 inward){
@@ -136,6 +137,12 @@ static Unit makeReinforcement(vec2 inward){
     std::count_if(units,units+kingSlot,[](const Unit& unit){return unit.hp>0&&elite(unit);})<2){
   u.kind=(spawnCount/eliteCadence)%2?2:1;
   u.phase=-2.f;
+ }
+ if(court.floor>=2&&!elite(u)&&spawnCount>=5&&spawnCount%3==2&&
+    std::count_if(units,units+kingSlot,[](const Unit& piece){return piece.hp>0&&variantKind(piece.kind);})<4){
+  const int variants=std::min(3,court.floor-1);
+  u.kind=SweeperKind+(spawnCount/3+int(court.seed%3))%variants;
+  u.phase=0;
  }
  u.hp=u.maxHp=pieceHealth(u,court.floor,g.clock,runDifficulty);
  u.wait=.4f+random01();return u;
@@ -288,7 +295,8 @@ static void recordCapture(){
 static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bool checked=false,bool continuous=false,int source=7){
  if(u.hp<=0||(u.kind==4&&u.wait>0))return;
  amount+=court.temper;
- if(u.kind!=4&&u.y>.40f&&hasRelic(CounterPunchDie))amount+=2;
+ const bool slam=u.kind!=4&&u.y>.40f&&hasRelic(CounterPunchDie);
+ if(slam)amount+=2;
  if(hasRelic(CounterKnuckle)||hasRelic(CounterLongglass)){
   float dx=u.x-g.x,dz=u.z-g.z;
   bool close=dx*dx+dz*dz<2.1f*2.1f;
@@ -298,7 +306,7 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
  if(debt.active&&u.kind==4){
   amount+=hasRelic(KingBrand)?2:0;
   amount=whiteWeaponDamage(amount,source,u);
-  balance::hit(source,4,amount,int(u.hp));
+  balance::hit(source,4,amount,int(u.hp),balance::KwietekEnemy);
   u.hp=std::max(0.f,u.hp-amount);
   if(u.hp==0){rechargeBloodCastle();u.dead=kwietekWinTime;emitBurst(BurstKind::Royal,u.x,.9f,u.z);}
   return;
@@ -312,7 +320,7 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
   if(court.floor>=3&&u.stun>0)amount=std::max(1,(amount+1)/2);
   else if(!continuous)u.stun=.20f;
   amount=whiteWeaponDamage(amount,source,u);
-  balance::hit(source,int(u.kind),amount,int(u.hp));
+  balance::hit(source,legacyEnemyKind(u.kind),amount,int(u.hp),enemyStat(u));
   const float before=u.hp;
   u.hp-=amount;u.dust=.18f;
   if(ranks[CrownBreaker]&&u.hp>0){
@@ -334,12 +342,17 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
  }
  if(u.maxHp<=0)u.maxHp=u.hp;
  amount=whiteWeaponDamage(amount,source,u);
- balance::hit(source,int(u.kind),amount,int(u.hp));
+ balance::hit(source,legacyEnemyKind(u.kind),amount,int(u.hp),enemyStat(u));
   u.hp-=amount;u.dust=.37f;
+ if(slam){
+  u.y=0;u.vy=0;u.wind=u.burst=0;u.stun=std::max(.50f,u.stun);
+  checked=true;lift=0;
+  emitBurst(BurstKind::Dust,u.x,.10f,u.z,{dx,dz});
+ }
  auto spark=u.hp<=0?BurstKind::Shatter:checked?BurstKind::Check:push>=4.f?BurstKind::Heavy:BurstKind::Steel;
  if(!continuous||u.hp<=0)emitBurst(spark,u.x,.68f+u.y,u.z,{dx,dz});
  const bool braced=elite(u)&&u.kind==2&&(u.wind>0||u.burst>0)&&!checked&&u.hp>0;
- if(!continuous&&!braced){u.wind=u.burst=0;u.vx=dx*push;u.vz=dz*push;u.stun=.38f+.035f*push;u.vy=lift;u.y=lift>0?.015f:0;}
+ if(!continuous&&!braced){u.wind=u.burst=0;u.vx=dx*push;u.vz=dz*push;u.stun=std::max(u.stun,.38f+.035f*push);u.vy=lift;u.y=lift>0?.015f:0;}
  if(u.hp<=0){u.wind=u.burst=0;u.dead=unitDeathHold;recordCapture();g.score+=u.kind?150:100;++court.captures;
   if(elite(u))++eliteCaptures;
   earnMarks((elite(u)?3:1)+int(hasRelic(CounterDividend)));
@@ -365,7 +378,7 @@ static void fireMirrorGuard(){
 static float bombPeriod(){return 10.f-.55f*std::max(0,ranks[Bomb]-1);}
 static float bombReach(){return 4.0f+.18f*ranks[Bomb]+(hasRelic(CounterMortar)?1.f:0.f);}
 static float bombThrowRange(){return hasRelic(CounterMortar)?4.85f:3.25f;}
-static vec2 aimBomb(vec2 start,vec2 fallback){
+static vec2 aimBomb(vec2 start,vec2 fallback,vec2 direction=vec2(0)){
  const float radius=bombReach(),radiusSquared=radius*radius;
  const float range=bombThrowRange(),searchRadius=range+radius;
  std::array<vec2,N> targets;
@@ -381,6 +394,10 @@ static vec2 aimBomb(vec2 start,vec2 fallback){
  int bestHits=0;
  float bestSpread=0;
  auto consider=[&](vec2 landing){
+  // While moving, a throw follows the input. Assist can center it on an
+  // enemy pack in front, with no automatic turn into the opposite hallway.
+  const vec2 gap=landing-start;
+  if(glm::dot(direction,gap)<.38f*glm::length(direction)*glm::length(gap))return;
   if(!dungeon.clear(start.x,start.y,landing.x,landing.y,.10f))return;
   int hits=0;
   float spread=0;
@@ -414,14 +431,15 @@ static vec2 aimBomb(vec2 start,vec2 fallback){
 static bool throwBomb(vec2 motion){
  if((debt.active&&units[kingSlot].wait>0)||!ranks[Bomb]||g.mode!=1||g.hp<=0||bomb.cooldown>0)return false;
  const vec2 start(g.x,g.z);
- const vec2 aim=glm::dot(motion,motion)>.012f?glm::normalize(motion):travelDirection;
+ const bool directed=glm::dot(motion,motion)>.012f;
+ const vec2 aim=directed?glm::normalize(motion):travelDirection;
  vec2 end=start;
  for(int i=1;i<=20;++i){
   auto next=start+aim*(bombThrowRange()*i/20);
   if(!dungeon.clear(start.x,start.y,next.x,next.y,.10f))break;
   end=next;
  }
- bomb={start,aimBomb(start,end),0,bombPeriod()};
+ bomb={start,aimBomb(start,end,directed?aim:vec2(0)),0,bombPeriod()};
  return true;
 }
 static void burstBombCards(vec2 center){
@@ -466,6 +484,7 @@ static void stepBomb(float dt){
  }
  const bool repeat=ranks[Overclock]&&previous<bombFuse+bombRepeatDelay&&bomb.age>=bombFuse+bombRepeatDelay;
  if(!repeat&&(previous>=bombFuse||bomb.age<bombFuse))return;
+ int interrupted=0;
  for(auto& unit:units){
   if(unit.hp<=0)continue;
   vec2 gap=vec2(unit.x,unit.z)-bomb.target;
@@ -474,8 +493,11 @@ static void stepBomb(float dt){
   const float strength=1.f-distance/radius;
   const vec2 push=gap/(distance+.001f);
   const int power=repeat?1+ranks[Bomb]:2+ranks[Bomb]+int(strength*3);
+  const bool winding=unit.kind!=4&&unit.wind>0;
   damage(unit,power,push.x,push.y,3.8f+4*strength,1.2f+1.5f*strength,counter,false,BombSlot);
+  if(winding&&unit.wind<=0)++interrupted;
  }
+ if(interrupted>=2&&ranks[BlastSpring]&&!ridingScooter())castleCooldown=0;
  if(!repeat&&hasRelic(CounterExitStamp)&&g.levels[Cards]>0)burstBombCards(bomb.target);
  for(int i=0;i<9;++i){
   const float angle=i*2*Pi/9;
@@ -509,6 +531,7 @@ static void checkCharge(vec2 before){
   if(hasRelic(RedThread)){g.xp+=2;balance::gainedXp(2);}
   damage(*first,1,dir.x,dir.y,5.4f,1.35f,true);
   castleCooldown=std::min(castleCooldown,castlePeriod()*.5f);
+  if(ranks[ChargeDie])cool[Hammer]=std::min(cool[Hammer],0.f);
   if(ranks[Counterplay]){
    for(float& wait:cool)wait=std::min(wait,0.f);
    guardTimer=0;bomb.cooldown=0;
@@ -936,7 +959,7 @@ static void tickCollection(float dt,float mx,float mz){
  if(glm::dot(delta,aim)>0&&std::abs(delta.x*aim.y-delta.y*aim.x)<.31f&&
     dungeon.clear(origin.x,origin.y,player.x,player.y,.02f)){
   const float before=g.hp;
-  hurtRook(boss.x,boss.z,2);
+  hurtRook(boss.x,boss.z,2,4,false,balance::KwietekEnemy);
   if(g.hp<before)g.inv=.11f;
  }
  boss.vy=.056f;
@@ -945,6 +968,56 @@ static void tickCollection(float dt,float mx,float mz){
   boss.phase=float((int(boss.phase)+1)%kwietekBurstsPerReload);
   boss.wind=boss.phase==0?kwietekReload:kwietekBurstGap;
  }
+}
+static bool variantHits(const Unit& unit,vec2 player){
+ const vec2 origin(unit.x,unit.z),marker(unit.ax,unit.az);
+ const vec2 gap=player-(unit.kind==MortarKind?marker:origin);
+ const float distance=glm::length(gap);
+ if(unit.kind==SweeperKind&&(distance>sweeperReach||glm::dot(marker,gap)<distance*cosf(sweeperHalfArc)))return false;
+ if(unit.kind==MortarKind&&distance>mortarRadius)return false;
+ if(unit.kind==BellKind&&distance>bellRadius)return false;
+ const vec2 source=unit.kind==MortarKind?marker:origin;
+ return dungeon.clear(source.x,source.y,player.x,player.y,.06f);
+}
+static void stepVariant(Unit& unit,float dt,vec2 player,vec2 route,float distance,bool sight){
+ const auto& attack=variantAttack(int(unit.kind));
+ const vec2 origin(unit.x,unit.z);
+ unit.wait-=dt;
+ unit.phase+=dt;
+ if(unit.wind<=0&&unit.burst<=0&&unit.wait<=0&&sight&&
+    distance>=attack.minRange&&distance<=attack.maxRange){
+  const vec2 aim=(player-origin)/std::max(.01f,distance);
+  const vec2 mark=unit.kind==MortarKind?player:aim;
+  unit.ax=mark.x;unit.az=mark.y;unit.heading=atan2f(aim.x,aim.y);
+  unit.wind=attack.wind;unit.wait=attack.wind+attack.flash+attack.recovery;
+ }
+ if(unit.wind>0){
+  unit.vx=unit.vz=0;
+  unit.wind-=dt;
+  if(unit.wind>0)return;
+  unit.burst=attack.flash;
+  if(g.hp>0&&variantHits(unit,{g.x,g.z}))
+   hurtRook(unit.x,unit.z,2,legacyEnemyKind(unit.kind),false,enemyStat(unit));
+  if(coopActive&&guestRook.hp>0&&variantHits(unit,partnerPosition()))
+   hurtPartner(unit.x,unit.z,2,legacyEnemyKind(unit.kind),enemyStat(unit));
+  return;
+ }
+ if(unit.burst>0){unit.burst-=dt;return;}
+ vec2 direction=route-origin;
+ direction/=std::max(.01f,glm::length(direction));
+ if(sight&&unit.kind==MortarKind){
+  if(distance<attack.minRange+.5f)direction=-direction;
+  else if(distance<attack.maxRange-.5f)direction=vec2(-direction.y,direction.x)*.55f;
+ }
+ for(const auto& other:units){
+  if(&other==&unit||other.hp<=0)continue;
+  const vec2 gap=origin-vec2(other.x,other.z);
+  const float length=glm::length(gap);
+  if(length>.005f&&length<.70f)direction+=gap*((.70f-length)*1.8f/length);
+ }
+ const vec2 velocity=glm::mix(vec2(unit.vx,unit.vz),direction*attack.speed,std::min(1.f,dt*6.f));
+ unit.vx=velocity.x;unit.vz=velocity.y;
+ if(glm::dot(velocity,velocity)>.02f)unit.heading=atan2f(unit.vx,unit.vz);
 }
 extern "C" void tick(float dt,float mx,float mz){
  if(g.mode!=1)return;
@@ -1020,6 +1093,21 @@ extern "C" void tick(float dt,float mx,float mz){
      guestFlow.distance[cell]>=0&&guestFlow.distance[cell]<dungeon.distance[cell]);
   target=towardGuest?Dungeon::next(u.x,u.z,guestFlow.distance):dungeon.next(u.x,u.z);
  }
+ if(variantKind(u.kind)){
+  stepVariant(u,dt,player,target,d,sight);
+  if(g.mode==3)return;
+  move(u.x,u.z,u.vx*dt,u.vz*dt,.28f);
+  continue;
+ }
+ // Pawns on the sides of a pack try to reach the next step from both
+ // sides. The flow field still brings them single-file through a doorway.
+ if(u.kind==0&&sight&&d>1.55f&&d<4.7f&&court.floor>=2){
+  const vec2 velocity=targetPartner?guestBuild.walkVelocity:walkVelocity;
+  const vec2 side(-dz/d,dx/d);
+  const float offset=i%2==0?.97f:-.97f;
+  const vec2 flank=player+velocity*.21f+side*(offset*std::clamp(d-1.55f,0.f,1.f));
+  if(dungeon.clear(u.x,u.z,flank.x,flank.y,.29f))target=flank;
+ }
  float sx=target.x-u.x,sz=target.y-u.z,dist=sqrtf_(sx*sx+sz*sz)+.001f;
  float speed=u.kind==0?1.32f:u.kind==1?.99f:u.kind==2?.82f:1.04f;
  speed*=1.f+.045f*std::min(6,court.floor-1);
@@ -1039,15 +1127,22 @@ extern "C" void tick(float dt,float mx,float mz){
   }
   u.wait=u.kind==1?2.8f:u.kind==2?3.8f:3.4f;
  }
+ bool releasePin=false;
  if(u.wind>0){
   u.wind-=dt;u.vx=u.vz=0;
-  if(u.wind<=0){u.burst=enemyBurst(int(u.kind),pin,elite(u));if(u.kind==3)u.vy=2.65f;}
+  if(u.wind<=0){u.burst=enemyBurst(int(u.kind),pin,elite(u));releasePin=pin;if(u.kind==3)u.vy=2.65f;}
  }
  if(pin&&u.burst>0){
   u.burst-=dt;u.vx=u.vz=0;
-  float along=dx*u.ax+dz*u.az,across=std::abs(dx*u.az-dz*u.ax);
-  if(along>=0&&along<pinRange(u)&&across<pinWidth(u)&&sight){
-   if(targetPartner)hurtPartner(u.x,u.z,2,int(u.kind));else hurtRook(u.x,u.z,2,int(u.kind));
+  if(releasePin){
+   const auto crosses=[&](vec2 fighter){
+    const vec2 gap=fighter-vec2(u.x,u.z);
+    const float along=gap.x*u.ax+gap.y*u.az,across=std::abs(gap.x*u.az-gap.y*u.ax);
+    return along>=0&&along<pinRange(u)&&across<pinWidth(u)&&
+           dungeon.clear(u.x,u.z,fighter.x,fighter.y,.09f);
+   };
+   if(g.hp>0&&crosses({g.x,g.z}))hurtRook(u.x,u.z,2,int(u.kind),false,enemyStat(u));
+   if(coopActive&&guestRook.hp>0&&crosses(partnerPosition()))hurtPartner(u.x,u.z,2,int(u.kind),enemyStat(u));
   }
   if(g.mode==3)return;
  }else if(u.burst>0){
@@ -1061,7 +1156,7 @@ extern "C" void tick(float dt,float mx,float mz){
  u.heading=atan2f(u.wind>0?u.ax:u.vx,u.wind>0?u.az:u.vz);
  if(d<.60f&&sight&&u.wind<=0&&(u.y<.4f||(u.kind==3&&u.burst>0))){
   int amount=u.burst>0&&(u.kind==2||u.kind==3)?2:1;
-  if(targetPartner)hurtPartner(u.x,u.z,amount,int(u.kind));else hurtRook(u.x,u.z,amount,int(u.kind));
+  if(targetPartner)hurtPartner(u.x,u.z,amount,int(u.kind),enemyStat(u));else hurtRook(u.x,u.z,amount,int(u.kind),false,enemyStat(u));
   if(g.mode==3)return;
  }
  }}

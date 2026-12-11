@@ -31,6 +31,8 @@ static PFNGLDEPTHFUNCPROC glDepthFunc;
 static PFNGLDEPTHMASKPROC glDepthMask;
 static PFNGLDISABLEPROC glDisable;
 static PFNGLDRAWARRAYSPROC glDrawArrays;
+static PFNGLDRAWBUFFERSPROC glDrawBuffers;
+static PFNGLREADBUFFERPROC glReadBuffer;
 static PFNGLDRAWARRAYSINSTANCEDPROC glDrawArraysInstanced;
 static PFNGLDRAWELEMENTSPROC glDrawElements;
 static PFNGLENABLEPROC glEnable;
@@ -90,6 +92,8 @@ static bool loadGL(){
  LOAD(glDepthMask)
  LOAD(glDisable)
  LOAD(glDrawArrays)
+ LOAD(glDrawBuffers)
+ LOAD(glReadBuffer)
  LOAD(glDrawArraysInstanced)
  LOAD(glDrawElements)
  LOAD(glEnable)

@@ -269,7 +269,7 @@ void main(){
   unit=scales[int(spriteInfo.w)];kind=ink;cellId=value;pos=world;
   const vec2 corners[6]=vec2[](vec2(0,1),vec2(1,1),vec2(1,0),vec2(0,1),vec2(1,0),vec2(0,0));
   surfaceCrack=ink<14?int(spriteInfo.w):0;
-  uv=ink==58?spriteInfo.yz/vec2(80.,176.):
+  uv=ink==63?spriteInfo.yz/64.:ink==58?spriteInfo.yz/vec2(80.,176.):
       (ink==14||(ink>=16&&ink!=38)||surfaceCrack>0)?spriteInfo.yz/112.:corners[gl_VertexID%6];
   float tone;
   if (ink==8) tone=value;
@@ -288,7 +288,7 @@ static void loadTheme(int theme){
 }
 const char* frag=R"(#version 300 es
 precision highp float;precision highp int;
-uniform float inverseDitherCell;uniform sampler2D sprites;uniform sampler2D spritesOverhead;uniform sampler2D kwietekAtlas;uniform sampler2D whiteAtlas;uniform sampler2D danceAtlas;uniform sampler2D fractureMask;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
+uniform float inverseDitherCell;uniform sampler2D sprites;uniform sampler2D spritesOverhead;uniform sampler2D kwietekAtlas;uniform sampler2D whiteAtlas;uniform sampler2D danceAtlas;uniform sampler2D variationAtlas;uniform sampler2D fractureMask;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
 out vec4 outColor;
 uniform bool darkPalette;uniform int visualTheme;uniform vec3 themeEye;uniform vec3 accent;uniform vec3 eye;uniform mat4 vp;flat in float unit;flat in int surfaceCrack;
 #ifdef DUNGEON_ONLY
@@ -297,13 +297,44 @@ uniform bool accessibleDungeon;
 #define theme2011 (visualTheme==1)
 #define stained (visualTheme==2)
 #define craft (visualTheme==3)
-float ditherThreshold(){
-  // Pixel centers are half-integers. A reciprocal preserves cell boundaries.
-  ivec2 cell=ivec2(gl_FragCoord.xy*inverseDitherCell)&3;
+float orderedThreshold(ivec2 cell){
+  cell&=3;
   int both=cell.x^cell.y;
   int rank=((both&1)<<3)+((cell.y&1)<<2)+(both&2)+(cell.y>>1);
   return (float(rank)+.5)/16.;
 }
+float ditherThreshold(){
+  // Pixel centers are half-integers. A reciprocal preserves cell boundaries.
+  return orderedThreshold(ivec2(gl_FragCoord.xy*inverseDitherCell));
+}
+#ifndef OPAQUE_MAP
+uniform highp sampler2D selfieSubjectDepth;
+uniform int selfieDepthMode;
+float subjectDepthAt(ivec2 pixel){
+  ivec2 last=textureSize(selfieSubjectDepth,0)-1;
+  return texelFetch(selfieSubjectDepth,clamp(pixel,ivec2(0),last),0).r;
+}
+void applySelfieDepth(float depth){
+  if(selfieDepthMode==0)return;
+  ivec2 pixel=ivec2(gl_FragCoord.xy);
+  if(selfieDepthMode<0){
+    // Composite only the nearest surfaces of the posed subjects over the dungeon.
+    if(depth>subjectDepthAt(pixel)+.000001)discard;
+    return;
+  }
+  float overlap=0.;
+  // A weighted, screen-space neighborhood feathers the true subject silhouette.
+  for(int y=-1;y<=1;++y)for(int x=-1;x<=1;++x){
+    float behind=subjectDepthAt(pixel+ivec2(x,y)*selfieDepthMode);
+    float weight=float((2-abs(x))*(2-abs(y)))/16.;
+    if(behind<1.&&depth<behind-.00001)overlap+=weight;
+  }
+  float nearLens=smoothstep(.22,1.05,1./gl_FragCoord.w);
+  float opacity=min(mix(1.,.25,overlap),mix(.0625,1.,nearLens));
+  // Offset the opacity pattern so it does not punch out just one color of ink.
+  if(orderedThreshold(pixel+ivec2(1,2))>opacity)discard;
+}
+#endif
 vec3 paletteTone(float tone){
   return vec3(darkPalette?mix(.90,.075,tone):tone);
 }
@@ -687,6 +718,33 @@ void main(){
   }
 #ifndef OPAQUE_MAP
   gl_FragDepth=gl_FragCoord.z;
+  if(kind==63){
+    vec2 cell=vec2(mod(cellId,32.),floor(cellId/32.));
+    vec3 texel=texture(variationAtlas,(cell+clamp(uv,.001,.999))/vec2(32.,30.)).rgb;
+    if(texel.r<.5/255.)discard;
+    float depth=unit>0.?(texel.g*72.-28.)*(.028/.85):0.;
+    vec3 surface=pos+normalize(eye-pos)*depth;
+    vec4 projected=vp*vec4(surface,1.);
+    gl_FragDepth=.5+.5*projected.z/projected.w-.00006;
+    applySelfieDepth(gl_FragDepth);
+    float tone=texel.r;
+    bool dyed=tone>253.5/255.&&tone<254.5/255.;
+    int actor=int(cellId)/288;
+    int style=actor==0?3:actor==1?2:actor==2?1:0;
+    if(stained){outColor=vec4(stainedPiece(uv,tone,tone,dyed,false,style),1.);return;}
+    if(craft){outColor=vec4(craftPiece(uv,tone,tone,dyed,false,style),1.);return;}
+    if(theme2011){
+      vec3 shadow=vec3(.11,.055,.09);
+      vec3 body=actor==0?vec3(.68,.27,.39):actor==1?vec3(.37,.40,.65):
+                actor==2?vec3(.67,.37,.15):vec3(.52,.61,.67);
+      float highlight=1.-smoothstep(.10,.52,abs(uv.x-.44));
+      vec3 enamel=mix(shadow,body,clamp(.05+.60*tone+.21*highlight,0.,1.));
+      if(dyed)enamel=vec3(.89,.43,.23);
+      outColor=vec4(eraFog(enamel,surface),1.);return;
+    }
+    outColor=vec4(dyed?accent:grayInk(tone),1.);
+    return;
+  }
   if(kind==45||kind==58||kind==62){
     float index=mod(cellId,512.);
     vec2 tile=vec2(mod(index,16.),floor(index/16.))+clamp(uv,.001,.999);
@@ -700,6 +758,7 @@ void main(){
     vec3 surface=pos+normalize(eye-pos)*depth;
     vec4 projected=vp*vec4(surface,1.);
     gl_FragDepth=.5+.5*projected.z/projected.w-.00006;
+    applySelfieDepth(gl_FragDepth);
     outColor=vec4(tone>253.5/255.&&tone<254.5/255.?accent:grayInk(tone),1);
     return;
   }
@@ -717,6 +776,7 @@ void main(){
     vec3 surface=pos+normalize(eye-pos)*(texel.g*128.-32.)*unit;
     vec4 projected=vp*vec4(surface,1.);
     gl_FragDepth=.5+.5*projected.z/projected.w-.00006;
+    applySelfieDepth(gl_FragDepth);
     if((theme2011||stained||craft)&&kind!=20&&kind!=21){
      int actor=int(index)/(overhead?16:64);
      bool player=kind==22||(kind>=31&&kind<=33)||(kind>=40&&kind<=43);
@@ -800,6 +860,7 @@ void main(){
     }
     outColor=vec4(dyed?accent:grayInk(paint),1);return;
   }
+  applySelfieDepth(gl_FragCoord.z);
 #endif
   if(craft&&!eraHud()&&(kind<9||kind==10||kind==15)){
    outColor=vec4(craftWeapon(pos),1.);return;

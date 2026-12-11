@@ -41,6 +41,23 @@ class Contract(unittest.TestCase):
         stats, = report(self.path)["cohorts"]
         self.assertEqual((stats["runs"], stats["runs_with_player_id"], stats["distinct_player_ids"]), (3, 2, 1))
 
+    def test_enemy_variant_combat(self):
+        combat = [[0, 0, 0] for _ in range(16)]
+        combat[5] = [3, 2, 1]
+        identified = dict(self.body, enemy_combat=combat)
+        identified["damage"] = [3] + [0] * 7
+        identified["received"] = [0, 2] + [0] * 5
+        identified["kills"] = [1] + [0] * 7
+        identified["enemies"] = [0, 1, 0, 0, 0]
+        self.assertEqual(identified, decode(json.dumps(identified).encode()))
+        store(self.path, identified)
+        stats, = report(self.path)["cohorts"]
+        self.assertEqual(stats["combat"]["by_enemy_variant"], {
+            "Elite Bishop": {"hp_lost": 3, "hp_dealt": 2, "defeats": 1}})
+        for variant in ([], combat[:-1], combat[:5] + [[3, 3, 1]] + combat[6:]):
+            with self.assertRaises(Rejected):
+                decode(json.dumps(dict(identified, enemy_combat=variant)).encode())
+
     def test_strict_contract(self):
         self.assertEqual(self.body, decode(json.dumps(self.body).encode()))
         pending = deepcopy(self.body)

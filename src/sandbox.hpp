@@ -5,7 +5,7 @@ static int sandboxCategory=0,sandboxSelection=0;
 static const char* sandboxFeedback=nullptr;
 static constexpr const char* sandboxTabs[]={"TOOLS","UPGRADES","RELICS"};
 static constexpr const char* sandboxTools[]={
- "RESTORE HEALTH","+100 MARKS","+1 LEVEL","ADD ONE SEAL","SPAWN A PIECE",
+ "RESTORE HEALTH","+100 ZŁ","+1 LEVEL","ADD ONE SEAL","SPAWN A PIECE",
  "NEXT FLOOR","INVULNERABILITY"
 };
 static bool sandboxAvailable(){
