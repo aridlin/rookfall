@@ -4,6 +4,7 @@
 #include <cassert>
 #include <chrono>
 #include <cstdint>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <future>
@@ -14,16 +15,26 @@
 #include <vector>
 using Bytes=std::vector<uint8_t>;
 static constexpr size_t saveLimit=1u<<20;
+static int saveProfile=0;
 #include "../../src/file_slot.hpp"
 
 namespace fs=std::filesystem;
-namespace balance {static bool excludedSession=false;}
+namespace balance {
+static bool excludedSession=false,consent=false;
+static void (*retainBatch)(const std::string&)=nullptr;
+static std::string current;
+static std::deque<std::string> pending;
+static bool validPlayerId(const std::string& id){
+ return id.size()==32&&id.find_first_not_of("0123456789abcdef")==std::string::npos;
+}
+}
 static fs::path directory;
 static fs::path slotPath(){return directory.empty()?fs::path{}:directory/"run.rf";}
 struct ServiceReply {int status=0;std::string body;};
 static std::atomic<int> posts{0};
 static std::string cloudEndpoint(){return "offline/";}
-static ServiceReply nativePost(const std::string&,const std::string&){++posts;return {200,{}};}
+static int transportStatus=200;
+static ServiceReply nativePost(const std::string&,const std::string&){++posts;return {transportStatus,{}};}
 static bool serviceReady(std::future<ServiceReply>& reply){
  return reply.valid()&&reply.wait_for(std::chrono::seconds(0))==std::future_status::ready;
 }
@@ -130,6 +141,36 @@ static void concurrentFirstUse(const fs::path& root){
  }
 }
 
+static void durableRetry(const fs::path& root){
+ selectDirectory(root,"outbox");
+ assert(readBalanceConsent());
+ const std::string run(32,'a');
+ const auto batch=[&](int sequence){
+  return "{\"run\":\""+run+"\",\"seq\":"+std::to_string(sequence)+",\"outcome\":\"suspend\"}";
+ };
+ for(int sequence=0;sequence<12;++sequence)retainNativeBalance(batch(sequence));
+ const auto queue=balanceOutbox(balanceConsentFile());
+ assert(balanceBatchName(batch(11))==run+"-11.json");
+ assert(balanceOutboxFiles(queue).size()==8);
+ balance::consent=true;
+ restoreNativeBalance();
+ assert(balance::retainBatch&&balance::pending.size()==7&&!balance::current.empty());
+ const auto saved=queue/balanceBatchName(balance::current);
+ transportStatus=503;
+ assert(sendBalanceBatch(balance::current));
+ balanceRequest.wait();
+ assert(pollBalancePost()==503&&fs::exists(saved));
+ transportStatus=200;
+ assert(sendBalanceBatch(balance::current));
+ balanceRequest.wait();
+ assert(pollBalancePost()==200&&!fs::exists(saved));
+ assert(storeBalanceConsent(false));
+ assert(balanceOutboxFiles(queue).empty());
+ retainNativeBalance(batch(12));
+ assert(balanceOutboxFiles(queue).empty());
+ balance::current.clear();balance::pending.clear();balance::consent=false;
+}
+
 int main(){
  std::random_device random;
  auto root=fs::temp_directory_path()/("rookfall-native-preferences-"+std::to_string(random())+"-"+std::to_string(random()));
@@ -144,6 +185,7 @@ int main(){
  freshAndLegacy(root);
  unavailableAndInvalid(root);
  concurrentFirstUse(root);
+ durableRetry(root);
 #endif
  fs::remove_all(root);
  std::cout<<"Native balance preference checks passed.\n";

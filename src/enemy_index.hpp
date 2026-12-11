@@ -58,7 +58,7 @@ static void attackPreview(float x,float y,float width,float height){
  };
  Unit variant{};
  if(variantKind(enemy.tile)){
-  variant.kind=enemy.tile;variant.hp=variant.maxHp=1;
+  variant.kind=enemy.tile;variant.hp=variant.maxHp=1;variant.x=actor.x;variant.z=actor.z;
   variant.heading=atan2f(push.x,push.z);
   variant.wind=warning?enemy.tell-at:0.f;variant.burst=live?enemy.attack*(1-release):0.f;
   variant.ax=id==MortarLesson?target.x:push.x;

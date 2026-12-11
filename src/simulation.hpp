@@ -138,10 +138,11 @@ static Unit makeReinforcement(vec2 inward){
   u.kind=(spawnCount/eliteCadence)%2?2:1;
   u.phase=-2.f;
  }
- if(court.floor>=2&&!elite(u)&&spawnCount>=5&&spawnCount%3==2&&
+ const int varietyCadence=court.floor<4&&runDifficulty<2?6:3;
+ if(court.floor>=2&&!elite(u)&&spawnCount>=5&&(spawnCount-5)%varietyCadence==0&&
     std::count_if(units,units+kingSlot,[](const Unit& piece){return piece.hp>0&&variantKind(piece.kind);})<4){
   const int variants=std::min(3,court.floor-1);
-  u.kind=SweeperKind+(spawnCount/3+int(court.seed%3))%variants;
+  u.kind=SweeperKind+((spawnCount-5)/varietyCadence+int(court.seed%3))%variants;
   u.phase=0;
  }
  u.hp=u.maxHp=pieceHealth(u,court.floor,g.clock,runDifficulty);
@@ -996,10 +997,14 @@ static void stepVariant(Unit& unit,float dt,vec2 player,vec2 route,float distanc
   unit.wind-=dt;
   if(unit.wind>0)return;
   unit.burst=attack.flash;
+  if(unit.kind==MortarKind)emitBurst(BurstKind::MortarImpact,unit.ax,.07f,unit.az);
+  else if(unit.kind==BellKind)emitBurst(BurstKind::BellRelease,unit.x,.40f,unit.z);
+  else emitBurst(BurstKind::SweepRelease,unit.x+.54f*unit.ax,.52f,unit.z+.54f*unit.az,{unit.ax,unit.az});
+  const int power=court.floor<=3&&runDifficulty<2?1:2;
   if(g.hp>0&&variantHits(unit,{g.x,g.z}))
-   hurtRook(unit.x,unit.z,2,legacyEnemyKind(unit.kind),false,enemyStat(unit));
+   hurtRook(unit.x,unit.z,power,legacyEnemyKind(unit.kind),false,enemyStat(unit));
   if(coopActive&&guestRook.hp>0&&variantHits(unit,partnerPosition()))
-   hurtPartner(unit.x,unit.z,2,legacyEnemyKind(unit.kind),enemyStat(unit));
+   hurtPartner(unit.x,unit.z,power,legacyEnemyKind(unit.kind),enemyStat(unit));
   return;
  }
  if(unit.burst>0){unit.burst-=dt;return;}
@@ -1101,7 +1106,7 @@ extern "C" void tick(float dt,float mx,float mz){
  }
  // Pawns on the sides of a pack try to reach the next step from both
  // sides. The flow field still brings them single-file through a doorway.
- if(u.kind==0&&sight&&d>1.55f&&d<4.7f&&court.floor>=2){
+ if(u.kind==0&&sight&&d>1.55f&&d<4.7f&&court.floor>=3){
   const vec2 velocity=targetPartner?guestBuild.walkVelocity:walkVelocity;
   const vec2 side(-dz/d,dx/d);
   const float offset=i%2==0?.97f:-.97f;

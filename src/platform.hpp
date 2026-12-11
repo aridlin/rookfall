@@ -217,9 +217,79 @@ EM_JS(int,webInitBalance,(),{
   return 1;
  }catch(e){return 0;}
 });
-EM_JS(int,webSaveBalance,(int enabled),{
- try{localStorage.setItem('rookfall.balance.v1',enabled?'1':'0');return 1;}catch(e){return 0;}
+EM_JS(void,prepareWebBalanceOutbox,(),{
+ const prefix='rookfall.balance.outbox.';
+ const capacity=8;
+ const expiration=7*24*60*60*1000;
+ const read=()=>{
+  const keys=Object.keys(localStorage).filter(key=>key.startsWith(prefix));
+  const now=Date.now();
+  const result=[];
+  for(const key of keys){
+   const value=localStorage.getItem(key) || "";
+   const time=Number(value.slice(0,13));
+   if(!time||time>now+86400000||now-time>expiration||value.length<16||value.length>32782){
+    localStorage.removeItem(key);
+    continue;
+   }
+   result.push({key,time,body:value.slice(14)});
+  }
+  result.sort((a,b)=>a.time-b.time || a.key.localeCompare(b.key));
+  return result;
+ };
+ const keyOf=body=>{
+  const {run,seq}=JSON.parse(body);
+  return /^[a-f0-9]{32}$/.test(run)&&Number.isSafeInteger(seq)&&seq>=0 ? prefix+run+':'+seq : null;
+ };
+ Module.balanceOutbox={
+  clear(){
+   for(const key of Object.keys(localStorage))
+    if(key.startsWith(prefix))localStorage.removeItem(key);
+  },
+  keep(body){
+   if(localStorage.getItem('rookfall.balance.v1')!=='1')return;
+   const key=keyOf(body);
+   if(!key||localStorage.getItem(key)!==null)return;
+   const entries=read();
+   for(let i=0;i<entries.length-capacity+1;++i)localStorage.removeItem(entries[i].key);
+   localStorage.setItem(key,Date.now()+' '+body);
+  },
+  remove(body){
+   const key=keyOf(body);
+   if(key)localStorage.removeItem(key);
+  },
+  restore(){
+   if(localStorage.getItem('rookfall.balance.v1')!=='1')return [];
+   return read().slice(-capacity).map(record=>record.body);
+  },
+ };
 });
+EM_JS(int,webSaveBalance,(int enabled),{
+ try{
+  localStorage.setItem('rookfall.balance.v1',enabled?'1':'0');
+  if(!enabled)Module.balanceOutbox?.clear();
+  return 1;
+ }catch(e){return 0;}
+});
+EM_JS(void,webRetainBalance,(const char* payload),{
+ try{Module.balanceOutbox?.keep(UTF8ToString(payload));}catch(e){}
+});
+EM_JS(int,webRestoreBalance,(char* output,int size),{
+ try{
+  if(!Module.restoringBalance)Module.restoringBalance=Module.balanceOutbox.restore();
+  const next=Module.restoringBalance.shift();
+  if(!next)return 0;
+  stringToUTF8(next,output,size);
+  return 1;
+ }catch(e){return 0;}
+});
+static void restoreWebBalance(){
+ // One outstanding batch plus seven waiting matches the persistent outbox.
+ std::string body(32769,'\0');
+ if(webRestoreBalance(body.data(),int(body.size())))balance::current.assign(body.c_str());
+ while(balance::pending.size()<7&&webRestoreBalance(body.data(),int(body.size())))
+  balance::pending.emplace_back(body.c_str());
+}
 static bool balanceWriteFailed=false;
 static bool readBalanceConsent(){return !balance::excludedSession&&!balanceWriteFailed&&webReadBalance()!=0;}
 static bool storeBalanceConsent(bool enabled){
@@ -244,9 +314,16 @@ EM_JS(void,webBalancePost,(const char* payload),{
  catch(e){Module.balanceStatus=-2;return;}
  const request=new AbortController();Module.balanceRequest=request;Module.balanceStatus=-1;
  const timer=setTimeout(()=>request.abort(),6000);
- fetch(new URL("telemetry-v1",location.href),{method:"POST",body:UTF8ToString(payload),credentials:"omit",
+ const body=UTF8ToString(payload);
+ fetch(new URL("telemetry-v1",location.href),{method:"POST",body,credentials:"omit",
   referrerPolicy:"no-referrer",redirect:"error",cache:"no-store",keepalive:true,signal:request.signal})
- .then(response=>{Module.balanceStatus=response.status;},()=>{Module.balanceStatus=0;})
+ .then(response=>{
+  const status=response.status;
+  if((status>=200&&status<300)||(status>=400&&status<500&&status!==408&&status!==429)){
+   try{Module.balanceOutbox?.remove(body);}catch(e){}
+  }
+  Module.balanceStatus=status;
+ },()=>{Module.balanceStatus=0;})
  .finally(()=>{clearTimeout(timer);});
 });
 EM_JS(int,webBalancePoll,(),{return Module.balanceStatus;});
@@ -322,7 +399,11 @@ EMSCRIPTEN_KEEPALIVE void gamePageExit(){
 }
 EMSCRIPTEN_KEEPALIVE void gamePageReturn(){
  balance::applyConsent(readBalanceConsent());
- if(resumeBalanceOnPageShow&&!balance::active&&(screen==Screen::Play||screen==Screen::Paused||draftScreen()||screen==Screen::Puzzle)){
+ const bool resumeView=screen==Screen::Play||screen==Screen::Paused||draftScreen()||
+  screen==Screen::Puzzle||screen==Screen::Counter||screen==Screen::Selfie||
+  screen==Screen::Loadout||screen==Screen::WhiteOffer||(screen==Screen::Settings&&settingsParent==Screen::Paused)||
+  (screen==Screen::Index&&indexParent==Screen::Paused);
+ if(resumeBalanceOnPageShow&&!balance::active&&resumeView){
   balance::startRun(true,runWon);balance::transition(screen);
  }
  resumeBalanceOnPageShow=false;
@@ -503,6 +584,9 @@ int main(){
  emscripten_set_webglcontextrestored_callback("#canvas",nullptr,false,restoreWebContext);
  balance::excludedSession=EM_ASM_INT({return Number(globalThis.rookfallCapture===true||navigator.webdriver===true);});
  balance::consent=!balance::excludedSession&&webInitBalance()!=0;
+ prepareWebBalanceOutbox();
+ if(!balance::excludedSession)balance::retainBatch=[](const std::string& payload){webRetainBalance(payload.c_str());};
+ if(balance::consent)restoreWebBalance();
  loadSaveProfile();loadWebPrefs();
  touch=EM_ASM_INT({return navigator.maxTouchPoints>0;});initGame();loadSlot();
  if(needsWebSetup())startSetup();
@@ -810,7 +894,7 @@ int main(int argc,char** argv){
  if(!loadGL()){SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Rookfall","OpenGL 3.3 is required.",win);return 1;}
 #endif
  setWindowIcon(win);
- loadSaveProfile();initGame();loadSlot();balance::excludedSession=frameLog!=nullptr;balance::consent=readBalanceConsent();loadCloudLink();loadLineMusic(lineMusicPath());touch=SDL_GetNumTouchDevices()>0;
+ loadSaveProfile();initGame();loadSlot();balance::excludedSession=frameLog!=nullptr;balance::consent=readBalanceConsent();restoreNativeBalance();loadCloudLink();loadLineMusic(lineMusicPath());touch=SDL_GetNumTouchDevices()>0;
  if(needsNativeSetup(std::filesystem::u8path(prefs())))startSetup();
  const double frequency=SDL_GetPerformanceFrequency();
  auto presentInterval=[&]{

@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <optional>
@@ -66,6 +67,99 @@ public:
  BalanceSettingsLock& operator=(const BalanceSettingsLock&)=delete;
 };
 static constexpr char balanceSettingsLockFile[]="balance-settings-v2.lock";
+static constexpr size_t balanceOutboxCapacity=8;
+static std::filesystem::path balanceOutbox(const std::filesystem::path& preference){
+ return preference.empty()?std::filesystem::path():preference.parent_path()/"balance-outbox";
+}
+static std::string balanceBatchName(const std::string& payload){
+ constexpr char prefix[]="\"run\":\"";
+ const size_t field=payload.find(prefix);
+ if(field==std::string::npos)return {};
+ const size_t start=field+sizeof prefix-1;
+ const std::string run=payload.substr(start,32);
+ if(!balance::validPlayerId(run)||payload.compare(start+32,8,"\",\"seq\":")!=0)return {};
+ const size_t sequence=start+40,end=payload.find_first_not_of("0123456789",sequence);
+ if(end==std::string::npos||end<=sequence||end-sequence>10||payload[end]!=',')return {};
+ return run+'-'+payload.substr(sequence,end-sequence)+".json";
+}
+struct BalanceOutboxEntry{
+ std::filesystem::path path;
+ std::filesystem::file_time_type saved;
+};
+static std::vector<BalanceOutboxEntry> balanceOutboxFiles(const std::filesystem::path& directory,bool discard=false){
+ std::vector<BalanceOutboxEntry> entries;
+ std::error_code error;
+ if(directory.empty()||!std::filesystem::is_directory(std::filesystem::symlink_status(directory,error)))return entries;
+ const auto cutoff=std::filesystem::file_time_type::clock::now()-std::chrono::hours(24*7);
+ for(std::filesystem::directory_iterator item(directory,error),end;!error&&item!=end;item.increment(error)){
+  std::error_code fileError;
+  if(item->path().extension()!=".json"||!std::filesystem::is_regular_file(item->symlink_status(fileError)))continue;
+  const auto saved=item->last_write_time(fileError);
+  if(fileError)continue;
+  if(discard||saved<cutoff)std::filesystem::remove(item->path(),fileError);
+  else entries.push_back({item->path(),saved});
+ }
+ std::sort(entries.begin(),entries.end(),[](const auto& a,const auto& b){
+  return a.saved==b.saved?a.path<b.path:a.saved<b.saved;
+ });
+ return entries;
+}
+static void discardNativeBalance(const std::filesystem::path& preference){
+ const auto directory=balanceOutbox(preference);
+ balanceOutboxFiles(directory,true);
+ std::error_code ignored;
+ if(!directory.empty()&&std::filesystem::is_directory(std::filesystem::symlink_status(directory,ignored)))
+  std::filesystem::remove(directory/"pending.tmp",ignored);
+}
+static void retainNativeBalance(const std::string& payload){
+#ifndef ROOK_BENCH
+ const auto preference=balanceConsentFile(),directory=balanceOutbox(preference);
+ const auto name=balanceBatchName(payload);
+ if(directory.empty()||name.empty())return;
+ BalanceSettingsLock lock(preference.parent_path()/balanceSettingsLockFile);
+ if(!lock||!balanceFlagAt(preference))return;
+ std::error_code error;
+ std::filesystem::create_directory(directory,error);
+ if(error||!std::filesystem::is_directory(std::filesystem::symlink_status(directory,error)))return;
+ auto queue=balanceOutboxFiles(directory);
+ const auto path=directory/name;
+ if(std::any_of(queue.begin(),queue.end(),[&](const auto& entry){return entry.path==path;}))return;
+ // Publish under the same preference lock so withdrawal cannot leave files behind.
+ const auto temp=directory/"pending.tmp";
+ std::ofstream out(temp,std::ios::binary|std::ios::trunc);
+ if(!out)return;
+ out.write(payload.data(),std::streamsize(payload.size()));out.close();
+ if(!out)return;
+ std::filesystem::rename(temp,path,error);
+ if(error)return;
+ const auto waiting=std::min(queue.size(),balanceOutboxCapacity-1);
+ for(size_t i=0;i<queue.size()-waiting;++i)std::filesystem::remove(queue[i].path,error);
+#else
+ (void)payload;
+#endif
+}
+static void restoreNativeBalance(){
+ balance::retainBatch=retainNativeBalance;
+ if(balance::excludedSession)return;
+ const auto preference=balanceConsentFile();
+ if(!balance::consent){
+  if(preference.empty()||balancePreferenceAt(preference)!=false)return;
+  BalanceSettingsLock lock(preference.parent_path()/balanceSettingsLockFile);
+  if(lock&&!balanceFlagAt(preference))discardNativeBalance(preference);
+  return;
+ }
+ const auto entries=balanceOutboxFiles(balanceOutbox(preference));
+ const size_t first=entries.size()>balanceOutboxCapacity?entries.size()-balanceOutboxCapacity:0;
+ for(size_t i=first;i<entries.size();++i){
+  const auto& file=entries[i].path;
+  const auto data=readSlotAt(file);
+  if(data.empty()||data.size()>32768)continue;
+  std::string payload(data.begin(),data.end());
+  if(file.filename()!=balanceBatchName(payload))continue;
+  if(balance::current.empty())balance::current=std::move(payload);
+  else balance::pending.push_back(std::move(payload));
+ }
+}
 static bool readBalanceConsent(){
 #ifdef ROOK_BENCH
  return false;
@@ -94,7 +188,9 @@ static bool storeBalanceConsent(bool enabled){
  const auto status=std::filesystem::symlink_status(path,ec);
  if(ec&&ec!=std::errc::no_such_file_or_directory)return false;
  if(std::filesystem::exists(status)&&!std::filesystem::is_regular_file(status))return false;
- return writeSlotAt(path,readSlotAt(path),Bytes{uint8_t(enabled?'1':'0')});
+ if(!writeSlotAt(path,readSlotAt(path),Bytes{uint8_t(enabled?'1':'0')}))return false;
+ if(!enabled)discardNativeBalance(path);
+ return true;
 #endif
 }
 static void balanceNonce(uint32_t* words){
@@ -116,8 +212,25 @@ static bool sendBalanceBatch(const std::string& payload){
  balanceRequest=std::async(std::launch::async,[url=std::move(url),flag=std::move(flag),payload,generation]{
   // Another running copy may have withdrawn device consent while this one
   // was offline. Recheck on the worker before handing the body to the OS.
-  if(!balanceFlagAt(flag)||generation!=balanceGeneration.load())return ServiceReply{-2,{}};
-  return url.empty()?ServiceReply{}:nativePost(url+"telemetry-v1",payload);
+  if(!balanceFlagAt(flag)){
+   if(!flag.empty()&&balancePreferenceAt(flag)==false){
+    BalanceSettingsLock lock(flag.parent_path()/balanceSettingsLockFile);
+    if(lock&&!balanceFlagAt(flag))discardNativeBalance(flag);
+   }
+   return ServiceReply{-2,{}};
+  }
+  if(generation!=balanceGeneration.load())return ServiceReply{-2,{}};
+  auto reply=url.empty()?ServiceReply{}:nativePost(url+"telemetry-v1",payload);
+  const int status=reply.status;
+  if((status>=200&&status<300)||(status>=400&&status<500&&status!=408&&status!=429)){
+   const auto directory=balanceOutbox(flag);
+   const auto name=balanceBatchName(payload);
+   std::error_code ignored;
+   if(!directory.empty()&&!name.empty()&&
+      std::filesystem::is_directory(std::filesystem::symlink_status(directory,ignored)))
+    std::filesystem::remove(directory/name,ignored);
+  }
+  return reply;
  });
  return true;
 }

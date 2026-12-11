@@ -38,6 +38,7 @@ static bool validPlayerId(const std::string& id){
  return id.size()==32&&id.find_first_not_of("0123456789abcdef")==std::string::npos;
 }
 static std::deque<std::string> pending;
+static void (*retainBatch)(const std::string&)=nullptr;
 static int retrySeconds=0;
 static Clock::time_point retryAt{},accounted{};
 static bool offered=false;
@@ -140,6 +141,7 @@ static void submit(const char* outcome){
  floor={};
  floor.minHp=int(g.hp);
  if(out.size()>32768)return;
+ if(retainBatch)retainBatch(out);
  // Keep the newest observations while offline; one additional batch can be in flight.
  if(pending.size()==7)pending.pop_front();
  pending.push_back(std::move(out));

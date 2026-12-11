@@ -98,11 +98,22 @@ static void variantTell(Mesh& m,const Unit& enemy,vec3 base,bool clipToWalls=fal
  ring(m,base,radius,.06f,0,2*Pi,1,6);
  ring(m,base+vec3(0,.01f,0),mortar?radius*(1.f-.62f*charge):radius*(.21f+.72f*charge),
       live?.10f:.045f,0,2*Pi,1,mortar?7:6);
- if(mortar)for(float sign:{-1.f,1.f}){
-  vec3 at=base+vec3(sign*.32f,.013f,0);
-  quad(m,at+vec3(-.14f,0,-.045f),at+vec3(.14f,0,-.045f),
-         at+vec3(.14f,0,.045f),at+vec3(-.14f,0,.045f),1,6);
+ if(mortar){
+  for(float sign:{-1.f,1.f}){
+   const vec3 at=base+vec3(sign*.32f,.013f,0);
+   quad(m,at+vec3(-.14f,0,-.045f),at+vec3(.14f,0,-.045f),
+          at+vec3(.14f,0,.045f),at+vec3(-.14f,0,.045f),1,6);
+  }
+  if(!live&&!accessibilityMode&&charge>.56f){
+   const float progress=(charge-.56f)/.44f;
+   const vec3 origin(enemy.x,.78f,enemy.z);
+   const auto at=[&](float t){return glm::mix(origin,base,t)+vec3(0,4.1f*t*(1-t),0);};
+   const vec3 slug=at(progress);
+   tube(m,at(std::max(0.f,progress-.10f)),slug,.020f,.055f,6,.64f,8);
+   box(m,slug,{.12f,.10f,.12f},1,6);
+  }
  }
+
 }
 static void enemyTell(Mesh& m,const Unit& enemy,vec3 base){
  if(variantKind(enemy.kind)){variantTell(m,enemy,base,true);return;}

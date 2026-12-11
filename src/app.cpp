@@ -171,7 +171,7 @@ static int nearbyCounterDisplay(){
  }
  return selected;
 }
-static constexpr float counterDisplayClearance=.51f;
+static constexpr float counterDisplayClearance=.64f;
 static bool byShopExit(){return counterWalker.x>3.32f&&counterWalker.y>1.3f;}
 static void counterTouchWalk(float nx,float ny);
 static Screen selfieParent=Screen::Play;
@@ -1583,6 +1583,9 @@ static void soundImpactMarks(unsigned first,float dt){
    case BurstKind::ShortCircuit:clip=ArcContactCue;break;
    case BurstKind::Bellows:clip=AirPistonCue;break;
    case BurstKind::CrownBreak:clip=BoardMate;break;
+   case BurstKind::SweepRelease:clip=CardCut;break;
+   case BurstKind::MortarImpact:clip=BombBlastCue;break;
+   case BurstKind::BellRelease:clip=Tine;break;
    default:continue;
   }
   const vec2 gap=vec2(burst.point.x,burst.point.z)-cameraRook();
@@ -4171,7 +4174,10 @@ static bool runFrame(float elapsed){
    if(distance<counterDisplayClearance)
     counterWalker=at+(distance>.001f?gap/distance:vec2(0,1))*counterDisplayClearance;
   }
-  if(length>.025f)counterWalkerHeading=atan2f(direction.x,direction.y);
+  if(glm::distance(previous,counterWalker)<.0008f){
+   counterWalkVelocity={};
+   if(counterTouchMoving&&length<.22f)counterTouchMoving=false;
+  }else if(length>.025f)counterWalkerHeading=atan2f(direction.x,direction.y);
   const vec2 tracked=counterWalker+vec2(0,2.38f);
   const vec2 past=counterRig.body;
   const float cameraBlend=1.f-expf(-dt*11.f);

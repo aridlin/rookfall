@@ -223,7 +223,7 @@ static void platformGameKey(int k,int down,int repeat){
  if(k==9){inputKey(k,down,repeat);return;}
  if(k==10)return;
  if(coopActive&&screen==Screen::Counter&&k!=5){
-  if(onlineSeat==0||k!=4||focused!=6)inputKey(k,down,repeat);
+  inputKey(k,down,repeat);
   return;
  }
  if(onlineSeat==0&&screen!=Screen::Play&&screen!=Screen::Puzzle&&!competitive(screen)){

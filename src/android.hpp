@@ -241,7 +241,7 @@ void android_main(android_app* app){
   int theme=ClassicTheme;
   if(prefs>>theme)loadTheme(theme);
  }
- loadSaveProfile();loadSlot();balance::consent=readBalanceConsent();loadCloudLink();
+ loadSaveProfile();loadSlot();balance::consent=readBalanceConsent();restoreNativeBalance();loadCloudLink();
  if(needsNativeSetup(mobilePath("settings")))startSetup();
  using Clock=std::chrono::steady_clock;auto last=Clock::now();
  int wait=0;

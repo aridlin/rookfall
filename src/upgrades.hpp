@@ -93,7 +93,8 @@ static bool ridingScooter(){return ranks[Kukirin]>0&&!(disabledLoadout&scooterDi
 static bool kikoActive(){return ranks[Pomeranian]>0&&!(disabledLoadout&kikoDisabled);}
 static bool compatibleUpgrade(int id){
  if(id==GrandArsenal)return equippedWeaponCount()==weaponSlotLimit&&arsenalCommission()>=0;
- if(ridingScooter()&&(id==QuickCastle||id==Counterplay))return false;
+ if(ridingScooter()&&(id==QuickCastle||id==Counterplay||id==BlastSpring||id==ChargeDie))return false;
+ if((id==SealShunt||id==ChargeDie)&&g.level<6)return false;
  int competing=competingUpgrade(id);
  return competing<0||rankOf(competing)==0;
 }

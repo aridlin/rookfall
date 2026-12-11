@@ -1,7 +1,7 @@
 #pragma once
 
 enum class BurstKind { Steel, Heavy, Shatter, Repair, Royal, Check, Hurt, Dust,
- Ram, Fold, Fork, Snare, Staple, ShortCircuit, Bellows, CrownBreak, Seal, Guard };
+ Ram, Fold, Fork, Snare, Staple, ShortCircuit, Bellows, CrownBreak, Seal, Guard, SweepRelease, MortarImpact, BellRelease };
 struct BurstStyle { float lifetime,travel,streak,dust; int rays; };
 static constexpr BurstStyle burstStyles[]={
  {.19f,.86f,.21f,.45f,6}, {.39f,1.34f,.38f,1.53f,12},
@@ -9,7 +9,8 @@ static constexpr BurstStyle burstStyles[]={
  {.62f,1.92f,.40f,1.60f,14}, {.35f,1.25f,.40f,1.10f,10},
  {.24f,1.04f,.31f,0,8}, {.32f,0,0,1.13f,0},
  // Illustrated bursts have their own shapes; they do not emit loose particles.
- {.28f}, {.26f}, {.23f}, {.29f}, {.44f}, {.30f}, {.28f}, {.52f}, {.44f}, {.38f}
+ {.28f}, {.26f}, {.23f}, {.29f}, {.44f}, {.30f}, {.28f}, {.52f}, {.44f}, {.38f},
+ {.13f,.64f,.19f,0,4}, {.24f,.94f,.19f,.86f,7}, {.16f,.53f,.12f,0,4}
 };
 static float dustLifetime(const BurstStyle& style){return style.dust>0?.49f+.12f*style.dust:0.f;}
 struct WorldBurst {

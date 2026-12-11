@@ -12,6 +12,7 @@ const key = 'rookfall.balance.v1';
 const batches = [];
 const errors = [];
 let origin;
+let telemetryStatus=204;
 
 const server = http.createServer(async (req, res) => {
   if (req.url === '/fixture') {
@@ -23,7 +24,7 @@ const server = http.createServer(async (req, res) => {
     for await (const chunk of req) payload += chunk;
     batches.push({ body: JSON.parse(payload), headers: req.headers });
     server.emit('batch');
-    res.writeHead(204);
+    res.writeHead(telemetryStatus);
     return res.end();
   }
   const file = req.url === '/' ? 'index.html' : req.url.slice(1);
@@ -156,7 +157,7 @@ async function main() {
     await restore;
     // Re-enable before closing the original run. It must already be discarded.
     await game.goto(origin + '/fixture');
-    assert.equal(batches.length, 1);
+    assert.equal(new Set(batches.map(({body})=>body.run+":"+body.seq)).size, 1);
     console.log('Settings opt-out survived reload and revoked a live run in another tab.');
 
     await loadGame(game);
@@ -165,7 +166,7 @@ async function main() {
     // independently recheck consent even when its in-memory state is stale.
     await game.evaluate(k => { localStorage.setItem(k, '0'); Module._gamePageExit(); }, key);
     assert.equal(await game.evaluate(() => Module.balanceStatus), -2);
-    assert.equal(batches.length, 1);
+    assert.equal(new Set(batches.map(({body})=>body.run+":"+body.seq)).size, 1);
     await context.close();
     console.log('The final upload check rejected a revoked flag before fetch.');
 
@@ -202,7 +203,7 @@ async function main() {
       if (test.silent) await startRun(page);
       await page.goto(origin + '/fixture');
       assert.equal(await saved(page), test.expected, test.name);
-      assert.equal(batches.length, 1, test.name);
+      assert.equal(new Set(batches.map(({body})=>body.run+":"+body.seq)).size, 1, test.name);
       await ctx.close();
     }
     console.log('Legacy saves, settings, cloud links, title-only visits, explicit choices, storage failures and instrumentation passed.');
@@ -246,7 +247,7 @@ async function main() {
     await readOnlyPage.keyboard.press('Escape');
     await startRun(readOnlyPage);
     await readOnlyPage.goto(origin + '/fixture');
-    assert.equal(batches.length, 1);
+    assert.equal(new Set(batches.map(({body})=>body.run+":"+body.seq)).size, 1);
     await readOnly.close();
 
     const embedded = await newContext(browser);
@@ -257,6 +258,25 @@ async function main() {
     });
     await expectFlag(outer, '1');
     await embedded.close();
+    const disconnected = await newContext(browser);
+    const offline = await disconnected.newPage();
+    await loadGame(offline);
+    await startRun(offline);
+    telemetryStatus=503;
+    const failure=once(server,'batch',{signal:AbortSignal.timeout(10000)});
+    await offline.goto(origin+'/fixture');
+    await failure;
+    const lost=batches.at(-1).body;
+    const outboxPrefix='rookfall.balance.outbox.';
+    assert.equal(await offline.evaluate(prefix=>Object.keys(localStorage).filter(k=>k.startsWith(prefix)).length,outboxPrefix),1);
+    telemetryStatus=204;
+    const received=once(server,'batch',{signal:AbortSignal.timeout(10000)});
+    await loadGame(offline);
+    await received;
+    assert.deepEqual(batches.at(-1).body,lost);
+    await offline.waitForFunction(prefix=>!Object.keys(localStorage).some(k=>k.startsWith(prefix)),outboxPrefix);
+    await disconnected.close();
+    console.log('An upload that failed during page exit was retried with the same run and sequence after reopening.');
     assert.deepEqual(errors, []);
     console.log('Audio database setup left explicit opt-out and cross-tab withdrawal alone. A failed opt-out stopped the current session. A fresh iframe inherited the normal default.');
   } finally {

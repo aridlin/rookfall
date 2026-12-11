@@ -130,6 +130,6 @@ static void counterRoom(){
  rect(8,8,82,17,black);rect(12,13,5,5,red);label(22,13,"CAM / SHOP",.91f,paper);
  rect(8,27,66,14,black);zlotyNote(11,30,.72f);fitLabel(28,30,43,cash,.82f,paper);
  button(7,uw-86,8,78,"SAVE & QUIT");
- if(byShopExit())button(counterExitAction,uw*.5f-54,uh-30,108,touch?"NEXT FLOOR":"E / NEXT FLOOR",onlineSeat!=1);
+ if(byShopExit()&&onlineSeat!=1)button(counterExitAction,uw*.5f-54,uh-30,108,touch?"NEXT FLOOR":"E / NEXT FLOOR",onlineSeat!=1);
  if(saveError)label(8,25,"SAVE UNAVAILABLE",.78f,red);
 }

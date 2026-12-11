@@ -206,7 +206,39 @@ static void captureReadability(){
   assert(fragments.empty()&&unit.dead>0);
  }
 }
+static void variantTelegraphs(){
+ const float before=6;
+ for(int kind:{SweeperKind,MortarKind,BellKind}){
+  arena(Hammer);
+  auto& enemy=piece(0,0,0);enemy.kind=kind;
+  const vec2 aim(kind==MortarKind?3.4f:2.f,0.f);
+  const auto wind=[&]{
+   g.hp=before;g.inv=0;g.x=aim.x;g.z=aim.y;
+   enemy.wind=enemy.burst=enemy.wait=0;
+   stepVariant(enemy,frame,aim,aim,glm::length(aim),true);
+   assert(enemy.wind>0&&g.hp==before);
+  };
+  const auto release=[&]{
+   for(int f=0;f<120&&enemy.wind>0;++f)
+    stepVariant(enemy,frame,{g.x,g.z},{g.x,g.z},std::hypot(g.x,g.z),true);
+   assert(enemy.burst>0);
+  };
+  wind();release();assert(g.hp==before-1);
+  wind();
+  if(kind==SweeperKind){g.x=0;g.z=2.f;}
+  if(kind==MortarKind)g.z=mortarRadius+.18f;
+  if(kind==BellKind)g.x=bellRadius+.18f;
+  release();
+  assert(g.hp==before);
+  g.x=aim.x;g.z=aim.y;
+  for(int f=0;f<6;++f)stepVariant(enemy,frame,aim,aim,glm::length(aim),true);
+  assert(g.hp==before);
+  wind();
+  damage(enemy,1,1,0,1,0,true);
+  assert(enemy.wind==0&&enemy.burst==0&&enemy.stun>0);
+ }
+}
 int main(){
- drive();foldAndSweep();bank();tetherAndStaple();chargeAndFuses();royals();captureReadability();
+ drive();foldAndSweep();bank();tetherAndStaple();chargeAndFuses();royals();captureReadability();variantTelegraphs();
  std::puts("Seven weapon specialties, bounded chains, co-op ownership, in-flight checkpoint Royals and capture readability passed.");
 }
