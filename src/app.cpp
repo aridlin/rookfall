@@ -4158,7 +4158,8 @@ static bool runFrame(float elapsed){
  advanceTaunt(elapsed);
  if(screen==Screen::Counter){
   const vec2 previous=counterWalker;
-  vec2 direction(float(keys[1])-keys[0],float(keys[3])-keys[2]);
+  vec2 direction=padTravel[0]+vec2(float(keys[1])-keys[0],float(keys[3])-keys[2]);
+  if(glm::dot(direction,direction)>.001f)counterTouchMoving=false;
   if(counterTouchMoving){
    direction=counterTouchTarget-counterWalker;
    if(glm::length(direction)<.14f){counterTouchMoving=false;direction={};}

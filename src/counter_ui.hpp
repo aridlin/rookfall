@@ -30,6 +30,7 @@ struct CounterBillboard {
    auto v=ui[uiIndices[i]];
    v.p=origin+camera.right*(v.p.x*scale)-camera.up*(v.p.y*scale);
    if(v.kind>=46&&v.kind<=48)v.kind=v.kind==46?paper:v.kind==47?black:red;
+   v.kind+=59; // Depth-tested lettering keeps the theme's UI ink colors.
    mesh.push_back(v);
   }
   ui.erase(ui.begin()+firstVertex,ui.end());
@@ -113,7 +114,9 @@ static void counterItemSign(const CounterRoomCamera& camera,int display){
   const bool active=canBuy&&(hovered==action||pointerPress==action);
   if(canBuy)rect(buyX+1,buyY+1,buyWidth-2,buyHeight-2,active?black:red);
   const float textWidth=labelWidth(buy,.84f);
-  fitLabel(buyX+(buyWidth-textWidth)*.5f,buyY+4,textWidth,buy,.84f,paper);
+  const bool lightPaint=displayedTheme==Theme2011||displayedTheme==StainedGlassTheme;
+  const int textInk=canBuy&&!active&&lightPaint?black:paper;
+  fitLabel(buyX+(buyWidth-textWidth)*.5f,buyY+4,textWidth,buy,.84f,textInk);
  });
 }
 

@@ -9,8 +9,9 @@ static void updatePad(int slot,unsigned mask,vec2 axes,void(*send)(int,int,int))
  if(slot<0||slot>=2)return;
  // Keep D-pad movement digital. The stick stays proportional in combat and
  // becomes four navigation keys in menus. Rescale outside the radial dead zone.
- bool walking=screen==Screen::Play&&!roomDraftVisible()&&!roomSettingsOpen()&&
-              !debugConsoleOpen&&(slot==0||(coopActive&&!networkCoop));
+ const bool playPad=screen==Screen::Play&&(slot==0||(coopActive&&!networkCoop));
+ const bool shopPad=screen==Screen::Counter&&slot==0;
+ const bool walking=(playPad||shopPad)&&!roomDraftVisible()&&!roomSettingsOpen()&&!debugConsoleOpen;
  const float magnitude=glm::length(axes);
  padTravel[slot]=walking&&magnitude>.18f?axes*(std::min(1.f,(magnitude-.18f)/.82f)/magnitude):vec2(0);
  if(!walking){

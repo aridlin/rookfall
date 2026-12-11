@@ -644,6 +644,12 @@ vec3 craftPiece(vec2 p,float original,float tone,bool dyed,bool player,int actor
  }
  return color+kraftGrain(p*3.4);
 }
+vec3 letteringInk(int ink){
+  if(craft)return ink==5?vec3(.98,.89,.73):ink==7?vec3(.20,.15,.13):vec3(.77,.32,.23);
+  if(stained)return ink==5?vec3(.99,.94,.80):ink==7?vec3(.075,.052,.11):vec3(1.,.66,.25);
+  if(theme2011)return ink==5?vec3(.91,.96,1.):ink==7?vec3(.064,.102,.164):vec3(.26,.69,.94);
+  return ink==6?accent:paletteTone(ink==5?1.:0.);
+}
 void main(){
   if(craft&&(kind==11||kind==12)){outColor=vec4(kind==12?craftFloor(pos):craftWall(pos),1.);return;}
   if(stained&&(kind==11||kind==12)){outColor=vec4(stainedHall(pos),1.);return;}
@@ -718,6 +724,9 @@ void main(){
   }
 #ifndef OPAQUE_MAP
   gl_FragDepth=gl_FragCoord.z;
+  if(kind>=64&&kind<=66){
+    outColor=vec4(letteringInk(kind-59),1.);return;
+  }
   if(kind==63){
     vec2 cell=vec2(mod(cellId,32.),floor(cellId/32.));
     vec3 texel=texture(variationAtlas,(cell+clamp(uv,.001,.999))/vec2(32.,30.)).rgb;
@@ -865,23 +874,11 @@ void main(){
   if(craft&&!eraHud()&&(kind<9||kind==10||kind==15)){
    outColor=vec4(craftWeapon(pos),1.);return;
   }
-  if(craft&&eraHud()){
-   if(kind==5){outColor=vec4(.98,.89,.73,1.);return;}
-   if(kind==7){outColor=vec4(.20,.15,.13,1.);return;}
-   if(kind==6||kind==1||kind==4){outColor=vec4(.77,.32,.23,1.);return;}
-  }
   if((theme2011||stained)&&!eraHud()&&(kind<9||kind==10||kind==15)){
    outColor=vec4(stained?stainedTool(pos):eraTool(pos),1.);return;
   }
-  if(stained&&eraHud()){
-   if(kind==5){outColor=vec4(.99,.94,.80,1.);return;}
-   if(kind==7){outColor=vec4(.075,.052,.11,1.);return;}
-   if(kind==6||kind==1||kind==4){outColor=vec4(1.,.66,.25,1.);return;}
-  }
-  if(theme2011&&eraHud()){
-   if(kind==5){outColor=vec4(.91,.96,1.,1.);return;}
-   if(kind==7){outColor=vec4(.064,.102,.164,1.);return;}
-   if(kind==6||kind==1||kind==4){outColor=vec4(.26,.69,.94,1.);return;}
+  if((craft||stained||theme2011)&&eraHud()&&(kind==5||kind==7||kind==6||kind==1||kind==4)){
+   outColor=vec4(letteringInk(kind==5||kind==7?kind:6),1.);return;
   }
   if(surfaceCrack>0){
     float tone=fractured(0.,texture(fractureMask,uv).r,surfaceCrack);
