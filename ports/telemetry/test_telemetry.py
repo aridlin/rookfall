@@ -28,6 +28,19 @@ class Contract(unittest.TestCase):
         with closing(sqlite3.connect(self.path)) as conn:
             return conn.execute("SELECT COUNT(*) FROM batches").fetchone()[0]
 
+    def test_optional_player_id(self):
+        player = "0123456789abcdef" * 2
+        identified = dict(self.body, player=player)
+        self.assertEqual(identified, decode(json.dumps(identified).encode()))
+        for invalid in ("", "A" * 32, "someone@example.com", 0, None):
+            with self.subTest(invalid=invalid), self.assertRaises(Rejected):
+                decode(json.dumps(dict(self.body, player=invalid)).encode())
+        store(self.path, identified)
+        store(self.path, dict(identified, run="a" * 32))
+        store(self.path, dict(self.body, run="b" * 32))
+        stats, = report(self.path)["cohorts"]
+        self.assertEqual((stats["runs"], stats["runs_with_player_id"], stats["distinct_player_ids"]), (3, 2, 1))
+
     def test_strict_contract(self):
         self.assertEqual(self.body, decode(json.dumps(self.body).encode()))
         pending = deepcopy(self.body)

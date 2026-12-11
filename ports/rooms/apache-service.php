@@ -290,13 +290,14 @@ function cloudAuthenticate(string $root, array $request, int $profile): array {
         } elseif (!password_verify($pin, $account['pin'] ?? '')) {
             reject(401);
         }
+        $account['player'] ??= bin2hex(random_bytes(16));
         $now = time();
         $account['sessions'] = array_slice(array_filter($account['sessions'], static fn($expiry) => $expiry > $now), -15, null, true);
         $secret = token(32);
         $account['sessions'][hash('sha256', $secret)] = $now + 90 * 86400;
         $revision = readAccountProfile($account, $profile)['revision'];
         return ['token'=>$name . '.' . $secret, 'revision'=>$revision,
-                'restore'=>$revision > 0 && (!$register || $legacy !== null)];
+                'player'=>$account['player'], 'restore'=>$revision > 0 && (!$register || $legacy !== null)];
     });
 }
 
@@ -308,6 +309,10 @@ function accountSave(string $root, array $request, string $name, string $secret,
         $session = hash('sha256', $secret);
         if (($account['sessions'][$session] ?? 0) <= time()) reject(401);
         $record = readAccountProfile($account, $profile);
+        if ($op === 'identity') {
+            $account['player'] ??= bin2hex(random_bytes(16));
+            return ['player'=>$account['player']];
+        }
         if ($op === 'load') return $record;
         if ($op === 'logout') {
             unset($account['sessions'][$session]);
@@ -365,7 +370,10 @@ function cloudWire(string $root, string $body, int $profile): string {
             $request['snapshot'] = ['save'=>$lines[1], 'prefs'=>array_map(static fn($v)=>$v==='-'?null:$v,fields($lines[2]))];
         }
         $result = cloudSave($root, $request, $profile);
-        return $result['token'].' '.$result['revision'].' '.(int)$result['restore'];
+        return $result['token'].' '.$result['revision'].' '.(int)$result['restore'].' '.$result['player'];
+    }
+    if ($action === 'I' && count($head) === 2 && count($lines) === 1) {
+        return cloudSave($root,['op'=>'identity','token'=>$head[1]],$profile)['player'];
     }
     if ($action === 'X' && count($head) === 2 && count($lines) === 1) {
         return (string)cloudSave($root,['op'=>'logout','token'=>$head[1]],$profile)['revision'];

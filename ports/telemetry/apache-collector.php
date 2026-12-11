@@ -49,6 +49,10 @@ function balanceDecode(string $raw): array {
         'outcome'=>['floor','partial','suspend','leave','victory','defeat']];
     $expected = array_merge($counts,array_keys($vectors),array_keys($numbers),array_keys($choices),['game','run','levels','drafts']);
     if (array_key_exists('scope',$batch)) $expected[]='scope';
+    if (array_key_exists('player',$batch)) {
+        $expected[]='player';
+        balanceRequire(is_string($batch['player']) && preg_match('/\A[0-9a-f]{32}\z/',$batch['player']) === 1);
+    }
     balanceRequire(count($batch) === count($expected) && !array_diff($expected,array_keys($batch)));
     $scope = array_key_exists('scope',$batch) ? $batch['scope'] : 'party';
     balanceRequire(in_array($scope,['party','guest_choices'],true));

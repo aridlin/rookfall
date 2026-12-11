@@ -12,7 +12,10 @@
   const slot = "rookfall.run." + number;
   const route = profile === 0 ? "cloud-save" : "cloud-save-" + number;
   const linked = () => {
-    try { return JSON.parse(localStorage.getItem(localLink)) || null; }
+    try {
+      const link = JSON.parse(localStorage.getItem(localLink));
+      return typeof link?.token === "string" ? link : null;
+    }
     catch { return null; }
   };
   const writeLink = link => localStorage.setItem(localLink, JSON.stringify(link));
@@ -45,6 +48,21 @@
     });
     if (!response.ok) throw Object.assign(new Error("Cloud save request failed"), {status: response.status});
     return response.json();
+  }
+
+  const validPlayer = id => typeof id === "string" && /^[0-9a-f]{32}$/.test(id);
+  let identityRequest = false, retryIdentityAt = 0;
+  function refreshIdentity(link) {
+    if (!link || legacy(link) || validPlayer(link.player) || identityRequest ||
+        performance.now() < retryIdentityAt) return;
+    identityRequest = true;
+    call("identity", {token: link.token}, false, AbortSignal.timeout(3000)).then(({player}) => {
+      const current = linked();
+      if (current?.token === link.token && validPlayer(player)) writeLink({...current, player});
+    }).catch(() => {}).finally(() => {
+      identityRequest = false;
+      retryIdentityAt = performance.now() + 15000;
+    });
   }
 
   async function task(action, quiet = false, auth = false) {
@@ -130,6 +148,11 @@
     safe = safe && !document.hidden;
     if (safe && !wasSafe) nextCheck = 0;
     wasSafe = safe;
+    if (safe) {
+      try {
+        if (localStorage.getItem("rookfall.balance.v1") === "1") refreshIdentity(linked());
+      } catch {}
+    }
     if (!safe || busy || dirty || performance.now() < nextCheck) return checking;
     const current = linked();
     if (!current || current.restore || legacy(current)) return false;
@@ -192,7 +215,7 @@
       restoreLocal(record.snapshot, apply === 2);
       dirty = false;
       remember(false);
-      writeLink({token: save.token, revision: record.revision});
+      writeLink({...save, revision: record.revision, restore: false});
       if (apply) {
         globalThis.Module._gameCloudApplied();
         result(3);
@@ -251,6 +274,20 @@
         if (save) localStorage.setItem("rookfall.setup.backup." + number, save);
         return true;
       } catch { return false; }
+    },
+    balancePlayerId() {
+      const link = linked();
+      if (link && !legacy(link)) {
+        refreshIdentity(link);
+        return validPlayer(link.player) ? link.player : "";
+      }
+      const key = "rookfall.balance-player.1";
+      let id = localStorage.getItem(key);
+      if (!validPlayer(id)) {
+        id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2,"0")).join("");
+        localStorage.setItem(key,id);
+      }
+      return id;
     },
     roomAccount() {
       const token = linked()?.token;

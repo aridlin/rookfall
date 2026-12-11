@@ -40,7 +40,11 @@ const server = http.createServer(async (req, res) => {
 
 async function loadGame(page) {
   await page.goto(origin);
-  await page.waitForFunction(() => globalThis.Module?._gameScreen?.() === 0);
+  await page.waitForFunction(() => [0,2].includes(globalThis.Module?._gameScreen?.()));
+  if (await page.evaluate(() => Module._gameScreen() === 2)) {
+    for (let step = 0; step < 3; ++step) await page.keyboard.press('Enter');
+    await page.waitForFunction(() => Module._gameScreen() === 0);
+  }
 }
 const saved = page => page.evaluate(k => localStorage.getItem(k), key);
 const expectFlag = (page, value) =>
@@ -48,14 +52,19 @@ const expectFlag = (page, value) =>
 
 async function startRun(page) {
   await page.keyboard.press('Enter');
-  if (await page.evaluate(() => Module._gameScreen() === 16)) await page.keyboard.press('Escape');
+  await page.waitForFunction(() => [1,16].includes(Module._gameScreen()));
+  if (await page.evaluate(() => Module._gameScreen() === 16)) {
+    await page.waitForTimeout(600);
+    await page.keyboard.press('Escape');
+  }
   await page.waitForFunction(() => Module._gameScreen() === 1 && Module._gameValue(17) > .05);
 }
 async function openSharing(page) {
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(() => Module._gameScreen()), 2);
-  for (let i = 0; i < 8; ++i) await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowLeft'); // Video wraps to Online
+  await page.keyboard.press('ArrowDown'); // Cloud Save to Balance Data
   await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(() => Module._gameScreen()), 27);
   await page.keyboard.press('ArrowUp'); // focus the sharing toggle

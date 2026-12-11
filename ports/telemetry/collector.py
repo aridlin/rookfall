@@ -52,7 +52,9 @@ def upgrade(value):
 
 
 def validate(batch, *, synthetic=False):
-    require(type(batch) is dict and batch.keys() in (KEYS, KEYS | {"scope"}))
+    require(type(batch) is dict and KEYS <= batch.keys() <= KEYS | {"scope", "player"})
+    if "player" in batch:
+        require(isinstance(batch["player"], str) and re.fullmatch(r"[0-9a-f]{32}", batch["player"]))
     scope = batch.get("scope", "party")
     require(scope in ("party", "guest_choices"))
     number(batch["schema"], 1, 1)

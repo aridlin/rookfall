@@ -110,7 +110,8 @@ class Floor:
 
 class Cohort:
     def __init__(self):
-        self.runs = self.segments = 0
+        self.runs = self.segments = self.runs_with_player_id = 0
+        self.observed_players = set()
         self.outcomes = Counter()
         self.censoring = Counter()
         self.end_levels = []
@@ -146,11 +147,15 @@ class Cohort:
         last = rows[-1]
         contiguous = rows[0]["seq"] == 0 and all(b["seq"] == a["seq"] + 1 for a, b in zip(rows, rows[1:]))
         self.observe_choices(rows, contiguous)
+        player = last.get("player")
+        if player:
+            self.observed_players.add(player)
         if last.get("scope", "party") == "guest_choices":
             self.guest_streams += 1
             self.guest_batches += len(rows)
             return
         self.runs += 1
+        self.runs_with_player_id += bool(player)
         self.segments += len(rows)
         self.outcomes[last["outcome"]] += 1
         if not contiguous:
@@ -224,7 +229,9 @@ class Cohort:
         total_damage = sum(self.dealt.values())
         total_kills = sum(self.kills.values())
         return {
-            "runs": self.runs, "batches": self.segments, "last_observed_outcome": self.outcomes,
+            "runs": self.runs, "batches": self.segments,
+            "distinct_player_ids": len(self.observed_players),
+            "runs_with_player_id": self.runs_with_player_id, "last_observed_outcome": self.outcomes,
             "independent_guest_choice_streams": self.guest_streams,
             "guest_choice_batches": self.guest_batches,
             "fresh_terminal_sessions": len(self.end_levels),

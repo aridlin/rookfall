@@ -131,6 +131,8 @@ def authenticate(data, directory, peer, profile):
         digest = scrypt(pin.encode(), salt=bytes.fromhex(account["salt"]), n=16384, r=8, p=2).hex()
         if not secrets.compare_digest(account["pin"], digest):
             raise CloudError(HTTPStatus.UNAUTHORIZED)
+    if "player" not in account:
+        account["player"] = secrets.token_hex(16)
     now = int(time())
     sessions = [(key, expiry) for key, expiry in account["sessions"].items() if expiry > now]
     secret = secrets.token_urlsafe(32)
@@ -138,7 +140,7 @@ def authenticate(data, directory, peer, profile):
     account["sessions"][sha256(secret.encode()).hexdigest()] = now + SESSION_AGE
     atomic_write(path, account)
     revision = read_account_profile(account, profile)["revision"]
-    return {"token": f"{username}.{secret}", "revision": revision,
+    return {"token": f"{username}.{secret}", "revision": revision, "player": account["player"],
             "restore": revision > 0 and (not register or data.get("legacy") is not None)}
 
 
@@ -165,6 +167,11 @@ def account_command(data, directory, username, secret, profile):
     if account["sessions"].get(session, 0) <= time():
         raise CloudError(HTTPStatus.UNAUTHORIZED)
     record = read_account_profile(account, profile)
+    if data["op"] == "identity":
+        if "player" not in account:
+            account["player"] = secrets.token_hex(16)
+            atomic_write(path, account)
+        return {"player": account["player"]}
     if data["op"] == "load":
         return record
     if data["op"] == "logout":
@@ -242,7 +249,9 @@ def cloud_wire(body, directory, peer="local", profile=1):
         if len(lines) == 3:
             data["snapshot"] = {"save": lines[1], "prefs": [None if x == "-" else x for x in lines[2].split()]}
         result = cloud(data, directory, peer, profile)
-        return f"{result['token']} {result['revision']} {int(result['restore'])}"
+        return f"{result['token']} {result['revision']} {int(result['restore'])} {result['player']}"
+    if action == "I" and len(fields) == 2 and len(lines) == 1:
+        return cloud({"op": "identity", "token": fields[1]}, directory, peer, profile)["player"]
     if action == "X" and len(fields) == 2 and len(lines) == 1:
         return str(cloud({"op": "logout", "token": fields[1]}, directory, peer, profile)["revision"])
     if action == "C" and len(fields) == 1 or action == "U" and len(fields) == 3:

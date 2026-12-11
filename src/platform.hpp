@@ -228,6 +228,17 @@ static bool storeBalanceConsent(bool enabled){
 }
 EM_JS(void,webBalanceNonce,(uint32_t* words),{try{crypto.getRandomValues(HEAPU32.subarray(words>>2,(words>>2)+4));}catch(e){}});
 static void balanceNonce(uint32_t* words){webBalanceNonce(words);}
+EM_JS(void,webBalancePlayerId,(char* output),{
+ try {
+  const id=globalThis.rookCloud?.balancePlayerId() || "";
+  stringToUTF8(id,output,33);
+ }catch(e){}
+});
+static std::string balancePlayerId(){
+ char id[33]{};
+ webBalancePlayerId(id);
+ return id;
+}
 EM_JS(void,webBalancePost,(const char* payload),{
  try{if(localStorage.getItem('rookfall.balance.v1')!=='1'){Module.balanceStatus=-2;return;}}
  catch(e){Module.balanceStatus=-2;return;}

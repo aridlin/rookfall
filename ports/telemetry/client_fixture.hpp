@@ -13,6 +13,7 @@ static int onlineSeat=-1;
 static unsigned nonce=0,posts=0,cancels=0;
 static int status=-1;
 static bool storeBalanceConsent(bool){return true;}
+static std::string balancePlayerId(){return "0123456789abcdef0123456789abcdef";}
 static void balanceNonce(uint32_t* out){out[0]=++nonce;}
 static bool sendBalanceBatch(const std::string& data){assert(data.size()<=32768);++posts;return true;}
 static int pollBalancePost(){return status;}

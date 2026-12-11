@@ -11,6 +11,7 @@ static bool sendBalanceBatch(const std::string& payload);
 static int pollBalancePost(); // -2 consent withdrawn, -1 pending, 0 transport failure, or HTTP status
 static void cancelBalancePost();
 static void balanceNonce(uint32_t* words);
+static std::string balancePlayerId();
 
 namespace balance {
 #if defined(__EMSCRIPTEN__)
@@ -32,7 +33,10 @@ constexpr char version[]="development";
 static bool excludedSession=false,consent=false,settingsError=false,foreground=true,requestOutstanding=false;
 static bool resumed=false,endless=false;
 static int starter=0,workshop=0,kit=0,players=1,sequence=0;
-static std::string runId,current;
+static std::string runId,playerId,current;
+static bool validPlayerId(const std::string& id){
+ return id.size()==32&&id.find_first_not_of("0123456789abcdef")==std::string::npos;
+}
 static std::deque<std::string> pending;
 static int retrySeconds=0;
 static Clock::time_point retryAt{},accounted{};
@@ -112,6 +116,7 @@ static void submit(const char* outcome){
  auto text=[&](const char* name,const std::string& value){key(name);out+='"';out+=value;out+='"';};
  auto integer=[&](const char* name,auto value){key(name);number(out,value);};
  auto series=[&](const char* name,const auto& values){key(name);array(out,values);};
+ if(validPlayerId(playerId))text("player",playerId);
  text("run",runId);integer("seq",sequence++);text("game",version);text("platform",platform);
  text("scope",guestOnly?"guest_choices":"party");text("mode",endless?"endless":"campaign");integer("players",players);integer("difficulty",runDifficulty);
  integer("starter",starter);integer("stock",workshop);integer("kit",kit);integer("resumed",int(resumed));
@@ -189,7 +194,7 @@ static void startRun(bool resume,bool isEndless=false){
  char hex[33];snprintf(hex,sizeof hex,"%08x%08x%08x%08x",words[0],words[1],words[2],words[3]);
  guestOnly=networkCoop&&onlineSeat==1;
  GuestFighter snapshot(guestFighterActive!=guestOnly);
- runId=hex;sequence=0;starter=(resume||isEndless)?-1:int(g.weapon);workshop=profile.stock;kit=profile.kit;
+ runId=hex;playerId=balancePlayerId();sequence=0;starter=(resume||isEndless)?-1:int(g.weapon);workshop=profile.stock;kit=profile.kit;
  players=coopActive?2:1;endless=isEndless;resumed=resume;elapsed=0;previousLevel=(resume||isEndless)?-1:0;
  floor={};floor.minHp=int(g.hp);offered=false;currentView=Screen::Play;accounted=Clock::now();sampleCountdown=0;
  flush=submit;active=true;recording=!guestOnly;

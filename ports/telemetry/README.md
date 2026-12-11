@@ -6,9 +6,9 @@ Balance Data defaults to on when this device has no saved sharing setting. An ex
 
 Use **Settings → Balance Data** to change sharing on this device. Turning it on starts collection with the next eligible run. Turning it off immediately stops recording, discards pending batches and stores an explicit off preference. A request already handed to the operating system may reach the collector. The preference is stored outside cloud saves. The game, Workshop, multiplayer and cloud saves work with sharing off.
 
-A fresh random 128-bit identifier links batches from one continuous run. Resuming a checkpoint or entering Endless starts a new identifier. There is no installation identifier. The game holds a maximum of seven waiting batches and one active batch in memory, up to 32 KiB each. A full queue drops the oldest waiting batch. Exiting clears unsent data. Transport failures retry after a delay which increases to five minutes. A missing collector simply costs observations.
+A fresh random 128-bit identifier links batches from one continuous run. Resuming a checkpoint or entering Endless starts a new identifier. A second random 128-bit identifier counts repeat observations from the same player. It is shared across devices and save profiles signed into the same cloud account. Signed-out play uses a device-local identifier. Older builds and accounts awaiting their first identity sync can submit without a player ID. The game holds a maximum of seven waiting batches and one active batch in memory, up to 32 KiB each. A full queue drops the oldest waiting batch. Exiting clears unsent data. Transport failures retry after a delay which increases to five minutes. A missing collector simply costs observations.
 
-The schema contains combat counts, foreground durations, floor and level progression, draft offers, choices, equipped gear, difficulty, Workshop purchase bits, platform and game version. It has no player, email, hardware, cloud-key, room-code, chat or precise-location fields. In co-op the host can share one observation of the game it simulates. Weapon damage, defeats, XP gained, Castles, interruptions, incoming damage and healing combine both rooks. The host's progression, health and final build describe the primary rook. Couch co-op includes both players' offered hands with each seat's build. An online guest whose device has sharing enabled sends their own levels, offers and decisions under a separate random ID. Guest-choice batches carry zero party counters, and the two devices exchange no telemetry identifiers or preferences. The report never joins the two accounts of a game. Do not divide party XP by primary levels to infer an XP curve. Sandbox, automated benchmarks and debug sessions are excluded by the current client. Campaign and Endless have separate cohorts.
+The schema contains combat counts, foreground durations, floor and level progression, draft offers, choices, equipped gear, difficulty, Workshop purchase bits, platform and game version. The player ID carries no username, PIN, email, hardware information, cloud key, room code, chat or precise location. In co-op the host can share one observation of the game it simulates. Weapon damage, defeats, XP gained, Castles, interruptions, incoming damage and healing combine both rooks. The host's progression, health and final build describe the primary rook. Couch co-op includes both players' offered hands with each seat's build. An online guest whose device has sharing enabled sends their own levels, offers and decisions under a separate random ID. Guest-choice batches carry zero party counters, and the two devices exchange no telemetry identifiers or preferences. The report never joins the two accounts of a game. Do not divide party XP by primary levels to infer an XP curve. Sandbox, automated benchmarks and debug sessions are excluded by the current client. Campaign and Endless have separate cohorts.
 
 ## Local development and deployment
 
@@ -86,26 +86,22 @@ raw addresses in its batches. Pass the private directory to
 `report.py` instead of a SQLite file. The reserved `telemetry-smoke` cohort
 is always synthetic and excluded from normal reports.
 
-### Production forwarding to ProLiant
+### Production collector
 
-The game keeps posting to `https://aridlin.pl/rookfall/telemetry-v1`. On shared hosting,
-`apache-forward.php` forwards only that intake route to the collector through the
-Hetzner HTTPS reverse proxy and WireGuard. The collector stores new batches in
-`/var/lib/rookfall-telemetry/balance.sqlite` on ProLiant. The file stays outside
-the web root and reporting runs locally on ProLiant over administrative SSH.
-
-```sh
-ssh proliant-lan 'python3 /opt/rookfall-telemetry/ports/telemetry/report.py /var/lib/rookfall-telemetry/balance.sqlite'
-```
+The production game posts to `https://aridlin.pl/rookfall/telemetry-v1`. The
+PHP adapter writes directly to the shared host’s private telemetry directory.
+Use the private shards as input to `report.py`. After each release, verify a
+marked browser gameplay upload and read the matching batch back from private storage.
 
 ## Batch contract
 
-Send one JSON object with `POST /telemetry-v1`, content type `application/json` or `text/plain`. The initial schema-1 defaults for `scope` and draft seat are described below. All other fields are required. Durations use integer milliseconds. Counts and numeric flags use JSON integers. A batch closes on floor transition, session end or reaching a buffer limit. Its counters cover only that segment. All array indices use the serialized game identifiers.
+Send one JSON object with `POST /telemetry-v1`, content type `application/json` or `text/plain`. The initial schema-1 defaults for `scope` and draft seat are described below. The player identifier is optional. All remaining fields are required. Durations use integer milliseconds. Counts and numeric flags use JSON integers. A batch closes on floor transition, session end or reaching a buffer limit. Its counters cover only that segment. All array indices use the serialized game identifiers.
 
 | Fields | Meaning |
 | --- | --- |
 | `schema, rules, game` | Wire version 1, balance ruleset 3, ASCII game version or development build label. |
 | `run, seq, resumed, synthetic` | Per-run 32-digit lowercase hex ID, zero-based sequence, checkpoint-resume flag, fixture flag. HTTP ingestion accepts only `synthetic=0`. |
+| `player` | Optional per-player 32-digit lowercase hex ID. Generated independently of account credentials and the run ID. |
 | `scope` | `party` (default for earlier schema-1 batches) or `guest_choices`. Only the latter carries an independent guest's level events and hands. All shared counters, durations, damage arrays and HP summary must be zero in a guest-choice batch. Draft times still measure the local guest's decision and active time since start. |
 | `platform, mode, players, difficulty` | Linux/Windows/Android/web as lowercase strings, campaign/Endless/Sandbox as lowercase strings, 1 or 2 players, tier 0–20. |
 | `starter, stock, kit` | Initial weapon slot (−1 if unknown on resume), Workshop purchase mask, equipped kit ID. |
@@ -140,7 +136,7 @@ Output is JSON. The fixture generator creates a new file, labels every payload s
 - Use `interval_seconds` for the median, 10th and 90th percentiles and sample counts. Major intervals deduplicate repeated views at a single milestone and exclude Royal Relic menus. Foreground fractions exclude background time. Pauses and selection have separate counters. The primary rook's level intervals and automatic grants and the online guest's equivalents are reported separately. Milestone intervals follow the same seat across offers.
 - Compare `offers`, `offers_by_equipped_build` and `offers_by_held_upgrade` using pre-choice equipment. Use `offers_by_seat_source` to distinguish primary, couch-partner and independently shared room-guest choices. Guest-only streams never enter the run, floor, duration, combat or completion denominators. Every view is an exposure, including redraw, banish and unfinished views. `pick_per_offer` includes those views in its denominator. `pick_per_offer_on_pick_views` restricts the denominator to views where someone chose a card. Multiple views from the same run are correlated. `eligible_views_by_id` shows how often an upgrade was available for consideration.
 - `weapons` reports effective damage, boss damage, other damage, kills and their shares. `last_observed_build_frequency` lists common and rare equipment combinations with counts. Eligibility, pre-existing synergies, floor reached, Workshop equipment and player strategy can all change these distributions.
-- `completion_by_starter` and `completion_by_final_build` report victories divided by observed fresh terminal sessions, including departures in the denominator, with sample counts and 95% Wilson intervals. Suspensions, resumed sessions, missing sequences and sessions without terminal batches are censored. The report prints the count excluded from completion. Confidence intervals are descriptive and assume independent sessions. Per-run IDs preclude estimating player-level uncertainty. Final builds are survivor-selected. Selection and completion associations cannot establish upgrade power or causality. Device sharing preferences, installation defaults, offline loss, client restarts and fabricated submissions affect every cohort. A shift in the mix of new and upgraded installations can change the sample across releases.
+- `completion_by_starter` and `completion_by_final_build` report victories divided by observed fresh terminal sessions, including departures in the denominator, with sample counts and 95% Wilson intervals. Suspensions, resumed sessions, missing sequences and sessions without terminal batches are censored. The report prints the count excluded from completion. Confidence intervals are descriptive and assume independent sessions. The report counts distinct observed IDs and how many runs include an ID. Older runs without an ID cannot be assigned to distinct players. Final builds are survivor-selected. Selection and completion associations cannot establish upgrade power or causality. Device sharing preferences, installation defaults, offline loss, client restarts and fabricated submissions affect every cohort. A shift in the mix of new and upgraded installations can change the sample across releases.
 
 ## Client CPU probe
 

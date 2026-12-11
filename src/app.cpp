@@ -56,7 +56,10 @@ constexpr WhiteOption whiteOptions[][3]={
 static constexpr float tauntLength=.97f,tauntHold=.42f;
 static constexpr float danceBeat=60.f/110.f,danceTauntLength=3600.f;
 static std::array<float,2> tauntTime{},danceTime{};
+static constexpr float tauntHoldTriggered=-2.f;
 static float tauntKeyAge=-1.f,tauntPointerAge=-1.f;
+static bool danceLatched=false;
+static std::chrono::steady_clock::time_point lastTauntTap;
 #ifndef __EMSCRIPTEN__
 static void nativeCloudChanged();
 #endif
@@ -320,7 +323,7 @@ static void finishVolumeDrag(){
 }
 
 static void stopHeldDance();
-static void clearInput(){if(!applyingOnlineFrame&&danceTime[onlineSeat==1?1:0]>0)stopHeldDance();tauntKeyAge=tauntPointerAge=-1;finishVolumeDrag();lastBombTap=-10;bombDashTap=partnerBombDashTap={};touchDashWait=touchTauntWait=0;multiTouchTap=false;renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};padTravel={};stick={};mouseAim={};dragging=false;roomLocalTouch={};roomLocalDirections={};}
+static void clearInput(){if(!applyingOnlineFrame&&(danceLatched||danceTime[onlineSeat==1?1:0]>0))stopHeldDance();tauntKeyAge=tauntPointerAge=-1;danceLatched=false;lastTauntTap={};finishVolumeDrag();lastBombTap=-10;bombDashTap=partnerBombDashTap={};touchDashWait=touchTauntWait=0;multiTouchTap=false;renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};padTravel={};stick={};mouseAim={};dragging=false;roomLocalTouch={};roomLocalDirections={};}
 static void refreshSoundtrack(bool focusedWindow=true){
  if(screen==Screen::Play&&(danceTime[0]>0||danceTime[1]>0)){
   setSoundtrack(danceTrack,focusedWindow&&sound);
@@ -1149,22 +1152,40 @@ static void tickTouchActions(float dt){
  else castle(touchDashAim);
 }
 static void stopHeldDance(){
+ danceLatched=false;lastTauntTap={};
  const int seat=onlineSeat==1?1:0;
  if(onlineMatch())sendRoomInput(2,78,0);
  danceTime[seat]=0;worldUploadNeeded=renderRequested=true;refreshSoundtrack();
 }
+static void tapTaunt(){
+ using Clock=std::chrono::steady_clock;
+ if(danceLatched){stopHeldDance();return;}
+ const auto now=Clock::now();
+ if(lastTauntTap!=Clock::time_point{}&&now-lastTauntTap<=std::chrono::milliseconds(320)){
+  lastTauntTap={};
+  invoke(tauntAction,true);
+  // The host queues local actions and sees the result on a later relay frame.
+  danceLatched=(onlineMatch()&&onlineSeat==0&&g.hp>0)||danceTime[onlineSeat==1?1:0]>0;
+ }else{
+  lastTauntTap=now;
+  invoke(tauntAction);
+ }
+}
+static void releaseTaunt(float& press,bool tap){
+ const float age=press;
+ press=-1;
+ if(age==tauntHoldTriggered)stopHeldDance();
+ else if(age>=0&&tap)tapTaunt();
+}
 static void tauntKeyInput(bool down,bool repeat){
  if(repeat)return;
  if(down){audioWake();tauntKeyAge=0;return;}
- const bool tapped=tauntKeyAge>=0;
- tauntKeyAge=-1;
- if(tapped)invoke(tauntAction);
- else stopHeldDance();
+ releaseTaunt(tauntKeyAge,true);
 }
 
 static void advanceTaunt(float elapsed){
  if(screen!=Screen::Play||debugConsoleOpen||roomSettingsOpen()||roomDraftVisible()||irisDuration>0||brassPartyAge>=0){
-  tauntKeyAge=tauntPointerAge=-1;
+  tauntKeyAge=tauntPointerAge=-1;lastTauntTap={};
   return;
  }
  const float dt=std::clamp(elapsed,0.f,.1f);
@@ -1174,11 +1195,18 @@ static void advanceTaunt(float elapsed){
   if(remaining<=danceBeat)remaining+=danceTauntLength-danceBeat;
   worldUploadNeeded=true;
  }
- if(pointerPress!=tauntAction||hovered!=tauntAction)tauntPointerAge=-1;
+ if(tauntPointerAge>=0&&(pointerPress!=tauntAction||hovered!=tauntAction))tauntPointerAge=-1;
+ if(danceLatched)return;
  for(float* press:{&tauntKeyAge,&tauntPointerAge}){
   if(*press<0)continue;
   *press+=dt;
-  if(*press>=tauntHold){*press=-1;invoke(tauntAction,true);}
+  if(*press>=tauntHold){
+   lastTauntTap={};
+   if(danceTime[onlineSeat==1?1:0]<=0){
+    *press=tauntHoldTriggered;
+    invoke(tauntAction,true);
+   }else *press=-1;
+  }
  }
 }
 
@@ -1441,7 +1469,7 @@ static void pointer(int phase,float nx,float ny,bool finger){
   if((screen==Screen::Play&&(finger||!mouseLook))||(screen==Screen::Duel&&finger)){dragging=true;anchor=p;stick={};}
  }else if(phase==1){
   hovered=target;
-  if(target!=tauntAction)tauntPointerAge=-1;
+  if(target!=tauntAction&&tauntPointerAge>=0)tauntPointerAge=-1;
   if(dragging){vec2 d=(p-anchor)/22.f;float len=glm::length(d);stick=len>1?d/len:d;}
  }else{
   int id=pointerPress;pointerPress=-1;hovered=finger||phase!=2?-1:target;
@@ -1452,10 +1480,7 @@ static void pointer(int phase,float nx,float ny,bool finger){
   }
   dragging=false;stick={};
   if(id==tauntAction){
-   const bool tapped=tauntPointerAge>=0;
-   tauntPointerAge=-1;
-   if(phase==2&&target==id&&tapped)invoke(id);
-   else if(!tapped)stopHeldDance();
+   releaseTaunt(tauntPointerAge,phase==2&&target==id);
   }else if(phase==2&&screen==Screen::Play&&id==1){
    vec2 aim=p-anchor;
    if(!onlineMatch()&&glm::length(aim)>5.f)castle(aim);else if(target==id)invoke(id);
