@@ -2,24 +2,26 @@
 #include "chess_puzzle.hpp"
 
 static constexpr int arbiterRounds=3,arbiterHintButton=64,arbiterExitButton=65,arbiterThrowModeButton=66,arbiterThrowButton=67;
+// The mate-in-two round alternates single- and multiple-opening boards.
 static constexpr chessPuzzle::Puzzle arbiterPuzzles[]={
- {"k7/8/2R5/8/K7/8/8/1R6",1},
+ {"k7/2K5/2R5/8/8/8/8/1R6",1},
  {"8/8/8/4QN2/8/3k2p1/8/3K4",1},
- {"8/8/8/8/8/3k1K2/8/B1Qr4",1},
+ {"8/8/8/4Q3/8/3k1K2/8/B2r4",1},
  {"7k/3Q4/5K2/8/8/8/8/8",1},
  {"8/8/8/6K1/8/6k1/5R1p/4N3",1},
- {"8/7k/8/3R4/6R1/3K4/8/8",1},
+ {"8/7k/8/8/6R1/3K4/6R1/8",1},
  {"8/8/8/8/7K/1Q6/8/6k1",2},
- {"8/2Q4B/8/1r6/7K/8/6k1/8",2},
+ {"8/7B/8/1r6/7K/8/6k1/4Q3",2},
  {"R7/8/7K/4R3/8/8/7k/8",2},
- {"8/4p3/k2N4/8/8/2Q5/8/5K2",2},
+ {"8/4p3/k2N4/8/1Q6/8/8/5K2",2},
  {"4R3/8/N7/2p5/5K2/8/8/7k",2},
- {"8/8/8/7N/2K5/p7/4Q3/2k5",2}
+ {"8/8/8/8/2K1N3/p7/4Q3/2k5",2}
 };
 enum class ArbiterTurn { White, Black, Retry, Mate };
 struct ArbiterBoard {
  chessPuzzle::Position board{};
- chessPuzzle::Move last{},reply{},hint{};
+ chessPuzzle::Move last{},hint{};
+ chessPuzzle::Defense reply{};
  ArbiterTurn turn=ArbiterTurn::White;
  int cursor=52,selected=-1,remaining=0;
  float wait=0,boardAge=0,markAge=0,moveAge=1,hintNotice=0;
@@ -59,7 +61,7 @@ static void winArbiter(){
  if(sound)playClip(RoyalShearCue,.64f);
  court.defeated=true;
  if(balance::recording){++balance::floor.kills[7];++balance::floor.enemies[4];}
- g.kills++;g.score+=1500*court.floor;
+ recordCapture();g.score+=1500*court.floor;
  if(!checkerThrow.active)unlockAward(PuzzleMate);
  checkerThrow={};unlockAward(RoyalCapture);
  leaveDrop(Loot::Crown,g.x,g.z);
@@ -86,11 +88,11 @@ static void advanceArbiter(float dt){
   checkpoint();
  }else if(a.turn==ArbiterTurn::Retry)irisCut(resetArbiter,.085f);
  else{
-  if(a.reply.from>=0){
-   a.board=chessPuzzle::play(a.board,a.reply);a.last=a.reply;a.moveAge=0;
+  if(a.reply.move.from>=0){
+   a.board=chessPuzzle::play(a.board,a.reply.move);a.last=a.reply.move;a.moveAge=0;
    if(sound)playClip(BoardReply,.55f);
   }
-  if(a.reply.from<0||chessPuzzle::solution(a.board,a.remaining).from<0){
+  if(a.reply.refutes){
    a.turn=ArbiterTurn::Retry;a.wait=.20f;
   }else a.turn=ArbiterTurn::White;
  }

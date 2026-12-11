@@ -90,13 +90,17 @@ static Move solution(const Position& board,int remaining){
  for(Move move:moves(board,1))if(winsAfter(play(board,move),remaining))return move;
  return {};
 }
-static Move defense(const Position& board,int remaining){
- Move best{};
+struct Defense { Move move{}; bool refutes=true; };
+static Defense defense(const Position& board,int remaining){
+ Defense best{};
  int priority=-1;
  for(Move move:moves(board,-1)){
   Position after=play(board,move);
-  int score=(solution(after,remaining).from<0?20:0)+std::abs(int(board[move.to]));
-  if(score>priority){best=move;priority=score;}
+  const bool refutes=solution(after,remaining).from<0;
+  // Demonstrate a refutation if Black has one. Otherwise every legal
+  // reply permits mate, regardless of which opening White chose.
+  const int score=(refutes?20:0)+std::abs(int(board[move.to]));
+  if(score>priority){best={move,refutes};priority=score;}
  }
  return best;
 }

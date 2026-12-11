@@ -63,6 +63,9 @@ static constexpr float bombFuse=.48f,bombBlastDuration=2.45f,bombRepeatDelay=.42
 static float random01(){rng=rng*1664525u+1013904223u;return (rng>>8)/16777216.f;}
 #include "upgrades.hpp"
 static float cool[weaponKinds]{};
+enum class WhiteDeal : uint8_t { None, ThreeHearts, BloodCastle, FirstClaim, OpenSeason, RedLedger };
+static WhiteDeal whiteDeal=WhiteDeal::None;
+static bool whiteCastlePending=false;
 #include "relics.hpp"
 #include "trade.hpp"
 struct SpoolState { float x,z,endX,endZ; unsigned long long outbound,returning; };
@@ -143,6 +146,7 @@ static float guestMintRate(){return 1.f+.30f*guestBuild.ranks[MintDies];}
 #include "trial.hpp"
 #include "discoveries.hpp"
 #include "landmarks.hpp"
+#include "white.hpp"
 // Keep mutations here so a local draft, an online seat, and an automatic
 // grant use exactly the same rank layout as workshop and checkpoint data.
 static void raiseRank(int id){
@@ -202,7 +206,7 @@ static bool advanceEarnedLevels(){
  return false;
 }
 extern "C" {
-void start(int weapon,unsigned seed,int difficulty=0){runWon=false;debt={};marks=0;disabledLoadout=0;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};scooterContact=false;dog={};g={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
+void start(int weapon,unsigned seed,int difficulty=0){runWon=false;debt={};whiteDeal=WhiteDeal::None;whiteCastlePending=false;whitePlaced=false;marks=0;disabledLoadout=0;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};scooterContact=false;dog={};g={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
  court=Court{};court.seed=seed;court.arrival=1.5f;drops.clear();dungeon.generateDistrict(seed,court.floor);mint={};trial={};discoveries={};placeMint();placeTrial();placeDiscoveries();placeLandmarks();spawnCount=0;guardTimer=0;echoAt=-1;
  std::fill(ranks,ranks+UpgradeCount,0);std::fill(previousOffers,previousOffers+3,-1);std::fill(offers,offers+3,-1);
  lastMinorUpgrade=-1;minorGrantSerial=0;
@@ -229,7 +233,7 @@ static void advanceFloor(){
  court.summoned=court.defeated=false;court.warning=court.strike=court.hurt=court.block=0;
  court.arrival=1.5f;court.target.clear();drops.clear();
  court.seed=court.seed*1664525u+1013904223u;dungeon.generateDistrict(court.seed,court.floor);
- int mintBrass=mint.brass;mint={};mint.brass=mintBrass;trial={};discoveries.opened=0;placeMint();placeTrial();placeDiscoveries();placeLandmarks();
+ int mintBrass=mint.brass;mint={};mint.brass=mintBrass;trial={};discoveries.opened=0;placeMint();placeTrial();placeDiscoveries();placeLandmarks();placeWhite();
  for(auto &u:units)u={};for(auto &s:shots)s={};
  driven={};spool={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};g.x=g.z=0;if(coopActive){
   resetPartnerPosition();
@@ -263,6 +267,24 @@ void promote(int choice){
 }
 void pauseGame(){if(g.mode==1)g.mode=4;else if(g.mode==4)g.mode=1;}
 }
+static int whiteWeaponDamage(int amount,int source,const Unit& target){
+ if(source<0||source>=weaponKinds)return amount;
+ if(whiteDeal==WhiteDeal::ThreeHearts)return 3*amount;
+ if(whiteDeal==WhiteDeal::FirstClaim)
+  return target.hp>=target.maxHp?2*amount:std::max(1,amount/2);
+ return amount;
+}
+static void rechargeBloodCastle(){
+ if(whiteDeal==WhiteDeal::BloodCastle)castleCooldown=0;
+}
+static void recordCapture(){
+ ++g.kills;
+ rechargeBloodCastle();
+ if(whiteDeal==WhiteDeal::RedLedger&&g.hp>0&&g.hp<court.maxHP()&&int(g.kills)%12==0){
+  balance::heal(g.hp,std::min(float(court.maxHP()),g.hp+1.f));
+  emitBurst(BurstKind::Repair,g.x,.36f,g.z);
+ }
+}
 static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bool checked=false,bool continuous=false,int source=7){
  if(u.hp<=0||(u.kind==4&&u.wait>0))return;
  amount+=court.temper;
@@ -275,9 +297,10 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
  }
  if(debt.active&&u.kind==4){
   amount+=hasRelic(KingBrand)?2:0;
+  amount=whiteWeaponDamage(amount,source,u);
   balance::hit(source,4,amount,int(u.hp));
   u.hp=std::max(0.f,u.hp-amount);
-  if(u.hp==0){u.dead=kwietekWinTime;emitBurst(BurstKind::Royal,u.x,.9f,u.z);}
+  if(u.hp==0){rechargeBloodCastle();u.dead=kwietekWinTime;emitBurst(BurstKind::Royal,u.x,.9f,u.z);}
   return;
  }
  if(u.kind==4){
@@ -288,6 +311,7 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
   // strike of each burst still gets full value, including promotion damage.
   if(court.floor>=3&&u.stun>0)amount=std::max(1,(amount+1)/2);
   else if(!continuous)u.stun=.20f;
+  amount=whiteWeaponDamage(amount,source,u);
   balance::hit(source,int(u.kind),amount,int(u.hp));
   const float before=u.hp;
   u.hp-=amount;u.dust=.18f;
@@ -305,17 +329,18 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
   }
   if(!continuous||u.hp<=0)emitBurst(u.hp<=0?BurstKind::Royal:BurstKind::Heavy,u.x,.90f+u.y,u.z,{dx,dz});
   if(u.hp<=0){court.defeated=true;court.warning=court.strike=0;court.target.clear();
-   u.dead=bossBreakDuration;g.kills++;g.score+=1500*court.floor;leaveDrop(Loot::Crown,u.x,u.z);}
+   u.dead=bossBreakDuration;recordCapture();g.score+=1500*court.floor;leaveDrop(Loot::Crown,u.x,u.z);}
   return;
  }
  if(u.maxHp<=0)u.maxHp=u.hp;
+ amount=whiteWeaponDamage(amount,source,u);
  balance::hit(source,int(u.kind),amount,int(u.hp));
   u.hp-=amount;u.dust=.37f;
  auto spark=u.hp<=0?BurstKind::Shatter:checked?BurstKind::Check:push>=4.f?BurstKind::Heavy:BurstKind::Steel;
  if(!continuous||u.hp<=0)emitBurst(spark,u.x,.68f+u.y,u.z,{dx,dz});
  const bool braced=elite(u)&&u.kind==2&&(u.wind>0||u.burst>0)&&!checked&&u.hp>0;
  if(!continuous&&!braced){u.wind=u.burst=0;u.vx=dx*push;u.vz=dz*push;u.stun=.38f+.035f*push;u.vy=lift;u.y=lift>0?.015f:0;}
- if(u.hp<=0){u.wind=u.burst=0;u.dead=unitDeathHold;g.kills++;g.score+=u.kind?150:100;++court.captures;
+ if(u.hp<=0){u.wind=u.burst=0;u.dead=unitDeathHold;recordCapture();g.score+=u.kind?150:100;++court.captures;
   if(elite(u))++eliteCaptures;
   earnMarks((elite(u)?3:1)+int(hasRelic(CounterDividend)));
   if(hasRelic(CounterRatchet)&&court.captures%6==0){
@@ -462,17 +487,21 @@ static void stepBomb(float dt){
 // A castle aimed into a telegraphed attack checks the first piece in its path.
 static void checkCharge(vec2 before){
  vec2 after(g.x,g.z),path=after-before;float distance=glm::length(path);
- if(!castleCanCheck||distance<.0001f)return;
+ if((!castleCanCheck&&!whiteCastlePending)||distance<.0001f)return;
  vec2 dir=path/distance;
  Unit* first=nullptr;float closest=distance+.62f;
  for(auto& u:units){
-  if(u.hp<=0||u.kind==4||u.wind<=0)continue;
+  if(u.hp<=0||(u.kind==4&&u.wait>0))continue;
+  const bool checking=castleCanCheck&&u.kind!=4&&u.wind>0;
+  if(!checking&&!whiteCastlePending)continue;
   vec2 offset=vec2(u.x,u.z)-before;
   float along=glm::dot(offset,dir);
-  if(along<0||along>=closest)continue;
-  vec2 nearest=before+std::min(along,distance)*dir;
-  if(glm::length(vec2(u.x,u.z)-nearest)>.62f||!dungeon.clear(nearest.x,nearest.y,u.x,u.z,.08f))continue;
-  first=&u;closest=along;
+  if(along<0)continue;
+  const vec2 nearest=before+std::min(along,distance)*dir;
+  const float touch=u.kind==4?.88f:.62f;
+  if(glm::length(vec2(u.x,u.z)-nearest)>touch||!dungeon.clear(nearest.x,nearest.y,u.x,u.z,.08f))continue;
+  whiteCastlePending=false;
+  if(checking&&along<closest){first=&u;closest=along;}
  }
  if(first){
   castleCanCheck=false;++castleChecks;
@@ -648,6 +677,8 @@ static void moveFighter(float dt,float mx,float mz){
   if(castling){
    checkCharge(beforeCastle);
    if(castleTime<=0&&hasRelic(CounterDeadbolt))fireDeadbolt();
+   settleWhiteCastle();
+   if(g.hp<=0)return;
   }
   walkRook(g.x,g.z,walkVelocity,{mx,mz},ranks[Boots],dt);
   if(g.phase>.6f&&(mx!=0||mz!=0))g.heading=atan2f(mx,mz);
@@ -813,6 +844,7 @@ static float autoWeaponRange(int slot){
 static void stepFighterWeapons(float dt,float nearest,float ax,float az){
  float previous=g.phase;g.phase+=dt;
  float recharge=hasRelic(CounterEscapement)&&2*g.hp<=court.maxHP()?1.28f:1.f;
+ if(whiteDeal==WhiteDeal::OpenSeason)recharge*=1.5f;
  for(float &v:cool)v-=dt*recharge;
  if(g.weapon==SpoolSlot&&g.serial>0&&previous<spoolCatch)stepSpool(previous,g.phase);
 
@@ -859,6 +891,11 @@ static void tickCollection(float dt,float mx,float mz){
  auto& boss=units[kingSlot];
  if(boss.wait>0){boss.wait=std::max(0.f,boss.wait-dt);return;}
  if(boss.hp<=0){
+  if(whiteCastlePending){
+   stepCastle(dt,mx,mz);
+   settleWhiteCastle();
+   if(g.hp<=0)return;
+  }
   const float before=boss.dead;
   boss.dead-=dt;
   if(before>kwietekWinTime-.44f&&boss.dead<=kwietekWinTime-.44f)
@@ -871,6 +908,7 @@ static void tickCollection(float dt,float mx,float mz){
  prepareFighter(dt);
  if(g.freeze<=0){
   moveFighter(dt,mx,mz);
+  if(g.hp<=0)return;
   attackNearest(dt);
  }else{
   g.freeze=std::max(0.f,g.freeze-dt);
@@ -910,6 +948,8 @@ static void tickCollection(float dt,float mx,float mz){
 }
 extern "C" void tick(float dt,float mx,float mz){
  if(g.mode!=1)return;
+ settleWhiteCastle();
+ if(g.mode!=1)return;
  court.hurt=std::max(0.f,court.hurt-dt);court.block=std::max(0.f,court.block-dt);
  court.arrival=std::max(0.f,court.arrival-dt);
  if(debt.active){tickCollection(dt,mx,mz);return;}
@@ -925,6 +965,7 @@ extern "C" void tick(float dt,float mx,float mz){
  }
  if(playerReady)moveFighter(dt,mx,mz);
  else g.freeze=std::max(0.f,g.freeze-dt);
+ if(g.mode!=1)return;
  const bool guestReady=coopActive&&guestRook.hp>0&&guestRook.freeze<=0;
  if(coopActive){
   GuestFighter fighter;

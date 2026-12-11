@@ -42,14 +42,24 @@ static void restoreRoomWorkshop();
 static bool trailerActionAllowed(int id);
 static bool debugTouchInput(int phase,vec2 point);
 static void debugConsolePointer(int phase,vec2 point);
-static constexpr int tauntAction=76,tauntKey=23;
+static constexpr int tauntAction=76,tauntKey=23,whiteAction=83;
+static constexpr int whiteLeave=3,whiteNext=4;
+static int whitePage=0;
+struct WhiteOption {WhiteDeal deal;const char* name;const char* boon;const char* cost;};
+constexpr WhiteOption whiteOptions[][3]={
+ {{WhiteDeal::ThreeHearts,"THREE HEARTS","TRIPLE WEAPON DAMAGE","3 MAX HP"},
+  {WhiteDeal::BloodCastle,"BLOOD CASTLE","CAPTURES RECHARGE CASTLE","EMPTY CASTLE COSTS 1 HP"}},
+ {{WhiteDeal::FirstClaim,"FIRST CLAIM","DOUBLE DAMAGE ON UNTOUCHED FOES","HALF DAMAGE AFTER THE FIRST HIT"},
+  {WhiteDeal::OpenSeason,"OPEN SEASON","MELEE, CARDS, YO-YO, RIVET RECHARGE +50%","GUARD DISABLED"},
+  {WhiteDeal::RedLedger,"RED LEDGER","+1 HP PER 12 CAPTURES","REPAIR PACKS STOP DROPPING"}}
+};
 static constexpr float tauntLength=.97f;
 static std::array<float,2> tauntTime{};
 #ifndef __EMSCRIPTEN__
 static void nativeCloudChanged();
 #endif
 extern "C" unsigned runSeed();
-enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty,Intro,Counter,Index,Skins,Sandbox,Multiplayer,Duel,CheckerBattle,Rooms,Cloud,Accessibility,BalanceData,SaveProfiles};
+enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty,Intro,Counter,Index,Skins,Sandbox,Multiplayer,Duel,CheckerBattle,Rooms,Cloud,Accessibility,BalanceData,SaveProfiles,WhiteOffer};
 namespace balance {static void transition(Screen next);}
 #ifdef __EMSCRIPTEN__
 static constexpr int titleButtons=4;
@@ -465,7 +475,7 @@ static bool buyRedraw(){
  return false;
 }
 static void checkpoint(bool immediate=false){
- if(sandboxRun||coopActive||g.hp<=0||!(screen==Screen::Play||screen==Screen::Paused||screen==Screen::Loadout||screen==Screen::Selfie||screen==Screen::Promotion||screen==Screen::Victory||screen==Screen::Upgrade||screen==Screen::Puzzle||screen==Screen::Counter||(screen==Screen::Index&&indexParent==Screen::Paused)||(screen==Screen::Settings&&settingsParent==Screen::Paused)))return;
+ if(sandboxRun||coopActive||g.hp<=0||!(screen==Screen::Play||screen==Screen::Paused||screen==Screen::Loadout||screen==Screen::Selfie||screen==Screen::Promotion||screen==Screen::Victory||screen==Screen::Upgrade||screen==Screen::Puzzle||screen==Screen::Counter||screen==Screen::WhiteOffer||(screen==Screen::Index&&indexParent==Screen::Paused)||(screen==Screen::Settings&&settingsParent==Screen::Paused)))return;
  saveProgress(captureRun(),immediate);saveClock=0;
 }
 static void irisCut(void (*cut)(),float duration);
@@ -1055,9 +1065,25 @@ static void invoke(int id){
   else if(id==1){if(coopActive)leaveCoop();else if(sandboxRun)leaveSandbox();else{saveProgress({},true);selectedDifficulty=profile.highestDifficulty;show(Screen::Title,1);}}
   break;
  case Screen::Over:if(id==0)beginRun();else if(coopActive)leaveCoop();else if(sandboxRun)leaveSandbox();else show(Screen::Title,1);break;
+ case Screen::WhiteOffer:
+  if(id==whiteLeave){show(Screen::Play);break;}
+  if(id==whiteNext){
+   whitePage=1-whitePage;focused=0;hovered=pointerPress=keyPress=-1;renderRequested=true;break;
+  }
+  if(id<0||id>=3)break;
+  if(acceptWhiteDeal(whiteOptions[whitePage][id].deal)){
+   if(sound)playClip(RoyalShearCue,.55f);
+   show(Screen::Play);
+   checkpoint(true);
+  }
+  break;
  case Screen::Play:
   if(id==0)pauseRun();
   else if(id==1)castle(stick);
+  else if(id==whiteAction&&nearWhite()){
+   whitePage=0;show(Screen::WhiteOffer);
+   if(sound)playClip(WhiteFreezeCue,.98f);
+  }
   else if(id==tauntAction)startTaunt(guestFighterActive?1:0,g.hp>0);
   else if(id==75){
    vec2 aim=guestFighterActive?partnerMove:playMovement();
@@ -1167,7 +1193,7 @@ static void inputKey(int k,bool down,bool repeat){
   if(k==5&&down&&!repeat)pauseRun();
   if(k==18&&down&&!repeat){if(!networkCoop)bombDashTap={};invoke(75);}
   if(k==tauntKey&&down&&!repeat)invoke(tauntAction);
-  if(k==12&&down&&!repeat&&g.hp>0)invoke(nearTrial()?2:nearDiscovery()>=0?4:3);
+  if(k==12&&down&&!repeat&&g.hp>0)invoke(nearWhite()?whiteAction:nearTrial()?2:nearDiscovery()>=0?4:3);
   return;
  }
  if(k==4){
@@ -1196,8 +1222,8 @@ static void inputKey(int k,bool down,bool repeat){
  if(!down||repeat)return;
  hovered=pointerPress=keyPress=-1;
  if(k==5&&unlockReviewPending()){acknowledgeUnlocks(true);return;}
- if(k==5){if(screen==Screen::SaveProfiles){invoke(saveProfileCount);return;}if(screen==Screen::Multiplayer){invoke(3);return;}if(screen==Screen::Rooms){invoke(4);return;}if(screen==Screen::BalanceData){invoke(1);return;}if(screen==Screen::Cloud){invoke(5);return;}if(screen==Screen::Accessibility){invoke(2);return;}if(screen==Screen::Sandbox){invoke(5);return;}if(screen==Screen::Skins){invoke(5);return;}if(screen==Screen::Index){invoke(4);return;}if(screen==Screen::Counter){invoke(7);return;}if(screen==Screen::Intro){invoke(1);return;}if(screen==Screen::Difficulty){invoke(2);return;}if(screen==Screen::Upgrade&&selectBanish){selectBanish=false;return;}if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Awards||screen==Screen::Loadout||screen==Screen::RunLog){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
- if(k>=6&&k<9){if(screen==Screen::Upgrade||screen==Screen::Promotion)invoke(k-6);else if(screen==Screen::Title)starting=k-6;return;}
+ if(k==5){if(screen==Screen::WhiteOffer){invoke(whiteLeave);return;}if(screen==Screen::SaveProfiles){invoke(saveProfileCount);return;}if(screen==Screen::Multiplayer){invoke(3);return;}if(screen==Screen::Rooms){invoke(4);return;}if(screen==Screen::BalanceData){invoke(1);return;}if(screen==Screen::Cloud){invoke(5);return;}if(screen==Screen::Accessibility){invoke(2);return;}if(screen==Screen::Sandbox){invoke(5);return;}if(screen==Screen::Skins){invoke(5);return;}if(screen==Screen::Index){invoke(4);return;}if(screen==Screen::Counter){invoke(7);return;}if(screen==Screen::Intro){invoke(1);return;}if(screen==Screen::Difficulty){invoke(2);return;}if(screen==Screen::Upgrade&&selectBanish){selectBanish=false;return;}if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Awards||screen==Screen::Loadout||screen==Screen::RunLog){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
+ if(k>=6&&k<9){if(screen==Screen::Upgrade||screen==Screen::Promotion||screen==Screen::WhiteOffer)invoke(k-6);else if(screen==Screen::Title)starting=k-6;return;}
  if(screen==Screen::Settings){
   if(setupStep<0&&(k==0||k==1))invoke(settingsTabButton+(settingsTab+settingsTabCount+(k==0?-1:1))%settingsTabCount);
   if(k==2||k==3){
@@ -1239,6 +1265,10 @@ static void inputKey(int k,bool down,bool repeat){
   }
   count=5;
  }
+ if(screen==Screen::WhiteOffer){
+  count=5;
+  if(k==0||k==1){invoke(whiteNext);return;}
+ }
  if(screen==Screen::Paused)count=6+int(sandboxRun);
  if(screen==Screen::Sandbox){
   count=6;
@@ -1277,6 +1307,7 @@ static void inputKey(int k,bool down,bool repeat){
   int direction=k==2?-1:1;
   do {focused=(focused+count+direction)%count;}
   while((screen==Screen::Upgrade&&((focused<3&&(inputOffers[focused]<0||(selectBanish&&inputOffers[focused]==Recovery)))||(focused==3&&selectBanish)))||
+        (screen==Screen::WhiteOffer&&whitePage==0&&focused==2)||
         (screen==Screen::Cloud&&(focused==2||(!cloudBackup&&focused==7)||
          (!cloudLinked&&focused>=3&&focused<=4)||(!cloudLinked&&focused==6)||
          (cloudLinked&&!cloudLegacy&&focused<2)))||
@@ -1738,6 +1769,7 @@ static void tickFrame(float elapsed){
 #include "floor_art.hpp"
 #include "reinforcement_art.hpp"
 #include "kwietek_art.hpp"
+#include "white_art.hpp"
 static void createMap(){
  mapMesh.clear();
  const int theme=floorThemeIndex(court.floor);
@@ -2295,7 +2327,7 @@ static void worldActors(const mat4& vp,vec3 eye){
   drawLootGuide(m,view);
   drawLessonCues(m,view);
  }
- drawEnemyDoors(m,actorSprites,view,eye);royalBoard(m);drawLoot(m,view);drawDiscoveries(m,view);drawWorldBursts(m,view,eye);
+ drawEnemyDoors(m,actorSprites,view,eye);royalBoard(m);drawLoot(m,view);drawDiscoveries(m,view);drawWhite(m,view,eye);drawWorldBursts(m,view,eye);
  for(const auto& site:landmarks)if(site.kind==ObservationCell&&view.containsSphere({site.center.x,.5f,site.center.y-1.45f},1.6f)){
   unsigned index=unsigned(&site-landmarks.data());
   float search=.68f*sinf(g.clock*1.6f);
@@ -2761,6 +2793,101 @@ static void drawSettingsTabs(float x,float y,float width){
   const auto* text=settingsTabs[i].title;
   const float textWidth=std::min(tabWidth-6,labelWidth(text,.86f));
   fitLabel(left+(tabWidth-textWidth)*.5f,y+5,textWidth,text,.86f,selected?paper:black);
+ }
+}
+static vec2 whiteScreenPoint(const mat4& vp,float height){
+ const glm::vec4 subject=vp*glm::vec4(whiteCenter.x,height,whiteCenter.y,1);
+ if(subject.w<=.01f)return {uw*.5f,uh*.5f};
+ return glm::clamp(vec2(uw*(.5f+.5f*subject.x/subject.w),uh*(.5f-.5f*subject.y/subject.w)),
+                   vec2(0),vec2(uw,uh));
+}
+static void whiteDialog(const mat4& vp){
+ const bool wide=uw>=395.f;
+ const float w=wide?176.f:std::min(228.f,uw-24.f);
+ const float x=wide?14.f:(uw-w)*.5f;
+ const float h=154.f;
+ const float y=wide?(uh-h)*.5f:uh-h-9.f;
+ const vec2 subject=whiteScreenPoint(vp,1.78f);
+ const float speechW=std::min(170.f,uw-18.f);
+ const float sx=std::clamp(subject.x-speechW*.44f,wide?x+w+12.f:9.f,uw-speechW-9.f);
+ const float sy=std::clamp(subject.y-57.f,17.f,wide?uh-43.f:y-38.f);
+ // Her lines sit apart from the offers, at the edge of her silhouette.
+ rect(sx,sy-12,65,13,black);
+ label(sx+6,sy-10,"BUNT WHITE",.83f,paper);
+ rect(sx,sy,speechW,31,black);
+ rect(sx+1,sy+1,speechW-2,29,paper);
+ fitLabel(sx+7,sy+5,speechW-14,"I USED TO WRITE THE COURT'S ORDERS.",.84f,black);
+ fitLabel(sx+7,sy+17,speechW-14,"TAKE YOUR TIME. YOU USUALLY DO.",.84f,black);
+ if(subject.y>sy+31.f){
+  const float tail=std::clamp(subject.x,sx+8.f,sx+speechW-8.f);
+  tri(ui,{tail-3,sy+31,0},{tail+4,sy+31,0},{tail,sy+36,0},1,black);
+ }
+
+ const int count=whitePage?3:2;
+ for(int index=0;index<count;++index){
+  const auto& option=whiteOptions[whitePage][index];
+  const float top=y+21+35*index;
+  const bool active=index==(hovered>=0?hovered:focused);
+  buttons.push_back({x,top,w,32,index});
+  rect(x,top,w-8,32,black);
+  quad(ui,{x+w-8,top,0},{x+w-3,top,0},{x+w,top+24,0},{x+w-8,top+24,0},1,black);
+  tri(ui,{x+w-8,top+24,0},{x+w,top+24,0},{x+w-8,top+32,0},1,black);
+  if(active)quad(ui,{x+1,top+1,0},{x+5,top+1,0},{x+3,top+31,0},{x+1,top+31,0},1,red);
+  fitLabel(x+9,top+3,w-16,option.name,.96f,paper);
+  fitLabel(x+9,top+13,w-16,option.boon,.72f,paper);
+  fitLabel(x+9,top+22,w-16,option.cost,.72f,paper);
+ }
+ button(whiteLeave,x,y+127,w*.47f,"LEAVE");
+ button(whiteNext,x+w*.50f,y+127,w*.50f,whitePage?"FIRST DEALS":"MORE DEALS");
+}
+static void whiteFreeze(const mat4& vp){
+ constexpr int frost=59,edgeInk=60,ice=61;
+ const float span=std::min(uw,uh);
+ const vec2 center=whiteScreenPoint(vp,1.05f);
+ const float progress=accessibilityMode?1.f:clamp(screenAge/.36f);
+ const float reach=glm::length(vec2(std::max(center.x,uw-center.x),std::max(center.y,uh-center.y)));
+ const float radius=reach*(1.f-(1.f-progress)*(1.f-progress));
+ if(progress>0.f&&progress<1.f){
+  const auto& circle=unitCircle(40);
+  const float width=span*(.035f+.048f*(1.f-progress));
+  for(int i=0;i<40;++i){
+   const vec2 a(circle[i].x,circle[i].y),b(circle[i+1].x,circle[i+1].y);
+   const float inner=std::max(0.f,radius-width*(.70f+.30f*hash(i+1)));
+   const float nextInner=std::max(0.f,radius-width*(.70f+.30f*hash((i+1)%40+1)));
+   const float edge=radius+span*.016f;
+   quad(ui,vec3(center+a*inner,0),vec3(center+b*nextInner,0),
+         vec3(center+b*radius,0),vec3(center+a*radius,0),.46f,frost);
+   quad(ui,vec3(center+a*radius,0),vec3(center+b*radius,0),
+         vec3(center+b*edge,0),vec3(center+a*edge,0),1,ice);
+  }
+ }
+ auto fault=[](vec2 a,vec2 b,float start,float end,int pigment){
+  const vec2 d=b-a,n=glm::normalize(vec2(-d.y,d.x));
+  quad(ui,vec3(a+n*start,0),vec3(b+n*end,0),vec3(b-n*end,0),vec3(a-n*start,0),1,pigment);
+ };
+ // Each rim fracture branches and exposes an offset bright face.
+ for(int i=0;i<10;++i){
+  const float angle=(i+.28f*hash(i+170))*2*Pi/10;
+  const vec2 dir(cosf(angle),sinf(angle)),side(-dir.y,dir.x);
+  const float xEdge=dir.x>=0?uw-center.x:-center.x;
+  const float yEdge=dir.y>=0?uh-center.y:-center.y;
+  const float border=std::min(std::abs(dir.x)<.001f?1e6f:xEdge/dir.x,
+                              std::abs(dir.y)<.001f?1e6f:yEdge/dir.y);
+  if(progress<1.f&&radius<border-span*.13f)continue;
+  const float depth=span*(.13f+.09f*hash(i+33));
+  const vec2 a=center+dir*(border+3.f),b=a-dir*(.31f*depth)+side*(.21f*depth),
+     c=a-dir*(.62f*depth)-side*(.12f*depth),d=a-dir*depth+side*(.12f*depth);
+  const vec2 edge=side*(span*.0046f),branch=b-dir*(depth*.39f)+side*(depth*.55f);
+  tri(ui,vec3(a-side*(depth*.28f),0),vec3(b+side*(depth*.23f),0),vec3(c,0),.50f,frost);
+  tri(ui,vec3(b,0),vec3(c+side*(depth*.35f),0),vec3(d,0),.42f,frost);
+  fault(a+edge,b+edge,span*.009f,span*.007f,ice);
+  fault(b+edge,c+edge,span*.007f,span*.0045f,ice);
+  fault(c+edge,d,span*.0045f,0.f,ice);
+  fault(a,b,span*.0059f,span*.0049f,edgeInk);
+  fault(b,c,span*.0049f,span*.0033f,edgeInk);
+  fault(c,d,span*.0033f,0.f,edgeInk);
+  fault(b,branch,span*.0038f,0.f,edgeInk);
+  fault(c,c-dir*(depth*.10f)-side*(depth*.31f),span*.0029f,0.f,edgeInk);
  }
 }
 static void panel(){
@@ -3277,7 +3404,9 @@ static void hud(){
   label(x+4,y+3,status,.86f,paper);
   rect(x+2,y+12,86,2,paper);rect(x+2,y+12,86*mint.charge/mintHold,2,red);
  }
- if(screen==Screen::Play&&(nearTrial()||trial.phase==TrialPhase::Running)){
+ const bool whitePrompt=screen==Screen::Play&&nearWhite();
+ if(whitePrompt)button(whiteAction,uw*.5f-54,bottom-55,108,touch?"BUNT WHITE":"E / BUNT WHITE");
+ if(!whitePrompt&&screen==Screen::Play&&(nearTrial()||trial.phase==TrialPhase::Running)){
   float x=uw*.5f-54,y=bottom-60;
   if(trial.phase==TrialPhase::Running){
    char trialLabel[36];snprintf(trialLabel,sizeof trialLabel,"TRIAL %d/%d / %02ds",
@@ -3291,7 +3420,7 @@ static void hud(){
    rect(x,y,108,16,black);label(x+6,y+4,"TRIAL / NEED 2 HP",.88f,paper);
   }
  }
- if(screen==Screen::Play&&trial.phase!=TrialPhase::Running&&nearDiscovery()<0){
+ if(!whitePrompt&&screen==Screen::Play&&trial.phase!=TrialPhase::Running&&nearDiscovery()<0){
   int room=landmarkAt(2.92f);
   int notice=landmarkNoticeTime>0?landmarkNotice:-1;
   if(notice>=0||room>=0){
@@ -3321,7 +3450,7 @@ static void hud(){
    }
   }
  }
- if(screen==Screen::Play){
+ if(!whitePrompt&&screen==Screen::Play){
   int nearby=nearDiscovery();
   if(nearby>=0){
    float x=uw*.5f-54,y=bottom-(trial.phase==TrialPhase::Running?87:50);
@@ -3638,6 +3767,8 @@ static void render(){
   const float aspect=float(fw)/fh;
   mat4 vp=rig.matrix(aspect);
   vec3 eye=rig.lens();
+  if(screen==Screen::WhiteOffer)
+   vp=glm::translate(mat4(1),uw>=395.f?vec3(.17f,0,0):vec3(0,.46f,0))*vp;
   if(debt.active){
    loadKwietekAtlas();
    const auto& boss=units[kingSlot];
@@ -3687,14 +3818,15 @@ static void render(){
    glViewport(0,0,fw,fh);
   }
   if(screen==Screen::Play)drawHammerContacts(vp,useHitFrame,lead);
-  if(screen!=Screen::Victory&&screen!=Screen::Paused&&!draftScreen()&&!roomDraftVisible()&&!roomSettingsOpen()){
+  if(screen==Screen::WhiteOffer){whiteFreeze(vp);whiteDialog(vp);}
+  if(screen!=Screen::Victory&&screen!=Screen::Paused&&screen!=Screen::WhiteOffer&&!draftScreen()&&!roomDraftVisible()&&!roomSettingsOpen()){
    if(!debt.active||(units[kingSlot].wait<=0&&units[kingSlot].hp>0)){GuestFighter fighter(coopActive&&onlineSeat==1);hud();}
    if(debt.active)collectionOverlay();
    if(coopActive)coopHud(vp);
   }
  }else if(screen==Screen::Title)title();else if(screen==Screen::Intro)openingTape();else if(screen!=Screen::Workshop)mast();
  if(!showUnlocks&&screen==Screen::Victory)campaignVictory();
- else if(!showUnlocks&&screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Selfie&&screen!=Screen::Puzzle&&screen!=Screen::Counter&&screen!=Screen::Index&&screen!=Screen::Skins&&!competitive(screen)){
+ else if(!showUnlocks&&screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Selfie&&screen!=Screen::Puzzle&&screen!=Screen::Counter&&screen!=Screen::Index&&screen!=Screen::Skins&&screen!=Screen::WhiteOffer&&!competitive(screen)){
   GuestFighter fighter(coopActive&&screen==Screen::Upgrade&&coopDraftSeat==1);
   panel();
   if(coopChoiceScreen()){
@@ -3771,7 +3903,7 @@ static bool runFrame(float elapsed){
   ||(onTitle&&(oldView!=coverView()||oldScan!=coverScan()));
  const bool contactTransition=menuContact.advance(std::clamp(elapsed,0.f,.1f));
  const bool panelTransition=unlockReviewAnimating()||
-   (!accessibilityMode&&screen!=Screen::Play&&screenAge<(screen==Screen::Victory?victoryCelebrationTime:draftScreen()?.45f:.18f));
+   (!accessibilityMode&&screen!=Screen::Play&&screenAge<(screen==Screen::Victory?victoryCelebrationTime:screen==Screen::WhiteOffer?.46f:draftScreen()?.45f:.18f));
  if(!live&&!contactTransition&&!panelTransition&&!renderRequested)return false;
  renderRequested=contactTransition||panelTransition;
  auto b=measure?Clock::now():Clock::time_point{};

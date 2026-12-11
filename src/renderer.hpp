@@ -654,6 +654,15 @@ void main(){
    return;
   }
 #ifndef DUNGEON_ONLY
+  if(kind==58||kind==62){
+    if(kind==62&&gl_FrontFacing)discard;
+    outColor=vec4(grayInk(kind==62?0.:cellId),1.);return;
+  }
+  if(kind>=59&&kind<=61){
+    if(kind==59&&ditherThreshold()>cellId)discard;
+    vec3 iceInk=kind==60?vec3(.11,.20,.27):kind==61?vec3(.64,.89,.95):vec3(.44,.67,.76);
+    outColor=vec4(iceInk,1.);return;
+  }
   if(stained&&kind>=52&&kind<=56){outColor=vec4(jewel[kind-52]*(.77+.23*cellId),1.);return;}
   if(kind==34){outColor=vec4(0.,0.,0.,1.);return;}
   if(kind==38){

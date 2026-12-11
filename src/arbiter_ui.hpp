@@ -201,7 +201,7 @@ static void arbiterScene(){
  char text[32];snprintf(text,sizeof text,"MATE IN %d",std::max(1,a.remaining));
  const char* status=a.turn==ArbiterTurn::Mate?"CHECKMATE":
   a.turn==ArbiterTurn::Black?"ARBITER MOVES":
-  a.turn==ArbiterTurn::Retry?"TRY ANOTHER LINE":
+  a.turn==ArbiterTurn::Retry?"NO MATE LEFT / RETRY":
   a.hintNotice>0?"NEED 2 HP FOR A HINT":a.markAge>0?"MOVE TO A MARKED SQUARE":text;
  rect(infoX,statusY,infoW,14,black);
  label(infoX+5,statusY+4,status,.76f,paper);

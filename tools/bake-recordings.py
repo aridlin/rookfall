@@ -22,6 +22,7 @@ CUES = [
     ("stamp", "cards", "card-place-2", .10, 1., "highpass=f=150,lowpass=f=4500", .29),
     ("bombBlast", "explosion", "bomb-explosion", 1.18, .89, "highpass=f=36,lowpass=f=4800", .76),
     ("clownHorn", "horn", "clown-horn", .54, .96, "highpass=f=130,lowpass=f=3700", .55),
+    ("iceCrack", "ice", "freeze", .76, 1., "highpass=f=78,lowpass=f=7200", .83),
 ]
 
 
@@ -86,7 +87,8 @@ def main():
     ]
     with ZipFile(args.sources / "steps.zip") as steps, ZipFile(args.sources / "impact.zip") as impact, ZipFile(args.sources / "cards.zip") as cards:
         files = {"steps": steps, "impact": impact, "cards": cards, "clunks": args.sources,
-                 "explosion": args.sources / "bomb-explosion.mp3", "horn": args.sources / "clown-horn.mp3"}
+                 "explosion": args.sources / "bomb-explosion.mp3", "horn": args.sources / "clown-horn.mp3",
+                 "ice": args.sources / "freeze.ogg"}
         for name, archive, *recipe in CUES:
             data, count = bake(files[archive], *recipe)
             lines.append(f"static constexpr int {name}Samples={count};")

@@ -51,7 +51,7 @@ struct Court : CourtState {
  }
  int quota()const{return std::min(4,1+floor);}
  int capturesPerSeal()const{return std::min(8,4+floor);}
- int maxHP()const{return 6+2*vitality;}
+ int maxHP()const{return whiteDeal==WhiteDeal::ThreeHearts?3:6+2*vitality;}
 };
 static Court court;
 
@@ -66,16 +66,16 @@ static void leaveDrop(Loot type,float x,float z,int value=1){
   }
   if(nearest){nearest->value+=value;return;}
  }
- if(type==Loot::Repair&&std::any_of(drops.begin(),drops.end(),[](const Drop& d){return d.type==Loot::Repair;}))return;
+ if(type==Loot::Repair&&(whiteDeal==WhiteDeal::RedLedger||std::any_of(drops.begin(),drops.end(),[](const Drop& d){return d.type==Loot::Repair;})))return;
  drops.push_back({type,x,z,0,value});
 }
 static void fireMirrorGuard();
-static bool guardEquipped(){return ranks[Plating]||hasRelic(QuietBell)||hasRelic(CounterMirror)||hasRelic(CounterBreakawayPin);}
+static bool guardEquipped(){return whiteDeal!=WhiteDeal::OpenSeason&&(ranks[Plating]||hasRelic(QuietBell)||hasRelic(CounterMirror)||hasRelic(CounterBreakawayPin));}
 static float guardPeriod(){return 9.f-2.f*ranks[Grounding]-(ranks[Plating]&&hasRelic(QuietBell)?2.f:0.f);}
-static void hurtRook(float x,float z,int amount,int source=4){
- if(g.inv>0||g.hp<=0)return;
- g.inv=1.1f;
- if(guardEquipped()&&guardTimer<=0){
+static void hurtRook(float x,float z,int amount,int source=4,bool toll=false){
+ if(g.hp<=0||(!toll&&g.inv>0))return;
+ if(!toll)g.inv=1.1f;
+ if(!toll&&guardEquipped()&&guardTimer<=0){
   guardTimer=guardPeriod();court.block=.52f;++court.blocked;
   emitBurst(BurstKind::Guard,g.x,.73f,g.z);
   if(hasRelic(CounterMirror))fireMirrorGuard();
@@ -96,7 +96,7 @@ static void hurtRook(float x,float z,int amount,int source=4){
  court.lastLoss=std::min(amount,int(g.hp));
  balance::received(source,court.lastLoss);
  g.hp-=court.lastLoss;court.hurt=.74f;++court.hits;
- if(hasRelic(CounterSpine)){
+ if(!toll&&hasRelic(CounterSpine)){
   emitBurst(BurstKind::Check,g.x,.45f,g.z);
   for(auto& unit:units){
    if(unit.hp<=0||unit.kind==4)continue;
@@ -110,6 +110,12 @@ static void hurtRook(float x,float z,int amount,int source=4){
  court.bearingX=d>.01f?delta.x/d:0;court.bearingZ=d>.01f?delta.y/d:1;
  if(g.hp<=0&&!coopActive)g.mode=3;
 }
+static void settleWhiteCastle(){
+ if(!whiteCastlePending||castleTime>0)return;
+ whiteCastlePending=false;
+ hurtRook(g.x,g.z,1,6,true);
+}
+
 static constexpr float royalEntryTime=1.40f;
 static void summonKing(){
  // Choose an accessible tile a few steps away, preferring a clear entrance.
@@ -159,11 +165,11 @@ static void gather(float dt){
  for(size_t i=0;i<drops.size();){
   auto &d=drops[i];d.age+=dt;
   bool crown=d.type==Loot::Crown,repair=d.type==Loot::Repair;
-  if(d.age<(crown?crownSettleTime:.20f)){++i;continue;}
+  if((crown&&whiteCastlePending)||d.age<(crown?crownSettleTime:.20f)){++i;continue;}
   const vec2 rook(g.x,g.z),where(d.x,d.z);
   const float radius=crown?.86f:repair?.58f:(d.type==Loot::Seal?2.45f:2.f)+.7f*court.magnet+.60f*ranks[FieldCoil];
   const float selfDistance=glm::distance(rook,where);
-  const bool selfCan=g.hp>0&&selfDistance<=radius&&(!repair||g.hp<court.maxHP())&&dungeon.clear(d.x,d.z,g.x,g.z,.03f);
+  const bool selfCan=g.hp>0&&selfDistance<=radius&&(!repair||(whiteDeal!=WhiteDeal::RedLedger&&g.hp<court.maxHP()))&&dungeon.clear(d.x,d.z,g.x,g.z,.03f);
   const float allyDistance=coopActive?glm::distance(partnerPosition(),where):100.f;
   const bool byGuest=coopActive&&guestRook.hp>0&&allyDistance<=guestPickupRange(d.type)&&
    (!selfCan||allyDistance<selfDistance)&&(!repair||guestNeedsRepair())&&dungeon.clear(d.x,d.z,guestRook.x,guestRook.z,.03f);

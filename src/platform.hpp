@@ -26,8 +26,8 @@ EM_JS(void,webWake,(),{
  }
  if(Module.audio.state!=="running"&&Module.audio.state!=="closed")Module.audio.resume().catch(()=>{});}catch(e){}
 });
-EM_JS(void,webClip,(int id,const float* samples,int length,int sampleRate,float gain,float pitch),{
- let ctx=Module.audio;if(!ctx||ctx.state!=="running")return;
+EM_JS(void,webClip,(int id,const float* samples,int length,int sampleRate,float gain,float pitch,int wakePending),{
+ let ctx=Module.audio;if(!ctx||ctx.state==="closed"||(!wakePending&&ctx.state!=="running"))return;
  let buffer=Module.sounds[id];
  if(!buffer){buffer=ctx.createBuffer(1,length,sampleRate);buffer.copyToChannel(HEAPF32.subarray(samples>>2,(samples>>2)+length),0);Module.sounds[id]=buffer;}
  let node=ctx.createBufferSource(),volume=ctx.createGain();
@@ -41,7 +41,7 @@ EM_JS(void,retryWebMusicAfterInput,(),{
  if(Module.trackShouldPlay&&player?.paused)player.play().catch(()=>{});
 });
 void audioWake(){webWake();retryWebMusicAfterInput();}
-void playClip(int id,float gain){webClip(id,clips[id].data(),clips[id].size(),audioSampleRate,gain,cuePitch(id));}
+void playClip(int id,float gain){webClip(id,clips[id].data(),clips[id].size(),audioSampleRate,gain,cuePitch(id),id==WhiteFreezeCue);}
 EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume,const unsigned char* cue,int bytes,unsigned serial,int preload),{
  const file=UTF8ToString(filename);
  Module.trackShouldPlay=!!playing;

@@ -38,11 +38,12 @@ static void walkRook(float& x,float& z,vec2& velocity,vec2 input,int boots,float
 static void resetCastle(){walkVelocity={};castleTime=castleCooldown=0;castleCanCheck=false;castleChecks=0;travelDirection={0,-1};}
 static float castlePeriod(){return castleRecharge*(1.f-.15f*ranks[QuickCastle])*(ranks[Overclock]?1.30f:1.f);}
 static bool launchCastle(vec2 direction){
- if(ridingScooter()||g.mode!=1||g.hp<=0||castleCooldown>0||g.freeze>0)return false;
+ if(ridingScooter()||g.mode!=1||g.hp<=0||castleCooldown>0||whiteCastlePending||g.freeze>0)return false;
  float length=glm::length(direction);
  castleDirection=length>.05f?direction/length:travelDirection;
  if(balance::recording)++balance::floor.castles;
  castleTime=castleDuration;castleCooldown=castlePeriod();castleCanCheck=true;
+ whiteCastlePending=whiteDeal==WhiteDeal::BloodCastle;
  g.inv=std::max(g.inv,.15f);
  return true;
 }

@@ -37,6 +37,7 @@ struct RunUnlocks {
  uint32_t awards=0,ascension=0;
 };
 static RunUnlocks runUnlocks;
+static constexpr uint8_t whitePendingMask=1u<<2;
 static constexpr uint32_t runAwardMask=(1u<<29)-1u;
 using Bytes=std::vector<unsigned char>;
 static constexpr size_t saveLimit=64000;
@@ -48,7 +49,9 @@ static uint32_t digest(const Bytes& data){
 static Bytes captureRun(){
  RunSave s{};s.run=g;if(s.run.mode==4)s.run.mode=1;
  s.courtState=court;
- if(runUnlocks.awards||runUnlocks.ascension)s.version=20;
+ if(whiteDeal>WhiteDeal::BloodCastle)s.version=22;
+ else if(whiteDeal!=WhiteDeal::None)s.version=21;
+ else if(runUnlocks.awards||runUnlocks.ascension)s.version=20;
  else if(debt.marks)s.version=19;
  std::copy(units,units+N,s.enemies);std::copy(shots,shots+P,s.cards);
  if(debt.active&&s.enemies[kingSlot].wait>0)s.enemies[kingSlot].wait=kwietekIntroTime;
@@ -59,7 +62,7 @@ static Bytes captureRun(){
  s.lootCount=drops.size();s.tileCount=court.target.size();
  RunExtras extras{};
  std::copy(ranks+legacyUpgradeCount,ranks+QuickCastle,extras.ranks);extras.cooldown=cool[3];extras.castleRecovery=castleCooldown;extras.spool=spool;
- s.bytes=sizeof(s)+sizeof(Drop)*s.lootCount+sizeof(Dungeon::Cell)*s.tileCount+sizeof(extras)+sizeof(MintState)+sizeof(RankExtension)+sizeof(carriedRelics)+3*sizeof(uint32_t)+sizeof(float)+sizeof(uint64_t)+sizeof(TrialState)+sizeof(DiscoveryState)+sizeof(usedLandmarks)+sizeof(scooter)+sizeof(uint32_t)+sizeof(disabledLoadout)+sizeof(uint8_t)+sizeof(ArcSave)+sizeof(arcAge)+sizeof(BombState)+sizeof(DrivenPiece)+(s.version>=19?sizeof(CounterDebt):0)+(s.version>=20?sizeof(RunUnlocks):0);
+ s.bytes=sizeof(s)+sizeof(Drop)*s.lootCount+sizeof(Dungeon::Cell)*s.tileCount+sizeof(extras)+sizeof(MintState)+sizeof(RankExtension)+sizeof(carriedRelics)+3*sizeof(uint32_t)+sizeof(float)+sizeof(uint64_t)+sizeof(TrialState)+sizeof(DiscoveryState)+sizeof(usedLandmarks)+sizeof(scooter)+sizeof(uint32_t)+sizeof(disabledLoadout)+sizeof(uint8_t)+sizeof(ArcSave)+sizeof(arcAge)+sizeof(BombState)+sizeof(DrivenPiece)+(s.version>=19?sizeof(CounterDebt):0)+(s.version>=20?sizeof(RunUnlocks):0)+(s.version>=21?sizeof(uint8_t):0);
  Bytes data(s.bytes);std::memcpy(data.data(),&s,sizeof s);
  auto* end=data.data()+sizeof s;
  if(s.lootCount)std::memcpy(end,drops.data(),s.lootCount*sizeof(Drop));
@@ -86,17 +89,18 @@ static Bytes captureRun(){
  std::memcpy(extension,&bomb,sizeof bomb);extension+=sizeof bomb;
  std::memcpy(extension,&driven,sizeof driven);extension+=sizeof driven;
  if(s.version>=19){std::memcpy(extension,&debt,sizeof debt);extension+=sizeof debt;}
- if(s.version>=20)std::memcpy(extension,&runUnlocks,sizeof runUnlocks);
+ if(s.version>=20){std::memcpy(extension,&runUnlocks,sizeof runUnlocks);extension+=sizeof runUnlocks;}
+ if(s.version>=21)*extension=uint8_t(whiteDeal)|(whiteCastlePending?whitePendingMask:0);
  s.checksum=digest(data);std::memcpy(data.data(),&s,sizeof s);return data;
 }
 static bool unpack(const Bytes& data,bool apply){
  static_assert(std::is_trivially_copyable<RunSave>::value);
  if(data.size()<sizeof(RunSave)||data.size()>saveLimit)return false;
  RunSave s;std::memcpy(&s,data.data(),sizeof s);
- if((s.version<1||s.version>20)||s.bytes!=data.size()||s.checksum!=digest(data)||s.lootCount>128||s.tileCount>16)return false;
+ if((s.version<1||s.version>22)||s.bytes!=data.size()||s.checksum!=digest(data)||s.lootCount>128||s.tileCount>16)return false;
  size_t prefix=sizeof(s)+s.lootCount*sizeof(Drop)+s.tileCount*sizeof(Dungeon::Cell);
  const size_t rankBytes=s.version>=18?sizeof(RankExtension):s.version==17?v17RankBytes:s.version>=15?v16RankBytes:s.version>=11?v14RankBytes:s.version>=7?oldFullRankBytes:s.version==6?v6RankBytes:s.version>=4?oldRankBytes:0;
- if(prefix+(s.version>=2?sizeof(RunExtras):0)+(s.version>=3?sizeof(MintState):0)+rankBytes+(s.version>=5?sizeof(carriedRelics):0)+(s.version>=7?3*sizeof(uint32_t)+sizeof(float)+sizeof(uint64_t)+sizeof(TrialState):s.version==6?2*sizeof(uint32_t)+sizeof(float):0)+(s.version>=9?sizeof(DiscoveryState):0)+(s.version>=10?sizeof(usedLandmarks):0)+(s.version>=11?sizeof(scooter):0)+(s.version>=12?sizeof(uint32_t):0)+(s.version>=13?sizeof(disabledLoadout):0)+(s.version>=14?sizeof(uint8_t):0)+(s.version>=15?sizeof(ArcSave):0)+(s.version>=16?sizeof(arcAge):0)+(s.version>=17?sizeof(BombState):0)+(s.version>=18?sizeof(DrivenPiece):0)+(s.version>=19?sizeof(CounterDebt):0)+(s.version>=20?sizeof(RunUnlocks):0)!=s.bytes)return false;
+ if(prefix+(s.version>=2?sizeof(RunExtras):0)+(s.version>=3?sizeof(MintState):0)+rankBytes+(s.version>=5?sizeof(carriedRelics):0)+(s.version>=7?3*sizeof(uint32_t)+sizeof(float)+sizeof(uint64_t)+sizeof(TrialState):s.version==6?2*sizeof(uint32_t)+sizeof(float):0)+(s.version>=9?sizeof(DiscoveryState):0)+(s.version>=10?sizeof(usedLandmarks):0)+(s.version>=11?sizeof(scooter):0)+(s.version>=12?sizeof(uint32_t):0)+(s.version>=13?sizeof(disabledLoadout):0)+(s.version>=14?sizeof(uint8_t):0)+(s.version>=15?sizeof(ArcSave):0)+(s.version>=16?sizeof(arcAge):0)+(s.version>=17?sizeof(BombState):0)+(s.version>=18?sizeof(DrivenPiece):0)+(s.version>=19?sizeof(CounterDebt):0)+(s.version>=20?sizeof(RunUnlocks):0)+(s.version>=21?sizeof(uint8_t):0)!=s.bytes)return false;
  RunExtras extras{};
  if(s.version>=2)std::memcpy(&extras,data.data()+prefix,sizeof extras);
  MintState savedMint{};
@@ -129,6 +133,17 @@ static bool unpack(const Bytes& data,bool apply){
  float savedArcAge=s.version==15&&s.run.weapon==ArcSlot?std::clamp(s.run.phase,0.f,1.5f):0.f;
  BombState savedBomb;
  const auto* payloadEnd=data.data()+data.size();
+ WhiteDeal savedWhiteDeal=WhiteDeal::None;
+ bool savedWhitePending=false;
+ if(s.version>=21){
+  const uint8_t state=*--payloadEnd;
+  savedWhiteDeal=WhiteDeal(s.version==21?state&~whitePendingMask:state);
+  savedWhitePending=s.version==21&&(state&whitePendingMask);
+  if(s.courtState.floor<whiteFloor||!validWhiteDeal(savedWhiteDeal)||
+     (s.version==21&&savedWhiteDeal>WhiteDeal::BloodCastle)||
+     (s.version==22&&savedWhiteDeal<=WhiteDeal::BloodCastle)||
+     (savedWhitePending&&savedWhiteDeal!=WhiteDeal::BloodCastle))return false;
+ }
  RunUnlocks savedUnlocks{};
  if(s.version>=20){
   payloadEnd-=sizeof savedUnlocks;
@@ -138,7 +153,7 @@ static bool unpack(const Bytes& data,bool apply){
  CounterDebt savedDebt{};
  if(s.version>=19){
   payloadEnd-=sizeof savedDebt;std::memcpy(&savedDebt,payloadEnd,sizeof savedDebt);
-  if(s.version==20&&savedDebt.marks==0){
+  if(s.version>=20&&savedDebt.marks==0){
    if(savedDebt.due||savedDebt.active)return false;
   }else if(savedDebt.marks<=0||savedDebt.marks>counterCreditLimit||
      savedDebt.due<1||savedDebt.due>10000000||savedDebt.due<=s.courtState.floor||
@@ -208,7 +223,7 @@ static bool unpack(const Bytes& data,bool apply){
  if(s.run.mode==counterMode&&(s.version<12||!s.courtState.defeated||!counterFloor(s.courtState.floor)))return false;
  if(s.run.mode==6&&(!s.courtState.summoned||s.courtState.defeated||
     s.enemies[kingSlot].phase!=-2.f||s.courtState.beat<0||s.courtState.beat>=3))return false;
- if(!(s.run.hp>0&&s.run.hp<=6+2.f*s.courtState.vitality)||s.courtState.floor<1||s.courtState.floor>10000000)return false;
+ if(!(s.run.hp>0&&s.run.hp<=(savedWhiteDeal==WhiteDeal::ThreeHearts?3.f:6+2.f*s.courtState.vitality))||s.courtState.floor<1||s.courtState.floor>10000000)return false;
  // A legacy run keeps its current XP threshold and pending selection. The
  // first committed level after loading installs the new curve.
  if(!(s.run.level>=1&&s.run.level<=levelLimit&&s.run.level==std::floor(s.run.level))||
@@ -247,6 +262,7 @@ static bool unpack(const Bytes& data,bool apply){
  walkVelocity={};lastMinorUpgrade=-1;minorGrantSerial=0;driven=savedDriven;
  g=s.run;disabledLoadout=savedLoadout;marks=s.version>=12?int(savedMarks):int(std::min(float(markLimit),g.kills+4.f*(s.courtState.floor-1)));callPomeranian();resetBursts();scooter={savedScooter.yaw,0,0};scooterContact=false;rivetShot={};runDifficulty=int(campaign[0]);runWon=campaign[1]!=0;runFinalFloor=int(campaign[2]);static_cast<CourtState&>(court)=s.courtState;mint=savedMint;carriedRelics=savedRelics;trial=savedTrial;discoveries=savedDiscoveries;placeMint();placeTrial();placeDiscoveries();placeLandmarks(savedLandmarks);
  debt=savedDebt;runUnlocks=savedUnlocks;
+ whiteDeal=savedWhiteDeal;whiteCastlePending=savedWhitePending;placeWhite();
  if(debt.active){setCollectionLayout();++kwietekMusicSerial;}
  resetEnemyDoors();
  std::copy(s.enemies,s.enemies+N,units);std::copy(s.cards,s.cards+P,shots);

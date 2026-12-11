@@ -26,6 +26,7 @@ static int relicOffer(unsigned seed,int slot){
  unsigned start=(seed>>8)%crownRelicCount;
  for(unsigned offset=0;offset<crownRelicCount;++offset){
   int id=int((start+offset)%crownRelicCount);
+  if(id==Heartwood&&whiteDeal==WhiteDeal::ThreeHearts)continue;
   if(id>=ClockSpring&&hasRelic(Relic(id)))continue;
   if(ridingScooter()&&(id==LongStep||id==RedThread))continue;
   if(slot--==0)return id;

@@ -11,7 +11,7 @@ static void callPomeranian(){dog={};dog.position=dog.target={g.x,g.z};dog.yaw=g.
 
 static bool dogCanFetch(const Drop& drop){
  return drop.age>=.20f&&(drop.type==Loot::Shard||drop.type==Loot::Seal||
-  (drop.type==Loot::Repair&&g.hp<court.maxHP()));
+  (drop.type==Loot::Repair&&whiteDeal!=WhiteDeal::RedLedger&&g.hp<court.maxHP()));
 }
 static vec2 dogDestination(){
  vec2 player(g.x,g.z);
