@@ -6,9 +6,10 @@ static char debugInput[32]{};
 static const char* debugStatus="TYPE HELP FOR COMMANDS";
 static int debugHelp=0;
 static constexpr const char* debugHelpPages[][3]={
- {"SANDBOX   HEAL   GOD   MARKS   EXIT", "HELP RUN     /     HELP SCENES", "UNLOCKS DEFEAT   /   UNLOCKS WIN"},
- {"FLOOR <1-10>   MINT   HURT <1-20>", "ENEMY <PAWN / BISHOP / SENTRY / HOPPER>", "GIVE <WEAPON>   SPAWN   CLEAR   REFILL"},
- {"TRAILER <SHOT>   KWIETEK   PAPAJ", "BOSS   NEXT   DRAFT   SEALS", "UNLOCKS DEFEAT   /   UNLOCKS WIN"}
+ {"SANDBOX   HEAL   GOD   ZLOTY   EXIT", "HELP RUN     /     HELP SCENES", "UNLOCKS DEFEAT   /   UNLOCKS WIN"},
+ {"FLOOR <1-10>   MINT   HURT <1-20>", "ENEMY <NAME>   /   HELP ENEMIES", "GIVE <WEAPON>   SPAWN   CLEAR   REFILL"},
+ {"TRAILER <SHOT>   KWIETEK   PAPAJ", "BOSS   NEXT   DRAFT   SEALS", "UNLOCKS DEFEAT   /   UNLOCKS WIN"},
+ {"ENEMY PAWN   /   ENEMY BISHOP", "ENEMY SENTRY   /   ENEMY HOPPER", "ENEMY SWEEPER   /   MORTAR   /   BELLMAN"}
 };
 static constexpr int trailerTakeCount=3;
 static constexpr float trailerTakeDuration=8.f;
@@ -237,6 +238,7 @@ static void runDebugCommand(){
  debugHelp=0;
  const std::string_view command(debugInput);
  if(command.empty())return;
+ if(command=="help enemies"){debugHelp=4;debugStatus="SPAWN A PIECE IN SANDBOX";return;}
  if(command=="help"||command=="help run"||command=="help scenes"){
   debugHelp=command=="help run"?2:command=="help scenes"?3:1;
   debugStatus=debugHelp==2?"SANDBOX COMMANDS":debugHelp==3?"SCENE AND TRAILER COMMANDS":"COMMANDS";
@@ -294,7 +296,8 @@ static void runDebugCommand(){
  }
  const bool gear=command.substr(0,5)=="give ",floor=command.substr(0,6)=="floor ",
             enemy=command.substr(0,6)=="enemy ",hurt=command.substr(0,5)=="hurt ";
- const bool tool=floor||enemy||hurt||command=="mint"||command=="heal"||command=="god"||command=="marks"||command=="boss"||command=="next"||
+ const bool cash=command=="zloty"||command=="marks";
+ const bool tool=floor||enemy||hurt||cash||command=="mint"||command=="heal"||command=="god"||command=="boss"||command=="next"||
   command=="spawn"||command=="clear"||command=="refill"||command=="draft"||command=="seals";
  if(!gear&&!tool){debugStatus="UNKNOWN COMMAND / TYPE HELP";return;}
  if(!sandboxRun||trailerTake||screen!=Screen::Play||irisDuration>0){
@@ -314,10 +317,14 @@ static void runDebugCommand(){
   rig.reset();resetHit();refreshSoundtrack();
   debugStatus="MOVED TO FLOOR";
  }else if(enemy){
-  constexpr std::string_view names[]={"pawn","bishop","sentry","hopper"};
-  const auto found=std::find(std::begin(names),std::end(names),command.substr(6));
-  if(found==std::end(names)){debugStatus="USE ENEMY PAWN, BISHOP, SENTRY OR HOPPER";return;}
-  debugStatus=debugSpawnPiece(int(found-std::begin(names)))?"PIECE SPAWNED":"NO ROOM FOR ANOTHER PIECE";
+  constexpr std::pair<std::string_view,int> pieces[]={
+   {"pawn",0},{"bishop",1},{"sentry",2},{"hopper",3},
+   {"sweeper",SweeperKind},{"mortar",MortarKind},{"bellman",BellKind}
+  };
+  const auto found=std::find_if(std::begin(pieces),std::end(pieces),
+   [name=command.substr(6)](const auto& piece){return piece.first==name;});
+  if(found==std::end(pieces)){debugHelp=4;debugStatus="CHOOSE AN ENEMY";return;}
+  debugStatus=debugSpawnPiece(found->second)?"PIECE SPAWNED":"NO ROOM FOR ANOTHER PIECE";
  }else if(hurt){
   const int amount=debugNumber(command.substr(5),20);
   if(!amount){debugStatus="USE HURT 1 THROUGH HURT 20";return;}
@@ -338,7 +345,7 @@ static void runDebugCommand(){
  }else if(command=="god"){
   sandboxInvincible=!sandboxInvincible;
   debugStatus=sandboxInvincible?"INVULNERABILITY ON":"INVULNERABILITY OFF";
- }else if(command=="marks"){
+ }else if(cash){
   earnMarks(100);debugStatus="ADDED 100 ZŁ";
  }else if(command=="spawn"){
   queueEnemyWave(3);debugStatus="REINFORCEMENTS QUEUED";
