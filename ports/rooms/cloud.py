@@ -40,7 +40,7 @@ def validate_snapshot(data):
     if save:
         raw = bytes.fromhex(save)
         version = int.from_bytes(raw[:4], "little")
-        profile_versions = (0x31504652, 0x32504652, 0x33504652, 0x34504652)
+        profile_versions = (0x31504652, 0x32504652, 0x33504652, 0x34504652, 0x35504652)
         if (version not in profile_versions and not 1 <= version <= 99
                 or len(raw) != int.from_bytes(raw[4:8], "little")
                 or len(raw) > 64000):
@@ -51,6 +51,21 @@ def validate_snapshot(data):
         if digest != int.from_bytes(raw[8:12], "little"):
             raise CloudError(HTTPStatus.BAD_REQUEST)
     return {"save": save, "prefs": prefs}
+
+
+def has_lifetime_stats(snapshot):
+    return snapshot is not None and snapshot["save"].startswith("52465035")
+
+
+def compatible_record(record, data):
+    if has_lifetime_stats(record["snapshot"]) and data.get("format") != 5:
+        raise CloudError(HTTPStatus.PRECONDITION_FAILED)
+    return record
+
+
+def preserve_lifetime_stats(record, snapshot):
+    if has_lifetime_stats(record["snapshot"]) and not has_lifetime_stats(snapshot):
+        raise CloudError(HTTPStatus.PRECONDITION_FAILED)
 
 
 def atomic_write(path, data):
@@ -173,7 +188,7 @@ def account_command(data, directory, username, secret, profile):
             atomic_write(path, account)
         return {"player": account["player"]}
     if data["op"] == "load":
-        return record
+        return compatible_record(record, data)
     if data["op"] == "logout":
         del account["sessions"][session]
     elif data["op"] == "upload":
@@ -182,6 +197,7 @@ def account_command(data, directory, username, secret, profile):
         snapshot = validate_snapshot(data.get("snapshot"))
         if not snapshot["save"]:
             raise CloudError(HTTPStatus.BAD_REQUEST)
+        preserve_lifetime_stats(record, snapshot)
         record = {"revision": record["revision"] + 1, "snapshot": snapshot}
         write_account_profile(account, profile, record)
     else:
@@ -216,7 +232,7 @@ def cloud(data, directory, peer="local", profile=1):
             raise CloudError(HTTPStatus.NOT_FOUND)
         record = json.loads(path.read_text(encoding="utf-8"))
         if kind == "load":
-            return record
+            return compatible_record(record, data)
         if kind == "upload":
             revision = data.get("revision")
             if type(revision) is not int or revision != record["revision"]:
@@ -224,6 +240,7 @@ def cloud(data, directory, peer="local", profile=1):
             save = validate_snapshot(data.get("snapshot"))
             if not save["save"]:
                 raise CloudError(HTTPStatus.BAD_REQUEST)
+            preserve_lifetime_stats(record, save)
             record = {"revision": revision + 1, "snapshot": save}
             atomic_write(path, record)
             return {"revision": record["revision"]}
@@ -261,10 +278,11 @@ def cloud_wire(body, directory, peer="local", profile=1):
         data = {"op": "create" if action == "C" else "upload", "snapshot": {"save": lines[1], "prefs": prefs}}
         if action == "U":
             data.update(token=fields[1], revision=int(fields[2]))
-        result = cloud(data, directory)
+        result = cloud(data, directory, peer, profile)
         return (f"{result['token']} " if action == "C" else "") + str(result["revision"])
-    if action == "R" and len(fields) == 2 and len(lines) == 1:
-        result = cloud({"op": "load", "token": fields[1]}, directory, peer, profile)
+    if action in ("R", "R5") and len(fields) == 2 and len(lines) == 1:
+        result = cloud({"op": "load", "token": fields[1], "format": 5 if action == "R5" else 4},
+                       directory, peer, profile)
         snapshot = result["snapshot"]
         if snapshot is None:
             return str(result["revision"])

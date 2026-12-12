@@ -262,6 +262,7 @@ static unsigned brassPartySerial=0;
 static constexpr float victoryLanding=.40f,victoryResultsAt=.95f,victoryCelebrationTime=3.1f;
 static bool victoryFanfarePending=false;
 static constexpr uint32_t brassPartySeen=1u<<31,introSeen=1u<<30;
+static int runLogTab=0;
 static int introPage=0;
 static int receipt=-1,brassGained=0,workshopPage=0,awardPage=0;
 static constexpr int shopSkinsButton=8;
@@ -544,7 +545,12 @@ static void recordProgress(Profile next,Bytes run,bool immediate=false){
  if(!storeProfile(next,run))profile=next;
  savedRun=std::move(run);
 }
-static void saveProgress(Bytes run,bool immediate=false){recordProgress(bankBrass(profile,runBrass()),std::move(run),immediate);}
+static void saveProgress(Bytes run,bool immediate=false){
+ Profile next=bankBrass(profile,runBrass());
+ creditRunProgress(next.lifetime,runProgress(g,court.floor,runWon));
+ if(run.empty())finishLifetimeRun(next.lifetime);
+ recordProgress(next,std::move(run),immediate);
+}
 static bool buyRedraw(){
  if(screen!=Screen::Upgrade)return false;
  if(sandboxRun||coopActive){draft();return true;}
@@ -557,6 +563,7 @@ static bool buyRedraw(){
  bool changed=!std::is_permutation(offers,offers+3,oldHand.begin());
  if(changed){
   next.brass-=redrawBrass;
+  creditRunProgress(next.lifetime,runProgress(g,court.floor,runWon));
   Bytes run=captureRun();
   if(storeProfile(next,run)){savedRun=std::move(run);return true;}
  }
@@ -614,6 +621,7 @@ static void beginRun(){
  if(!sandboxRun&&!coopActive){
   runUnlocks={};
   Profile next=profile;next.claimed=0;
+  startLifetimeRun(next.lifetime);
   recordProgress(next,captureRun());
  }
  minorReceipts={};hpPulse=xpPulse=sealPulse=captureCueWait=0;
@@ -889,7 +897,7 @@ static void invoke(int id,bool dance=false){
   if(id==shopSkinsButton){skinCategory=0;skinPreview=equippedRook();show(Screen::Skins,3);break;}
   if(id==shopBackButton){show(Screen::Title,3);break;}
   if(id==shopAwardsButton){show(Screen::Awards);break;}
-  if(id==shopLogButton){show(Screen::RunLog);break;}
+  if(id==shopLogButton){runLogTab=0;show(Screen::RunLog);break;}
   if(id==shopPageButton){
    workshopPage=(workshopPage+1)%shopPageCount;
    if(focused<shopPageSize)focused=std::min(focused,workshopRows(workshopPage)-1);
@@ -1081,7 +1089,10 @@ static void invoke(int id,bool dance=false){
    checkpoint(true);
   }
   break;
- case Screen::RunLog:show(Screen::Workshop,shopLogButton);break;
+ case Screen::RunLog:
+  if(id==2)show(Screen::Workshop,shopLogButton);
+  else if(id>=0&&id<2){runLogTab=id;focused=id;renderRequested=true;}
+  break;
  case Screen::Difficulty:
   if(id==0||id==1)previewDifficulty=std::clamp(previewDifficulty+(id==0?-1:1),0,profile.highestDifficulty);
   else{
@@ -1428,7 +1439,7 @@ static void inputKey(int k,bool down,bool repeat){
  if(!down||repeat)return;
  hovered=pointerPress=keyPress=-1;
  if(k==5&&unlockReviewPending()){acknowledgeUnlocks(true);return;}
- if(k==5){if(screen==Screen::Downloads){invoke(3);return;}if(screen==Screen::WhiteOffer){invoke(whiteLeave);return;}if(screen==Screen::SaveProfiles){invoke(saveProfileCount);return;}if(screen==Screen::Multiplayer){invoke(3);return;}if(screen==Screen::Rooms){invoke(4);return;}if(screen==Screen::BalanceData){invoke(1);return;}if(screen==Screen::Cloud){invoke(5);return;}if(screen==Screen::Accessibility){invoke(2);return;}if(screen==Screen::Sandbox){invoke(5);return;}if(screen==Screen::Skins){invoke(5);return;}if(screen==Screen::Index){invoke(4);return;}if(screen==Screen::Intro){invoke(1);return;}if(screen==Screen::Difficulty){invoke(2);return;}if(screen==Screen::Upgrade&&selectBanish){selectBanish=false;return;}if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Awards||screen==Screen::Loadout||screen==Screen::RunLog){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
+ if(k==5){if(screen==Screen::Downloads){invoke(3);return;}if(screen==Screen::WhiteOffer){invoke(whiteLeave);return;}if(screen==Screen::SaveProfiles){invoke(saveProfileCount);return;}if(screen==Screen::Multiplayer){invoke(3);return;}if(screen==Screen::Rooms){invoke(4);return;}if(screen==Screen::BalanceData){invoke(1);return;}if(screen==Screen::Cloud){invoke(5);return;}if(screen==Screen::Accessibility){invoke(2);return;}if(screen==Screen::Sandbox){invoke(5);return;}if(screen==Screen::Skins){invoke(5);return;}if(screen==Screen::Index){invoke(4);return;}if(screen==Screen::Intro){invoke(1);return;}if(screen==Screen::Difficulty){invoke(2);return;}if(screen==Screen::Upgrade&&selectBanish){selectBanish=false;return;}if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::RunLog){invoke(2);return;}if(screen==Screen::Awards||screen==Screen::Loadout){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
  if(k>=6&&k<9){if(screen==Screen::Upgrade||screen==Screen::Promotion||screen==Screen::WhiteOffer)invoke(k-6);else if(screen==Screen::Title)starting=k-6;return;}
  if(screen==Screen::Settings){
   if(setupStep<0&&(k==0||k==1))invoke(settingsTabButton+(settingsTab+settingsTabCount+(k==0?-1:1))%settingsTabCount);
@@ -1489,7 +1500,10 @@ static void inputKey(int k,bool down,bool repeat){
   if(k==0||k==1){invoke(k==0?2:3);return;}
  }
  if(screen==Screen::Loadout)count=3;
- if(screen==Screen::RunLog)count=1;
+ if(screen==Screen::RunLog){
+  count=3;
+  if(k==0||k==1){invoke(k);return;}
+ }
  if(screen==Screen::Downloads)count=4;
  if(screen==Screen::Intro)count=2;
  if(screen==Screen::Difficulty){
@@ -3005,7 +3019,7 @@ static void openingTape(){
  rect(x-3,y-3,w+6,226,red);
  rect(x,y,w,220,paper);
  rect(x+10,y+11,w-20,13,black);
- label(x+15,y+14,introPage?"RECOVERED FEED / 02":"RECOVERED FEED / 01",.86f,paper);
+ label(x+15,y+14,introPage?"SERVICE GATE / LIVE":"MINT TANK / ARCHIVE",.86f,paper);
  if(accessibilityMode||int(std::fmod(screenAge,2.f)*5)%2==0)rect(x+w-24,y+15,6,6,red);
  const float feedX=x+12,feedY=y+34,feedW=w-24;
  rect(feedX,feedY,feedW,81,black);
@@ -3013,22 +3027,34 @@ static void openingTape(){
  for(float corner:{feedX+8,feedX+feedW-20}){
   rect(corner,feedY+8,12,1,black);rect(corner,feedY+71,12,1,black);
  }
- if(introPage)coverRook(x+w*.5f,feedY+39,74);
+ const float center=x+w*.5f;
+ if(introPage)coverRook(center,feedY+39,74);
  else{
-  float door=x+w*.5f;
-  rect(door-31,feedY+9,62,62,black);
-  rect(door-27,feedY+12,54,49,paper);
-  for(int i=-2;i<=2;++i)rect(door+9*i-2,feedY+12,4,50,black);
-  rect(door-27,feedY+31,54,6,red);
-  rect(door-5,feedY+28,10,12,black);
+  // Inspection footage of the tank before the rupture.
+  const float tankY=feedY+15;
+  for(float leg:{center-26,center+22})rect(leg,tankY+47,4,8,black);
+  rect(center-34,tankY+7,68,42,black);
+  rect(center-32,tankY+8,64,39,paper);
+  for(float edge:{center-32,center+20})
+   quad(ui,{edge,tankY+8,0},{edge+12,tankY+8,0},
+           {edge+12,tankY+47,0},{edge,tankY+47,0},edge<center?1.57f:1.25f,15);
+  rect(center-34,tankY+22,68,2,black);
+  rect(center-34,tankY+39,68,2,black);
+  for(int rivet=-6;rivet<=6;++rivet)rect(center+4.5f*rivet,tankY+40,1,1,paper);
+  quad(ui,{center-34,tankY+7,0},{center-27,tankY,0},
+          {center+27,tankY,0},{center+34,tankY+7,0},1,black);
+  rect(center+21,tankY+24,3,14,red);
+  rect(center+23,tankY+45,2,6,red);
+  rect(center+24,tankY+56,10,2,red);
  }
  float scan=feedY+2+(accessibilityMode?38.f:std::fmod(screenAge*42,76.f));
  rect(feedX+2,scan,feedW-4,1,red);
  constexpr const char* text[2][3]={
-  {"THE COURT SEALED THE LOWER FLOORS.","EVERY PIECE WAS ORDERED TO HOLD.","THE CAMERAS KEPT RECORDING."},
-  {"ONE ROOK WAS STILL MOVING.","I CAN KEEP YOU IN FRAME.","FOLLOW MY FEED. TAKE THE LAST CROWN."}
+  {"THE MINT REPORTED A LEAK.","THE COURT SENT A PAINTER.","THE TANK BURST ON THE NIGHT SHIFT."},
+  {"THE COURT SEALED THE FLOORS.","THE CROWN OPENS THE SERVICE GATE.","THE KING STILL HAS IT."}
  };
- for(int i=0;i<3;++i)if(accessibilityMode||screenAge>=.10f*i)label(x+13,y+126+i*14,text[introPage][i],.91f,black);
+ for(int i=0;i<3;++i)if(accessibilityMode||screenAge>=.10f*i)
+  fitLabel(x+13,y+126+i*14,w-26,text[introPage][i],.91f,black);
  float half=(w-26)*.5f;
  button(0,x+10,y+180,half,introPage?"ENTER DUNGEON":"NEXT",true);
  button(1,x+16+half,y+180,half,"SKIP");
@@ -3290,7 +3316,7 @@ static void panel(){
   rect(x+w-27,y+9,17,2,black);
   rect(x+w-21,y+14,11,2,red);
  }
- const char* title=screen==Screen::SaveProfiles?"SAVE PROFILES":screen==Screen::BalanceData?"BALANCE DATA":screen==Screen::Accessibility?"ACCESSIBILITY":screen==Screen::Cloud?"CLOUD SAVE":screen==Screen::Rooms?"ONLINE ROOMS":screen==Screen::Multiplayer?"MULTIPLAYER":screen==Screen::Sandbox?"SANDBOX":screen==Screen::Workshop?"WORKSHOP":screen==Screen::Awards?"ACHIEVEMENTS":screen==Screen::RunLog?"RUN LOG":screen==Screen::Difficulty?"ASCENSION":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"ROYAL RELICS":screen==Screen::Upgrade?"MAJOR DRAFT":screen==Screen::Paused?"PAUSED":screen==Screen::Loadout?"LOADOUT":"RUN OVER";
+ const char* title=screen==Screen::SaveProfiles?"SAVE PROFILES":screen==Screen::BalanceData?"BALANCE DATA":screen==Screen::Accessibility?"ACCESSIBILITY":screen==Screen::Cloud?"CLOUD SAVE":screen==Screen::Rooms?"ONLINE ROOMS":screen==Screen::Multiplayer?"MULTIPLAYER":screen==Screen::Sandbox?"SANDBOX":screen==Screen::Workshop?"WORKSHOP":screen==Screen::Awards?"ACHIEVEMENTS":screen==Screen::RunLog?"STATS":screen==Screen::Difficulty?"ASCENSION":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"ROYAL RELICS":screen==Screen::Upgrade?"MAJOR DRAFT":screen==Screen::Paused?"PAUSED":screen==Screen::Loadout?"LOADOUT":"RUN OVER";
  fitLabel(x+10,y+9,w-(draftPage?65.f:49.f),setup?setupPages[setupStep].title:title,2.4f,
    screen==Screen::Paused||screen==Screen::Over?paper:black);
  rect(x+10,y+34,w-20,1,black);
@@ -3442,20 +3468,43 @@ static void panel(){
   button(2,x+10,y+177,half,"CANCEL");
   button(3,x+14+half,y+177,half,"USE TIER",true);
  }else if(screen==Screen::RunLog){
-  float row=y+43;
-  for(const auto& record:profile.history){
-   if(record.result==RunResult::None)continue;
-   const char* result=record.result==RunResult::Victory?"VICTORY":record.result==RunResult::Endless?"ENDLESS":"DEFEAT";
-   rect(x+10,row,w-20,28,black);
-   snprintf(s,sizeof s,"%s / +%u / FLOOR %u",result,record.difficulty,record.floor);
-   label(x+16,row+4,s,.86f,paper);
-   snprintf(s,sizeof s,"%u CAPTURES / %u:%02u / %u BRASS",record.captures,
-    record.seconds/60,record.seconds%60,record.brass);
-   label(x+16,row+16,s,.73f,paper);
-   row+=32;
+  const float tabWidth=(w-24)*.5f;
+  button(0,x+10,y+39,tabWidth,"LIFETIME",runLogTab==0);
+  button(1,x+14+tabWidth,y+39,tabWidth,"RECENT RUNS",runLogTab==1);
+  if(runLogTab==0){
+   const auto& stats=profile.lifetime;
+   const auto seconds=stats.milliseconds/1000;
+   rect(x+10,y+76,w-20,36,black);
+   label(x+16,y+81,"SOLO PLAY TIME",.72f,paper);
+   snprintf(s,sizeof s,"%llu H %02u M %02u S",static_cast<unsigned long long>(seconds/3600),
+            unsigned(seconds/60%60),unsigned(seconds%60));
+   fitLabel(x+16,y+93,w-32,s,1.24f,paper);
+   const char* names[]={"RUNS STARTED","VICTORIES","DEFEATS","CAPTURES","DEEPEST FLOOR","BEST RUN CAPTURES"};
+   const uint64_t counts[]={stats.started,stats.victories,stats.defeats,stats.captures,stats.deepest,stats.bestCaptures};
+   for(unsigned i=0;i<std::size(counts);++i){
+    const float row=y+119+15.f*i;
+    fitLabel(x+12,row,(w-24)*.52f,names[i],.78f,black);
+    snprintf(s,sizeof s,"%llu",static_cast<unsigned long long>(counts[i]));
+    const float valueWidth=std::min(labelWidth(s,.86f),(w-24)*.46f);
+    fitLabel(x+w-12-valueWidth,row,valueWidth,s,.86f,black);
+    rect(x+10,row+11,w-20,.45f,black);
+   }
+  }else{
+   float row=y+76;
+   for(const auto& record:profile.history){
+    if(record.result==RunResult::None)continue;
+    const char* result=record.result==RunResult::Victory?"VICTORY":record.result==RunResult::Endless?"ENDLESS":"DEFEAT";
+    rect(x+10,row,w-20,24,black);
+    snprintf(s,sizeof s,"%s / +%u / FLOOR %u",result,record.difficulty,record.floor);
+    fitLabel(x+16,row+3,w-32,s,.81f,paper);
+    snprintf(s,sizeof s,"%u CAPTURES / %u:%02u / %u BRASS",record.captures,
+     record.seconds/60,record.seconds%60,record.brass);
+    fitLabel(x+16,row+13,w-32,s,.73f,paper);
+    row+=27;
+   }
+   if(row==y+76)label(x+10,row,"NO FINISHED RUNS",.90f,black);
   }
-  if(row==y+43)label(x+10,row,"NO FINISHED RUNS",.90f,black);
-  button(0,x+10,y+216,w-20,"BACK");
+  button(2,x+10,y+216,w-20,"BACK");
  }else if(screen==Screen::Replace){
   label(x+9,y+40,"REPLACE SAVED RUN",1,black);
   button(2,x+10,y+54,w-20,names[starting]);button(0,x+10,y+86,w-20,"START NEW RUN");button(1,x+10,y+118,w-20,"KEEP SAVED RUN");

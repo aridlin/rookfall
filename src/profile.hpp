@@ -10,11 +10,18 @@ struct RunRecord {
 };
 using RunHistory=std::array<RunRecord,5>;
 static_assert(sizeof(RunRecord)==6*sizeof(uint32_t));
+struct LifetimeStats {
+ uint64_t milliseconds=0,captures=0;
+ uint64_t creditedMs=0;
+ uint32_t creditedCaptures=0,started=0,victories=0,defeats=0,deepest=0,bestCaptures=0;
+};
+static_assert(sizeof(LifetimeStats)==48);
 struct Profile {
  int brass=0, stock=0, claimed=0;
  uint32_t awards=0;
  int highestDifficulty=0, kit=0;
  RunHistory history{};
+ LifetimeStats lifetime{};
 };
 static Profile profile;
 static constexpr uint32_t sandboxEarned=1u<<29;
@@ -38,9 +45,11 @@ static constexpr StockItem stockItems[]={
  {"KIKO™","BRING KIKO™ ON EVERY NEW RUN",70,Pomeranian},
  {"BRASS RATING","SHOWS UPGRADE FIT IN DRAFTS",36,MintDies}
 };
-static constexpr uint32_t legacyProfileMagic=0x31504652, profileMagic=0x34504652;
+static constexpr uint32_t legacyProfileMagic=0x31504652, profileMagic=0x35504652;
 static constexpr uint32_t profileWithAwards=0x32504652, profileWithDifficulty=0x33504652;
-static constexpr size_t profileHeaderSize=36+sizeof(RunHistory);
+static constexpr uint32_t profileWithHistory=0x34504652;
+static constexpr size_t historyHeaderSize=36+sizeof(RunHistory);
+static constexpr size_t profileHeaderSize=historyHeaderSize+sizeof(LifetimeStats);
 static constexpr int finalFloorBrass=40,redrawBrass=4;
 static constexpr int shopPageSize=4,shopPageCount=(StockCount+shopPageSize-1)/shopPageSize,shopPageButton=4,shopAwardsButton=5,shopLogButton=6,shopBackButton=7;
 static_assert(sizeof stockItems/sizeof stockItems[0]==StockCount);
@@ -74,7 +83,48 @@ static Profile bankBrass(Profile balance,int earned){
  balance.claimed=std::max(earned,balance.claimed);
  return balance;
 }
+static constexpr uint64_t lifetimeLimit=1000000000000000ULL;
+static void creditRunProgress(LifetimeStats& stats,RunProgress run){
+ stats.milliseconds=std::min(lifetimeLimit,stats.milliseconds+std::max(stats.creditedMs,run.milliseconds)-stats.creditedMs);
+ stats.captures=std::min(lifetimeLimit,stats.captures+std::max(stats.creditedCaptures,run.captures)-stats.creditedCaptures);
+ stats.creditedMs=std::max(stats.creditedMs,run.milliseconds);
+ stats.creditedCaptures=std::max(stats.creditedCaptures,run.captures);
+ stats.deepest=std::max(stats.deepest,run.floor);
+ stats.bestCaptures=std::max(stats.bestCaptures,run.captures);
+}
+static void finishLifetimeRun(LifetimeStats& stats){
+ stats.creditedMs=0;stats.creditedCaptures=0;
+}
+static void startLifetimeRun(LifetimeStats& stats){
+ finishLifetimeRun(stats);
+ if(stats.started<UINT32_MAX)++stats.started;
+}
+static void recoverLifetime(Profile& p,const RunProgress* active){
+ auto& stats=p.lifetime;
+ bool continuesVictory=false;
+ for(auto entry=p.history.rbegin();entry!=p.history.rend();++entry){
+  if(entry->result==RunResult::None)continue;
+  const bool endless=entry->result==RunResult::Endless;
+  if(!endless||!continuesVictory){
+   startLifetimeRun(stats);
+   if(endless)++stats.victories;
+  }
+  creditRunProgress(stats,{uint64_t(entry->seconds)*1000,entry->captures,entry->floor,false});
+  if(entry->result==RunResult::Defeat)++stats.defeats;
+  if(entry->result==RunResult::Victory)++stats.victories;
+  continuesVictory=entry->result==RunResult::Victory;
+ }
+ if(active){
+  if(!active->won||!continuesVictory){
+   startLifetimeRun(stats);
+   if(active->won)++stats.victories;
+  }
+  creditRunProgress(stats,*active);
+ }else finishLifetimeRun(stats);
+}
 static void recordRunResult(RunResult result){
+ if(result==RunResult::Victory&&profile.lifetime.victories<UINT32_MAX)++profile.lifetime.victories;
+ if(result==RunResult::Defeat&&profile.lifetime.defeats<UINT32_MAX)++profile.lifetime.defeats;
  std::move_backward(profile.history.begin(),profile.history.end()-1,profile.history.end());
  profile.history.front()={result,uint32_t(runDifficulty),uint32_t(court.floor),uint32_t(g.kills),
   uint32_t(std::clamp(g.clock,0.f,86400000.f)),uint32_t(runBrass())};
@@ -84,6 +134,7 @@ static Bytes encodeProfile(const Profile& p,const Bytes& run){
  Bytes data(profileHeaderSize+run.size());
  std::memcpy(data.data(),header,sizeof header);
  std::memcpy(data.data()+sizeof header,&p.history,sizeof p.history);
+ std::memcpy(data.data()+historyHeaderSize,&p.lifetime,sizeof p.lifetime);
  std::copy(run.begin(),run.end(),data.begin()+profileHeaderSize);
  header[2]=digest(data);std::memcpy(data.data()+8,&header[2],4);
  return data;
@@ -95,13 +146,15 @@ static void decodeProfile(const Bytes& data,Profile& p,Bytes& run){
  const bool legacy=h[0]==legacyProfileMagic;
  const bool previous=h[0]==profileWithAwards;
  const bool hasDifficulty=h[0]==profileWithDifficulty;
- const bool hasHistory=h[0]==profileMagic;
+ const bool hasLifetime=h[0]==profileMagic;
+ const bool hasHistory=hasLifetime||h[0]==profileWithHistory;
  if(!legacy&&!previous&&!hasDifficulty&&!hasHistory){
-  if(unpack(data,false))run=data; // Existing installations stored a bare checkpoint.
+  RunProgress active;
+  if(unpack(data,false,&active)){run=data;recoverLifetime(p,&active);} // Bare legacy checkpoint.
   return;
  }
  if(h[1]!=data.size()||h[2]!=digest(data)||h[3]>brassLimit||h[4]>=(1u<<StockCount)||h[5]>brassLimit)return;
-  const size_t headerSize=legacy?24:previous?28:hasDifficulty?36:profileHeaderSize;
+  const size_t headerSize=legacy?24:previous?28:hasDifficulty?36:hasLifetime?profileHeaderSize:historyHeaderSize;
  if(data.size()<headerSize)return;
  p={int(h[3]),int(h[4]),int(h[5])};
  if(!legacy)std::memcpy(&p.awards,data.data()+24,sizeof p.awards);
@@ -118,8 +171,17 @@ static void decodeProfile(const Bytes& data,Profile& p,Bytes& run){
       record.floor>10000000u||record.captures>1000000000u||record.seconds>86400000u||
       record.brass>uint32_t(brassLimit))record={};
  }
+ RunProgress active;
  run.assign(data.begin()+headerSize,data.end());
- if(!run.empty()&&!unpack(run,false)){run.clear();p.claimed=0;}
+ if(!run.empty()&&!unpack(run,false,&active)){run.clear();p.claimed=0;}
+ if(hasLifetime){
+  std::memcpy(&p.lifetime,data.data()+historyHeaderSize,sizeof p.lifetime);
+  auto& stats=p.lifetime;
+  stats.milliseconds=std::min(stats.milliseconds,lifetimeLimit);
+  stats.captures=std::min(stats.captures,lifetimeLimit);
+  stats.creditedMs=std::min(stats.creditedMs,active.milliseconds);
+  stats.creditedCaptures=std::min(stats.creditedCaptures,active.captures);
+ }else recoverLifetime(p,run.empty()?nullptr:&active);
  if(legacy||previous){
   // Old profiles have already banked the saved mint earnings under the old rules.
   p.claimed=0;

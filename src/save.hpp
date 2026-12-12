@@ -90,7 +90,16 @@ static Bytes captureRun(){
  *extension=uint8_t(whiteDeal)|(whiteCastlePending?whitePendingMask:0);
  s.checksum=digest(data);std::memcpy(data.data(),&s,sizeof s);return data;
 }
-static bool unpack(const Bytes& data,bool apply){
+struct RunProgress {
+ uint64_t milliseconds=0;
+ uint32_t captures=0,floor=0;
+ bool won=false;
+};
+static RunProgress runProgress(const Run& state,int floor,bool won){
+ return {uint64_t(double(std::clamp(state.clock,0.f,86400000.f))*1000+.5),
+         uint32_t(std::clamp(state.kills,0.f,1e9f)),uint32_t(std::clamp(floor,0,10000000)),won};
+}
+static bool unpack(const Bytes& data,bool apply,RunProgress* progress=nullptr){
  static_assert(std::is_trivially_copyable<RunSave>::value);
  if(data.size()<sizeof(RunSave)||data.size()>saveLimit)return false;
  RunSave s;std::memcpy(&s,data.data(),sizeof s);
@@ -253,6 +262,7 @@ static bool unpack(const Bytes& data,bool apply){
   std::memcpy(&drop,data.data()+sizeof s+i*sizeof drop,sizeof drop);
   if(drop.type<Loot::Shard||drop.type>Loot::Crown||!inside(drop.x,drop.z))return false;
  }
+ if(progress)*progress=runProgress(s.run,s.courtState.floor,campaign[1]!=0);
  if(!apply)return true;
  if(savedLayout)dungeon.generateDistrict(s.courtState.seed,s.courtState.floor);
  else dungeon.generate(s.courtState.seed);

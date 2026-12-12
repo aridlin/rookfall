@@ -350,7 +350,7 @@ extern "C" void cloudAction(int action){
   cloudDirty=false;
   rememberCloudPending(true);
   cloudSend(action,"U "+cloudKey+" "+std::to_string(cloudRevision)+"\n"+nativeSnapshot());
- }else if(action==5&&cloudOnLinkedServer())cloudSend(action,"R "+cloudKey);
+ }else if(action==5&&cloudOnLinkedServer())cloudSend(action,"R5 "+cloudKey);
  else if(action==6){
   const std::string old=std::move(cloudKey);
   cloudKey.clear();cloudPlayerId.clear();cloudNeedsRestore=cloudDirty=false;cloudRevision=0;
@@ -483,7 +483,7 @@ static void pumpNativeServices(float dt){
  if(safe&&!cloudDirty&&!cloudRequest.valid()&&now>=nextCloudCheck){
   nextCloudCheck=now+std::chrono::seconds(15);
   cloudChecking=true;cloudJob=cloudAutoPull;
-  cloudRequest=sendService(cloudSlotRoute(),"R "+cloudKey);
+  cloudRequest=sendService(cloudSlotRoute(),"R5 "+cloudKey);
  }
 }
 static bool nativeServicesActive(){

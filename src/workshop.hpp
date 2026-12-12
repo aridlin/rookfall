@@ -38,6 +38,6 @@ static void workshop(float x,float y,float w){
  float width=(w-29)/4;
  button(shopPageButton,x+10,y+216,width,"NEXT");
  button(shopAwardsButton,x+13+width,y+216,width,"AWARDS");
- button(shopLogButton,x+16+2*width,y+216,width,"RUN LOG");
+ button(shopLogButton,x+16+2*width,y+216,width,"STATS");
  button(shopBackButton,x+19+3*width,y+216,width,"BACK");
 }
