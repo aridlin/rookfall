@@ -93,7 +93,6 @@ static Screen mapParent=Screen::Play;
 static unsigned waypointGeneration=0;
 static int waypointCell=-1,mapCursor=-1;
 static bool mapPointerHeld=false;
-static void setMapWaypoint(int index);
 static bool hasWaypoint(){return waypointCell>=0&&waypointGeneration==dungeon.generation&&!debt.active;}
 static void renderDungeonMap();
 static bool dungeonMapPointer(int phase,vec2 point,bool finger);
@@ -955,10 +954,6 @@ static void invoke(int id,bool dance=false){
  case Screen::DungeonMap:
   if(id==0)closeDungeonMap();
   else if(id==1){waypointCell=-1;renderRequested=true;}
-  else if(id==2&&whitePresent()){
-   const auto cell=Dungeon::cell(whiteCenter.x,whiteCenter.y);
-   setMapWaypoint(Dungeon::index(cell.x,cell.z));
-  }
   break;
  case Screen::Downloads:
   if(id==3)show(Screen::Title,titleDownloads);

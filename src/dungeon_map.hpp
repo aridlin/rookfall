@@ -42,6 +42,10 @@ static void setMapWaypoint(int index){
 }
 
 static int mapCellAt(vec2 point){
+ if(whitePresent()&&glm::distance(point,mapLayout.project(whiteCenter))<7.f){
+  const auto cell=Dungeon::cell(whiteCenter.x,whiteCenter.y);
+  return Dungeon::index(cell.x,cell.z);
+ }
  const auto coord=(point-mapLayout.origin)/mapLayout.cell;
  const int x=int(std::round(coord.x)),z=int(std::round(coord.y));
  int best=-1;
@@ -161,8 +165,11 @@ static void renderDungeonMap(){
  }
  rect(11,footer+8,5,5,red);label(20,footer+7,"YOU",.75f,black);
  if(hasWaypoint()){waypointMapMark({60,footer+10},.75f);label(67,footer+7,"WAYPOINT",.75f,black);}
- const float half=(uw-24)*.5f;
- if(hasWaypoint())button(1,8,footer+18,half,"CLEAR PIN");
- if(whitePresent())button(2,uw-8-half,footer+18,half,"PIN BUNT WHITE");
- label(9,footer+49,touch?"TAP A TILE TO PIN":"CLICK A TILE OR USE ARROWS + ENTER",.68f,black);
+ if(whitePresent()){
+  const float x=uw-13-labelWidth("BUNT WHITE",.75f);
+  whiteMapMark({x-8,footer+10},.75f);
+  label(x,footer+7,"BUNT WHITE",.75f,black);
+ }
+ if(hasWaypoint())button(1,8,footer+18,93,"CLEAR PIN");
+ label(9,footer+49,touch?"TAP THE MAP TO PIN":"CLICK THE MAP OR USE ARROWS + ENTER",.68f,black);
 }
