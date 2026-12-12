@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Apache/PHP adapter for the same wire format as the development service.
 // Install in a versioned directory under public_html/rookfall and route
 // room-relay, cloud-slot, and cloud-save to this file.
-const PROTOCOL = 13;
+const PROTOCOL = 14;
 const ROOM_LIMIT = 24576;
 const CLOUD_LIMIT = 143360;
 
@@ -80,8 +80,11 @@ function pruneRooms(array &$rooms, int $now): void {
 }
 
 function replyRoom(array $room, int $code, int $seat): string {
+    $stage = $room['guest'] === '' ? 'W' : 'P';
+    $ready = $room['ready'] ?? 0;
+    if ($stage === 'P' && ($room['protocol'] ?? 3) >= 14 && $ready !== 3) $stage = 'ABC'[$ready];
     $reply = implode(' ', [
-        $room['guest'] === '' ? 'W' : 'P', $code,
+        $stage, $code,
         $seat === 0 ? $room['host'] : $room['guest'], $room['mode'], $room['seed']
     ]);
     $names = $room['names'] ?? ['', ''];
@@ -110,7 +113,7 @@ function relay(string $root, string $body): string {
     $lines = preg_split('/\r?\n/', rtrim($body, "\r\n"));
     if (!$lines || count($lines) > 85) reject(400);
     $head = fields(array_shift($lines));
-    if (count($head) < 3 || !in_array($head[0],['3','4','5','6','7','8','9','10','11','12',(string)PROTOCOL],true)) reject(412);
+    if (count($head) < 3 || !in_array($head[0],['3','4','5','6','7','8','9','10','11','12','13',(string)PROTOCOL],true)) reject(412);
     $version = (int)$head[0];
     $operation = $head[1];
     $number = integer($head[2]);
@@ -174,12 +177,16 @@ function relay(string $root, string $body): string {
             unset($rooms[$number]);
             return 'OK';
         }
+        if ($operation === 'R' && $version >= 14 && $room['guest'] !== '' && count($head) === 5 && !$lines) {
+            $room['ready'] = ($room['ready'] ?? 0) | (1 << $seat);
+            $operation = 'P';
+        }
         if ($operation !== 'P' || count($head) !== 5) reject(400);
         $sequence = integer($head[4]);
         if ($sequence < 0) reject(400);
         $room['seen'][$seat] = $now;
         $first = replyRoom($room, $number, $seat);
-        if ($room['guest'] === '') return $first;
+        if ($room['guest'] === '' || ($version >= 14 && ($room['ready'] ?? 0) !== 3)) return $first;
         if ($seat === 0) {
             $tail = end($room['frames']);
             $last = $tail === false ? 0 : $tail[0];
@@ -222,24 +229,31 @@ function validatedSnapshot($snapshot): array {
     }
     $raw = hex2bin($hex);
     $header = unpack('Vversion/Vsize/Vhash', $raw);
-    $known = [0x31504652,0x32504652,0x33504652,0x34504652,0x35504652];
+    $known = [0x31504652,0x32504652,0x33504652,0x34504652,0x35504652,0x36504652];
     if ((!in_array($header['version'], $known, true) && ($header['version'] < 1 || $header['version'] > 99)) ||
+        ($header['version'] === 0x36504652 && strlen($raw) < 496) ||
         $header['size'] !== strlen($raw) ||
         $header['hash'] !== hexdec(hash('fnv1a32',substr($raw,12)))) reject(400);
     return ['save'=>$hex,'prefs'=>$prefs];
 }
 
+function requiredFormat(?array $snapshot): int {
+    $prefix = substr($snapshot['save'] ?? '', 0, 8);
+    return $prefix === '52465036' ? 6 : ($prefix === '52465035' ? 5 : 4);
+}
+
 function hasLifetimeStats(?array $snapshot): bool {
-    return $snapshot !== null && str_starts_with($snapshot['save'], '52465035');
+    return requiredFormat($snapshot) >= 5;
 }
 
 function compatibleRecord(array $record, array $request): array {
-    if (hasLifetimeStats($record['snapshot']) && ($request['format'] ?? 4) !== 5) reject(412);
+    $version = $request['format'] ?? 4;
+    if (!in_array($version, [4,5,6], true) || $version < requiredFormat($record['snapshot'])) reject(412);
     return $record;
 }
 
 function preserveLifetimeStats(array $record, array $snapshot): void {
-    if (hasLifetimeStats($record['snapshot']) && !hasLifetimeStats($snapshot)) reject(412);
+    if (requiredFormat($record['snapshot']) > requiredFormat($snapshot)) reject(412);
 }
 
 const ACCOUNT_NAME = '[a-z0-9_]{3,20}';
@@ -290,7 +304,7 @@ function cloudAuthenticate(string $root, array $request, int $profile): array {
     $legacy = $request['legacy'] ?? null;
     if ($register && $legacy !== null) {
         if ($profile !== 1 || !is_string($legacy) || !preg_match('/\A' . ACCOUNT_SESSION . '\z/', $legacy)) reject(400);
-        $snapshot = cloudSave($root, ['op'=>'load', 'token'=>$legacy, 'format'=>5])['snapshot'];
+        $snapshot = cloudSave($root, ['op'=>'load', 'token'=>$legacy, 'format'=>6])['snapshot'];
     } elseif ($register && isset($request['snapshot'])) {
         $snapshot = validatedSnapshot($request['snapshot']);
     }
@@ -509,8 +523,8 @@ function cloudWire(string $root, string $body, int $profile): string {
         $result = cloudSave($root,$request,$profile);
         return (isset($result['token']) ? $result['token'].' ' : '') . $result['revision'];
     }
-    if (($action !== 'R' && $action !== 'R5') || count($head) !== 2 || count($lines) !== 1) reject(400);
-    $result = cloudSave($root,['op'=>'load','token'=>$head[1],'format'=>$action==='R5'?5:4],$profile);
+    if (!in_array($action, ['R','R5','R6'], true) || count($head) !== 2 || count($lines) !== 1) reject(400);
+    $result = cloudSave($root,['op'=>'load','token'=>$head[1],'format'=>$action==='R'?4:(int)$action[1]],$profile);
     $snapshot = $result['snapshot'];
     if ($snapshot === null) return (string)$result['revision'];
     return $result['revision']."\n".$snapshot['save']."\n".implode(' ',array_map(static fn($v)=>$v??'-',$snapshot['prefs']));

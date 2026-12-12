@@ -16,29 +16,34 @@ static void resetRoomPresentation(){
 }
 
 static void roomStateChanged(int status,int code){
- if(status<RoomIdle||status>RoomVersion)return;
+ if(status<RoomIdle||status>RoomLobby)return;
  if(onlineMatch()&&status>=RoomMissing){
   onlineSeat=-1;applyingOnlineFrame=false;coopActive=networkCoop=false;resetRoomPresentation();
   starting=onlineOldStarter;selectedDifficulty=onlineOldDifficulty;spoolUnlocked=onlineOldSpool;
   enterRoomMenu();
  }
+ if(status!=RoomLobby)lobbyConfirmed=false;
+ else if(roomStatus!=RoomLobby){focused=6;lobbyStarter=starting;lobbyConfirmed=false;enteringCode=false;}
  roomStatus=static_cast<RoomStatus>(status);roomCode=code;
- if(roomStatus==RoomOpening||roomStatus==RoomWaiting||roomStatus==RoomConnecting)focused=4;
+ if(roomStatus==RoomLobby){
+  if(focused!=4&&focused!=6&&!(focused==7&&!lobbyConfirmed&&lobbyMode==0))focused=6;
+ }else if(roomStatus==RoomOpening||roomStatus==RoomWaiting||roomStatus==RoomConnecting)focused=4;
  else if(!enteringCode)focused=0;
  renderRequested=true;
 }
 static void startRoomGame(int seat,int mode,unsigned seed){
  if((seat!=0&&seat!=1)||mode<0||mode>5||
     (screen!=Screen::Rooms&&!(screen==Screen::Social&&socialParent==Screen::Rooms)))return;
+ const int chosen=roomStatus==RoomLobby?lobbyStarter:starting;
  onlineOldStarter=starting;onlineOldDifficulty=selectedDifficulty;onlineOldSpool=spoolUnlocked;
  starting=Hammer;selectedDifficulty=0;spoolUnlocked=false;
- onlineSeat=seat;onlineSeed=seed;roomStatus=RoomIdle;
+ lobbyConfirmed=false;onlineSeat=seat;onlineSeed=seed;roomStatus=RoomIdle;
  onlineDumbassMode=mode>=3;mode%=3;resetRoomPresentation();
  networkCoop=coopActive=mode==0;onlineDrafts={};onlineRoyalPicked=roomLoadouts=0;
  if(mode==0){
   coopSkins={0,1};beginRun();
   sendRoomInput(7,equippedRook(),0);
-  sendRoomInput(10,profile.stock,onlineOldStarter+weaponKinds*profile.kit);
+  sendRoomInput(10,profile.stock,chosen+weaponKinds*profile.kit);
  }else if(mode==1)startDuel();else startCheckerBattle();
 }
 struct RoomWorkshop {int stock=0,kit=0,weapon=Hammer;};
@@ -190,6 +195,12 @@ struct RoomDraftControls {
  ~RoomDraftControls(){roomDraftControl=false;screen=Screen::Play;coopDraftSeat=previousSeat;}
 };
 static void platformGameKey(int k,int down,int repeat){
+ if(k==25&&onlineMatch()){
+  if(down&&!repeat&&networkCoop&&screen==Screen::Play&&!roomDraftVisible()&&!roomSettingsOpen()){
+   bombDashTap={};requestRoomCastle();
+  }
+  return;
+ }
  if(!onlineMatch()){inputKey(k,down,repeat);return;}
  if(k==5&&down&&!repeat){toggleRoomSettings();return;}
  if(roomSettingsOpen()){

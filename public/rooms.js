@@ -1,6 +1,6 @@
 (() => {
   const opening = 1, waiting = 2, connecting = 3, missing = 4, failure = 5, ended = 6, update = 7;
-  const protocol = 13, frameMs = 1000 / 30, motionRadix = 80802;
+  const protocol = 14, frameMs = 1000 / 30, motionRadix = 80802;
   let match = null;
 
   function status(state, code = 0) { Module._gameRoomStatus(state, code); }
@@ -31,7 +31,7 @@
     if (match !== room) return;
     const [head, ...lines] = reply.trim().split("\n");
     const [kind, code, token, mode, seed, hostName, guestName] = head.split(" ");
-    if ((kind !== "P" && kind !== "W") || !/^\d{6}$/.test(code) || !/^[\w-]{32}$/.test(token))
+    if (!/^[PWABC]$/.test(kind) || !/^\d{6}$/.test(code) || !/^[\w-]{32}$/.test(token))
       throw new Error("Invalid room reply");
     const names = [hostName,guestName].map(name => /^[a-z0-9_]{3,20}$/.test(name || "") ? name : "");
     if (names.some((name, seat) => name !== room.names[seat])) {
@@ -40,6 +40,10 @@
     }
     room.code = +code;
     room.token = token;
+    if (/^[ABC]$/.test(kind)) {
+      Module._gameLobby(kind.charCodeAt(0)-65,room.seat,+mode,+code);
+      return;
+    }
     if (kind === "W") { status(waiting, room.code); return; }
     if (!room.started) {
       room.started = true;
@@ -94,7 +98,8 @@
         advanceHost(room,performance.now());
         if (match !== room) return;
         const data = room.send.splice(0, 55).join("\n");
-        poll(room, `P ${room.code} ${room.token} ${room.frames}` + (data ? "\n" + data : ""));
+        const command = !room.started && Module._gameLobbyReady() ? "R" : "P";
+        poll(room, `${command} ${room.code} ${room.token} ${room.frames}` + (data ? "\n" + data : ""));
       }, delay);
     } catch (error) {
       if (legacy && error.status === 400 && match === room) return poll(room, legacy);

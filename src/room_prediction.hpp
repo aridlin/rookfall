@@ -112,7 +112,7 @@ static void predictRook(PredictedRook& state,vec2 movement,bool castling,float d
   return;
  }
  float length=glm::length(movement);
- if(castling&&state.cooldown<=0){
+ if(castling&&state.dash<=0&&state.cooldown<=0){
   state.dash=castleDuration;state.cooldown=state.castleRecharge;
   state.castleDirection=length>.05f?movement/length:state.travel;
  }

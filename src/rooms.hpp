@@ -2,10 +2,12 @@
 
 // The browser host orders input on a fixed clock. Both peers run the same
 // simulation and keep rendering native game UI at their own resolution.
-enum RoomStatus { RoomIdle, RoomOpening, RoomWaiting, RoomConnecting, RoomMissing, RoomFailed, RoomEnded, RoomVersion };
+enum RoomStatus { RoomIdle, RoomOpening, RoomWaiting, RoomConnecting, RoomMissing, RoomFailed, RoomEnded, RoomVersion, RoomLobby };
 static constexpr bool supportsRooms=true;
 static int onlineSeat=-1,roomCode=0;
 static RoomStatus roomStatus=RoomIdle;
+static int lobbyMask=0,lobbySeat=0,lobbyMode=0,lobbyStarter=0;
+static bool lobbyConfirmed=false;
 static unsigned onlineSeed=0;
 static bool applyingOnlineFrame=false,enteringCode=false;
 static int joinCode=0,joinDigits=0,onlineOldStarter=0,onlineOldDifficulty=0;

@@ -1,14 +1,20 @@
 #pragma once
 
+// Keep the walking route separate from the paint. A wall flourish must never
+// turn into a waypoint that asks the player to walk into a wall.
+struct GuidePaint {
+ vec3 center{};
+ float radius=0;
+ Mesh mesh;
+};
 struct LootGuide {
  Loot type=Loot::Shard;
  float age=0;
- int source=-1,generation=-1;
+ int generation=-1;
  vec2 target{},direction{};
- vec2 placardNdc{};
- bool placardVisible=false,teaching=false,waypoint=false;
+ bool teaching=false,waypoint=false;
  std::vector<vec2> turns;
- size_t firstVisible=0;
+ std::vector<GuidePaint> paint;
 };
 static LootGuide lootGuide;
 
@@ -17,155 +23,76 @@ static vec2 guideCellCenter(int index){
 }
 static void traceLootGuide(int goal){
  auto& guide=lootGuide;
- guide.turns.clear();
- // Reuse the flow field that already measures distance from the rook.
- static std::vector<vec2> reversed;
- reversed.clear();reversed.push_back(guide.target);
- for(int at=goal;;){
-  reversed.push_back(guideCellCenter(at));
-  if(at==dungeon.source)break;
-  int next=at;
-  for(int offset:Dungeon::offsets){
-   int neighbor=at+offset;
-   if(dungeon.distance[neighbor]==dungeon.distance[at]-1){next=neighbor;break;}
+ guide.turns.clear();guide.paint.clear();
+ if(dungeon.source<0||goal<0||goal>=Dungeon::area||dungeon.distance[goal]<0)return;
+ // Walk down the existing distance field. Keep a file as long as possible,
+ // so long corridors and turns have stable straight runs to paint.
+ int at=goal,step=0;
+ guide.turns.push_back(guideCellCenter(at));
+ while(at!=dungeon.source){
+  int next=0;
+  if(step&&dungeon.distance[at+step]==dungeon.distance[at]-1)next=step;
+  else for(int offset:Dungeon::offsets){
+   if(dungeon.distance[at+offset]==dungeon.distance[at]-1){next=offset;break;}
   }
-  if(next==at){guide.turns.clear();return;}
-  at=next;
+  if(!next){guide.turns.clear();return;}
+  if(step&&step!=next)guide.turns.push_back(guideCellCenter(at));
+  at+=next;step=next;
  }
- // Cut through open rooms, keeping a clearance margin around corners.
- guide.turns.push_back(reversed.back());
- for(int i=int(reversed.size())-1;i>0;){
-  int next=i-1;
-  for(int test=next-1;test>=0;--test){
-   vec2 a=reversed[i],b=reversed[test];
-   if(!dungeon.clear(a.x,a.y,b.x,b.y,.24f))break;
-   next=test;
-  }
-  guide.turns.push_back(reversed[next]);i=next;
- }
+ if(at!=goal)guide.turns.push_back(guideCellCenter(at));
+ std::reverse(guide.turns.begin(),guide.turns.end());
+ if(glm::distance(guide.target,guide.turns.back())>.04f)guide.turns.push_back(guide.target);
 }
-static void updateLootGuide(const mat4& vp){
+static bool followGuide(vec2 rook){
+ // Measure displacement from the entire original path, including the part
+ // already traversed. Crossing a cell boundary or backtracking leaves it intact.
+ auto& path=lootGuide.turns;
+ if(path.empty())return false;
+ float best=Dungeon::tile*1.5f;
+ size_t next=0;
+ vec2 join{};
+ for(size_t i=0;i<path.size();++i){
+  const vec2 a=path[i?i-1:0],d=path[i]-a;
+  const vec2 p=a+d*glm::clamp(glm::dot(rook-a,d)/std::max(.0001f,glm::dot(d,d)),0.f,1.f);
+  const float distance=glm::distance(p,rook);
+  if(distance>best||!dungeon.clear(rook.x,rook.y,p.x,p.y,rookFootprint))continue;
+  best=distance;join=p;next=i;
+ }
+ if(best>=Dungeon::tile*1.5f)return false;
+ // Advance the HUD direction independently. Respect the rook's full width.
+ for(;next<path.size();++next){
+  const vec2 p=path[next];
+  if(!dungeon.clear(rook.x,rook.y,p.x,p.y,rookFootprint))break;
+  join=p;
+ }
+ lootGuide.direction=join-rook;
+ return true;
+}
+static void updateLootGuide(){
  auto& guide=lootGuide;
- guide.placardVisible=guide.teaching=false;
  const vec2 rook(g.x,g.z);
  if(hasWaypoint()&&screen==Screen::Play&&glm::distance(rook,guideCellCenter(waypointCell))<.55f)
   waypointCell=-1;
- guide.waypoint=hasWaypoint();
- const Drop* drop=guide.waypoint?nullptr:overdueObjective();
- if(!guide.waypoint&&!drop){drop=firstLessonSeal();guide.teaching=drop!=nullptr;}
- if(!guide.waypoint&&!drop){guide.age=0;return;}
- const vec2 target=guide.waypoint?guideCellCenter(waypointCell):vec2(drop->x,drop->z);
- if(guide.source!=dungeon.source||guide.generation!=int(dungeon.generation)||guide.target!=target){
-  guide.source=dungeon.source;guide.generation=int(dungeon.generation);guide.target=target;
+ const bool pin=hasWaypoint();
+ const bool same=guide.generation==int(dungeon.generation)&&pin==guide.waypoint;
+ const Drop* drop=pin?nullptr:overdueObjective();
+ // Prefer the already painted seal when distances to two drops trade places.
+ if(drop&&same&&guide.age>=guideLineDelay&&guide.type==drop->type){
+  for(const auto& item:drops)if(item.type==guide.type&&vec2(item.x,item.z)==guide.target){drop=&item;break;}
+ }
+ guide.teaching=false;
+ if(!pin&&!drop){drop=firstLessonSeal();guide.teaching=drop!=nullptr;}
+ if(!pin&&!drop){guide.age=0;guide.turns.clear();guide.paint.clear();return;}
+ const vec2 target=pin?guideCellCenter(waypointCell):vec2(drop->x,drop->z);
+ const float age=pin?guideLineDelay:guideClock(drop->age);
+ if(!same||guide.target!=target||(guide.age<guideLineDelay&&age>=guideLineDelay)||!followGuide(rook)){
+  guide.waypoint=pin;guide.generation=int(dungeon.generation);guide.target=target;
   auto cell=Dungeon::cell(target.x,target.y);
   traceLootGuide(Dungeon::index(cell.x,cell.z));
+  if(!followGuide(rook)){guide.age=0;return;}
  }
- guide.age=guide.waypoint?guideLineDelay:drop->age;
+ guide.age=age;
  guide.type=drop?drop->type:Loot::Shard;
- guide.firstVisible=0;
- if(guide.turns.empty()){guide.age=0;guide.teaching=false;return;}
- // Aim through the next walkable turn rather than through the nearest wall.
- while(guide.firstVisible+1<guide.turns.size()){
-  vec2 next=guide.turns[guide.firstVisible+1];
-  if(!dungeon.clear(rook.x,rook.y,next.x,next.y,.23f))break;
-  ++guide.firstVisible;
- }
- guide.direction=guide.turns[guide.firstVisible]-rook;
- if(guide.age>=guideLineDelay){
-  float length=glm::length(guide.direction);
-  if(length>.025f){
-   vec2 start=rook+guide.direction*(std::min(.82f,length)/length);
-   glm::vec4 clip=vp*glm::vec4(start.x,.04f,start.y,1);
-   if(clip.w>0){guide.placardNdc=vec2(clip)/clip.w;guide.placardVisible=true;}
-  }
- }
 }
 
-struct GuideWall {
- vec2 entry{},exit{},face{};
-};
-static bool findGuideWall(vec2 from,vec2 to,GuideWall& detour){
- vec2 delta=to-from;
- float length=glm::length(delta);
- if(length<2.f)return false;
- vec2 along=delta/length;
- if(std::abs(along.x)>.04f&&std::abs(along.y)>.04f)return false;
- vec2 side(-along.y,along.x);
- for(float step=.5f;step<length-.5f;step+=Dungeon::tile){
-  auto cell=Dungeon::cell(from.x+along.x*step,from.y+along.y*step);
-  if(!dungeon.open(cell.x,cell.z))continue;
-  unsigned index=Dungeon::index(cell.x,cell.z);
-  unsigned hash=(index*747796405u)^(court.seed>>3);
-  if((hash>>16)%5!=0)continue;
-  vec2 center=guideCellCenter(index);
-  float projection=glm::dot(center-from,along);
-  if(projection<.51f||projection>length-.51f)continue;
-  vec2 mid=from+along*projection;
-  if(glm::length(mid-center)>.27f)continue;
-  for(float sign:{-1.f,1.f}){
-   vec2 normal=side*sign;
-   if(dungeon.open(cell.x+int(std::round(normal.x)),cell.z+int(std::round(normal.y))))continue;
-   detour={mid-along*.46f,mid+along*.46f,center+normal*(Dungeon::tile*.5f-.019f)};
-   return true;
-  }
- }
- return false;
-}
-
-static void guideStripe(Mesh& mesh,vec3 from,vec3 to,vec3 normal){
- vec3 delta=to-from;
- if(glm::dot(delta,delta)<.0006f)return;
- vec3 side=glm::normalize(glm::cross(delta,normal));
- auto stroke=[&](float width,float lift,int ink){
-  vec3 bend=side*width,a=from+normal*lift,b=to+normal*lift;
-  quad(mesh,a+bend,a-bend,b-bend,b+bend,1,ink);
- };
- stroke(.112f,0,7);stroke(.077f,.004f,6);
-}
-static vec3 guideFloor(vec2 p){return {p.x,.014f,p.y};}
-static void drawGuideSegment(Mesh& mesh,vec2 from,vec2 to){
- const vec3 up(0,1,0);
- GuideWall detour;
- if(findGuideWall(from,to,detour)){
-  vec2 along=glm::normalize(detour.exit-detour.entry);
-  vec2 openSide=glm::normalize((detour.entry+detour.exit)*.5f-detour.face);
-  // Snap the face normal to the tile grid, in case the floor strip is offset.
-  vec3 normal=std::abs(along.x)>std::abs(along.y)?vec3(0,0,openSide.y>0?1:-1)
-                                                   :vec3(openSide.x>0?1:-1,0,0);
-  vec3 wallA=guideFloor(detour.face-along*.46f),wallB=guideFloor(detour.face+along*.46f);
-  vec3 topA=wallA+vec3(0,.83f,0),topB=wallB+vec3(0,.96f,0);
-  guideStripe(mesh,guideFloor(from),guideFloor(detour.entry),up);
-  guideStripe(mesh,guideFloor(detour.entry),wallA,up);
-  guideStripe(mesh,wallA,topA,normal);
-  guideStripe(mesh,topA,topB,normal);
-  guideStripe(mesh,topB,wallB,normal);
-  guideStripe(mesh,wallB,guideFloor(detour.exit),up);
-  guideStripe(mesh,guideFloor(detour.exit),guideFloor(to),up);
-  return;
- }
- guideStripe(mesh,guideFloor(from),guideFloor(to),up);
-}
-static void drawLootGuide(Mesh& mesh,const ViewVolume& view){
- const auto& guide=lootGuide;
- if(guide.age<guideLineDelay)return;
- vec2 start(g.x,g.z);
- for(size_t i=guide.firstVisible;i<guide.turns.size();++i){
-  vec2 end=guide.turns[i],delta=end-start;
-  float length=glm::length(delta);
-  if(length>.025f){
-   vec2 mid=(start+end)*.5f;
-   if(view.containsSphere({mid.x,.25f,mid.y},length*.5f+1.f)){
-    drawGuideSegment(mesh,start,end);
-    vec2 side(delta.y/length,-delta.x/length);
-    vec2 tip=end-std::min(.39f,length*.18f)*delta/length;
-    vec2 tail=tip-std::min(.26f,length*.2f)*delta/length;
-    tri(mesh,{tip.x,.020f,tip.y},
-        {tail.x+.065f*side.x,.020f,tail.y+.065f*side.y},
-        {tail.x-.065f*side.x,.020f,tail.y-.065f*side.y},1,5);
-   }
-  }
-  start=end;
- }
- if(view.containsSphere({guide.target.x,.02f,guide.target.y},.56f))
-  ring(mesh,{guide.target.x,.02f,guide.target.y},.34f,.064f,0,2*Pi,1,6);
-}
+#include "guide_paint.hpp"

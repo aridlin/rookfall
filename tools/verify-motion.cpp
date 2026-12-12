@@ -15,7 +15,48 @@ static vec2 travelTrace(int hz,vec2 input){
  return position;
 }
 
+static void verifyChecks(){
+ constexpr float dt=1.f/60;
+ for(int kind:{0,1,2,3,int(SweeperKind),int(MortarKind),int(BellKind)}){
+  for(int phase=0;phase<3;phase++){
+   start(Hammer,717);
+   auto& unit=units[0];unit.x=1;unit.z=.66f;unit.kind=kind;unit.hp=unit.maxHp=8;
+   if(phase==1)unit.wind=.04f;
+   if(phase==2)unit.burst=.2f;
+   assert(launchCastle({1,0}));
+   for(int i=0;i<11;i++){
+    moveFighter(dt,1,0);g.inv-=dt;
+    assert(g.inv>0);
+   }
+   assert(castleChecks==1&&!castleCanCheck&&castleImpact.interrupted==(phase!=0));
+   assert(unit.hp==7&&unit.wind==0&&unit.burst==0&&unit.stun>.8f);
+   assert(castleCooldown<=castlePeriod()*.5f);
+  }
+ }
+ start(Hammer,717);
+ auto& rear=units[0];rear.x=-.3f;rear.hp=3;rear.wind=.4f;
+ units[1]=rear;units[1].x=.6f;units[1].z=.77f;
+ units[2]=rear;units[2].x=.4f;units[2].kind=4;
+ assert(launchCastle({1,0}));
+ for(int i=0;i<11;i++)moveFighter(dt,1,0);
+ assert(castleChecks==0&&!castleCanCheck);
+ // Blood Castle charges only a miss. Ordinary contact counts even on a kill.
+ for(bool hit:{false,true}){
+  start(Hammer,717);whiteDeal=WhiteDeal::BloodCastle;
+  if(hit){units[0].x=.55f;units[0].hp=1;}
+  assert(launchCastle({1,0}));
+  for(int i=0;i<11;i++)moveFighter(dt,0,0);
+  assert(!whiteCastlePending&&g.hp==(hit?6:5));
+ }
+ start(Hammer,717);ranks[Bomb]=1;sandboxRun=true;sound=false;screen=Screen::Play;
+ platformGameKey(25,true,false);
+ assert(castleTime>0&&bombDashTap.remaining==0&&bomb.age<0);
+ sandboxRun=false;screen=Screen::Title;
+ puts("Check contacts, interruption, recovery, misses, Blood Castle and instant dash passed.");
+}
+
 int main(){
+ verifyChecks();
  start(Hammer,717);
  const int middle=Dungeon::side/2;
  for(int z=middle-3;z<=middle+3;++z)for(int x=middle-3;x<=middle+3;++x)

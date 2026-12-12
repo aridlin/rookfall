@@ -16,13 +16,18 @@ static void readingLine(float x,float y,float width,const char* text,float scale
 }
 
 #include "enemy_index.hpp"
+#include "incident_ui.hpp"
 static int indexPages(){
+ if(indexTab==4)return weaponKinds;
+ if(indexTab==5)return 1+std::size(incidents);
+ if(indexTab==6)return 1;
  if(indexTab==3)return std::size(enemyEntries);
  int entries=indexTab==0?int(UpgradeCount):indexTab==1?int(CounterRatchet)+int(std::size(counterOffers)):int(std::size(fieldNotes));
  return (entries+indexRows-1)/indexRows;
 }
 static void fieldIndex(){
- constexpr const char* tabs[]={"UPGRADES","RELICS","FIELD GUIDE","ENEMIES"};
+ if(indexTab==6){drawTape();return;}
+ constexpr const char* tabs[]={"UPGRADES","RELICS","FIELD GUIDE","BESTIARY","EVOLUTIONS","INCIDENTS","REPLAY"};
  const float width=std::min(260.f,uw-24),x=(uw-width)*.5f,y=(uh-240)*.5f;
  if(indexTab==3)attackPreview(x+10,y+89,width-20,73);
  else rect(x,y,width,240,paper);
@@ -40,10 +45,22 @@ static void fieldIndex(){
  if(indexTab==3){
   const auto& enemy=enemyEntries[indexPage];
   matchFrame(x+10,y+89,width-20,74,black);
-  fitLabel(x+12,y+170,width-24,enemy.name,1.10f,black);
-  readingLine(x+12,y+186,width-24,enemy.lesson,.74f,black);
+  fitLabel(x+12,y+166,width-88,enemy.name,1.05f,black);
+  if(indexPage!=PawnLesson&&indexPage!=ArbiterLesson){
+   char tell[22];snprintf(tell,sizeof tell,"%.2f S TELL",enemy.tell);
+   fitLabel(x+width-68,y+167,56,tell,.78f,red);
+  }
+  readingLine(x+12,y+177,width-24,enemy.lesson,.72f,black);
+  const bool career=!sandboxRun&&!coopActive;
+  Encounter stats=career?careerEntry(lessonTypes[indexPage]):encounters[lessonTypes[indexPage]];
+  char line[128];
+  snprintf(line,sizeof line,"%s / %u CAPTURES   %u DEALT   %u LOST",career?"CAREER":"SESSION",stats.captures,stats.damage,stats.lost);
+  fitLabel(x+12,y+196,width-24,line,.73f,red);
  }
- for(int row=0;row<indexRows&&indexTab!=3;++row){
+ if(indexTab==4)drawEvolution(x+12,y+91,width-24);
+ if(indexTab==5)drawIncident(x+12,y+91,width-24);
+
+ for(int row=0;row<indexRows&&indexTab<3;++row){
   int id=indexPage*indexRows+row;
   const char* name=nullptr;
   const char* detail=nullptr;
@@ -70,8 +87,16 @@ static void fieldIndex(){
  }
  char page[24];snprintf(page,sizeof page,"%d / %d",indexPage+1,indexPages());
  label(x+width-labelWidth(page,.85f)-12,y+45,page,.85f,black);
+ if(indexTab==3&&indexParent==Screen::Title){
+  const float step=(width-20)/4.5f;
+  button(2,x+10,y+205,step-2,"PREV");
+  button(3,x+10+step,y+205,step-2,"NEXT");
+  button(5,x+10+step*2,y+205,step*1.5f-2,"PRACTICE",true);
+  button(4,x+10+step*3.5f,y+205,step,"BACK");
+  return;
+ }
  float third=(width-24)/3;
  button(2,x+10,y+205,third,"PREV PAGE");
  button(3,x+12+third,y+205,third,"NEXT PAGE");
- button(4,x+14+2*third,y+205,third,"BACK");
+ button(4,x+14+2*third,y+205,third,indexTab==3&&tapePlayer.reading?"REPLAY":"BACK");
 }

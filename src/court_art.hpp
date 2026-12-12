@@ -29,33 +29,77 @@ static Mesh makeGlassRegent(){
   vec3 tip=center+radial*.14f+vec3(0,.39f,0);
   vec3 ridge=center+radial*.12f+vec3(0,.14f,0);
   tri(mesh,center-cross*.16f,ridge,tip,.24f,8);
-  tri(mesh,tip,ridge,center+cross*.16f,.98f,8);
+  tri(mesh,tip,ridge,center+cross*.16f,.69f,8);
+  tri(mesh,center+cross*.16f,center-cross*.16f,tip,.32f,8);
+  tube(mesh,tip-vec3(0,.027f,0),tip+vec3(0,.035f,0),.044f,.034f,6,.14f,8);
  }
  band(1.52,.17,.12,.16,.9);band(1.69,.13,.06,.14,1,6);band(1.82,.15,.14,0,1,6);
  return mesh;
 }
+static void royalFoot(Mesh& m){
+ tube(m,{0,.02f,0},{0,.13f,0},.61f,.65f,12,.24f,8);
+ tube(m,{0,.13f,0},{0,.21f,0},.65f,.56f,12,.95f,8);
+ tube(m,{0,.21f,0},{0,.28f,0},.56f,.55f,12,.16f,8);
+ tube(m,{0,.28f,0},{0,.39f,0},.55f,.42f,12,.78f,8);
+}
+static Mesh makeArbiter(){
+ Mesh m;royalFoot(m);
+ tube(m,{0,.39f,0},{0,1.10f,0},.42f,.14f,12,.79f,8);
+ tube(m,{0,1.10f,0},{0,1.21f,0},.33f,.29f,12,.18f,8);
+ tube(m,{0,1.21f,0},{0,1.52f,0},.16f,.24f,10,.88f,8);
+ tube(m,{0,1.52f,0},{0,1.96f,0},.24f,.025f,10,.24f,8);
+ box(m,{0,1.61f,0},{1.35f,.078f,.105f},.12f,8);
+ for(float x:{-.57f,.57f}){
+  for(float sign:{-1.f,1.f})
+   tube(m,{x,1.61f,0},{x+sign*.204f,1.10f,0},.018f,.018f,5,.18f,8);
+  tube(m,{x,.99f,0},{x,1.11f,0},.063f,.24f,10,1,6);
+  tube(m,{x,1.11f,0},{x,1.14f,0},.24f,.24f,10,1,6);
+ }
+ return m;
+}
 static Mesh makeGatekeeper(){
- Mesh m;
- tube(m,{0,.02f,0},{0,.23f,0},.69f,.60f,8,.28f,8);
- tube(m,{0,.23f,0},{0,1.18f,0},.51f,.54f,8,.68f,8);
- box(m,{0,1.16f,0},{1.17f,.22f,.97f},.23f,8);
- for(float x:{-.44f,0.f,.44f})box(m,{x,1.40f,0},{.24f,.30f,.84f},.62f,8);
- for(float x:{-.38f,0.f,.38f})box(m,{x,.69f,.52f},{.07f,.71f,.065f},1,6);
+ Mesh m;royalFoot(m);
+ tube(m,{0,.39f,0},{0,1.20f,0},.44f,.36f,12,.86f,8);
+ tube(m,{0,1.20f,0},{0,1.32f,0},.41f,.59f,12,.18f,8);
+ tube(m,{0,1.32f,0},{0,1.39f,0},.59f,.59f,12,1,6);
+ tube(m,{0,1.39f,0},{0,1.51f,0},.59f,.59f,12,.37f,8);
+ for(int i=0;i<6;++i){
+  float a=i*Pi/3;
+  vec3 radial(sinf(a),0,cosf(a));
+  tube(m,radial*.45f+vec3(0,1.50f,0),radial*.45f+vec3(0,1.78f,0),.16f,.17f,4,.62f,8);
+  tube(m,radial*.42f+vec3(0,.39f,0),radial*.35f+vec3(0,1.20f,0),.06f,.046f,5,.23f,8);
+ }
  return m;
 }
 static Mesh makeHollowKnight(){
- Mesh m;
- tube(m,{0,.02f,0},{0,.20f,0},.58f,.52f,10,.23f,8);
- tube(m,{0,.20f,0},{0,.47f,0},.42f,.31f,8,.78f,8);
- for(float side:{-1.f,1.f}){
-  float x=side*.29f;
-  tri(m,{x,.38f,-.41f},{x,1.55f,-.42f},{x,.54f,.50f},.34f,8);
-  tri(m,{x,1.55f,-.42f},{x,1.32f,.11f},{x,.54f,.50f},.81f,8);
+ Mesh m;royalFoot(m);
+ // Closed, tapered sections keep the horse solid from above and behind.
+ tube(m,{0,.39f,0},{0,1.31f,-.21f},.41f,.24f,9,.69f,8);
+ tube(m,{0,1.29f,-.22f},{0,1.55f,.055f},.245f,.29f,9,.79f,8);
+ tube(m,{0,1.55f,.055f},{0,1.18f,.64f},.29f,.19f,9,.76f,8);
+ tube(m,{0,1.25f,.53f},{0,1.20f,.61f},.218f,.21f,9,.16f,8);
+ for(int i=0;i<6;++i){
+  float y=.66f+.16f*i;
+  tube(m,{0,y,-.28f},{0,y+.11f,-.57f},.15f,.085f,6,.16f,8);
  }
- box(m,{0,1.16f,.32f},{.56f,.33f,.57f},.38f,8);
- box(m,{0,1.24f,.616f},{.37f,.076f,.038f},1,6);
- box(m,{0,1.02f,.63f},{.43f,.15f,.23f},.74f,8);
+ for(float side:{-1.f,1.f}){
+  tube(m,{side*.14f,1.66f,-.02f},{side*.21f,1.97f,-.14f},.103f,.012f,6,.24f,8);
+  tube(m,{side*.22f,1.53f,.12f},{side*.285f,1.53f,.12f},.088f,.10f,7,.13f,8);
+  tube(m,{side*.285f,1.53f,.12f},{side*.30f,1.53f,.12f},.066f,.066f,7,1,6);
+ }
+ tube(m,{0,.39f,0},{0,.47f,0},.44f,.42f,12,1,6);
  return m;
+}
+static const Mesh& royalModel(int phase){
+ static const Mesh iron=makeIronKing(),glass=makeGlassRegent(),arbiter=makeArbiter(),
+                   gate=makeGatekeeper(),knight=makeHollowKnight();
+ switch(phase){
+  case -1:return glass;
+  case -2:return arbiter;
+  case -3:return gate;
+  case -4:return knight;
+  default:return iron;
+ }
 }
 static void variantTell(Mesh& m,const Unit& enemy,vec3 base,bool clipToWalls=false){
  if(enemy.wind<=0&&enemy.burst<=0)return;
@@ -146,13 +190,16 @@ static void enemyTell(Mesh& m,const Unit& enemy,vec3 base){
   }
   return;
  }
- if(enemy.wind<=0)return;
+ if(enemy.wind<=0&&!(enemy.kind==3&&enemy.burst>0))return;
  vec3 path(enemy.ax,0,enemy.az),side(-enemy.az,0,enemy.ax);
  base.y+=.028f;
  if(enemy.kind==3){
-  vec3 landing=base+path*2.68f;
-  ring(m,landing,.4f,.055f,0,2*Pi,1,6);
-  ring(m,landing,.4f+.32f*enemy.wind/.54f,.028f,0,2*Pi,1,7);
+  const float flight=enemy.wind>0?1.f:enemy.burst/enemyBurst(3,false,false);
+  vec3 landing=base+path*(hopperReach*flight);landing.y=.038f;
+  ring(m,landing,hopperRadius,.055f,0,2*Pi,1,6);
+  const float remaining=(std::max(0.f,enemy.wind)+flight*enemyBurst(3,false,false))/
+                        (enemyWind(3,false,false)+enemyBurst(3,false,false));
+  ring(m,landing,hopperRadius*(.16f+.79f*remaining),.034f,0,2*Pi,1,7);
  }else{
   bool ram=enemy.kind==2;int dashes=ram?8:6;
   float reach=chargeRange(enemy);
@@ -238,8 +285,7 @@ static void brokenRoyal(Mesh& mesh,const Mesh& model,const Unit& boss){
  }
 }
 static void royalPiece(Mesh& m,const Unit& king){
- static const Mesh iron=makeIronKing(),glass=makeGlassRegent(),gate=makeGatekeeper(),knight=makeHollowKnight();
- const Mesh& model=court.gatekeeper()?gate:court.hollowKnight()?knight:court.regent()?glass:iron;
+ const Mesh& model=royalModel(court.bossPhase());
  if(king.hp<=0){brokenRoyal(m,model,king);return;}
  float rise=0;
  if(king.wait>0){
@@ -259,7 +305,7 @@ static void royalPiece(Mesh& m,const Unit& king){
  float wind=std::clamp(1.f-court.warning,0.f,1.f);
  float charge=court.warning>0?wind*wind:0;
  float snap=court.strike>0?sinf(Pi*std::clamp(court.strike/royalStrikeTime(),0.f,1.f)):0;
- float facing=.32f;
+ float facing=court.hollowKnight()?.91f:.32f;
  if(royalRush()&&!court.target.empty()){
   auto end=court.target.back();facing=atan2f(Dungeon::center(end.x)-king.ax,Dungeon::center(end.z)-king.az);
  }

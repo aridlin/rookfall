@@ -1,25 +1,5 @@
 #pragma once
 
-enum EnemyLesson { PawnLesson, BishopLesson, PinLesson, SentryLesson, HopperLesson,
- EliteSentryLesson, IronLesson, RegentLesson, ArbiterLesson, GateLesson, HollowLesson, SweeperLesson, MortarLesson, BellLesson };
-struct EnemyEntry { const char* name;const char* lesson;float tell,attack;int tile; };
-static constexpr EnemyEntry enemyEntries[]={
- {"PAWN","CLOSE CONTACT HURTS. BACK OUT OF REACH.",.52f,.42f,0},
- {"BISHOP","DASHES DIAGONALLY AFTER MARKING ITS LINE.",enemyWind(1,false,false),enemyBurst(1,false,false),1},
- {"PIN BISHOP / ELITE","FIRES ONCE BETWEEN THE RED RAILS. STEP OUT BEFORE THE SHOT.",enemyWind(1,true,true),enemyBurst(1,true,true),1},
- {"SENTRY","RAMS IN A STRAIGHT FILE. HIT IT WHILE IT RECOVERS.",enemyWind(2,false,false),enemyBurst(2,false,false),2},
- {"HOPPER","JUMPS TO THE MARKED RING. MOVE BEFORE IT LANDS.",enemyWind(3,false,false),enemyBurst(3,false,false),3},
- {"ELITE SENTRY","LONGER RAM. STEP SIDEWAYS AND PUNISH THE RECOVERY.",enemyWind(2,false,true),enemyBurst(2,false,true),2},
- {"IRON KING","ALTERNATES STRAIGHT AND DIAGONAL MARKS. LEAVE THE RED TILES.",1.04f,.26f,-1},
- {"GLASS REGENT","CUTS A ROW OR SLIDES ALONG IT. DODGE ACROSS THE LINE.",.92f,.36f,-1},
- {"THE ARBITER","SOLVE THE BOARD. ASKING FOR A HINT COSTS HEALTH.",.90f,.46f,-1},
- {"THE GATEKEEPER","STAMPS A STRIP OF TILES. DODGE ACROSS THE OPEN AXIS.",1.24f,.26f,-1},
- {"HOLLOW KNIGHT","LEAPS IN AN L AND SHOCKS THE TILES AROUND ITS LANDING.",.85f,.48f,-1},
- {"SWEEPER","DODGE OUT OF THE MARKED FAN OR INTERRUPT THE WIND-UP.",variantAttacks[0].wind,variantAttacks[0].flash,SweeperKind},
- {"MORTAR","LOCKS A SPOT WHEN THE RING APPEARS. MOVE OUT BEFORE IT CLOSES.",variantAttacks[1].wind,variantAttacks[1].flash,MortarKind},
- {"BELLMAN","CHARGES A RING IN EVERY DIRECTION. BACK PAST ITS EDGE OR INTERRUPT IT.",variantAttacks[2].wind,variantAttacks[2].flash,BellKind}
-};
-
 static void attackPreview(float x,float y,float width,float height){
  int id=indexPage;
  const auto& enemy=enemyEntries[id];
@@ -78,7 +58,7 @@ static void attackPreview(float x,float y,float width,float height){
    }
   }else if(jumping){
    tile(target,.48f,.48f);
-   ring(flat,target+vec3(0,.037f,0),.65f+.14f*release,.046f,0,2*Pi,1,6);
+   ring(flat,target+vec3(0,.037f,0),id==HopperLesson?hopperRadius:.65f+.14f*release,.046f,0,2*Pi,1,6);
    if(id==HollowLesson)for(float sign:{-1.f,1.f})tile(target+vec3(sign*.80f,0,0),.37f,.37f);
   }else if(id==ArbiterLesson){
    for(int row=0;row<2;++row)for(int col=0;col<4;++col)
@@ -86,7 +66,7 @@ static void attackPreview(float x,float y,float width,float height){
   }else{
    vec3 base=start+vec3(0,.035f,0),end=target+vec3(0,.035f,0);
    float trail=id==RegentLesson?.34f:.09f;
-   if(id==PinLesson){
+   if(id==PinLesson||id==RailLesson){
     const float span=.25f;
     if(live)quad(flat,base-side*span,base+side*span,end+side*span,end-side*span,.35f,10);
     for(float sign:{-1.f,1.f})for(int segment=0;segment<8;++segment){
@@ -115,9 +95,16 @@ static void attackPreview(float x,float y,float width,float height){
   }
   float lean=warning?-.12f*at/enemy.tell:live?.16f:0.f;
   piece(sprites,actor,eye,yaw,enemyAtlasActor(enemy.tile),id==PawnLesson?PieceSize::Pawn:PieceSize::Rook,lean,19);
+ }else if(id==CollectorLesson){
+  loadKwietekAtlas();
+  Unit collector{};collector.hp=collector.maxHp=1;collector.heading=yaw;
+  collector.x=actor.x;collector.z=actor.z;
+  collector.vy=live?.1f:0.f;
+  collector.wind=at<0||at>enemy.tell+enemy.attack?kwietekReload:0.f;
+  kwietekActor(sprites,eye,collector,.019f);
+  box(flat,{.1f,.32f,.58f},{.42f,.64f,.42f},.56f,8);
  }else{
-  static const Mesh iron=makeIronKing(),regent=makeGlassRegent(),gate=makeGatekeeper(),knight=makeHollowKnight();
-  const Mesh& model=id==RegentLesson?regent:id==GateLesson?gate:id==HollowLesson?knight:iron;
+  const Mesh& model=royalModel(id==RegentLesson?-1:id==ArbiterLesson?-2:id==GateLesson?-3:id==HollowLesson?-4:0);
   auto pose=glm::rotate(glm::translate(mat4(1),actor),yaw,vec3(0,1,0));
   pose=glm::scale(pose,vec3(.83f));
   for(auto vertex:model){vertex.p=worldAt(pose,vertex.p);flat.push_back(vertex);}

@@ -146,9 +146,10 @@ static bool rankAvailable(int id){
 static bool chassisUpgrade(int id){
  return id==Boots||id==Spring||id==QuickCastle||id==FieldCoil||id==PatchKit||id==Grounding||id==MintDies||(id==Plating&&guardEquipped());
 }
+#include "evolutions.hpp"
 static bool majorEligible(int id){
  if(id==Recovery)return g.hp>0&&g.hp<=3;
- return rankAvailable(id)&&!chassisUpgrade(id)&&rankOf(id)==0;
+ return rankAvailable(id)&&((!chassisUpgrade(id)&&rankOf(id)==0)||finishesRecipes(id));
 }
 static bool keepsWeaponCount(int id){
  return id>=0&&id!=GrandArsenal&&(!isWeaponUpgrade(id)||rankOf(id)>0);
@@ -188,10 +189,14 @@ static bool draft(int replace=-1,bool repairFallback=true){
   bool royal=i==2&&int(g.level)+1>=majorInterval&&random01()<.22f;
   auto preferred=[&](int id){
    if(i==0)return catalog[id].requires>=0&&catalog[id].rarity!=Rarity::Royal;
-   if(i==1)return isWeaponUpgrade(id);
+   if(i==1)return isWeaponUpgrade(id)&&!rankOf(id);
    return (catalog[id].rarity==Rarity::Royal)==royal;
   };
-  auto* chosen=std::find_if(pool,pool+n,preferred);
+  // Keep the specialization and open-slot picks. Use the ordinary wild
+  // card for a finishing ingredient, rotating past recently declined ones.
+  auto* chosen=pool+n;
+  if(i==2&&!royal)chosen=std::find_if(pool,pool+n,[&](int id){return fresh(id)&&finishesRecipes(id);});
+  if(chosen==pool+n)chosen=std::find_if(pool,pool+n,preferred);
   if(chosen==pool+n)chosen=std::find_if(pool,pool+n,[](int id){return catalog[id].rarity!=Rarity::Royal;});
   if(chosen==pool+n)chosen=pool;
   offers[i]=*chosen;

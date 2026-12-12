@@ -8,6 +8,7 @@ struct GuestBuild {
  PomeranianState dog{};
  float cool[weaponKinds]{},recoil=0,guard=0,echoAt=-1,echoX=0,echoZ=0;
  float castleCooldown=0,castleTime=0;
+ CastleImpact castleImpact;
  vec2 travelDirection{0,-1},castleDirection{0,-1},walkVelocity{};
  unsigned castleChecks=0,spoolStrikes=0,cardStrikes=0,scooterBumps=0;
  bool castleCanCheck=false,scooterContact=false,yoyoUnlocked=false;
@@ -47,6 +48,7 @@ private:
   swap(echoAt,player.echoAt);swap(echoX,player.echoX);swap(echoZ,player.echoZ);
   swap(castleCooldown,player.castleCooldown);swap(castleTime,player.castleTime);
   swap(walkVelocity,player.walkVelocity);swap(travelDirection,player.travelDirection);swap(castleDirection,player.castleDirection);
+  swap(castleImpact,player.castleImpact);
   swap(castleCanCheck,player.castleCanCheck);swap(castleChecks,player.castleChecks);
   swap(cardStrikes,player.cardStrikes);swap(spoolStrikes,player.spoolStrikes);
   swap(scooterContact,player.scooterContact);swap(scooterBumps,player.scooterBumps);

@@ -117,6 +117,7 @@ static bool reachableMapCell(int index){
 
 static void setMapWaypoint(int index){
  if(!reachableMapCell(index))return;
+ if(sound&&index!=waypointCell)playClip(BoardMove,.55f);
  mapCursor=waypointCell=index;waypointGeneration=dungeon.generation;
  focused=-1;renderRequested=true;
 }
@@ -230,11 +231,11 @@ static void renderDungeonMap(){
    drawMapEnemy(mapLayout.project({enemy.x,enemy.z}),i%3==0?3.2f:2.55f);
  }
  if(hasWaypoint()){
-  updateLootGuide(mat4(1));
-  vec2 from=mapLayout.project({g.x,g.z});
-  for(size_t i=lootGuide.firstVisible;i<lootGuide.turns.size();++i){
+  updateLootGuide();
+  for(size_t i=1;i<lootGuide.turns.size();++i){
+   const vec2 from=mapLayout.project(lootGuide.turns[i-1]);
    const vec2 to=mapLayout.project(lootGuide.turns[i]);
-   mapStroke(from,to,2.7f,black);mapStroke(from,to,1.55f,red);from=to;
+   mapStroke(from,to,2.7f,black);mapStroke(from,to,1.55f,red);
   }
   waypointMapMark(mapLayout.point(waypointCell),1);
  }

@@ -238,7 +238,46 @@ static void variantTelegraphs(){
   assert(enemy.wind==0&&enemy.burst==0&&enemy.stun>0);
  }
 }
+// Include the far side of the wind-up and the first recoil frame at each
+// elevation. A single clipped pose produces a very visible pop in motion.
+static void variantSilhouettes(){
+ constexpr std::array<unsigned char,tileSize*tileSize> intact{};
+ for(int kind:{SweeperKind,MortarKind,BellKind}){
+  for(int frame=0;frame<variationFramesPerActor;++frame){
+   const auto model=variantPose(kind,frame);
+   for(int tier:{0,2,3})for(int angle=0;angle<variationAngles;++angle){
+    SpriteBounds bounds{};
+    generateChessAtlas(intact,false,&model,&bounds,variationCell,tier*views+angle*views/variationAngles);
+    assert(bounds.right>bounds.left&&bounds.bottom>bounds.top);
+    assert(bounds.left>=2&&bounds.top>=2);
+    assert(bounds.right<variationCell.width-1&&bounds.bottom<variationCell.height-1);
+   }
+  }
+ }
+}
+static void committedAttacks(){
+ for(float offset:{0.f,hopperRadius-.01f,hopperRadius+.01f}){
+  arena(Hammer);g.levels[Hammer]=0;spawn=30;
+  auto& hopper=piece(0,0,0);hopper.kind=3;hopper.ax=1;hopper.wind=.01f;
+  g.x=hopperReach*.5f;
+  for(int i=0;i<20;i++)tick(frame,0,0);
+  assert(g.hp==6&&hopper.y>0&&hopper.burst>0);
+  g.x=hopperReach;g.z=offset;
+  for(int i=0;i<12;i++)tick(frame,0,0);
+  assert(absf(hopper.x-hopperReach)<.001f&&hopper.y==0&&hopper.stun>0);
+  assert(g.hp==(offset<hopperRadius?4:6));
+ }
+ arena(Hammer);g.levels[Hammer]=0;spawn=30;
+ auto& a=piece(0,3,0);auto& b=piece(1,0,3);
+ a.kind=b.kind=1;a.phase=b.phase=-1;
+ tick(frame,0,0);
+ assert(a.wind>0&&b.wind==0);
+ for(int i=0;i<24;i++)tick(frame,0,0);
+ assert(b.wind-a.wind>.25f);
+}
 int main(){
+ committedAttacks();
+ variantSilhouettes();
  drive();foldAndSweep();bank();tetherAndStaple();chargeAndFuses();royals();captureReadability();variantTelegraphs();
  std::puts("Seven weapon specialties, bounded chains, co-op ownership, in-flight checkpoint Royals and capture readability passed.");
 }

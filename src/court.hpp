@@ -12,16 +12,18 @@ struct Drop { Loot type; float x,z,age; int value; };
 static std::vector<Drop> drops;
 // The item age already follows play time and is stored with each drop.
 static constexpr float guideArrowDelay=30.f, guideLineDelay=60.f;
+// Short incidents need directions before most of the trial has elapsed.
+static float guideClock(float age){return featuredKind?age*5.f:age;}
 static const Drop* overdueObjective(){
  const Drop* best=nullptr;
  int bestDistance=0,bestPriority=-1;
  for(const auto& drop:drops){
-  if(drop.age<guideArrowDelay||(drop.type!=Loot::Seal&&drop.type!=Loot::Crown))continue;
+  if(guideClock(drop.age)<guideArrowDelay||(drop.type!=Loot::Seal&&drop.type!=Loot::Crown))continue;
   auto at=Dungeon::cell(drop.x,drop.z);
   if(!dungeon.open(at.x,at.z))continue;
   int distance=dungeon.distance[Dungeon::index(at.x,at.z)];
   if(distance<0)continue;
-  int priority=(drop.type==Loot::Crown?2:0)+int(drop.age>=guideLineDelay);
+  int priority=(drop.type==Loot::Crown?2:0)+int(guideClock(drop.age)>=guideLineDelay);
   if(priority>bestPriority||(priority==bestPriority&&distance<bestDistance)){
    best=&drop;bestPriority=priority;bestDistance=distance;
   }
@@ -40,7 +42,11 @@ struct CourtState {
 struct Court : CourtState {
  std::vector<Dungeon::Cell> target;
  // Old saves have phase zero on their Iron King, including even floors.
- int bossPhase()const{return summoned?int(units[kingSlot].phase):floor==runFinalFloor?-4:-(floor-1)%5;}
+ int bossPhase()const{
+  if(summoned)return int(units[kingSlot].phase);
+  if(featuredKind)return -featuredBoss;
+  return floor==runFinalFloor?-4:-(floor-1)%5;
+ }
  bool regent()const{return bossPhase()==-1;}
  bool arbiter()const{return bossPhase()==-2;}
  bool gatekeeper()const{return bossPhase()==-3;}
@@ -62,6 +68,13 @@ static int enemyStat(const Unit& unit){
  return int(unit.kind);
 }
 
+// Local field notes stay available even when telemetry is off.
+struct Encounter { unsigned damage=0,lost=0,captures=0; };
+static Encounter encounters[balance::EnemyStatCount];
+static void recordEncounter(const Unit& unit,int amount,int kind=-1){
+ auto& entry=encounters[kind<0?enemyStat(unit):kind];
+ entry.damage+=std::min(amount,int(unit.hp));entry.captures+=amount>=unit.hp;
+}
 static void leaveDrop(Loot type,float x,float z,int value=1){
  // Combine old shards if players leave a full trail. Seals and the crown
  // always get their own position and never expire.
@@ -80,10 +93,21 @@ static void fireMirrorGuard();
 static bool guardEquipped(){return whiteDeal!=WhiteDeal::OpenSeason&&(ranks[Plating]||hasRelic(QuietBell)||hasRelic(CounterMirror)||hasRelic(CounterBreakawayPin));}
 static constexpr float guardFeedbackTime=.60f;
 static float guardPeriod(){return 9.f-2.f*ranks[Grounding]-(ranks[Plating]&&hasRelic(QuietBell)?2.f:0.f);}
+// Separate from the save layout and telemetry. A guard still has an origin
+// and attacker even though it never increments the run's hit counter.
+struct ContactStamp {
+ vec2 origin{};
+ int enemy=-1,source=-1,lost=0;
+ bool guarded=false;
+};
+static ContactStamp lastContact;
 static void hurtRook(float x,float z,int amount,int source=4,bool toll=false,int enemy=-1){
  if(g.hp<=0||(!toll&&g.inv>0))return;
  if(!toll)g.inv=1.1f;
+ const int attacker=enemy>=0?enemy:source==4?enemyStat(units[kingSlot]):-1;
+ lastContact={{x,z},attacker,source,0,false};
  if(!toll&&guardEquipped()&&guardTimer<=0){
+  lastContact.guarded=true;
   guardTimer=guardPeriod();court.block=guardFeedbackTime;++court.blocked;
   emitBurst(BurstKind::Guard,g.x,.73f,g.z);
   if(hasRelic(CounterMirror))fireMirrorGuard();
@@ -102,7 +126,9 @@ static void hurtRook(float x,float z,int amount,int source=4,bool toll=false,int
  }
  emitBurst(BurstKind::Hurt,g.x,.79f,g.z,{g.x-x,g.z-z});
  court.lastLoss=std::min(amount,int(g.hp));
- balance::received(source,court.lastLoss,enemy>=0?enemy:source==4?enemyStat(units[kingSlot]):-1);
+ lastContact.lost=court.lastLoss;
+ if(attacker>=0&&attacker<balance::EnemyStatCount)encounters[attacker].lost+=court.lastLoss;
+ balance::received(source,court.lastLoss,attacker);
  g.hp-=court.lastLoss;court.hurt=.74f;++court.hits;
  if(!toll&&hasRelic(CounterSpine)){
   emitBurst(BurstKind::Check,g.x,.45f,g.z);

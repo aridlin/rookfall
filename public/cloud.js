@@ -42,7 +42,7 @@
     const response = await fetch(new URL(route, location.href), {
       method: "POST",
       headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({op, format: 5, ...options}),
+      body: JSON.stringify({op, format: 6, ...options}),
       keepalive,
       signal,
     });

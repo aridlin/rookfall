@@ -18,7 +18,7 @@ struct NativeRoom {
  bool started=false,closing=false;
 };
 static NativeRoom nativeRoom;
-static constexpr char roomProtocol[]="13 ";
+static constexpr char roomProtocol[]="14 ";
 static std::string cloudKey,cloudOrigin=rookfallServiceRoot;
 static bool validCloudSession(const std::string& key);
 static std::chrono::steady_clock::time_point serviceTime(){return std::chrono::steady_clock::now();}
@@ -71,7 +71,7 @@ static bool nativeRoomReply(const ServiceReply& reply){
  auto& room=nativeRoom;
  std::istringstream packet(reply.body);
  char state=0;int mode=0;unsigned seed=0;
- if(!(packet>>state>>room.code>>room.token>>mode>>seed)||(state!='P'&&state!='W')||
+ if(!(packet>>state>>room.code>>room.token>>mode>>seed)||(state!='P'&&state!='W'&&(state<'A'||state>'C'))||
     room.token.size()!=32||room.code<100000||room.code>999999||mode<0||mode>5)return false;
  if(room.closing)return true;
  std::string line;
@@ -81,6 +81,10 @@ static bool nativeRoomReply(const ServiceReply& reply){
  labels>>hostName>>guestName;
  std::array<std::string,2> names={roomDisplayName(hostName),roomDisplayName(guestName)};
  if(roomNames!=names){roomNames=std::move(names);renderRequested=true;}
+ if(state>='A'&&state<='C'){
+  lobbyMask=state-'A';lobbySeat=room.seat;lobbyMode=mode%3;
+  roomStateChanged(RoomLobby,room.code);return true;
+ }
  if(state=='W'){roomStateChanged(RoomWaiting,room.code);return true;}
  if(!room.started){room.started=true;startRoomGame(room.seat,mode,seed);}
  while(std::getline(packet,line)){
@@ -158,7 +162,7 @@ static void pumpNativeRoom(float elapsed){
   }
  }
  if(!room.request.valid()&&!room.token.empty()&&now>=room.poll){
-  std::string body=std::string(roomProtocol)+"P "+std::to_string(room.code)+" "+room.token+" "+std::to_string(room.sequence);
+  std::string body=std::string(roomProtocol)+(lobbyConfirmed&&!room.started?"R ":"P ")+std::to_string(room.code)+" "+room.token+" "+std::to_string(room.sequence);
   for(int n=0;n<60&&!room.outgoing.empty();++n){body+='\n';body+=room.outgoing.front();room.outgoing.pop_front();}
   room.request=sendService("room-relay",std::move(body));
   room.poll=now+std::chrono::milliseconds(room.started?20:300);
@@ -350,7 +354,7 @@ extern "C" void cloudAction(int action){
   cloudDirty=false;
   rememberCloudPending(true);
   cloudSend(action,"U "+cloudKey+" "+std::to_string(cloudRevision)+"\n"+nativeSnapshot());
- }else if(action==5&&cloudOnLinkedServer())cloudSend(action,"R5 "+cloudKey);
+ }else if(action==5&&cloudOnLinkedServer())cloudSend(action,"R6 "+cloudKey);
  else if(action==6){
   const std::string old=std::move(cloudKey);
   cloudKey.clear();cloudPlayerId.clear();cloudNeedsRestore=cloudDirty=false;cloudRevision=0;
@@ -483,7 +487,7 @@ static void pumpNativeServices(float dt){
  if(safe&&!cloudDirty&&!cloudRequest.valid()&&now>=nextCloudCheck){
   nextCloudCheck=now+std::chrono::seconds(15);
   cloudChecking=true;cloudJob=cloudAutoPull;
-  cloudRequest=sendService(cloudSlotRoute(),"R5 "+cloudKey);
+  cloudRequest=sendService(cloudSlotRoute(),"R6 "+cloudKey);
  }
 }
 static std::future<ServiceReply> socialRequestJob;

@@ -61,14 +61,10 @@ static void openTrackAssets(AAssetManager* manager){
 }
 static AAudioStream* stream;
 static std::chrono::steady_clock::time_point audioUntil;
-static CueVoice voices[8];static unsigned nextVoice=0;
+
 static aaudio_data_callback_result_t androidAudio(AAudioStream* device,void*,void* buffer,int32_t count){
  float *out=static_cast<float*>(buffer);std::fill_n(out,2*count,0.f);
- int rate=AAudioStream_getSampleRate(device);musicStream.mix(out,count,rate);
- soundCues.drain([](int id,float gain,float pitch){voices[nextVoice++%8]={id,0,gain,pitch};});
- float step=float(audioSampleRate)/rate;
- const float effects=channelGain(EffectsVolume);
- for(auto& voice:voices)mixCue(voice,out,count,step,effects);
+ mixGameAudio(out,count,AAudioStream_getSampleRate(device));
  return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 static void openAudio(){
@@ -86,7 +82,7 @@ static void setSoundtrack(int track,bool playing){
  requestMusic(track,playing);
  if(playing)openAudio();
 }
-void playClip(int id,float gain){
+static void outputClip(int id,float gain){
  openAudio();
  if(!stream||!soundCues.push(id,gain))return;
  auto duration=std::chrono::milliseconds(clipMilliseconds(id)+700);

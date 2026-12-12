@@ -23,8 +23,9 @@ static int fractureStage(float hp,float maxHp){
 static bool elite(const Unit& unit){return (unit.kind==1||unit.kind==2)&&unit.phase==-2.f;}
 static float pinRange(const Unit& unit){return elite(unit)?7.7f:7.f;}
 static float pinWidth(const Unit& unit){return elite(unit)?.36f:.32f;}
+static constexpr float hopperReach=2.68f,hopperRadius=.74f;
 static float chargeRange(const Unit& unit){
- return unit.kind==1?2.45f:unit.kind==2?(elite(unit)?4.f:3.15f):2.68f;
+ return unit.kind==1?2.45f:unit.kind==2?(elite(unit)?4.f:3.15f):hopperReach;
 }
 static vec2 enemyChargeDirection(int kind,vec2 aim){
  const float x=aim.x>0?1.f:-1.f,z=aim.y>0?1.f:-1.f;
@@ -63,6 +64,7 @@ static BombState bomb;
 static constexpr float bombFuse=.48f,bombBlastDuration=2.45f,bombRepeatDelay=.42f;
 static float random01(){rng=rng*1664525u+1013904223u;return (rng>>8)/16777216.f;}
 #include "upgrades.hpp"
+
 static float cool[weaponKinds]{};
 enum class WhiteDeal : uint8_t { None, ThreeHearts, BloodCastle, FirstClaim, OpenSeason, RedLedger };
 static WhiteDeal whiteDeal=WhiteDeal::None;
@@ -74,6 +76,7 @@ static SpoolState spool;
 static unsigned spoolStrikes,cardStrikes;
 static float guardTimer,echoAt,echoX,echoZ;
 static unsigned spawnCount;
+static int featuredKind=0,featuredBoss=0;
 static void move(float &x,float &z,float dx,float dz,float radius){
  if(dx!=0&&dungeon.fits(x+dx,z,radius))x+=dx;
  if(dz!=0&&dungeon.fits(x,z+dz,radius))z+=dz;
@@ -143,10 +146,13 @@ static Unit makeReinforcement(vec2 inward){
  int varietyCadence=3;
  if(earlyVariety)varietyCadence=runDifficulty<2&&court.floor<4?6:5;
  const int varietyLimit=earlyVariety?2:4;
- if(court.floor>=2&&!elite(u)&&spawnCount>=5&&(spawnCount-5)%varietyCadence==0&&
+ if(featuredKind&&featuredKind<SweeperKind&&spawnCount%4==0&&!elite(u)){
+  u.kind=featuredKind;
+  u.phase=featuredKind==1?-1.f:featuredKind==2?-2.f:0.f;
+ }else if(court.floor>=2&&!elite(u)&&spawnCount>=5&&(spawnCount-5)%varietyCadence==0&&
     std::count_if(units,units+kingSlot,[](const Unit& piece){return piece.hp>0&&variantKind(piece.kind);})<varietyLimit){
   const int variants=std::min(3,court.floor-1);
-  u.kind=SweeperKind+((spawnCount-5)/varietyCadence+int(court.seed%3))%variants;
+  u.kind=featuredKind>=SweeperKind?featuredKind:SweeperKind+((spawnCount-5)/varietyCadence+int(court.seed%3))%variants;
   u.phase=0;
  }
  u.hp=u.maxHp=pieceHealth(u,court.floor,g.clock,runDifficulty);
@@ -218,7 +224,7 @@ static bool advanceEarnedLevels(){
  return false;
 }
 extern "C" {
-void start(int weapon,unsigned seed,int difficulty=0){runWon=false;debt={};whiteDeal=WhiteDeal::None;whiteCastlePending=false;whitePlaced=false;marks=0;disabledLoadout=0;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};scooterContact=false;dog={};g={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
+void start(int weapon,unsigned seed,int difficulty=0){featuredKind=0;runWon=false;debt={};whiteDeal=WhiteDeal::None;whiteCastlePending=false;whitePlaced=false;marks=0;disabledLoadout=0;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};scooterContact=false;dog={};g={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
  court=Court{};court.seed=seed;court.arrival=1.5f;drops.clear();dungeon.generateDistrict(seed,court.floor);mint={};trial={};discoveries={};placeMint();placeTrial();placeDiscoveries();placeLandmarks();spawnCount=0;guardTimer=0;echoAt=-1;
  std::fill(ranks,ranks+UpgradeCount,0);std::fill(previousOffers,previousOffers+3,-1);std::fill(offers,offers+3,-1);
  lastMinorUpgrade=-1;minorGrantSerial=0;
@@ -311,6 +317,7 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
  if(debt.active&&u.kind==4){
   amount+=hasRelic(KingBrand)?2:0;
   amount=whiteWeaponDamage(amount,source,u);
+  recordEncounter(u,amount,balance::KwietekEnemy);
   balance::hit(source,4,amount,int(u.hp),balance::KwietekEnemy);
   u.hp=std::max(0.f,u.hp-amount);
   if(u.hp==0){rechargeBloodCastle();u.dead=kwietekWinTime;emitBurst(BurstKind::Royal,u.x,.9f,u.z);}
@@ -325,6 +332,7 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
   if(court.floor>=3&&u.stun>0)amount=std::max(1,(amount+1)/2);
   else if(!continuous)u.stun=.20f;
   amount=whiteWeaponDamage(amount,source,u);
+  recordEncounter(u,amount);
   balance::hit(source,legacyEnemyKind(u.kind),amount,int(u.hp),enemyStat(u));
   const float before=u.hp;
   u.hp-=amount;u.dust=.18f;
@@ -347,6 +355,7 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
  }
  if(u.maxHp<=0)u.maxHp=u.hp;
  amount=whiteWeaponDamage(amount,source,u);
+ recordEncounter(u,amount);
  balance::hit(source,legacyEnemyKind(u.kind),amount,int(u.hp),enemyStat(u));
   u.hp-=amount;u.dust=.37f;
  if(slam){
@@ -502,6 +511,7 @@ static void stepBomb(float dt){
   damage(unit,power,push.x,push.y,3.8f+4*strength,1.2f+1.5f*strength,counter,false,BombSlot);
   if(winding&&unit.wind<=0)++interrupted;
  }
+ if(interrupted&&evolved(BombSlot)&&!ridingScooter())castleCooldown*=.5f;
  if(interrupted>=2&&ranks[BlastSpring]&&!ridingScooter())castleCooldown=0;
  if(!repeat&&hasRelic(CounterExitStamp)&&g.levels[Cards]>0)burstBombCards(bomb.target);
  for(int i=0;i<9;++i){
@@ -511,31 +521,38 @@ static void stepBomb(float dt){
   emitBurst(BurstKind::Dust,point.x,.12f,point.y,direction);
  }
 }
-// A castle aimed into a telegraphed attack checks the first piece in its path.
+// One check per dash. Prefer a live threat when contact circles overlap.
 static void checkCharge(vec2 before){
  vec2 after(g.x,g.z),path=after-before;float distance=glm::length(path);
- if((!castleCanCheck&&!whiteCastlePending)||distance<.0001f)return;
- vec2 dir=path/distance;
- Unit* first=nullptr;float closest=distance+.62f;
+ if(!castleCanCheck&&!whiteCastlePending)return;
+ const vec2 dir=distance>.0001f?path/distance:castleDirection;
+ Unit* first=nullptr;float closest=0;bool interrupt=false;
  for(auto& u:units){
   if(u.hp<=0||(u.kind==4&&u.wait>0))continue;
-  const bool checking=castleCanCheck&&u.kind!=4&&u.wind>0;
+  const bool checking=castleCanCheck&&u.kind!=4;
+  const bool threat=u.wind>0||u.burst>0;
   if(!checking&&!whiteCastlePending)continue;
   vec2 offset=vec2(u.x,u.z)-before;
   float along=glm::dot(offset,dir);
   if(along<0)continue;
   const vec2 nearest=before+std::min(along,distance)*dir;
-  const float touch=u.kind==4?.88f:.62f;
+  const float touch=u.kind==4?.88f:.69f;
   if(glm::length(vec2(u.x,u.z)-nearest)>touch||!dungeon.clear(nearest.x,nearest.y,u.x,u.z,.08f))continue;
   whiteCastlePending=false;
-  if(checking&&along<closest){first=&u;closest=along;}
+  if(checking&&(!first||(threat&&!interrupt)||(threat==interrupt&&along<closest))){
+   first=&u;closest=along;interrupt=threat;
+  }
  }
  if(first){
   castleCanCheck=false;++castleChecks;
+  castleImpact={{first->x,first->z},interrupt};
+  g.inv=std::max(g.inv,castleTime+.10f);
   if(balance::recording)++balance::floor.checks;
   if(hasRelic(RedThread)){g.xp+=2;balance::gainedXp(2);}
-  damage(*first,1,dir.x,dir.y,5.4f,1.35f,true);
+  damage(*first,1,dir.x,dir.y,8.4f,1.35f,true);
+  if(first->hp>0)first->stun=std::max(first->stun,.82f);
   castleCooldown=std::min(castleCooldown,castlePeriod()*.5f);
+  if(evolved(Hammer)){echoX=first->x;echoZ=first->z;echoAt=.24f;}
   if(ranks[ChargeDie])cool[Hammer]=std::min(cool[Hammer],0.f);
   if(ranks[Counterplay]){
    for(float& wait:cool)wait=std::min(wait,0.f);
@@ -560,7 +577,7 @@ static void attack(int w,float ax,float az){
  int lv=weaponRank(w);g.weapon=w;g.dirX=ax;g.dirZ=az;g.phase=w==RivetSlot?rivetFireTime-rivetWindup:0.f;g.serial++;g.heading=atan2f(ax,az);
  if(w==SpoolSlot)castSpool();
  if(w==Cards){
-  const int count=lv>=3?5:3;
+  const int count=evolved(Cards)?7:lv>=3?5:3;
   for(int j=0;j<count;++j){
    auto* shot=std::find_if(shots,shots+P,[](const Shot& s){return s.life<=0;});
    if(shot==shots+P)break;
@@ -616,8 +633,10 @@ static void fireRivet(){
  for(int j=0;j<limit&&targets[j]>=0;++j){
   auto& unit=units[targets[j]];
   rivetShot.hits[rivetShot.count++]={unit.x,unit.z};
+  const bool breach=j==0&&evolved(RivetSlot)&&unit.kind!=4&&(unit.wind>0||unit.burst>0);
   damage(unit,2+ranks[RivetGun]+3*ranks[PneumaticBolt]-j,g.dirX,g.dirZ,
-         ranks[PneumaticBolt]?5.4f:3.3f,.35f,false,false,RivetSlot);
+         ranks[PneumaticBolt]?5.4f:3.3f,.35f,breach,false,RivetSlot);
+  if(breach&&unit.hp>0)unit.stun=std::max(unit.stun,.89f);
   if(ranks[PneumaticBolt]&&unit.hp>0&&unit.kind!=4&&
      !dungeon.clear(unit.x,unit.z,unit.x+.90f*g.dirX,unit.z+.90f*g.dirZ,.28f)){
    for(int step=0;step<6;++step){
@@ -682,7 +701,7 @@ static void prepareFighter(float dt){
  if(echoAt>=0&&(echoAt-=dt)<0){
   for(auto &e:units)if(e.hp>0){
    float dx=e.x-echoX,dz=e.z-echoZ,d=sqrtf_(dx*dx+dz*dz)+.0001f;
-   if(d<2.1f+.5f*ranks[Aftershock]&&dungeon.clear(echoX,echoZ,e.x,e.z,.03f))damage(e,ranks[Aftershock],dx/d,dz/d,3.8f,0,false,false,Hammer);
+   if(d<2.1f+.5f*ranks[Aftershock]&&dungeon.clear(echoX,echoZ,e.x,e.z,.03f))damage(e,std::max(1,ranks[Aftershock]),dx/d,dz/d,3.8f,0,false,false,Hammer);
   }
  }
 }
@@ -702,13 +721,14 @@ static void moveFighter(float dt,float mx,float mz){
  else{
   vec2 beforeCastle(g.x,g.z);bool castling=castleTime>0;
   stepCastle(dt,mx,mz);
+  walkRook(g.x,g.z,walkVelocity,{mx,mz},ranks[Boots],dt);
   if(castling){
    checkCharge(beforeCastle);
    if(castleTime<=0&&hasRelic(CounterDeadbolt))fireDeadbolt();
+   if(castleTime<=0)castleCanCheck=false;
    settleWhiteCastle();
    if(g.hp<=0)return;
   }
-  walkRook(g.x,g.z,walkVelocity,{mx,mz},ranks[Boots],dt);
   if(g.phase>.6f&&(mx!=0||mz!=0))g.heading=atan2f(mx,mz);
  }
 }
@@ -745,9 +765,10 @@ static int pickArcTarget(){
  return best;
 }
 static int arcNeighbor(){
- if(!ranks[ArcBridge]||arcTarget<0||arcTarget>=N)return -1;
+ const bool crosswire=evolved(ArcSlot)&&arcAge>=1.f&&int(arcAge/arcPulseInterval)%5==0;
+ if((!ranks[ArcBridge]&&!crosswire)||arcTarget<0||arcTarget>=N)return -1;
  const auto& source=units[arcTarget];
- float range=1.65f;
+ float range=crosswire&&ranks[ArcBridge]?2.45f:1.65f;
  int neighbor=-1;
  for(int i=0;i<N;++i){
   if(i==arcTarget||units[i].hp<=0)continue;
@@ -812,6 +833,7 @@ static bool strikeMelee(float nearest){
  const vec2 front(g.dirX,g.dirZ);
  const bool drive=hammer&&ranks[PileDriver],fold=!hammer&&ranks[Counterweight];
  const float reach=(hammer?2.85f:2.60f)+.09f*level+.26f*(!hammer&&ranks[WideSweep]>1);
+ const float rearReach=!hammer&&evolved(Chair)?1.65f:.43f;
  const float cone=drive?.68f:hammer?.27f:fold?-.20f:ranks[WideSweep]?-1.01f:-.42f;
  float first=reach;
  Unit* primary=nullptr;
@@ -831,7 +853,7 @@ static bool strikeMelee(float nearest){
   if(unit.hp<=0)continue;
   const vec2 gap(unit.x-g.x,unit.z-g.z);
   const float distance=glm::length(gap);
-  if(distance>=reach||(distance>.43f&&glm::dot(gap,front)<cone*distance)||!dungeon.clear(g.x,g.z,unit.x,unit.z,.03f))continue;
+  if(distance>=reach||(distance>rearReach&&glm::dot(gap,front)<cone*distance)||!dungeon.clear(g.x,g.z,unit.x,unit.z,.03f))continue;
   if(drive){if(distance<first){first=distance;primary=&unit;}continue;}
   vec2 shove=distance>.001f?gap/distance:front;
   if(fold){
@@ -1014,6 +1036,15 @@ static void stepVariant(Unit& unit,float dt,vec2 player,vec2 route,float distanc
  if(unit.burst>0){unit.burst-=dt;return;}
  vec2 direction=route-origin;
  direction/=std::max(.01f,glm::length(direction));
+ // Position before committing. Once a mark appears its geometry stays fixed.
+ if(sight&&court.floor>=3&&distance<4.8f){
+  const vec2 side(-direction.y,direction.x);
+  const float flank=int(unit.maxHp+unit.phase*.25f)%2?1.f:-1.f;
+  if(unit.kind==SweeperKind&&distance>attack.maxRange)direction=direction*.82f+side*(flank*.54f);
+  if(unit.kind==BellKind&&unit.wait>.35f&&distance<1.6f)direction=side*flank;
+  if(!dungeon.fits(unit.x+direction.x*.48f,unit.z+direction.y*.48f,.28f))
+   direction=(route-origin)/std::max(.01f,glm::length(route-origin));
+ }
  if(sight&&unit.kind==MortarKind){
   if(distance<attack.minRange+.5f)direction=-direction;
   else if(distance<attack.maxRange-.5f)direction=vec2(-direction.y,direction.x)*.55f;
@@ -1028,6 +1059,27 @@ static void stepVariant(Unit& unit,float dt,vec2 player,vec2 route,float distanc
  unit.vx=velocity.x;unit.vz=velocity.y;
  if(glm::dot(velocity,velocity)>.02f)unit.heading=atan2f(unit.vx,unit.vz);
 }
+// A hopper crosses the intervening squares harmlessly. Keep its destination
+// fixed even as the rook moves, and resolve the mark exactly once on landing.
+static void stepLeap(Unit& u,float dt){
+ const float duration=enemyBurst(3,false,false);
+ const float step=std::min(dt,u.burst);
+ const float distance=hopperReach*step/duration;
+ move(u.x,u.z,u.ax*distance,u.az*distance,.28f);
+ u.burst=std::max(0.f,u.burst-dt);
+ const float progress=1.f-u.burst/duration;
+ u.heading=atan2f(u.ax,u.az);
+ u.y=3.12f*progress*(1.f-progress);u.vy=0;
+ u.vx=u.vz=0;
+ if(u.burst>0)return;
+ u.dust=.52f;u.stun=.38f;
+ auto inside=[&](vec2 p){
+  return glm::length(p-vec2(u.x,u.z))<=hopperRadius&&dungeon.clear(u.x,u.z,p.x,p.y,.06f);
+ };
+ if(g.hp>0&&inside({g.x,g.z}))hurtRook(u.x,u.z,2,3,false,enemyStat(u));
+ if(coopActive&&guestRook.hp>0&&inside(partnerPosition()))hurtPartner(u.x,u.z,2,3,enemyStat(u));
+}
+
 extern "C" void tick(float dt,float mx,float mz){
  if(g.mode!=1)return;
  settleWhiteCastle();
@@ -1077,7 +1129,7 @@ extern "C" void tick(float dt,float mx,float mz){
  if(coopActive)guestRook.inv=clamp(guestRook.inv-dt,0,2);
  float nearest=100,ax=0,az=-1;
  for(int i=0;i<N;i++){auto &u=units[i];u.dust=clamp(u.dust-dt,0,1);if(u.hp<=0&&u.dead<=0)continue;
- if(u.kind!=4&&(u.y>0||u.vy>0)){u.y+=u.vy*dt;u.vy-=11*dt;if(u.y<=0){u.y=u.vy=0;u.dust=.52f;}}
+ if(u.kind!=4&&!(u.kind==3&&u.burst>0)&&(u.y>0||u.vy>0)){u.y+=u.vy*dt;u.vy-=11*dt;if(u.y<=0){u.y=u.vy=0;u.dust=.52f;}}
  float dx=g.x-u.x,dz=g.z-u.z,d=sqrtf_(dx*dx+dz*dz)+.0001f;
  if(u.hp<=0){u.dead-=dt;}else{
  bool sight=g.hp>0&&d<8&&dungeon.clear(u.x,u.z,g.x,g.z,.09f);
@@ -1124,8 +1176,14 @@ extern "C" void tick(float dt,float mx,float mz){
  u.wait-=dt;
  bool pin=u.kind==1&&u.phase<0;
  if(pin&&u.wait<=0&&u.wind<=0&&u.burst<=0&&sight&&d>1.3f&&d<pinRange(u)){
+  // Stagger crossing rails before showing the mark. Once visible a shot
+  // always releases on the advertised beat.
+  const float tell=enemyWind(1,true,elite(u));
+  for(const auto& other:units)if(other.hp>0&&other.kind==1&&other.phase<0&&other.wind>0&&absf(other.wind-tell)<.27f){
+   u.wait=other.wind-tell+.30f;break;
+  }
   // The bishop sights a fixed point, then holds that line for its release.
-  u.ax=dx/d;u.az=dz/d;u.wind=enemyWind(1,true,elite(u));u.wait=elite(u)?2.7f:3.1f;
+  if(u.wait<=0){u.ax=dx/d;u.az=dz/d;u.wind=tell;u.wait=elite(u)?2.7f:3.1f;}
  }else if(!pin&&u.kind!=0&&u.wait<=0&&u.wind<=0&&u.burst<=0&&sight&&d>1.0f&&d<4.4f){
   // Commit the direction at wind-up. A hit can interrupt any charge.
   vec2 heading=enemyChargeDirection(int(u.kind),{dx,dz});
@@ -1139,7 +1197,12 @@ extern "C" void tick(float dt,float mx,float mz){
  bool releasePin=false;
  if(u.wind>0){
   u.wind-=dt;u.vx=u.vz=0;
-  if(u.wind<=0){u.burst=enemyBurst(int(u.kind),pin,elite(u));releasePin=pin;if(u.kind==3)u.vy=2.65f;}
+  if(u.wind<=0){u.burst=enemyBurst(int(u.kind),pin,elite(u));releasePin=pin;}
+ }
+ if(u.kind==3&&u.burst>0){
+  stepLeap(u,dt);
+  if(g.mode==3)return;
+  continue;
  }
  if(pin&&u.burst>0){
   u.burst-=dt;u.vx=u.vz=0;
@@ -1163,8 +1226,8 @@ extern "C" void tick(float dt,float mx,float mz){
  for(int j=0;j<N;j++)if(j!=i&&units[j].hp>0){float rx=u.x-units[j].x,rz=u.z-units[j].z,rr=rx*rx+rz*rz;if(rr>.0001f&&rr<.44f){float f=(.66f-sqrtf_(rr))*2.8f/sqrtf_(rr);vx+=rx*f;vz+=rz*f;}}
  u.vx+=(vx-u.vx)*dt*5;u.vz+=(vz-u.vz)*dt*5;}
  u.heading=atan2f(u.wind>0?u.ax:u.vx,u.wind>0?u.az:u.vz);
- if(d<.60f&&sight&&u.wind<=0&&(u.y<.4f||(u.kind==3&&u.burst>0))){
-  int amount=u.burst>0&&(u.kind==2||u.kind==3)?2:1;
+ if(d<.60f&&sight&&u.wind<=0&&u.y<.4f&&!(pin&&u.burst>0)){
+  int amount=u.burst>0&&u.kind==2?2:1;
   if(targetPartner)hurtPartner(u.x,u.z,amount,int(u.kind),enemyStat(u));else hurtRook(u.x,u.z,amount,int(u.kind),false,enemyStat(u));
   if(g.mode==3)return;
  }

@@ -16,9 +16,13 @@ const wait = (page, predicate, arg, timeout = 25000) =>
   page.waitForFunction(predicate, arg, { timeout, polling: 50 });
 
 async function openRooms(page) {
+  if(process.env.ROOK_WEB_BUILD)await page.route('**/rook-runtime.*', route => route.fulfill({
+    path:path.join(process.env.ROOK_WEB_BUILD,path.basename(new URL(route.request().url()).pathname))
+  }));
+  await page.addInitScript(()=>localStorage.setItem("rookfall.setup.1","done"));
   await page.goto(url);
   await wait(page, () => typeof globalThis.Module?._gameScreen === 'function' && Module._gameScreen() === 0);
-  for (const key of ['ArrowUp', 'ArrowUp', 'Enter', 'Enter']) await page.keyboard.press(key);
+  for (const key of [...Array(4).fill('ArrowUp'), 'Enter', 'Enter']) await page.keyboard.press(key);
   await wait(page, () => Module._gameScreen() === 24);
 }
 
@@ -50,7 +54,16 @@ async function main() {
     assert.ok(code, 'Relay created a six-digit room');
     for (const key of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter', ...code, 'Enter'])
       await guest.keyboard.press(key);
+    await Promise.all(pages.map(page=>page.waitForResponse(async r=>r.url().endsWith('/room-relay')&&/^A /.test(await r.text()))));
+    await host.keyboard.press('ArrowRight');
+    await guest.keyboard.press('ArrowLeft');
+    await host.keyboard.press('Enter');
+    await guest.waitForResponse(async r=>r.url().endsWith('/room-relay')&&/^B /.test(await r.text()));
+    assert.equal(await host.evaluate(()=>Module._gameOnline()),0);
+    await host.keyboard.press('Enter'); // Repeated confirm must not leave the lobby.
+    await guest.keyboard.press('Enter');
     await Promise.all(pages.map(page => wait(page, () => Module._gameOnline() && Module._gameValue(46) === 3)));
+    for(const page of pages)assert.deepEqual(await Promise.all([value(page,7),value(page,47)]),[1,6]);
     console.log('Both players entered play and replayed the two Workshop loadouts.');
 
     const before = await Promise.all([value(host, 0), value(host, 33)]);

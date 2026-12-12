@@ -211,11 +211,11 @@ static void arbiterScene(){
  float buttonY=wide?statusY+37:statusY+20;
  if(wide){
   button(arbiterHintButton,infoX,buttonY,infoW,"HINT / -1 HP");
-  button(arbiterExitButton,infoX,buttonY+31,infoW,"SAVE AND QUIT");
+  button(arbiterExitButton,infoX,buttonY+31,infoW,inPractice()?"BESTIARY":coopActive?"LEAVE CO-OP":sandboxRun?"EXIT":"SAVE AND QUIT");
  }else{
   float half=(infoW-4)*.5f;
   button(arbiterHintButton,infoX,buttonY,half,"HINT / -1 HP");
-  button(arbiterExitButton,infoX+half+4,buttonY,half,"SAVE AND QUIT");
+  button(arbiterExitButton,infoX+half+4,buttonY,half,inPractice()?"BESTIARY":coopActive?"LEAVE CO-OP":sandboxRun?"EXIT":"SAVE AND QUIT");
  }
  if(saveError)label(infoX,statusY+16,"SAVE FAILED",.63f,red);
 }

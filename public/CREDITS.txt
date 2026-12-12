@@ -21,7 +21,7 @@ jwb4, ice1.wav, recorded ice crack (CC0), adapted from Psychiatryk Roles’ Chro
 https://freesound.org/people/jwb4/sounds/135446/
 Use the Evidence Camera module’s freeze.ogg as the bake tool input.
 
-The game uses 32 kHz mono IMA ADPCM for effects and Ogg Opus at 24 kb/s for the four soundtrack choices. The browser uses MP3 where Ogg Opus playback is unavailable. The bundled Adventure Line cue and custom MP3 imports use their existing formats.
+The game uses 32 kHz mono IMA ADPCM for effects and Ogg Opus at 24 kb/s for the four soundtrack choices. The browser uses MP3 where Ogg Opus playback is unavailable. The bundled Adventure Line cue is “The Long Way Up - Ascent”, supplied by the project owner. It uses mono Opus at 24 kb/s, with a 40 kb/s MP3 browser fallback. Personal MP3 imports override this cue.
 UI lettering uses Roboto Condensed Bold by the Roboto Project Authors (SIL Open Font License 1.1).
 
 Soundtrack choices (CC0):
@@ -34,7 +34,7 @@ https://opengameart.org/content/fireflies-all-over-the-sky-%E2%80%94-yoiyami-cor
 Jazz n' brass loop — Emma_MA
 https://opengameart.org/content/jazz-n-brass-loop
 
-The standalone decoders are Opus, opusfile and libogg (BSD-style), stb_vorbis (MIT), and minimp3 (CC0).
+The standalone decoders are Opus, opusfile and libogg (BSD-style), and minimp3 (CC0).
 https://opus-codec.org/license/
 https://github.com/nothings/stb
 https://github.com/lieff/minimp3

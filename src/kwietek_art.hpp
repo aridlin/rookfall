@@ -22,14 +22,13 @@ static void loadKwietekAtlas(){
  glActiveTexture(GL_TEXTURE0);
 }
 
-static void kwietekActor(Mesh& sprites,vec3 eye){
- const auto& boss=units[kingSlot];
+static void kwietekActor(Mesh& sprites,vec3 eye,const Unit& boss=units[kingSlot],float scale=.034f){
  const bool defeated=boss.hp<=0;
  const float fall=defeated?smooth(.09f,.47f,kwietekWinTime-boss.dead):0;
  const float elapsed=kwietekIntroTime-boss.wait;
  const bool reloading=boss.burst==0&&boss.phase==0&&boss.wind>kwietekTell;
  const int pose=defeated?3:boss.wait>0?(elapsed>4.18f?1:0):boss.vy>0?2:reloading?3:1;
- constexpr float scale=.034f;
+
  const vec3 p(boss.x,0,boss.z);
  const vec3 ray=glm::normalize(eye-(p+vec3(0,.84f,0)));
  const vec3 right=glm::normalize(spriteRight-ray*glm::dot(ray,spriteRight)),up=glm::cross(ray,right);

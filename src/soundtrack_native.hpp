@@ -6,9 +6,6 @@
 #define MINIMP3_IMPLEMENTATION
 #include "../third_party/minimp3.h"
 #undef MINIMP3_IMPLEMENTATION
-#define STB_VORBIS_NO_STDIO
-#define STB_VORBIS_NO_PUSHDATA_API
-#include "../third_party/stb_vorbis.c"
 
 struct MusicBytes {const unsigned char* data;int size;};
 static MusicBytes musicBytes(int track);
@@ -56,7 +53,6 @@ class MusicVoice {
  struct Frame{float left=0,right=0;};
  mp3dec_t decoder{};
  OggOpusFile* opus=nullptr;
- stb_vorbis* vorbis=nullptr;
  MusicBytes source{},loaded{};
  int track=0,offset=0,count=0,index=0,sourceRate=audioSampleRate,channels=2;
  bool playing=false;
@@ -72,12 +68,6 @@ class MusicVoice {
     count=op_read_float_stereo(opus,decoded,MINIMP3_MAX_SAMPLES_PER_FRAME);
     index=0;
     if(count<=0&&(count<0||op_pcm_seek(opus,0)!=0)){count=0;break;}
-    continue;
-   }
-   if(vorbis){
-    count=stb_vorbis_get_samples_float_interleaved(vorbis,channels,decoded,MINIMP3_MAX_SAMPLES_PER_FRAME);
-    index=0;
-    if(count==0&&!stb_vorbis_seek_start(vorbis))break;
     continue;
    }
    if(offset>=source.size){
@@ -100,7 +90,6 @@ public:
  void pause(){playing=false;}
  void reset(){
   if(opus){op_free(opus);opus=nullptr;}
-  if(vorbis){stb_vorbis_close(vorbis);vorbis=nullptr;}
   source=loaded={};track=0;playing=false;
  }
  void mix(float* out,int frames,int rate,int wanted){
@@ -109,16 +98,12 @@ public:
    reset();
    track=wanted;source=loaded=bytes;
    offset=count=index=0;
-   if(track!=lineTrack&&track!=brassPartyTrack){
+   // Bundled music is Opus. A personal Adventure Line override stays MP3.
+   const bool personal=track==lineTrack&&source.data&&source.data==lineMusicBytes().data;
+   if(!personal&&track!=brassPartyTrack){
     if(source.data&&source.size>0)opus=op_open_memory(source.data,source.size,nullptr);
     if(opus){channels=2;sourceRate=48000;}
     else source={};
-   }else if(track==lineTrack&&source.size>=4&&std::memcmp(source.data,"OggS",4)==0){
-    vorbis=stb_vorbis_open_memory(source.data,source.size,nullptr,nullptr);
-    if(vorbis){
-     const auto info=stb_vorbis_get_info(vorbis);
-     channels=info.channels;sourceRate=info.sample_rate;
-    }else source={};
    }else mp3dec_init(&decoder);
    fraction=0;current=pull();next=pull();
   }
@@ -196,6 +181,18 @@ public:
 };
 static CueQueue soundCues;
 struct CueVoice {int id=-1;float position=0,gain=1,pitch=1;};
+// Prefer an idle lane. A shower of minor impacts must not truncate
+// speech, a blocked hit, or an approaching attack.
+static CueVoice voices[12];
+static void beginVoice(int id,float gain,float pitch){
+ CueVoice* slot=nullptr;
+ for(auto& voice:voices){
+  if(voice.id<0){slot=&voice;break;}
+  if(!slot||cuePriority(voice.id)<cuePriority(slot->id)||
+     (cuePriority(voice.id)==cuePriority(slot->id)&&voice.position>slot->position))slot=&voice;
+ }
+ if(slot->id<0||cuePriority(slot->id)<=cuePriority(id))*slot={id,0,gain,pitch};
+}
 static void mixCue(CueVoice& voice,float* stereo,int frames,float rate,float effects){
  if(voice.id<0)return;
  const auto& clip=clips[voice.id];
@@ -208,4 +205,40 @@ static void mixCue(CueVoice& voice,float* stereo,int frames,float rate,float eff
   stereo[2*i]+=sample;stereo[2*i+1]+=sample;
   voice.position+=step;
  }
+}
+
+// Several hits, the music and a warning can peak on the same sample.
+// Link both channels to keep the stereo image stable above the knee.
+static void limitMix(float* stereo,int frames){
+ for(int i=0;i<frames;++i){
+  float& l=stereo[2*i];
+  float& r=stereo[2*i+1];
+  const float peak=std::max(std::abs(l),std::abs(r));
+  if(peak<=.8f)continue;
+  const float excess=peak-.8f;
+  const float gain=(.8f+excess/(1.f+5.f*excess))/peak;
+  l*=gain;r*=gain;
+ }
+}
+
+static void mixGameAudio(float* out,int frames,int rate){
+ musicStream.mix(out,frames,rate);
+ const float effects=channelGain(EffectsVolume);
+ static float duck=1;
+ static int hold=0;
+ soundCues.drain([&](int id,float gain,float pitch){
+  if(effects>0&&duckMusicFor(id,gain))hold=rate/10;
+  beginVoice(id,gain,pitch);
+ });
+ if(hold||duck<1){
+  const float attack=1.f/(rate*.008f),release=1.f/(rate*.062f);
+  for(int i=0;i<frames;++i){
+   if(hold>0){duck+=(.74f-duck)*attack;--hold;}
+   else duck+=(1.f-duck)*release;
+   if(duck>.9999f)duck=1;
+   out[2*i]*=duck;out[2*i+1]*=duck;
+  }
+ }
+ for(auto& voice:voices)mixCue(voice,out,frames,float(audioSampleRate)/rate,effects);
+ limitMix(out,frames);
 }

@@ -1,5 +1,6 @@
 #pragma once
 #include "recordings.hpp"
+#include "foley.hpp"
 #include "kwietek_voice.hpp"
 #include "victory_fanfare.hpp"
 #include <vector>
@@ -10,10 +11,15 @@ enum Clip { HammerHit, ChairHit, CardThrow, Landing, Hurt, Wood, Bass, Tine, Ree
  Shutter=FirstNote+12, BoardMove, BoardReply, BoardMate, RepairPickup, SealPickup, IrisSlide,
  HammerDrive, ChairClang, CardCut, CardStick, CastleCue, AwardCue, RivetShotCue, RivetHitCue, DraftSlamCue, DraftCardCue, RoyalCardCue, DraftLockCue,
  CastleCheckCue, RookDamageCue, RookGuardCue, BossArriveCue, BossBreakCue,
- MintCashCue, RoomFindCue, TrialWinCue, SpoolImpactCue, MenuOpenCue, CeilingTing, CeilingTingAlt, BombBlastCue, ClownHornCue, MenuDetentCue, MinorLevelCue, ArcContactCue, AirPistonCue, SpringCatchCue, BankCutCue, CaptureSnapCue, CaptureScatterCue, RoyalShearCue, KwietekDemandCue, KwietekCollectionCue, VictoryFanfareCue, WhiteFreezeCue, DanceTauntCue, ClipCount };
+ MintCashCue, RoomFindCue, TrialWinCue, SpoolImpactCue, MenuOpenCue, CeilingTing, CeilingTingAlt, BombBlastCue, ClownHornCue, MenuDetentCue, MinorLevelCue, ArcContactCue, AirPistonCue, SpringCatchCue, BankCutCue, CaptureSnapCue, CaptureScatterCue, RoyalShearCue, KwietekDemandCue, KwietekCollectionCue, VictoryFanfareCue, WhiteFreezeCue, DanceTauntCue,
+ SweepDraw, SweepCut, MortarLift, MortarDrop, BellLift, BellPeal, PinLock, PinSnap,
+ IronTell, IronStrike, GlassTell, GlassCut, GateLift, GateSlam, HoofTell, HoofLand, ShardPickup, BombThrow, DoorLift, EchoHit,
+ Knock, Grit, Brush, Slab, Bronze, Hinge, Fan, Slide, Chink, Scatter, Stack, ClipCount };
 static std::vector<float> clips[ClipCount];
 static float cuePitch(int id){
  switch(id){
+ case ShardPickup:case BombThrow:case DoorLift:case EchoHit:
+ case SweepCut:case MortarDrop:case IronStrike:case GateSlam:case HoofLand:
  case HammerHit:case HammerDrive:case ChairClang:case CardThrow:case CardCut:case CardStick:
  case Landing:case Reel:case CastleCue:case RivetShotCue:case RivetHitCue:case SpoolImpactCue:
  case CeilingTing:case CeilingTingAlt:case MenuDetentCue:case DraftCardCue:case ArcContactCue:
@@ -62,12 +68,30 @@ static void decodeRecordings(){
  const int counts[]={hammerSamples,chairSamples,cardsSamples,landingSamples,hurtSamples,woodSamples,
   bassSamples,tineSamples,reelSamples,stampSamples};
  for(int n=0;n<FirstNote;n++)decodeCue(data[n],counts[n],clips[n]);
+ decodeCue(knockData,knockSamples,clips[Knock]);
+ decodeCue(gritData,gritSamples,clips[Grit]);
+ decodeCue(brushData,brushSamples,clips[Brush]);
+ decodeCue(slabData,slabSamples,clips[Slab]);
+ decodeCue(bronzeData,bronzeSamples,clips[Bronze]);
+ decodeCue(hingeData,hingeSamples,clips[Hinge]);
+ decodeCue(fanData,fanSamples,clips[Fan]);
+ decodeCue(slideData,slideSamples,clips[Slide]);
+ decodeCue(chinkData,chinkSamples,clips[Chink]);
+ decodeCue(scatterData,scatterSamples,clips[Scatter]);
+ decodeCue(stackData,stackSamples,clips[Stack]);
  decodeCue(bombBlastData,bombBlastSamples,clips[BombBlastCue]);
  float blastLow=0;
  for(float& sample:clips[BombBlastCue]){
   blastLow+=(sample-blastLow)*.24f;
   const float filtered=.24f*sample+.76f*blastLow;
   sample=filtered/(1.f+.42f*std::abs(filtered));
+ }
+ // The pressure ring dissipates after 480 ms. Leave a short debris tail.
+ auto& blast=clips[BombBlastCue];
+ blast.resize(cueSamples(630));
+ for(int i=cueSamples(180);i<int(blast.size());++i){
+  const float tail=float(blast.size()-1-i)/cueSamples(450);
+  blast[i]*=tail*tail;
  }
  decodeCue(clownHornData,clownHornSamples,clips[ClownHornCue]);
  decodeCue(iceCrackData,iceCrackSamples,clips[WhiteFreezeCue]);
@@ -121,119 +145,147 @@ static void decodeRecordings(){
    dst[delay+i]+=(src[j]+(src[j+1]-src[j])*(at-j))*gain*fade;
   }
  };
- layer(BoardMove,Wood,0,55,1.26f,.80f);
- layer(BoardMove,Stamp,10,45,1.44f,.24f);
- layer(BoardReply,Stamp,0,77.5f,.68f,.65f);
- layer(BoardReply,Wood,15.625f,48.75f,.77f,.36f);
- layer(BoardMate,Bass,0,131.25f,.83f,.52f);
- layer(BoardMate,FirstNote+8,5.625f,118.75f,1.f,.65f);
- layer(BoardMate,FirstNote+11,61.25f,116.25f,1.f,.44f);
- layer(RepairPickup,Wood,0,33.75f,1.55f,.34f);
- layer(RepairPickup,FirstNote+7,10.625f,93.125f,1.f,.63f);
- layer(SealPickup,Stamp,0,61.25f,1.12f,.62f);
- layer(SealPickup,FirstNote+9,17.5f,113.75f,.91f,.38f);
- layer(IrisSlide,Reel,0,68.125f,1.36f,.42f);
- layer(IrisSlide,Wood,36.875f,50,.82f,.42f);
- layer(HammerDrive,HammerHit,0,159,.94f,.87f);
- layer(HammerDrive,Bass,0,112,1.06f,.61f);
- layer(HammerDrive,ChairHit,4,66,.85f,.28f);
- layer(HammerDrive,Reel,36,65,1.15f,.23f);
- layer(ChairClang,ChairHit,0,92,1.19f,.86f);
- layer(ChairClang,Wood,0,44,1.11f,.36f);
- layer(ChairClang,Reel,5,60,1.20f,.34f);
- layer(CardCut,CardThrow,0,77.5f,1.47f,.67f);
- layer(CardCut,CardThrow,19,46,.93f,.20f);
- layer(CardStick,Wood,0,38.125f,1.55f,.52f);
- layer(CardStick,Stamp,1.5f,31.875f,1.74f,.24f);
- layer(CastleCue,CardThrow,0,80,1.22f,.64f);
- layer(CastleCue,Wood,18,56.25f,.98f,.38f);
- layer(AwardCue,FirstNote+5,0,105,1.f,.46f);
- layer(AwardCue,FirstNote+9,77,125,1.f,.58f);
- layer(RivetShotCue,Reel,0,45,1.46f,.72f);
- layer(RivetShotCue,Stamp,0,41,1.32f,.78f);
- layer(RivetShotCue,Bass,2,54,1.40f,.48f);
- layer(RivetHitCue,ChairHit,0,62,1.20f,.75f);
- layer(RivetHitCue,Wood,0,32,1.55f,.52f);
- // Keep each transient distinct using cuts of the recorded latches, stamps,
- // wood, metal and casino chips from the same CC0 sound bank.
- layer(DraftSlamCue,Bass,0,147,.88f,.95f);
- layer(DraftSlamCue,HammerHit,1,86,1.02f,.60f);
- layer(DraftSlamCue,Wood,7,31,1.19f,.60f);
- layer(DraftSlamCue,Reel,22,78,.92f,.27f);
- layer(DraftCardCue,CardThrow,0,38,1.35f,.48f);
- layer(DraftCardCue,Stamp,11,45,1.35f,.81f);
- layer(RoyalCardCue,DraftCardCue,0,60,.93f,1.f);
- layer(RoyalCardCue,Tine,7,145,1.17f,.83f);
- layer(RoyalCardCue,Wood,0,33,.93f,.37f);
- layer(DraftLockCue,Reel,0,61,1.12f,.64f);
- layer(DraftLockCue,Wood,0,38,.85f,.68f);
- layer(DraftLockCue,Tine,27,105,1.24f,.45f);
- layer(CastleCheckCue,ChairHit,0,100,.87f,.82f);
- layer(CastleCheckCue,Reel,5,45,1.43f,.50f);
- layer(CastleCheckCue,Wood,0,38,1.37f,.40f);
- layer(RookDamageCue,Hurt,0,130,.86f,.86f);
- layer(RookDamageCue,Bass,0,97,1.08f,.52f);
- layer(RookDamageCue,Wood,3,44,1.04f,.37f);
- // A sharp fracture followed by two small chips, with a short guard clang underneath.
- layer(RookGuardCue,Wood,0,45,1.58f,.73f);
- layer(RookGuardCue,Stamp,3,33,1.34f,.65f);
- layer(RookGuardCue,Reel,8,90,1.10f,.42f);
- layer(RookGuardCue,WhiteFreezeCue,13,108,1.45f,.40f);
- layer(RookGuardCue,Tine,64,43,1.41f,.19f);
- layer(BossArriveCue,Bass,0,240,.74f,.85f);
- layer(BossArriveCue,Reel,28,101,.72f,.66f);
- layer(BossArriveCue,HammerHit,49,135,.81f,.46f);
- // The collar shears, then two separated masses strike the floor.
- layer(RoyalShearCue,Reel,0,66,.77f,.61f);
- layer(RoyalShearCue,ChairHit,0,112,.70f,.74f);
- layer(RoyalShearCue,Bass,18,168,.69f,.63f);
- layer(RoyalShearCue,HammerHit,105,98,.86f,.53f);
- layer(RoyalShearCue,Stamp,183,77,.82f,.35f);
- layer(BossBreakCue,HammerHit,0,134,.94f,.66f);
- layer(BossBreakCue,ChairHit,12,100,.84f,.72f);
- layer(BossBreakCue,Tine,47,158,.74f,.56f);
- layer(MintCashCue,Stamp,0,58,1.34f,.78f);
- layer(MintCashCue,Tine,6,109,1.36f,.61f);
- layer(MintCashCue,Tine,36,125,.92f,.53f);
- layer(RoomFindCue,Reel,0,56,1.10f,.46f);
- layer(RoomFindCue,CardThrow,10,57,1.15f,.59f);
- layer(RoomFindCue,Tine,39,103,.90f,.45f);
- layer(TrialWinCue,Bass,0,134,1.08f,.61f);
- layer(TrialWinCue,Tine,1,108,1.15f,.73f);
- layer(TrialWinCue,Tine,46,129,1.53f,.52f);
- layer(SpoolImpactCue,Reel,0,60,1.39f,.64f);
- layer(SpoolImpactCue,ChairHit,3,56,1.52f,.59f);
- layer(MenuDetentCue,Reel,0,27,1.71f,.55f);
- layer(MenuDetentCue,Wood,0,18,1.50f,.25f);
- layer(MinorLevelCue,Reel,0,28,1.60f,.48f);
- layer(MinorLevelCue,FirstNote+7,13,83,1.10f,.42f);
- layer(MenuOpenCue,CardThrow,0,52,.84f,.51f);
- layer(MenuOpenCue,Reel,5,68,1.25f,.53f);
- // Use two very short contacts from the recorded mechanical latch and
- // soften the strike with a little of the higher chip-tap resonance.
- layer(CeilingTing,Reel,0,55,1.44f,.67f);
- layer(CeilingTing,Tine,3,81,1.37f,.32f);
- layer(CeilingTingAlt,Reel,0,53,1.60f,.64f);
- layer(CeilingTingAlt,Tine,3,77,1.51f,.30f);
- // The lance uses a fluttering contact cut from the recorded reel. The
- // second tap carries less bass so a sustained lock leaves room for combat.
- for(int i=0;i<4;i++)layer(ArcContactCue,Reel,8.f*i,13.f,1.63f-.12f*i,.38f-.064f*i);
- layer(ArcContactCue,Tine,3.f,81.f,1.58f,.26f);
- layer(AirPistonCue,CardThrow,0,66,.78f,.52f);
- layer(AirPistonCue,Reel,7,28,1.37f,.33f);
- layer(SpringCatchCue,Reel,0,32,.84f,.45f);
- layer(SpringCatchCue,Stamp,19,26,1.61f,.41f);
- layer(BankCutCue,CardThrow,0,43,1.64f,.48f);
- layer(BankCutCue,Tine,9,47,1.75f,.39f);
- // A piece separates on the dry crack. The off-beat taps are the loose
- // fragments landing, distinct from the weapon striking at the same instant.
- layer(CaptureSnapCue,Wood,0,31,1.76f,.72f);
- layer(CaptureSnapCue,Stamp,5,21,1.49f,.43f);
- layer(CaptureSnapCue,Tine,37,43,1.78f,.34f);
- layer(CaptureScatterCue,CaptureSnapCue,0,80,1.f,.88f);
- layer(CaptureScatterCue,ChairHit,20,45,1.28f,.42f);
- layer(CaptureScatterCue,Wood,57,38,1.04f,.46f);
- layer(CaptureScatterCue,Tine,89,55,1.34f,.31f);
+ // Wood is the board, paper is motion, loose dice are falling pieces.
+ // Keep the first strike dry so it aligns with the frame of contact.
+ layer(BoardMove,Knock,0,97,1.31f,.65f);
+ layer(BoardReply,Knock,0,134,.86f,.71f);
+ layer(BoardMate,Slab,0,163,.91f,.69f);
+ layer(BoardMate,Stack,44,138,.80f,.58f);
+ layer(RepairPickup,Slide,0,102,.83f,.42f);
+ layer(RepairPickup,Chink,22,93,1.11f,.62f);
+ layer(SealPickup,Knock,0,84,1.2f,.47f);
+ layer(SealPickup,Stack,12,120,.94f,.74f);
+ layer(ShardPickup,Chink,0,55,1.22f,.64f);
+ layer(IrisSlide,Slide,0,153,.82f,.66f);
+ layer(IrisSlide,Hinge,83,74,1.11f,.39f);
+ layer(HammerDrive,HammerHit,0,220,.83f,.79f);
+ layer(HammerDrive,Slab,3,155,1.10f,.68f);
+ layer(HammerDrive,Grit,32,158,1.27f,.32f);
+ layer(EchoHit,Slab,0,184,.72f,.66f);
+ layer(EchoHit,Grit,9,175,.83f,.45f);
+ layer(ChairClang,Hinge,0,103,1.05f,.83f);
+ layer(ChairClang,Bronze,4,210,.83f,.67f);
+ layer(ChairClang,Knock,24,90,.98f,.38f);
+ layer(CardCut,Fan,0,159,1.05f,.88f);
+ layer(CardStick,Stamp,0,56,1.3f,.78f);
+ layer(CardStick,Knock,2,70,1.42f,.44f);
+ layer(CastleCue,Slide,0,175,.71f,.82f);
+ layer(CastleCue,Brush,10,146,1.27f,.55f);
+ layer(AwardCue,Stack,0,112,1.05f,.54f);
+ layer(AwardCue,FirstNote+9,52,115,1.f,.63f);
+ layer(RivetShotCue,Hinge,0,89,1.31f,.85f);
+ layer(RivetShotCue,Bass,2,80,1.35f,.48f);
+ layer(RivetHitCue,Slab,0,111,1.31f,.60f);
+ layer(RivetHitCue,Chink,12,74,1.07f,.48f);
+ layer(BombThrow,Brush,0,195,.84f,.74f);
+ layer(BombThrow,Hinge,0,69,1.16f,.48f);
+ layer(BombThrow,Grit,50,175,1.1f,.32f);
+ layer(DraftSlamCue,Knock,0,157,.94f,.79f);
+ layer(DraftSlamCue,Fan,2,144,1.03f,.59f);
+ layer(DraftCardCue,Slide,0,83,1.46f,.64f);
+ layer(DraftCardCue,Stamp,14,53,1.3f,.55f);
+ layer(RoyalCardCue,DraftCardCue,0,90,.90f,.95f);
+ layer(RoyalCardCue,Stack,12,125,.86f,.68f);
+ layer(DraftLockCue,Knock,0,90,1.3f,.66f);
+ layer(DraftLockCue,Stack,19,99,1.18f,.55f);
+ layer(CastleCheckCue,Slab,0,146,.92f,.77f);
+ layer(CastleCheckCue,Hinge,8,105,.83f,.46f);
+ layer(CastleCheckCue,Knock,56,95,1.35f,.80f);
+ layer(CastleCheckCue,Bronze,60,205,1.48f,.50f);
+ layer(RookDamageCue,Hurt,0,182,.79f,.84f);
+ layer(RookDamageCue,Bass,0,160,.87f,.62f);
+ layer(RookDamageCue,Grit,9,186,.81f,.46f);
+ layer(RookGuardCue,WhiteFreezeCue,0,180,1.23f,.58f);
+ layer(RookGuardCue,Bronze,0,198,1.12f,.72f);
+ layer(RookGuardCue,Scatter,33,160,1.28f,.47f);
+ layer(DoorLift,Reel,0,133,.77f,.66f);
+ layer(DoorLift,Grit,4,240,.68f,.61f);
+ layer(DoorLift,Hinge,183,120,.87f,.61f);
+ layer(BossArriveCue,DoorLift,0,435,.69f,.86f);
+ layer(BossArriveCue,Bass,20,288,.74f,.79f);
+ layer(RoyalShearCue,WhiteFreezeCue,0,173,.76f,.48f);
+ layer(RoyalShearCue,Slab,28,192,.76f,.80f);
+ layer(RoyalShearCue,HammerHit,137,198,.73f,.63f);
+ layer(RoyalShearCue,Scatter,164,293,.76f,.74f);
+ layer(BossBreakCue,RoyalShearCue,0,358,1.14f,.86f);
+ layer(MintCashCue,Stack,0,145,.92f,.71f);
+ layer(MintCashCue,Chink,49,121,.82f,.54f);
+ layer(RoomFindCue,Fan,0,156,1.f,.60f);
+ layer(RoomFindCue,Knock,35,86,1.12f,.45f);
+ layer(TrialWinCue,Knock,0,110,1.03f,.61f);
+ layer(TrialWinCue,Stack,40,120,1.09f,.77f);
+ layer(SpoolImpactCue,Slab,0,104,1.42f,.68f);
+ layer(SpoolImpactCue,Reel,5,71,1.21f,.54f);
+ layer(MenuDetentCue,Stamp,0,32,1.52f,.59f);
+ layer(MenuDetentCue,Knock,0,43,1.76f,.40f);
+ layer(MinorLevelCue,Stack,0,89,1.36f,.81f);
+ layer(MenuOpenCue,Fan,0,141,1.17f,.49f);
+ layer(MenuOpenCue,Knock,17,75,1.23f,.42f);
+ layer(CeilingTing,Hinge,0,67,1.6f,.37f);
+ layer(CeilingTingAlt,Knock,0,63,1.47f,.46f);
+ for(int i=0;i<4;i++)layer(ArcContactCue,Grit,11.f*i,18,1.65f-.19f*i,.51f-.067f*i);
+ layer(ArcContactCue,WhiteFreezeCue,0,76,1.51f,.28f);
+ layer(AirPistonCue,Brush,0,140,1.41f,.59f);
+ layer(AirPistonCue,Hinge,4,58,1.45f,.34f);
+ layer(SpringCatchCue,Reel,0,75,1.21f,.72f);
+ layer(SpringCatchCue,Knock,21,76,1.23f,.47f);
+ layer(BankCutCue,Slide,0,76,1.55f,.49f);
+ layer(BankCutCue,Chink,0,64,1.41f,.53f);
+ layer(CaptureSnapCue,Knock,0,67,1.57f,.62f);
+ layer(CaptureSnapCue,Scatter,9,175,1.37f,.61f);
+ layer(CaptureScatterCue,CaptureSnapCue,0,190,1.f,.85f);
+ layer(CaptureScatterCue,Grit,14,163,.94f,.48f);
+ layer(CaptureScatterCue,Scatter,55,282,.79f,.58f);
+
+ // Tells use friction and movement. A hard contact marks the release.
+ layer(SweepDraw,Slide,0,190,.68f,.69f);
+ layer(SweepDraw,Hinge,49,127,.77f,.47f);
+ layer(SweepCut,Brush,0,193,1.06f,.92f);
+ layer(SweepCut,Slab,38,116,1.21f,.67f);
+ layer(MortarLift,Reel,0,92,.98f,.71f);
+ layer(MortarLift,Hinge,77,143,.71f,.73f);
+ layer(MortarLift,Brush,107,180,.72f,.53f);
+ layer(MortarDrop,Slab,0,184,.74f,.71f);
+ layer(MortarDrop,BombBlastCue,3,321,1.23f,.48f);
+ layer(MortarDrop,Grit,23,212,.81f,.65f);
+ layer(BellLift,Knock,0,101,1.f,.53f);
+ layer(BellLift,Bronze,19,216,1.14f,.62f);
+ layer(BellPeal,Bronze,0,417,.61f,.94f);
+ layer(BellPeal,ChairHit,3,245,.68f,.47f);
+ layer(BellPeal,Bronze,64,303,.76f,.32f);
+ layer(PinLock,Knock,0,68,1.52f,.49f);
+ layer(PinLock,Stack,0,65,1.3f,.59f);
+ layer(PinLock,Hinge,76,122,1.13f,.64f);
+ layer(PinSnap,WhiteFreezeCue,0,104,1.29f,.49f);
+ layer(PinSnap,Slide,0,101,1.17f,.66f);
+ layer(IronTell,Reel,0,191,.58f,.78f);
+ layer(IronTell,Slab,68,162,.81f,.61f);
+ layer(IronStrike,HammerDrive,0,266,.79f,.82f);
+ layer(GlassTell,Chink,0,127,.76f,.67f);
+ layer(GlassTell,Stack,71,136,.86f,.64f);
+ layer(GlassCut,WhiteFreezeCue,0,237,1.11f,.53f);
+ layer(GlassCut,Brush,0,163,1.12f,.72f);
+ layer(GateLift,DoorLift,0,352,.83f,.94f);
+ layer(GateSlam,Slab,0,160,.93f,.87f);
+ layer(GateSlam,Bass,0,208,.75f,.63f);
+ layer(GateSlam,Hinge,36,185,.73f,.55f);
+ layer(HoofTell,Knock,0,98,1.14f,.74f);
+ layer(HoofTell,Knock,103,127,.79f,.85f);
+ layer(HoofLand,Slab,0,143,1.f,.79f);
+ layer(HoofLand,Knock,17,137,.78f,.69f);
+ layer(HoofLand,Grit,27,178,.93f,.57f);
+ // Bound the layered peaks and taper cuts that end inside a recording.
+ for(int id=SweepDraw;id<=EchoHit;++id){
+  auto& pcm=clips[id];
+  float peak=0;
+  for(float v:pcm)peak=std::max(peak,std::abs(v));
+  // Preserve headroom on sustained tones and bass-heavy attacks.
+  const float ceiling=id==IronTell?.39f:id==BellLift||id==GlassTell?.51f:
+                      id==BellPeal||id==MortarDrop?.55f:.68f;
+  const float trim=std::min(2.f,ceiling/std::max(.01f,peak));
+  for(size_t i=0;i<pcm.size();++i)
+   pcm[i]*=trim*std::min(1.f,float(pcm.size()-1-i)/cueSamples(15));
+ }
  for(int id:{CeilingTing,CeilingTingAlt}){
   float low=0;
   for(float& sample:clips[id]){

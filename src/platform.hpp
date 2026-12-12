@@ -28,13 +28,15 @@ EM_JS(void,webWake,(),{
   Module.audioLimiter=Module.audio.createDynamicsCompressor();
   Module.audioLimiter.threshold.value=-5;Module.audioLimiter.knee.value=6;
   Module.audioLimiter.connect(Module.audio.destination);
+  Module.musicBus=Module.audio.createGain();
+  Module.musicBus.connect(Module.audioLimiter);
   Module.effectsGain=Module.audio.createGain();
   Module.effectsGain.gain.value=Module.effectsLevel??1;
   Module.effectsGain.connect(Module.audioLimiter);
  }
  if(Module.audio.state!=="running"&&Module.audio.state!=="closed")Module.audio.resume().catch(()=>{});}catch(e){}
 });
-EM_JS(void,webClip,(int id,const float* samples,int length,int sampleRate,float gain,float pitch,int wakePending),{
+EM_JS(void,webClip,(int id,const float* samples,int length,int sampleRate,float gain,float pitch,int wakePending,int duck),{
  let ctx=Module.audio;if(!ctx||ctx.state==="closed"||(!wakePending&&ctx.state!=="running"))return;
  let buffer=Module.sounds[id];
  if(!buffer){buffer=ctx.createBuffer(1,length,sampleRate);buffer.copyToChannel(HEAPF32.subarray(samples>>2,(samples>>2)+length),0);Module.sounds[id]=buffer;}
@@ -42,6 +44,12 @@ EM_JS(void,webClip,(int id,const float* samples,int length,int sampleRate,float 
  node.buffer=buffer;node.playbackRate.value=pitch;volume.gain.value=gain;
  node.connect(volume);volume.connect(Module.effectsGain);
  node.onended=()=>{node.disconnect();volume.disconnect();};
+ if(duck&&Module.effectsGain.gain.value>0){
+  const now=ctx.currentTime,level=Module.musicBus.gain;
+  level.cancelScheduledValues(now);
+  level.setTargetAtTime(.74,now,.008);
+  level.setTargetAtTime(1,now+.10,.062);
+ }
  node.start();
 });
 EM_JS(void,retryWebMusicAfterInput,(),{
@@ -49,7 +57,7 @@ EM_JS(void,retryWebMusicAfterInput,(),{
  if(Module.trackShouldPlay&&player?.paused)player.play().catch(()=>{});
 });
 void audioWake(){webWake();retryWebMusicAfterInput();}
-void playClip(int id,float gain){webClip(id,clips[id].data(),clips[id].size(),audioSampleRate,gain,cuePitch(id),id==WhiteFreezeCue);}
+static void outputClip(int id,float gain){webClip(id,clips[id].data(),clips[id].size(),audioSampleRate,gain,cuePitch(id),id==WhiteFreezeCue,duckMusicFor(id,gain));}
 EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume,const unsigned char* cue,int bytes,unsigned serial,int preload),{
  const file=UTF8ToString(filename);
  Module.trackShouldPlay=!!playing;
@@ -68,7 +76,7 @@ EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume,const un
   if(Module.audio){
    const gain=Module.audio.createGain();
    Module.audio.createMediaElementSource(player).connect(gain);
-   gain.connect(Module.audioLimiter);
+   gain.connect(Module.musicBus);
    player.rookfallGain=gain;
   }
  }
@@ -80,7 +88,9 @@ EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume,const un
  if(lane==='papaj'&&!player.rookfallCue){
   player.rookfallCue=URL.createObjectURL(new Blob([HEAPU8.slice(cue,cue+bytes)],{type:'audio/mpeg'}));
  }
- let source=lane==='papaj'?player.rookfallCue:lane==='line'?(Module.lineMusicUrl||'music-line.mp3'):file;
+ let source=lane==='papaj'?player.rookfallCue:file;
+ if(lane==='line')source=Module.lineMusicUrl||(player.canPlayType('audio/ogg; codecs="opus"')?
+  'music-line.ogg?v=ascent':'music-line.mp3?v=ascent');
  if(file.endsWith('.ogg')&&!player.canPlayType('audio/ogg; codecs="opus"'))
   source=file.slice(0,-4)+'.mp3';
  if(source!==player.rookfallFile){
@@ -464,6 +474,10 @@ EMSCRIPTEN_KEEPALIVE void gameBlur(){
  refreshSoundtrack(false);
 }
 EMSCRIPTEN_KEEPALIVE int gameScreen(){return int(screen);}
+EMSCRIPTEN_KEEPALIVE int gameLobbyReady(){return lobbyConfirmed;}
+EMSCRIPTEN_KEEPALIVE void gameLobby(int mask,int seat,int mode,int code){
+ lobbyMask=mask;lobbySeat=seat;lobbyMode=mode%3;roomStateChanged(RoomLobby,code);
+}
 EMSCRIPTEN_KEEPALIVE void gameRoomStatus(int status,int code){roomStateChanged(status,code);}
 EMSCRIPTEN_KEEPALIVE void gameRoomStart(int seat,int mode,unsigned seed){startRoomGame(seat,mode,seed);}
 EMSCRIPTEN_KEEPALIVE void gameRoomNamesChanged(){
@@ -503,6 +517,7 @@ EMSCRIPTEN_KEEPALIVE float gameValue(int i){
  if(i==44)return float(onlineDrafts[0].pending)+2.f*float(onlineDrafts[1].pending);
  if(i==45)return roomSettingsOpen();
  if(i==46)return roomLoadouts;
+ if(i==47)return guestRook.weapon;
  if(i>=33&&i<=39){
   switch(i){case 33:return guestRook.x;case 34:return guestRook.z;case 35:return guestRook.hp;
    case 36:return guestRook.level;case 37:return coopSkins[0];case 38:return coopSkins[1];
@@ -521,7 +536,7 @@ EM_JS(void,bindInput,(),{
  if(typeof ResizeObserver==='function')new ResizeObserver(reportSize).observe(c);
  else window.addEventListener('resize',reportSize);
  reportSize();
- let codes={KeyT:23,KeyM:24,KeyA:0,ArrowLeft:0,KeyD:1,ArrowRight:1,KeyW:2,ArrowUp:2,KeyS:3,ArrowDown:3,Enter:4,Space:4,Escape:5,KeyP:5,Digit1:6,Digit2:7,Digit3:8,F3:9,KeyC:10,KeyH:11,KeyE:12};
+ let codes={ShiftLeft:25,KeyT:23,KeyM:24,KeyA:0,ArrowLeft:0,KeyD:1,ArrowRight:1,KeyW:2,ArrowUp:2,KeyS:3,ArrowDown:3,Enter:4,Space:4,Escape:5,KeyP:5,Digit1:6,Digit2:7,Digit3:8,F3:9,KeyC:10,KeyH:11,KeyE:12};
  for(let name of ['keydown','keyup'])window.addEventListener(name,e=>{
   if(name==='keydown'&&!e.repeat){
    const digit=/^(?:Digit|Numpad)([0-9])$/.exec(e.code);
@@ -654,7 +669,7 @@ int main(){
 #include "photo_desktop.hpp"
 #include "soundtrack_native.hpp"
 #include <ctime>
-#ifndef ROOK_BENCH
+#if !defined(ROOK_BENCH) || defined(ROOK_BENCH_MUSIC)
 extern "C" {
 extern const unsigned char rook_music_lofi[],rook_music_rush[],rook_music_breakcore[],rook_music_jazz[],rook_music_line[],rook_music_shop[],rook_music_kwietek[],rook_music_dance[];
 extern const int rook_music_lofi_size,rook_music_rush_size,rook_music_breakcore_size,rook_music_jazz_size,rook_music_line_size,rook_music_shop_size,rook_music_kwietek_size,rook_music_dance_size;
@@ -684,13 +699,10 @@ static void requestQuit(){
 static SDL_AudioDeviceID device;
 static Uint64 audioUntil=0;
 static bool audioRunning=false;
-static CueVoice voices[8];static unsigned nextVoice=0;
+
 static void mixAudio(void*,Uint8* bytes,int size){
  float* dst=(float*)bytes;int frames=size/(2*sizeof(float));std::fill_n(dst,2*frames,0.f);
- musicStream.mix(dst,frames,audioSampleRate);
- soundCues.drain([](int id,float gain,float pitch){voices[nextVoice++%8]={id,0,gain,pitch};});
- const float effects=channelGain(EffectsVolume);
- for(auto& voice:voices)mixCue(voice,dst,frames,1.f,effects);
+ mixGameAudio(dst,frames,audioSampleRate);
 }
 static void openAudio(){
  if(device)return;
@@ -709,7 +721,7 @@ static void setSoundtrack(int track,bool playing){
  requestMusic(track,playing);
  if(playing){openAudio();wakeDevice();}
 }
-void playClip(int id,float gain){
+static void outputClip(int id,float gain){
  openAudio();
  if(!device||!soundCues.push(id,gain))return;
  audioUntil=std::max(audioUntil,SDL_GetTicks64()+Uint64(clipMilliseconds(id))+600);
@@ -1018,7 +1030,7 @@ int main(int argc,char** argv){
      sym>=SDLK_0&&sym<=SDLK_9?char(sym):sym==SDLK_KP_0?'0':sym>=SDLK_KP_1&&sym<=SDLK_KP_9?char('1'+sym-SDLK_KP_1):0;
     if(sandboxChordKey(chord,e.type==SDL_KEYDOWN,e.key.repeat))continue;
     if(sym==SDLK_F11&&e.type==SDL_KEYDOWN&&!e.key.repeat){borderless=!borderless;renderRequested=true;}
-    switch(sym){case SDLK_t:k=tauntKey;break;case SDLK_m:k=mapKey;break;case SDLK_e:k=12;break;case SDLK_q:k=18;break;case SDLK_h:k=11;break;case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
+    switch(sym){case SDLK_LSHIFT:k=25;break;case SDLK_t:k=tauntKey;break;case SDLK_m:k=mapKey;break;case SDLK_e:k=12;break;case SDLK_q:k=18;break;case SDLK_h:k=11;break;case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
     case SDLK_w:case SDLK_UP:k=2;break;case SDLK_s:case SDLK_DOWN:k=3;break;case SDLK_SPACE:case SDLK_RETURN:k=4;break;
     case SDLK_ESCAPE:case SDLK_p:k=5;break;case SDLK_1:case SDLK_2:case SDLK_3:k=6+sym-SDLK_1;break;}
     if(pairedControls()&&!onlineMatch()){

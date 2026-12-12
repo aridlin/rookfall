@@ -7,7 +7,7 @@ from secrets import randbelow, randbits, token_urlsafe
 from threading import Lock
 from time import monotonic
 
-PROTOCOL = 13
+PROTOCOL = 14
 SUPPORTED_PROTOCOLS = tuple(str(version) for version in range(3, PROTOCOL + 1))
 LOCK = Lock()
 ROOMS = {}
@@ -23,6 +23,7 @@ class Room:
     mode: int
     seed: int
     protocol: int = PROTOCOL
+    ready: int = 0
     input_seq: int = 0
     host: str = field(default_factory=lambda: token_urlsafe(24))
     guest: str = ""
@@ -62,7 +63,10 @@ def valid_action(parts):
 
 def status(room, code, seat):
     token = room.host if seat == 0 else room.guest
-    reply = f"{'P' if room.guest else 'W'} {code} {token} {room.mode} {room.seed}"
+    state = "P" if room.guest else "W"
+    if room.protocol >= 14 and room.guest and room.ready != 3:
+        state = "ABC"[room.ready]
+    reply = f"{state} {code} {token} {room.mode} {room.seed}"
     return reply + " " + " ".join(name or "-" for name in room.names) if any(room.names) else reply
 
 
@@ -131,9 +135,12 @@ def relay(body, account_name=None):
         if operation == "L":
             del ROOMS[number]
             return "OK"
+        if operation == "R" and version >= 14 and room.guest and len(tail) == 2 and len(lines) == 1:
+            room.ready |= 1 << seat
+            operation = "P"
         if operation != "P" or len(tail) != 2:
             raise RelayError(HTTPStatus.BAD_REQUEST)
-        if not room.guest:
+        if not room.guest or (version >= 14 and room.ready != 3):
             return status(room, number, seat)
         sequence = int(tail[1])
         if seat == 0:

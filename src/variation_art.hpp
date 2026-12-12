@@ -138,51 +138,66 @@ static AtlasMesh variantPose(int kind,int frame){
  const float wind=animation==1?cycle:0.f;
  const float recoil=animation==2?1.f-cycle:0.f;
  const float bob=1.2f*std::abs(stride);
+ // Turned ivory, a recessed dark groove and one lacquer inlay. The moving
+ // upper works sit on the same foot as the other chess pieces.
+ const float sway=stride*1.35f;
+ auto band=[&](float y,float h,float r,float top,unsigned char ink){
+  model.shell({0,y,0},{0,y+h,0},r,top,ink);
+ };
+ const float radius=kind==SweeperKind?11.f:13.f;
+ band(0,2,radius-.6f,radius,220);
+ band(2,2,radius,radius-1,65);
+ band(4,3,radius-1,radius-4,244);
+ band(7,1.6f,radius-4,radius-4,58);
  if(kind==SweeperKind){
-  const vec3 hip(0,12+bob,-4*wind+2*recoil);
-  for(float side:{-1.f,1.f}){
-   const float foot=side*stride*5.f;
-   model.shell({side*6,2,foot},hip+vec3(side*5,0,0),3.7f,3.8f,52);
-   model.block({side*6,1.8f,foot+2},{8,3.6f,9},178);
-  }
-  model.shell(hip,hip+vec3(0,19,0),7,9,180);
-  model.block(hip+vec3(0,22,0),{17,12,13},62);
-  model.block(hip+vec3(0,23,6.8f),{11,3.4f,1.2f},254);
-  model.block(hip+vec3(0,27,0),{20,3.6f,14},246);
-  const float swing=-.68f-1.6f*wind+2.7f*recoil;
-  const vec3 direction(sinf(swing),0,cosf(swing));
-  const vec3 wrist=hip+vec3(0,13,0)+direction*12.f;
-  model.shell(hip+vec3(0,16,0),wrist,3.5f,3.5f,72);
-  model.shell(wrist-direction*4.f,wrist+direction*11.f,1.4f,1.4f,230);
-  const vec3 hook=wrist+direction*11.f;
-  model.shell(hook-vec3(0,5,0),hook+vec3(0,7,0),3.3f,1.2f,254);
+  // A hooked crozier turns independently of the mitre during the sweep.
+  const vec3 collar(sway,23+bob,-3*wind+2*recoil);
+  model.shell({0,8,0},collar,7,3.8f,244);
+  model.shell(collar,collar+vec3(0,3,0),8,7,254);
+  model.form(collar+vec3(0,8,0),{6.8f,7,6.8f},245);
+  model.shell(collar+vec3(0,11,0),collar+vec3(0,17,0),6,1,234);
+  model.shell(collar+vec3(-2,6,6),collar+vec3(3,14,4),1.2f,1.3f,24);
+  const float swing=-.95f-1.42f*wind+2.25f*recoil;
+  const vec3 dir(sinf(swing),0,cosf(swing));
+  const vec3 grip=collar+dir*13.f-vec3(0,4,0);
+  model.shell(collar-vec3(0,3,0),grip,2.1f,1.8f,56);
+  model.shell(grip-vec3(0,12,0),grip+vec3(0,10,0),1.5f,1.5f,68);
+  model.form(grip,{3,3,3},235);
+  const auto tip=grip+vec3(0,10,0);
+  model.shell(tip,tip+dir*7.f+vec3(0,4,0),3,3,254);
+  model.shell(tip+dir*7.f+vec3(0,4,0),tip+dir*7.f-vec3(0,4,0),3,0,254);
  }else if(kind==MortarKind){
-  for(float side:{-1.f,1.f}){
-   model.form({side*9,4,side*stride*2.7f},{4.2f,4,9.5f},63);
-   model.form({side*11,5,side*stride*2.7f},{2.7f,2.1f,2.4f},246);
-  }
-  model.shell({0,6,0},{0,16+bob,0},13,10,182);
-  model.block({0,12+bob,11},{11,5,2.7f},33);
-  for(float side:{-1.f,1.f})model.form({side*3.1f,12+bob,12.6f},{1.6f,1.5f,1.1f},254);
-  const vec3 heel(0,16+bob,-6);
-  const vec3 muzzle(0,26+bob+4*wind,14-6*recoil);
-  model.shell(heel,muzzle,7.8f,7.4f,72);
+  band(8,7,9,7,235);
+  band(15,3,8,11,67);
+  const vec3 heel(0,19+bob,-5);
+  const vec3 muzzle(sway,29+bob+4*wind,14-6*recoil);
   const vec3 axis=glm::normalize(muzzle-heel);
-  model.shell(muzzle-axis*2.4f,muzzle+axis*1.1f,8.5f,8.5f,254);
-  model.shell(muzzle+axis*1.15f,muzzle+axis*1.6f,6.1f,6.1f,20);
+  model.form(heel,{10,9,10},225);
+  model.shell(heel,muzzle,8.5f,7,235);
+  model.shell(muzzle-axis*7.f,muzzle-axis*4.f,8,8,254);
+  model.shell(muzzle-axis*3.f,muzzle+axis*1.f,9,9,76);
+  model.shell(muzzle+axis,muzzle+axis*1.5f,8,8,250);
+  model.shell(muzzle+axis*1.6f,muzzle+axis*2.f,5.7f,5.7f,18);
+  for(float side:{-1.f,1.f})
+   model.shell(heel,heel+vec3(side*11,0,0),4,3.5f,254);
  }else{
-  const float sway=stride*2.4f+wind*3.2f-recoil*4.5f;
-  for(float side:{-1.f,1.f}){
-   model.shell({side*6,0,side*stride*4},{side*4+sway,10,0},3.8f,3.6f,74);
-   model.form({side*6,2,side*stride*4+2},{4.6f,2.1f,5.3f},206);
-  }
-  const vec3 rim(sway,10+bob+2*wind,0),cap(sway*.45f,27+bob,0);
-  model.shell(rim,cap,15,7,184);
-  model.shell(rim-vec3(0,1.1f,0),rim+vec3(0,1.2f,0),16,16,55);
-  model.shell(cap,cap+vec3(0,3.3f,0),7.4f,7.1f,254);
-  model.block(cap+vec3(0,7.4f,0),{11,8.4f,9},75);
-  model.block(cap+vec3(0,7.4f,4.7f),{6.5f,2.3f,1},247);
-  model.form(rim+vec3(recoil*5.7f,-3.1f,4),{3.4f,3.4f,3.4f},254);
+  const vec3 rim(sway+wind*3.2f-recoil*4.5f,14+bob+2*wind,0),cap(0,29+bob,0);
+  band(8,13,5,3,90);
+  model.shell(rim,cap,12,7,243);
+  model.shell(rim,rim+vec3(0,5,0),16,10,232);
+  model.shell(rim-vec3(0,1.5f,0),rim+vec3(0,1,0),16,16,254);
+  model.form(cap,{7,5,7},245);
+  model.shell(cap,cap+vec3(0,2,0),7.8f,7.8f,60);
+  model.form(cap+vec3(0,7,0),{3.8f,4,3.8f},69);
+  model.form(rim+vec3(recoil*5.7f,-3.1f,9),{3.5f,3.5f,3.5f},254);
+ }
+ // Keep a narrow shaded flank even at a head-on camera angle.
+ for(size_t i=0;i<model.mesh.inks.size();++i){
+  auto& ink=model.mesh.inks[i];
+  if(ink<200||ink==254)continue;
+  const auto* v=&model.mesh.triangles[3*i];
+  const auto& p=model.mesh.points;
+  if((p[v[0]].x+p[v[1]].x+p[v[2]].x)<-14.f)ink=168;
  }
  for(auto& point:model.mesh.points)point*=.85f;
  return std::move(model.mesh);

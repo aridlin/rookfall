@@ -71,6 +71,11 @@ static void stepSpool(float previous,float phase){
    if(firstContact&&ranks[RatchetReturn])emitBurst(BurstKind::Snare,u.x,.48f,u.z,shove);
   }
   const float force=back?2.4f+2.2f*ranks[RatchetReturn]:1.55f;
-  damage(u,amount,shove.x,shove.y,force,0,false,false,SpoolSlot);
+  const bool snag=back&&firstContact&&evolved(SpoolSlot)&&u.kind!=4;
+  damage(u,amount,shove.x,shove.y,force,0,snag,false,SpoolSlot);
+  if(snag&&u.hp>0){
+   u.stun=std::max(.55f,u.stun);
+   emitBurst(BurstKind::Snare,u.x,.48f,u.z,shove);
+  }
  }
 }
