@@ -3952,18 +3952,13 @@ static void hud(){
   rect(mapX+2*(x+7),mapY+2*(z+7),2*(end-x),2,black);
   x=end;
  }
- if(!debt.active&&!mint.cleared){
-  auto cell=Dungeon::cell(mintCenter.x,mintCenter.y);
-  int dx=cell.x-c.x,dz=cell.z-c.z,range=std::max({7,std::abs(dx),std::abs(dz)});
-  float x=mapX+14+std::round(14.f*dx/range),y=mapY+14+std::round(14.f*dz/range);
-  rect(x-2,y-2,5,5,red);rect(x-1,y-1,3,3,paper);rect(x,y,1,1,black);
- }
- if(!debt.active&&court.floor>=2&&!court.summoned&&trial.phase==TrialPhase::Ready){
-  auto cell=Dungeon::cell(trialCenter.x,trialCenter.y);
-  int dx=cell.x-c.x,dz=cell.z-c.z,range=std::max({7,std::abs(dx),std::abs(dz)});
-  float x=mapX+14+std::round(14.f*dx/range),y=mapY+14+std::round(14.f*dz/range);
-  rect(x-2,y-2,5,5,black);rect(x-1,y-1,3,3,red);
- }
+ const auto roomMarker=[&](vec2 world,MapMark kind){
+  const auto cell=Dungeon::cell(world.x,world.y);
+  const int dx=cell.x-c.x,dz=cell.z-c.z,range=std::max({7,std::abs(dx),std::abs(dz)});
+  drawMapMark(kind,{mapX+14+std::round(14.f*dx/range),mapY+14+std::round(14.f*dz/range)},1);
+ };
+ if(mapMintAvailable())roomMarker(mintCenter,MapMark::Mint);
+ if(mapTrialAvailable())roomMarker(trialCenter,MapMark::Trial);
  for(const auto& d:drops)if(d.type==Loot::Seal||d.type==Loot::Crown){
   auto at=Dungeon::cell(d.x,d.z);int x=std::clamp(at.x-c.x,-7,7),z=std::clamp(at.z-c.z,-7,7);
   rect(mapX+2*(x+7)-1,mapY+2*(z+7)-1,4,4,red);rect(mapX+2*(x+7),mapY+2*(z+7),2,2,paper);

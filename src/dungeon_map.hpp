@@ -31,6 +31,86 @@ static void waypointMapMark(vec2 p,float size){
  rect(p.x-1.5f*size,p.y-2*size,3*size,3*size,red);
 }
 
+enum class MapMark { Mint, Trial, BrassStash, FieldCache, Landmark, Repair, Seal, Crown, Boss, White };
+
+static bool mapMintAvailable(){return !debt.active&&!mint.cleared;}
+static bool mapTrialAvailable(){return !debt.active&&court.floor>=2&&!court.summoned&&trial.phase==TrialPhase::Ready;}
+
+static void drawMapMark(MapMark kind,vec2 p,float scale){
+ const auto block=[&](float x,float y,float width,float height,int ink){
+  rect(p.x+x*scale,p.y+y*scale,width*scale,height*scale,ink);
+ };
+ switch(kind){
+ case MapMark::Mint:
+  block(-2.5f,-2.5f,5,5,red);block(-1.5f,-1.5f,3,3,paper);block(-.5f,-.5f,1,1,black);
+  break;
+ case MapMark::Trial:
+  block(-2.5f,-2.5f,5,5,black);block(-1.5f,-1.5f,3,3,red);
+  break;
+ case MapMark::BrassStash:
+ case MapMark::FieldCache:
+  block(-3,-2.5f,6,5,black);block(-2,-1.5f,4,3,paper);
+  block(-1.7f,-.45f,3.4f,.9f,red);
+  if(kind==MapMark::FieldCache)block(-.45f,-1.3f,.9f,2.6f,red);
+  break;
+ case MapMark::Landmark:
+  block(-2,-2,4,4,black);block(-1,-1,2,2,paper);block(-.45f,-.45f,.9f,.9f,red);
+  break;
+ case MapMark::Repair:
+  block(-.7f,-2.3f,1.4f,4.6f,black);block(-2.3f,-.7f,4.6f,1.4f,black);
+  break;
+ case MapMark::Seal:
+  block(-2,-2,4,4,red);block(-1,-1,2,2,paper);
+  break;
+ case MapMark::Crown:
+ case MapMark::Boss:
+  block(-3,-2,6,5,black);block(-2,-3,1,2,black);block(1,-3,1,2,black);
+  block(-1.5f,0,3,1,kind==MapMark::Boss?red:paper);
+  break;
+ case MapMark::White: whiteMapMark(p,scale);break;
+ }
+}
+
+struct FloorMapMark { MapMark kind;vec2 world;const char* name; };
+
+template<class Visit> static void visitFloorMapMarks(Visit visit){
+ if(!debt.active){
+  if(mapMintAvailable())visit(FloorMapMark{MapMark::Mint,mintCenter,"BRASS MINT"});
+  if(mapTrialAvailable()||trial.phase==TrialPhase::Running)
+   visit(FloorMapMark{MapMark::Trial,trialCenter,"TIMED CAPTURE"});
+  for(int i=0;i<2;++i)if(!discoveryOpened(i))
+   visit(i==0?FloorMapMark{MapMark::BrassStash,discoveryCenters[i],"BRASS STASH"}:
+              FloorMapMark{MapMark::FieldCache,discoveryCenters[i],"FIELD CACHE"});
+  for(unsigned i=0;i<landmarks.size();++i)if(!landmarkUsed(i))
+   visit(FloorMapMark{MapMark::Landmark,landmarks[i].center,landmarkNames[landmarks[i].kind]});
+ }
+ for(const auto& drop:drops){
+  const vec2 p(drop.x,drop.z);
+  if(drop.type==Loot::Seal)visit(FloorMapMark{MapMark::Seal,p,"SEAL"});
+  if(drop.type==Loot::Crown)visit(FloorMapMark{MapMark::Crown,p,"CROWN"});
+  if(drop.type==Loot::Repair&&whiteDeal!=WhiteDeal::RedLedger)
+   visit(FloorMapMark{MapMark::Repair,p,"REPAIR PACK"});
+ }
+ const auto& boss=units[kingSlot];
+ if((court.summoned||debt.active)&&!court.defeated&&boss.hp>0)
+  visit(FloorMapMark{MapMark::Boss,{boss.x,boss.z},debt.active?"EL LIL KWIETEK":court.bossName()});
+ if(whitePresent())visit(FloorMapMark{MapMark::White,whiteCenter,"BUNT WHITE"});
+}
+
+static void drawMapEnemy(vec2 at,float radius){
+ const auto& circle=unitCircle(8);
+ const vec3 center(at,0);
+ for(int i=0;i<8;++i){
+  const auto point=[&](int side){
+   const auto& p=circle[side];
+   const float reach=radius*(side%2?.76f:1.f);
+   return vec3(at+vec2(p.x,p.y)*reach,0);
+  };
+  tri(ui,center,point(i),point(i+1),.59f,39);
+ }
+ rect(at.x-.45f,at.y-.45f,.9f,.9f,red);
+}
+
 static bool reachableMapCell(int index){
  return index>=0&&index<Dungeon::area&&dungeon.floor[index]&&dungeon.distance[index]>=0;
 }
@@ -42,10 +122,18 @@ static void setMapWaypoint(int index){
 }
 
 static int mapCellAt(vec2 point){
- if(whitePresent()&&glm::distance(point,mapLayout.project(whiteCenter))<7.f){
-  const auto cell=Dungeon::cell(whiteCenter.x,whiteCenter.y);
-  return Dungeon::index(cell.x,cell.z);
- }
+ int markerCell=-1;
+ float markerDistance=6.f;
+ visitFloorMapMarks([&](const FloorMapMark& marker){
+  const float distance=glm::distance(point,mapLayout.project(marker.world));
+  if(distance>=markerDistance)return;
+  const auto cell=Dungeon::cell(marker.world.x,marker.world.y);
+  if(!dungeon.open(cell.x,cell.z))return;
+  const int index=Dungeon::index(cell.x,cell.z);
+  if(!reachableMapCell(index))return;
+  markerCell=index;markerDistance=distance;
+ });
+ if(markerCell>=0)return markerCell;
  const auto coord=(point-mapLayout.origin)/mapLayout.cell;
  const int x=int(std::round(coord.x)),z=int(std::round(coord.y));
  int best=-1;
@@ -135,6 +223,12 @@ static void renderDungeonMap(){
   if(!dungeon.open(x,z-1))rect(p.x,p.y,step,.55f,red);
   if(!dungeon.open(x,z+1))rect(p.x,p.y+step-.55f,step,.55f,red);
  }
+ for(int i=0;i<kingSlot;++i){
+  const auto& enemy=units[i];
+  const auto cell=Dungeon::cell(enemy.x,enemy.z);
+  if(enemy.hp>0&&dungeon.open(cell.x,cell.z))
+   drawMapEnemy(mapLayout.project({enemy.x,enemy.z}),i%3==0?3.2f:2.55f);
+ }
  if(hasWaypoint()){
   updateLootGuide(mat4(1));
   vec2 from=mapLayout.project({g.x,g.z});
@@ -144,17 +238,21 @@ static void renderDungeonMap(){
   }
   waypointMapMark(mapLayout.point(waypointCell),1);
  }
- for(const auto& drop:drops)if(drop.type==Loot::Seal||drop.type==Loot::Crown){
-  const vec2 p=mapLayout.project({drop.x,drop.z});
-  rect(p.x-2,p.y-2,4,4,black);rect(p.x-1,p.y-1,2,2,paper);
+ const char* selectedMark=nullptr;
+ int selectedPriority=-1;
+ const auto drawMarker=[&](const FloorMapMark& marker){
+  const auto cell=Dungeon::cell(marker.world.x,marker.world.y);
+  if(!dungeon.open(cell.x,cell.z))return;
+  drawMapMark(marker.kind,mapLayout.project(marker.world),marker.kind==MapMark::White?1.2f:1.55f);
+  if(mapCursor!=Dungeon::index(cell.x,cell.z))return;
+  const int priority=marker.kind==MapMark::Landmark?0:1;
+  if(priority>=selectedPriority){selectedMark=marker.name;selectedPriority=priority;}
+ };
+ visitFloorMapMarks(drawMarker);
+ if(coopActive&&guestRook.hp>0){
+  const vec2 ally=mapLayout.project({guestRook.x,guestRook.z});
+  rect(ally.x-2.5f,ally.y-2.5f,5,5,black);rect(ally.x-1.5f,ally.y-1.5f,3,3,paper);
  }
- const auto& boss=units[kingSlot];
- if(court.summoned&&!court.defeated&&boss.hp>0){
-  const vec2 p=mapLayout.project({boss.x,boss.z});
-  rect(p.x-3,p.y-2,6,5,black);rect(p.x-2,p.y-3,1,2,black);
-  rect(p.x+1,p.y-3,1,2,black);rect(p.x-1.5f,p.y,3,1,red);
- }
- if(whitePresent())whiteMapMark(mapLayout.project(whiteCenter),1.2f);
  const vec2 rook=mapLayout.project({g.x,g.z});
  rect(rook.x-3,rook.y-3,6,6,black);rect(rook.x-2,rook.y-2,4,4,red);
  if(reachableMapCell(mapCursor)&&mapCursor!=waypointCell){
@@ -170,6 +268,19 @@ static void renderDungeonMap(){
   whiteMapMark({x-8,footer+10},.75f);
   label(x,footer+7,"BUNT WHITE",.75f,black);
  }
+ const float infoX=hasWaypoint()?109.f:9.f;
  if(hasWaypoint())button(1,8,footer+18,93,"CLEAR PIN");
+ if(selectedMark)fitLabel(infoX,footer+27,uw-infoX-9,selectedMark,.9f,black);
+ else{
+  const auto key=[&](float x,MapMark kind,const char* name){
+   drawMapMark(kind,{x+4,footer+30},.9f);
+   label(x+11,footer+27,name,.65f,black);
+  };
+  const float width=uw-infoX-9;
+  key(infoX,MapMark::Mint,"MINT");
+  key(infoX+width*.29f,MapMark::BrassStash,"FINDIES");
+  drawMapEnemy({infoX+width*.65f+4,footer+30},3.2f);
+  label(infoX+width*.65f+11,footer+27,"FOES",.65f,black);
+ }
  label(9,footer+49,touch?"TAP THE MAP TO PIN":"CLICK THE MAP OR USE ARROWS + ENTER",.68f,black);
 }
