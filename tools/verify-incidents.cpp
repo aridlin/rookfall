@@ -39,6 +39,15 @@ static void verifyPaintedRoutes(int seeds){
 
 int main(int argc,char** argv){
  sound=false;
+ roomStateChanged(RoomWaiting,123456);
+ showSocial(Screen::Rooms);
+ roomStateChanged(RoomLobby,123456);
+ assert(screen==Screen::Rooms&&focused==6&&!lobbyConfirmed);
+ invoke(6);assert(lobbyConfirmed);
+ roomStateChanged(RoomLobby,123456);
+ assert(lobbyConfirmed&&screen==Screen::Rooms);
+ roomStateChanged(RoomEnded,0);assert(!lobbyConfirmed);
+ show(Screen::Title);
  spoolUnlocked=true;
  for(int slot=0;slot<weaponKinds;slot++){
   start(slot,321);

@@ -23,7 +23,12 @@ static void roomStateChanged(int status,int code){
   enterRoomMenu();
  }
  if(status!=RoomLobby)lobbyConfirmed=false;
- else if(roomStatus!=RoomLobby){focused=6;lobbyStarter=starting;lobbyConfirmed=false;enteringCode=false;}
+ else if(roomStatus!=RoomLobby){
+  // The host can still be looking at the invitee's profile when they join.
+  // Bring the ready controls into view, without confirming on either player's behalf.
+  if(screen==Screen::Social&&socialParent==Screen::Rooms)show(Screen::Rooms,6);
+  focused=6;lobbyStarter=starting;lobbyConfirmed=false;enteringCode=false;
+ }
  roomStatus=static_cast<RoomStatus>(status);roomCode=code;
  if(roomStatus==RoomLobby){
   if(focused!=4&&focused!=6&&!(focused==7&&!lobbyConfirmed&&lobbyMode==0))focused=6;
