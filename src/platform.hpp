@@ -358,6 +358,46 @@ EM_JS(void,webCloudAction,(int action,const char* user,const char* pin),{
  globalThis.rookCloud?.action(action,UTF8ToString(user),UTF8ToString(pin));
 });
 extern "C" void cloudAction(int action){webCloudAction(action,cloudFields[0].c_str(),cloudFields[1].c_str());}
+EM_JS(int,webSocialAccount,(char* out,int capacity),{
+ const token=globalThis.rookCloud?.roomAccount()||"";
+ const name=token.split(".")[0];
+ stringToUTF8(name,out,capacity);
+ return name.length;
+});
+EM_JS(int,webSocialVisible,(),{return document.hidden?0:1;});
+EM_JS(void,webSocialPost,(const char* command),{
+ const parts=UTF8ToString(command).split(" ");
+ const token=globalThis.rookCloud?.roomAccount()||"-";
+ const body=["F",parts[0],token,...parts.slice(1)].join(" ");
+ Module.socialReply=null;
+ fetch(new URL("cloud-slot",location.href),{method:"POST",body,credentials:"omit",
+   redirect:"error",cache:"no-store",signal:AbortSignal.timeout(6000)})
+ .then(async response=>{
+   const text=response.ok?await response.text():"";
+   Module.socialReply={status:text.length>8500?502:response.status,text:text.slice(0,8500)};
+ }).catch(()=>{Module.socialReply={status:0,text:""};});
+});
+EM_JS(int,webSocialRead,(char* out,int capacity),{
+ const reply=Module.socialReply;
+ if(!reply)return -1;
+ Module.socialReply=null;
+ stringToUTF8(reply.text,out,capacity);
+ return reply.status;
+});
+static std::string socialAccount(){
+ char name[21]{};
+ webSocialAccount(name,sizeof name);
+ return name;
+}
+static bool socialVisible(){return webSocialVisible()!=0;}
+static void sendSocial(const std::string& command){webSocialPost(command.c_str());}
+static void pollSocial(){
+ if(!socialBusy)return;
+ char body[8501]{};
+ const int status=webSocialRead(body,sizeof body);
+ if(status>=0)socialResult(status,body);
+}
+
 EM_JS(void,createRoom,(int mode),{globalThis.rookRooms?.host(mode);});
 EM_JS(void,joinRoom,(int code),{globalThis.rookRooms?.join(code);});
 EM_JS(void,closeRoom,(),{globalThis.rookRooms?.leave();});
@@ -961,8 +1001,8 @@ int main(int argc,char** argv){
     renderRequested=true;
     if(e.window.event==SDL_WINDOWEVENT_DISPLAY_CHANGED)interval=presentInterval();
     if(e.window.event==SDL_WINDOWEVENT_LEAVE)mouseAim={};
-    if(e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){balance::focus(false);fingers.clear();hasPrimaryFinger=false;cancelSandboxChord();if(onlineMatch())roomFocusLost();else{clearInput();pauseRun();}refreshSoundtrack(false);}
-    if(e.window.event==SDL_WINDOWEVENT_FOCUS_GAINED){balance::focus(true);loadLineMusic(lineMusicPath());refreshSoundtrack();}
+    if(e.window.event==SDL_WINDOWEVENT_FOCUS_LOST){socialForeground=false;balance::focus(false);fingers.clear();hasPrimaryFinger=false;cancelSandboxChord();if(onlineMatch())roomFocusLost();else{clearInput();pauseRun();}refreshSoundtrack(false);}
+    if(e.window.event==SDL_WINDOWEVENT_FOCUS_GAINED){socialForeground=true;socialNextBeat={};balance::focus(true);loadLineMusic(lineMusicPath());refreshSoundtrack();}
    }
    if(e.type==SDL_KEYDOWN||e.type==SDL_KEYUP){
     int sym=e.key.keysym.sym,k=-1;
@@ -1090,7 +1130,7 @@ int main(int argc,char** argv){
    }
   }
   wait=eventWait(presented);
-  if(nativeCloudPolling()&&(wait<0||wait>1000))wait=1000;
+  if((nativeCloudPolling()||socialNativeIdlePoll())&&(wait<0||wait>1000))wait=1000;
 #ifdef ROOK_EMBED_NOTICES
   if(screen==Screen::Title&&wait<0)wait=1000;
 #endif

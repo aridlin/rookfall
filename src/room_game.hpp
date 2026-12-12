@@ -28,7 +28,8 @@ static void roomStateChanged(int status,int code){
  renderRequested=true;
 }
 static void startRoomGame(int seat,int mode,unsigned seed){
- if((seat!=0&&seat!=1)||mode<0||mode>5||screen!=Screen::Rooms)return;
+ if((seat!=0&&seat!=1)||mode<0||mode>5||
+    (screen!=Screen::Rooms&&!(screen==Screen::Social&&socialParent==Screen::Rooms)))return;
  onlineOldStarter=starting;onlineOldDifficulty=selectedDifficulty;onlineOldSpool=spoolUnlocked;
  starting=Hammer;selectedDifficulty=0;spoolUnlocked=false;
  onlineSeat=seat;onlineSeed=seed;roomStatus=RoomIdle;

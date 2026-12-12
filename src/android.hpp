@@ -265,7 +265,7 @@ void android_main(android_app* app){
   pumpNativeServices(elapsed);
   bool presented=runFrame(elapsed);last=now;
   wait=eventWait(presented);
-  if(nativeCloudPolling()&&(wait<0||wait>1000))wait=1000;
+  if((nativeCloudPolling()||socialNativeIdlePoll())&&(wait<0||wait>1000))wait=1000;
   if(nativeServicesActive()&&(wait<0||wait>35))wait=35;
   int audioWait=waitForAudioTail();
   if(audioWait>=0&&(wait<0||audioWait<wait))wait=audioWait;

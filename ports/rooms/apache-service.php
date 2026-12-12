@@ -374,10 +374,116 @@ function cloudSave(string $root, array $request, int $profile=1): array {
     });
 }
 
+function publicProfileTotals(array $account): array {
+    $totals = array_fill(0, 7, 0);
+    for ($profile=1; $profile<=3; ++$profile) {
+        $snapshot = readAccountProfile($account, $profile)['snapshot'];
+        if (!hasLifetimeStats($snapshot) || strlen($snapshot['save']) < 408) continue;
+        $data = unpack('Pms/Pcaptures/PcreditedMs/VcreditedCaptures/Vstarted/Vwins/Vdefeats/Vfloor/Vbest',
+                       hex2bin(substr($snapshot['save'], 312, 96)));
+        $totals[0] += max(0, min(1000000000000000, $data['ms']));
+        $totals[1] += $data['started'];
+        $totals[2] += $data['wins'];
+        $totals[3] += $data['defeats'];
+        $totals[4] += max(0, min(1000000000000000, $data['captures']));
+        $totals[5] = max($totals[5], min(10000000, $data['floor']));
+        $totals[6] = max($totals[6], min(1000000000, $data['best']));
+    }
+    $totals[0] = intdiv($totals[0], 1000);
+    return $totals;
+}
+
+function socialWire(string $root, array $fields): string {
+    $action = $fields[1] ?? '';
+    $expected = ['beat'=>3,'list'=>3,'view'=>4,'publish'=>4,'request'=>4,'accept'=>4,
+                 'remove'=>4,'invite'=>5,'dismiss'=>4];
+    if (($expected[$action] ?? 0) !== count($fields)) reject(400);
+    $token = $fields[2];
+    $user = roomAccountName($root, $token);
+    if ($user === '' && ($token !== '-' || $action !== 'view')) reject(401);
+    if (!in_array($action, ['beat','list'], true)) rate($root, 'social', 48, 600, $user ?: null);
+    $target = $fields[3] ?? '';
+    if ($action === 'publish') {
+        if ($target !== '0' && $target !== '1') reject(400);
+    } elseif ($target !== '' && !preg_match('/\A'.ACCOUNT_NAME.'\z/', $target)) reject(400);
+    $code = $fields[4] ?? '';
+    if ($action === 'invite' && !preg_match('/\A[0-9]{6}\z/', $code)) reject(400);
+    $now = time();
+    return state($root.'/social-v1.json', static function (array &$social) use ($root,$user,$target,$action,$code,$now): string {
+        $connections = $social['connections'] ?? [];
+        $presence = $social['presence'] ?? [];
+        $sharing = $social['sharing'] ?? [];
+        $invites = $social['invites'] ?? [];
+        $relation = $connections[$user][$target] ?? '';
+        if (in_array($action,['request','accept','remove','invite','dismiss'],true)) {
+            if ($target === $user || !is_file(accountPath($root, $target))) reject(404);
+        }
+        if ($action === 'request' && $relation === '') {
+            if (count($connections[$user] ?? []) >= 64 || count($connections[$target] ?? []) >= 64) reject(409);
+            $connections[$user][$target] = 'O';
+            $connections[$target][$user] = 'I';
+        } elseif ($action === 'accept') {
+            if ($relation !== 'I' && $relation !== 'F') reject(409);
+            $connections[$user][$target] = $connections[$target][$user] = 'F';
+        } elseif ($action === 'remove') {
+            foreach ([[$user,$target],[$target,$user]] as [$a,$b]) {
+                unset($connections[$a][$b], $invites[$a][$b]);
+                if (empty($connections[$a])) unset($connections[$a]);
+            }
+        } elseif ($action === 'publish') {
+            if ($target === '1') $sharing[$user] = true;
+            else unset($sharing[$user]);
+        } elseif ($action === 'invite') {
+            if ($relation !== 'F') reject(409);
+            $waiting = state(roomPath($root, (int)$code), static function (array &$rooms) use ($code,$user,$now): bool {
+                $room = $rooms[(int)$code] ?? [];
+                return ($room['names'][0] ?? '') === $user && $room['guest'] === '' && $room['created']+180 > $now;
+            }, true);
+            if (!$waiting) reject(404);
+            $invites[$target][$user] = [$code, $now+180];
+        } elseif ($action === 'dismiss') {
+            unset($invites[$user][$target]);
+        }
+
+        if ($user !== '' && $action !== 'list' && $action !== 'view') $presence[$user] = $now+75;
+        if ($action !== 'list' && $action !== 'view') {
+            foreach ($invites as $name => $sent) {
+                $live = array_filter($sent, static fn($item)=>$item[1]>$now);
+                if ($live) $invites[$name] = $live;
+                else unset($invites[$name]);
+            }
+            $social = ['connections'=>$connections,
+                       'presence'=>array_filter($presence, static fn($expiry)=>$expiry>$now),
+                       'sharing'=>$sharing,'invites'=>$invites];
+        }
+        if ($action === 'beat') return 'OK';
+
+        $out = ['F '.($user ?: '-').' '.(int)isset($sharing[$user])];
+        $contacts = $connections[$user] ?? [];
+        ksort($contacts);
+        foreach ($contacts as $name => $status) {
+            $out[] = "E $status $name ".(int)($status === 'F' && ($presence[$name] ?? 0)>$now);
+            $invite = $invites[$user][$name] ?? null;
+            if ($status === 'F' && $invite && $invite[1]>$now) $out[] = "E J $name ".$invite[0];
+        }
+        if ($action === 'view') {
+            $account = accountPath($root, $target);
+            if (!is_file($account) || ($user !== $target && !isset($sharing[$target]))) {
+                $out[] = "P $target 0";
+            } else {
+                $values = state($account, static fn(array &$account) => publicProfileTotals($account), true);
+                $out[] = "P $target 1 ".implode(' ', $values);
+            }
+        }
+        return implode("\n", $out);
+    }, $action === 'list' || $action === 'view');
+}
+
 function cloudWire(string $root, string $body, int $profile): string {
     $lines = preg_split('/\r?\n/',rtrim($body,"\r\n"));
     $head = fields($lines[0] ?? '');
     $action = $head[0] ?? '';
+    if ($action === 'F' && count($lines) === 1) return socialWire($root, $head);
     if ($action === 'A' || $action === 'S') {
         if (count($head) < 3 || count($head) > ($action === 'A' ? 4 : 3)) reject(400);
         if (count($lines) !== 1 && !($action === 'A' && count($head) === 3 && count($lines) === 3)) reject(400);

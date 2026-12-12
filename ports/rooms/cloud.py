@@ -254,6 +254,9 @@ def cloud_wire(body, directory, peer="local", profile=1):
     fields = lines[0].split()
     if not fields:
         raise CloudError(HTTPStatus.BAD_REQUEST)
+    if fields[0] == "F" and len(lines) == 1:
+        from social import social_wire
+        return social_wire(fields, directory, peer)
     action = fields[0]
     if action in ("A", "S"):
         if not 3 <= len(fields) <= (4 if action == "A" else 3):

@@ -486,12 +486,35 @@ static void pumpNativeServices(float dt){
   cloudRequest=sendService(cloudSlotRoute(),"R5 "+cloudKey);
  }
 }
+static std::future<ServiceReply> socialRequestJob;
+static std::string socialAccount(){
+ const auto split=cloudKey.find('.');
+ if(split==std::string::npos||!cloudOnLinkedServer()||!validCloudSession(cloudKey))return {};
+ return cloudKey.substr(0,split);
+}
+static bool socialVisible(){return socialForeground;}
+static bool socialNativeIdlePoll(){return socialVisible()&&!socialAccount().empty();}
+static void sendSocial(const std::string& command){
+ const auto end=command.find(' ');
+ const std::string token=socialAccount().empty()?"-":cloudKey;
+ std::string body="F "+command.substr(0,end)+" "+token;
+ if(end!=std::string::npos)body+=command.substr(end);
+ socialRequestJob=sendService("cloud-slot",std::move(body));
+}
+static void pollSocial(){
+ if(!serviceReady(socialRequestJob))return;
+ auto reply=socialRequestJob.get();
+ if(reply.body.size()>8500)socialResult(502,"");
+ else socialResult(reply.status,reply.body.c_str());
+}
 static bool nativeServicesActive(){
  if(balance::requestOutstanding||(!balance::pending.empty()&&balance::retrySeconds==0))return true;
  if(nativeRoom.seat<0&&serviceReady(nativeRoom.request))nativeRoom.request.get();
- return nativeRoom.seat>=0||nativeRoom.request.valid()||cloudRequest.valid()||identityRequest.valid()||cloudDirty;
+ return nativeRoom.seat>=0||nativeRoom.request.valid()||cloudRequest.valid()||
+        identityRequest.valid()||socialRequestJob.valid()||cloudDirty;
 }
 static void nativeServicesShutdown(){
+ if(socialRequestJob.valid())socialRequestJob.wait();
  if(balanceRequest.valid())balanceRequest.wait();
  if(nativeRoom.request.valid())nativeRoom.request.wait();
  if(nativeRoom.inputRequest.valid())nativeRoom.inputRequest.wait();

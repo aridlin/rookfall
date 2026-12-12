@@ -33,6 +33,12 @@ class Room:
     inputs: deque = field(default_factory=lambda: deque(maxlen=140))
 
 
+def waiting_room_owned_by(code, name):
+    with LOCK:
+        room = ROOMS.get(code)
+        return bool(room and not room.guest and room.names[0] == name and monotonic() - room.created < 180)
+
+
 def valid_action(parts):
     if len(parts) != 3:
         return False

@@ -376,6 +376,7 @@ static void runDebugCommand(){
 }
 
 static bool sandboxChordKey(char letter,bool down,bool repeat){
+ if(socialTextKey(letter,down,repeat))return true;
  if(cloudFormKey(letter,down,repeat))return true;
  if(letter=='`'){
   if(!repeat){

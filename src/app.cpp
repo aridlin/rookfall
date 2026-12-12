@@ -9,6 +9,7 @@
 #include "font.hpp"
 #include "audio.hpp"
 #include <atomic>
+#include <sstream>
 #include <cstdint>
 #include <cstring>
 
@@ -64,7 +65,7 @@ static std::chrono::steady_clock::time_point lastTauntTap;
 static void nativeCloudChanged();
 #endif
 extern "C" unsigned runSeed();
-enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty,Intro,Counter,Index,Skins,Sandbox,Multiplayer,Duel,CheckerBattle,Rooms,Cloud,Accessibility,BalanceData,SaveProfiles,WhiteOffer,DungeonMap,Downloads};
+enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty,Intro,Counter,Index,Skins,Sandbox,Multiplayer,Duel,CheckerBattle,Rooms,Cloud,Accessibility,BalanceData,SaveProfiles,WhiteOffer,DungeonMap,Downloads,Social};
 namespace balance {static void transition(Screen next);}
 #ifdef __EMSCRIPTEN__
 static constexpr int titleButtons=4;
@@ -484,6 +485,8 @@ static void startSetup(bool replay=false){
 static Bytes savedRun;
 static float saveClock=0;
 static bool saveError=false;
+#include "social.hpp"
+
 static bool cloudCanApply(){
  return !saveError&&!setupReplay&&(screen==Screen::Title||(screen==Screen::Cloud&&settingsParent==Screen::Title));
 }
@@ -925,8 +928,11 @@ static void invoke(int id,bool dance=false){
   if(id==2)startCheckerBattle();
   if(id==3)show(Screen::Title,titleMultiplayer);
   if(id==4&&supportsRooms)enterRoomMenu();
+  if(id==5&&supportsRooms)showSocial(Screen::Multiplayer);
   break;
+ case Screen::Social:socialInvoke(id);break;
  case Screen::Rooms:
+  if(id==5&&socialCanInviteRoom()){showSocial(Screen::Rooms);break;}
   if(id==4){closeRoom();show(Screen::Multiplayer,4);break;}
   if(roomStatus==RoomOpening||roomStatus==RoomWaiting||roomStatus==RoomConnecting)break;
   if(id>=0&&id<3){enteringCode=false;roomStatus=RoomOpening;createRoom(id+(dumbassMode?3:0));break;}
@@ -1008,7 +1014,12 @@ static void invoke(int id,bool dance=false){
    else if(id>=100&&id<228)cloudFormKey(char(id-100),true,false);
    break;
   }
-  if(id==5){cloudConfirm=0;show(Screen::Settings,cloudSetting);break;}
+  if(id==5){
+   cloudConfirm=0;
+   if(cloudFromSocial){cloudFromSocial=false;showSocial(socialParent);}
+   else show(Screen::Settings,cloudSetting);
+   break;
+  }
   if(id==4||id==7){
    if(cloudConfirm!=id){cloudConfirm=id;focused=id;break;}
    cloudConfirm=0;cloudAction(id==4?5:7);break;
@@ -1347,6 +1358,21 @@ static void inputKey(int k,bool down,bool repeat){
   return;
  }
  if(!repeat)renderRequested=true;
+ if(screen==Screen::Social){
+  if(k==5&&down&&!repeat){socialInvoke(0);return;}
+  if(buttons.empty())return;
+  auto current=std::find_if(buttons.begin(),buttons.end(),[](const auto& button){return button.id==focused;});
+  if(k==4&&!repeat){
+   if(down){keyPress=current!=buttons.end()?current->id:buttons.front().id;}
+   else if(keyPress>=0){const int id=keyPress;keyPress=-1;socialInvoke(id);}
+  }else if(down&&(k>=0&&k<=3)){
+   const auto count=buttons.size();
+   const auto index=current==buttons.end()?0:static_cast<size_t>(current-buttons.begin());
+   focused=buttons[(index+count+(k==0||k==2?count-1:1))%count].id;
+   hovered=keyPress=-1;
+  }
+  return;
+ }
  if(screen==Screen::DungeonMap){if(down)dungeonMapKey(k,repeat);return;}
  if(k==mapKey&&down&&!repeat){openDungeonMap();return;}
  if(screen==Screen::Puzzle){
@@ -1459,7 +1485,7 @@ static void inputKey(int k,bool down,bool repeat){
  const bool guestDraft=coopActive&&screen==Screen::Upgrade&&coopDraftSeat==1;
  const int* inputOffers=guestDraft?guestBuild.offers:offers;
  if(screen==Screen::Upgrade)count=(guestDraft?int(guestBuild.banished.count())<banishesPerRun:banishesLeft()>0)?5:4;
- if(screen==Screen::Multiplayer)count=supportsRooms?5:4;
+ if(screen==Screen::Multiplayer)count=supportsRooms?6:4;
  if(screen==Screen::Cloud){
   if(cloudForm){
    if(k==0||k==1||k==2||k==3)cloudFormKey('\t',true,false);
@@ -1471,6 +1497,10 @@ static void inputKey(int k,bool down,bool repeat){
  if(screen==Screen::BalanceData)count=2;
  if(screen==Screen::SaveProfiles)count=saveProfileCount+1;
  if(screen==Screen::Rooms){
+  if(socialCanInviteRoom()){
+   if(k>=0&&k<=3)focused=focused==4?5:4;
+   return;
+  }
   if(roomStatus==RoomOpening||roomStatus==RoomWaiting||roomStatus==RoomConnecting){focused=4;return;}
   if(enteringCode){
    auto key=std::find(roomKeypad.begin(),roomKeypad.end(),focused);
@@ -3268,11 +3298,12 @@ static void whiteFreeze(const mat4& vp){
   fault(c,c-dir*(depth*.10f)-side*(depth*.31f),span*.0029f,0.f,edgeInk);
  }
 }
+#include "social_ui.hpp"
 static void panel(){
  const auto settingsRows=visibleSettings();
  const int settingsCount=int(std::count_if(settingsRows.begin(),settingsRows.end(),settingAvailable));
  constexpr float settingsHeaderAndFooter=94.f;
- float ph=screen==Screen::SaveProfiles?176.f:screen==Screen::BalanceData?169.f:screen==Screen::Accessibility?156.f:screen==Screen::Cloud?242.f:screen==Screen::Rooms?242.f:screen==Screen::Multiplayer?253.f:screen==Screen::Sandbox?205.f:screen==Screen::Paused?(sandboxRun?218.f:192.f):screen==Screen::Loadout?(ranks[Kukirin]||ranks[Pomeranian]?218.f:180.f):screen==Screen::Difficulty?215.f:screen==Screen::Settings?settingsHeaderAndFooter+settingsStep*settingsCount:(screen==Screen::Workshop||screen==Screen::Awards||screen==Screen::RunLog)?248.f:screen==Screen::Upgrade?218.f:158.f;
+ float ph=screen==Screen::SaveProfiles?176.f:screen==Screen::BalanceData?169.f:screen==Screen::Accessibility?156.f:screen==Screen::Cloud?242.f:screen==Screen::Social?248.f:screen==Screen::Rooms?242.f:screen==Screen::Multiplayer?253.f:screen==Screen::Sandbox?205.f:screen==Screen::Paused?(sandboxRun?218.f:192.f):screen==Screen::Loadout?(ranks[Kukirin]||ranks[Pomeranian]?218.f:180.f):screen==Screen::Difficulty?215.f:screen==Screen::Settings?settingsHeaderAndFooter+settingsStep*settingsCount:(screen==Screen::Workshop||screen==Screen::Awards||screen==Screen::RunLog)?248.f:screen==Screen::Upgrade?218.f:158.f;
  float w=std::min(screen==Screen::Settings?252.f:224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
  if(screen==Screen::Settings)y=(uh-settingsHeaderAndFooter-settingsStep*settingsTabs[0].rows.size())*.5f;
  const bool setup=screen==Screen::Settings&&setupStep>=0;
@@ -3316,7 +3347,7 @@ static void panel(){
   rect(x+w-27,y+9,17,2,black);
   rect(x+w-21,y+14,11,2,red);
  }
- const char* title=screen==Screen::SaveProfiles?"SAVE PROFILES":screen==Screen::BalanceData?"BALANCE DATA":screen==Screen::Accessibility?"ACCESSIBILITY":screen==Screen::Cloud?"CLOUD SAVE":screen==Screen::Rooms?"ONLINE ROOMS":screen==Screen::Multiplayer?"MULTIPLAYER":screen==Screen::Sandbox?"SANDBOX":screen==Screen::Workshop?"WORKSHOP":screen==Screen::Awards?"ACHIEVEMENTS":screen==Screen::RunLog?"STATS":screen==Screen::Difficulty?"ASCENSION":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"ROYAL RELICS":screen==Screen::Upgrade?"MAJOR DRAFT":screen==Screen::Paused?"PAUSED":screen==Screen::Loadout?"LOADOUT":"RUN OVER";
+ const char* title=screen==Screen::SaveProfiles?"SAVE PROFILES":screen==Screen::BalanceData?"BALANCE DATA":screen==Screen::Accessibility?"ACCESSIBILITY":screen==Screen::Cloud?"CLOUD SAVE":screen==Screen::Social?"FRIENDS":screen==Screen::Rooms?"ONLINE ROOMS":screen==Screen::Multiplayer?"MULTIPLAYER":screen==Screen::Sandbox?"SANDBOX":screen==Screen::Workshop?"WORKSHOP":screen==Screen::Awards?"ACHIEVEMENTS":screen==Screen::RunLog?"STATS":screen==Screen::Difficulty?"ASCENSION":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"ROYAL RELICS":screen==Screen::Upgrade?"MAJOR DRAFT":screen==Screen::Paused?"PAUSED":screen==Screen::Loadout?"LOADOUT":"RUN OVER";
  fitLabel(x+10,y+9,w-(draftPage?65.f:49.f),setup?setupPages[setupStep].title:title,2.4f,
    screen==Screen::Paused||screen==Screen::Over?paper:black);
  rect(x+10,y+34,w-20,1,black);
@@ -3342,6 +3373,8 @@ static void panel(){
   fitLabel(x+13,y+66,w-26,"STEADY CAMERA / SOFT DITHER / LESS MOTION",.69f,black);
   button(1,x+10,y+77,w-20,"CHESS DUMBASS MODE",false,dumbassMode);
   button(2,x+10,y+116,w-20,"BACK");
+ }else if(screen==Screen::Social){
+  drawSocial(x,y,w);
  }else if(screen==Screen::Cloud){
   const char* status[]={"","WORKING","SIGNED IN","SYNCED","LOCAL AND CLOUD SAVES DIFFER",
    "CLOUD HAS A NEWER SAVE / LOCAL SAVE KEPT","USERNAME OR PIN NOT RECOGNIZED","CLOUD SERVICE UNAVAILABLE",
@@ -3418,10 +3451,19 @@ static void panel(){
   const char* message=roomStatus==RoomMissing?"ROOM CODE EXPIRED OR IN USE":
    roomStatus==RoomFailed?"COULD NOT CONNECT":roomStatus==RoomEnded?"CONNECTION ENDED":roomStatus==RoomVersion?"BOTH PLAYERS MUST UPDATE":nullptr;
   if(message)fitLabel(x+12,y+191,w-24,message,.86f,red);
-  button(4,x+10,y+207,w-20,waiting?"CANCEL":"BACK");
+  if(socialCanInviteRoom()){
+   const float half=(w-24)*.5f;
+   button(5,x+10,y+207,half,"INVITE FRIEND");
+   button(4,x+14+half,y+207,half,"CANCEL");
+  }else button(4,x+10,y+207,w-20,waiting?"CANCEL":"BACK");
  }else if(screen==Screen::Multiplayer){
   float row=y+43;
-  if(supportsRooms){button(4,x+10,row,w-20,"ONLINE ROOMS",true);row+=31;}
+  if(supportsRooms){
+   const float half=(w-24)*.5f;
+   button(4,x+10,row,half,"ONLINE ROOMS",true);
+   button(5,x+14+half,row,half,"FRIENDS");
+   row+=31;
+  }
   button(0,x+10,row,w-20,"LOCAL DUNGEON CO-OP");
   button(1,x+10,row+31,w-20,"LOCAL PIECE DUEL");
   button(2,x+10,row+62,w-20,"SPLIT-SCREEN CHECKER SIEGE");
@@ -4190,7 +4232,7 @@ static void collectionOverlay(){
 static void render(){
  perf.calls=perf.triangles=0;
  const bool showUnlocks=unlockReviewVisible();
- const bool inDungeon=!showUnlocks&&screen!=Screen::DungeonMap&&screen!=Screen::Downloads&&screen!=Screen::SaveProfiles&&screen!=Screen::BalanceData&&screen!=Screen::Cloud&&screen!=Screen::Rooms&&screen!=Screen::Multiplayer&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&((screen!=Screen::Settings&&screen!=Screen::Accessibility)||settingsParent==Screen::Paused);
+ const bool inDungeon=!showUnlocks&&screen!=Screen::DungeonMap&&screen!=Screen::Downloads&&screen!=Screen::SaveProfiles&&screen!=Screen::BalanceData&&screen!=Screen::Cloud&&screen!=Screen::Social&&screen!=Screen::Rooms&&screen!=Screen::Multiplayer&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&((screen!=Screen::Settings&&screen!=Screen::Accessibility)||settingsParent==Screen::Paused);
  const int theme=equippedTheme();
  const bool downscaled=theme==Theme2011&&inDungeon&&
   screen!=Screen::Puzzle&&screen!=Screen::Duel&&screen!=Screen::CheckerBattle&&
@@ -4354,6 +4396,7 @@ static void render(){
 }
 static bool runFrame(float elapsed){
  balance::pump();
+ tickSocial();
  using Clock=std::chrono::steady_clock;
  if(cloudPlayUntil!=Clock::time_point{}){
   if(screen!=Screen::Title)cloudPlayUntil={};
