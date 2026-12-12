@@ -99,7 +99,7 @@ Send one JSON object with `POST /telemetry-v1`, content type `application/json` 
 
 | Fields | Meaning |
 | --- | --- |
-| `schema, rules, game` | Wire version 1, balance ruleset 4, ASCII game version or development build label. |
+| `schema, rules, game` | Wire version 1, balance ruleset 5 (gentler XP curve after level 20 and shop routes), ASCII game version or development build label. |
 | `run, seq, resumed, synthetic` | Per-run 32-digit lowercase hex ID, zero-based sequence, checkpoint-resume flag, fixture flag. HTTP ingestion accepts only `synthetic=0`. |
 | `enemy_combat` | Optional party-only table of 16 rows. Each row gives enemy HP lost, party HP lost to that enemy, and defeats. The first 13 rows are Pawn, Bishop, Sentry, Hopper, Pin Bishop, Elite Bishop, Elite Sentry, Iron King, Glass Regent, Arbiter, Gatekeeper, Hollow Knight and Kwietek. Rows 13–15 are Sweeper, Mortar and Bellman. The legacy vectors group these by existing attack archetype. |
 | `player` | Optional per-player 32-digit lowercase hex ID. Generated independently of account credentials and the run ID. |

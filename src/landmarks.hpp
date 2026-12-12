@@ -36,6 +36,8 @@ static void placeLandmarks(uint8_t used=0){
  }
  usedLandmarks=used;landmarkNotice=-1;landmarkNoticeTime=0;
 }
+// One in five rejected pieces is still awake. Stable across checkpoint reloads.
+static bool mirrorPiece(){return (court.seed>>8)%5==0;}
 static bool landmarkUsed(unsigned index){return (usedLandmarks&(1u<<index))!=0;}
 static int landmarkAt(float radius){
  vec2 player(g.x,g.z);
@@ -54,6 +56,10 @@ static int useLandmark(){
  if(kind==RepairBench){
   if(g.hp>=court.maxHP())return -1;
   balance::heal(g.hp,std::min(float(court.maxHP()),g.hp+2.f));
+ }else if(kind==RejectedRook&&mirrorPiece()){
+  if(g.hp<court.maxHP())balance::heal(g.hp,g.hp+1);
+  else earnMarks(12);
+  emitBurst(BurstKind::Repair,g.x,.47f,g.z);
  }else if(kind==DeadLetters){g.xp+=letterXp();balance::gainedXp(letterXp());}
  usedLandmarks|=1u<<index;
  landmarkNotice=index;landmarkNoticeTime=3.25f;

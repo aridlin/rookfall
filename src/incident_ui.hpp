@@ -2,7 +2,7 @@
 static_assert(std::size(lessonTypes)==std::size(enemyEntries));
 static const char* contactName(const ContactStamp& hit){
  for(size_t i=0;i<std::size(lessonTypes);i++)if(lessonTypes[i]==hit.enemy)return enemyEntries[i].name;
- return hit.source==5?"MINT":hit.source==6?"BLOOD CASTLE":"IMPACT";
+ return hit.source==hotPlateSource?"HOT PLATE":hit.source==5?"MINT":hit.source==6?"BLOOD CASTLE":"IMPACT";
 }
 
 static void drawTape(){
@@ -144,6 +144,10 @@ static void drawEvolution(float x,float y,float width){
  char text[100];snprintf(text,sizeof text,"%s LV 3 + %s",catalog[id].title,catalog[entry.support].title);
  fitLabel(x,y+42,width,text,.93f,black);
  readingLine(x,y+60,width,entry.effect,.86f,black);
+ const char* link=indexPage==Hammer?"BOMB / BLASTS TRIGGER A FREE ECHO":
+                  indexPage==Chair?"CARDS / SWEEP TWO TO FIRE A CROSS":
+                  indexPage==ArcSlot?"SPOOL / FIRST RETURN HIT SHOCKS NEARBY PIECES":nullptr;
+ if(link)fitLabel(x,y+78,width,link,.78f,red);
  if(indexParent==Screen::Paused){
   snprintf(text,sizeof text,"WEAPON %d/3    SUPPORT %d/1    %s",std::min(rankOf(id),3),std::min(rankOf(entry.support),1),evolved(indexPage)?"EVOLVED":"");
   fitLabel(x,y+89,width,text,.86f,red);

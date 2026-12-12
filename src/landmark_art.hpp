@@ -80,6 +80,7 @@ static void bakeLandmarks(Mesh& mesh){
   }else if(site.kind==RejectedRook){
    block(0,.106f,-1.18f,2.2f,.19f,1.43f,7);
    block(0,.216f,-1.18f,2.08f,.04f,1.32f,5);
+   if(mirrorPiece())continue;
    auto frame=glm::rotate(glm::translate(mat4(1),center+vec3(-.59f,.61f,-1.42f)),.71f,{0,1,0});
    frame=glm::rotate(frame,Pi*.5f,{0,0,1});
    auto band=[&](float low,float high,float a,float c,int ink){

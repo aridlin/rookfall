@@ -239,7 +239,11 @@ static void drawFloorRelief(FloorRelief& p,FloorTheme theme,int room){
  }
 }
 
+#include "foundry_art.hpp"
+
 static void bakeFloorReliefs(Mesh& mesh,FloorTheme theme){
+ forgeBays.clear();
+ bakeCastingRuns(mesh);
  for(size_t i=0;i<dungeon.rooms.size();++i){
   auto bays=floorWallBays(dungeon.rooms[i]);
   const bool wide=std::any_of(bays.begin(),bays.end(),[](auto b){return b.score!=-1000&&b.widthScale==1.f;});
@@ -248,8 +252,26 @@ static void bakeFloorReliefs(Mesh& mesh,FloorTheme theme){
   for(const auto& bay:bays){
    if(bay.score==-1000||(wide&&bay.widthScale<1.f))continue;
    FloorRelief relief(mesh,bay);
-   drawFloorRelief(relief,theme,int(i));
+   if(foundryWorks()&&dungeon.rooms[i].role!=Dungeon::Role::Trial){
+    bakePress(relief);
+    forgeBays.push_back({bay,float((i+fitted)%4)*.25f});
+   }else drawFloorRelief(relief,theme,int(i));
    if(++fitted==2)break;
   }
+ }
+}
+
+// A flush combination dial under the Treasury lift. Bake it once with the room.
+static void bakeVaultDial(Mesh& m){
+ for(float radius:{1.23f,1.34f,1.93f})
+  ring(m,{0,.016f,0},radius,.035f,0,2*Pi,1,7);
+ ring(m,{0,.014f,0},1.39f,.52f,0,2*Pi,.74f,8);
+ for(int i=0;i<48;i++){
+  const float a=2*Pi*i/48;
+  const vec3 axis(cosf(a),0,sinf(a)),side(-axis.z,0,axis.x);
+  const bool major=i%6==0;
+  vec3 from=vec3(0,.020f,0)+axis*1.41f,to=from+axis*(major?.40f:.17f);
+  vec3 half=side*(major?.055f:.024f);
+  quad(m,from-half,from+half,to+half,to-half,1,major?6:7);
  }
 }

@@ -1,0 +1,76 @@
+#include "renderer.hpp"
+#include "simulation.hpp"
+#include "save.hpp"
+#include <cassert>
+#include <cstdio>
+
+int main(){
+ static_assert(levelGoal(20)==49&&levelGoal(30)==64&&levelGoal(50)==94);
+ for(int i=1;i<levelLimit;i++)assert(levelGoal(i+1)>levelGoal(i));
+ for(auto choice:{Route::Foundry,Route::Treasury})for(unsigned seed=1;seed<=128;++seed){
+  start(Hammer,seed);court.floor=4;advanceFloor(choice);
+  assert(route==choice&&court.floor==5);
+  auto layout=dungeon.floor;
+  auto checkpoint=captureRun();
+  start(Hammer,seed+7);
+  assert(route==Route::Regular&&unpack(checkpoint,true));
+  assert(dungeon.floor==layout&&route==choice);
+  if(choice==Route::Foundry){
+   assert(!hotPlates().empty());
+   for(auto p:hotPlates())assert(dungeon.fits(p.center.x,p.center.y,plateHalf));
+   auto p=hotPlates().front();g.x=p.center.x;g.z=p.center.y;
+   g.clock=8-p.offset;g.inv=0;court.arrival=0;
+   units[0]={};units[0].x=g.x;units[0].z=g.z;units[0].hp=2;
+   balance::recording=true;balance::floor={};
+   stepHotPlates(g.clock-.01f);
+   assert(balance::floor.received[5]==1);
+   balance::recording=false;
+   assert(g.hp==5&&units[0].hp<=0&&lastContact.source==hotPlateSource&&drops.front().value==2);
+   g.inv=0;ranks[Plating]=1;g.clock+=4;
+   stepHotPlates(g.clock-.01f);assert(g.hp==5&&lastContact.guarded);
+  }else{
+   int before=marks;units[0]={};units[0].hp=1;
+   damage(units[0],1,0,0,0,0);assert(marks==before+2);
+  }
+  advanceFloor();assert(route==Route::Regular);
+ }
+ start(Hammer,17);court.floor=4;debt.marks=4;debt.due=5;
+ advanceFloor(Route::Treasury);assert(debt.active);
+ auto pending=captureRun();start(Hammer,52);assert(unpack(pending,true)&&debt.active);
+ advanceFloor();assert(route==Route::Treasury&&court.floor==5&&!debt.active);
+ start(Hammer,1);g.level=30;g.goal=76;
+ auto old=captureRun();old.pop_back();RunSave s;std::memcpy(&s,old.data(),sizeof s);
+ s.version=23;s.bytes=old.size();s.checksum=digest(old);std::memcpy(old.data(),&s,sizeof s);
+ assert(unpack(old,true)&&route==Route::Regular&&g.goal==64);
+ start(Hammer,1);g.levels[Hammer]=3;ranks[QuickCastle]=1;ranks[Bomb]=1;
+ bomb={{0,0},{1,0},.47f,1};stepBomb(.02f);assert(echoAt>0&&echoX==1);
+ start(Chair,2);g.levels[Chair]=3;ranks[Boots]=1;g.levels[Cards]=1;g.dirX=1;g.dirZ=0;
+ for(int i=0;i<2;++i){units[i].x=1;units[i].z=i*.3f;units[i].hp=8;}
+ assert(strikeMelee(1));assert(std::count_if(shots,shots+P,[](const Shot& s){return s.life>0;})==4);
+ start(ArcSlot,3);ranks[ArcLance]=3;ranks[FieldCoil]=1;ranks[SteelSpool]=1;
+ spool.x=1;units[0].x=1;units[1].x=1;units[1].z=1;units[0].hp=units[1].hp=8;
+ stepSpool(.39f,.42f);assert(units[1].hp==7);
+ // A resumed trial must preserve the ticking clock, captures and paid HP.
+ for(int depth:{2,5})for(unsigned seed=1;seed<=32;++seed){
+  start(Hammer,seed);court.floor=depth-1;
+  advanceFloor(depth==5?Route::Foundry:Route::Regular);
+  g.x=trialCenter.x;g.z=trialCenter.y;dungeon.updateFlow(g.x,g.z);
+  g.hp=1;assert(!beginTrial());
+  g.hp=4;assert(beginTrial()&&g.hp==3&&!beginTrial());
+  court.captures+=3;stepTrial(1);
+  auto state=captureRun();start(Hammer,91);
+  assert(unpack(state,true)&&trial.phase==TrialPhase::Running);
+  assert(trial.time==trialDuration()-1&&g.hp==3&&court.captures-trial.captures==3);
+  stepTrial(trial.time);assert(trial.phase==TrialPhase::Expired&&!beginTrial()&&g.xp==0);
+  assert(unpack(state,true));
+  court.captures=trial.captures+trialTarget();stepTrial(.01f);stepTrial(.01f);
+  assert(trial.phase==TrialPhase::Won&&!beginTrial()&&g.xp==g.goal);
+ }
+ coopActive=true;start(Chair,173);advanceFloor();
+ guestRook.x=trialCenter.x;guestRook.z=trialCenter.y;
+ {GuestFighter fighter;assert(beginTrial());}
+ court.captures+=trialTarget();stepTrial(.01f);
+ assert(g.xp==0&&guestRook.xp==guestRook.goal&&guestRook.hp==5);
+ puts("64 trial restores, timeout, win and co-op reward ownership passed");
+ puts("256 route restores, plate damage, guard, rewards, XP migration and three combinations passed");
+}

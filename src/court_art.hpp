@@ -388,3 +388,33 @@ static void drawLoot(Mesh& m,const ViewVolume& view){
   }
  }
 }
+
+static void drawHotPlates(Mesh& m,const ViewVolume& view){
+ if(route!=Route::Foundry)return;
+ for(auto& plate:hotPlates()){
+  const vec3 p(plate.center.x,0,plate.center.y);
+  if(!view.containsSphere(p,1.5f))continue;
+  float t=platePhase(plate);
+  bool running=!court.defeated&&court.arrival<=0;
+  float charge=running?clamp((t-2.7f)/1.3f,0,1):0;
+  float jet=running&&t<.35f?sinf(Pi*t/.35f):0;
+  auto strip=[&](float x,float y,float z,float w,float h,float d,float tone,int mat){
+   box(m,p+vec3(x,y,z),{w,h,d},tone,mat);
+  };
+  strip(0,.026f,0,2*plateHalf,.05f,2*plateHalf,.18f,8);
+  for(float sign:{-1.f,1.f}){
+   strip(sign*.855f,.06f,0,.09f,.02f,1.8f,1,charge>0?6:5);
+   strip(0,.06f,sign*.855f,1.60f,.02f,.09f,1,charge>0?6:5);
+  }
+  for(int i=-3;i<=3;i++){
+   strip(0,.058f,i*.22f,1.46f,.012f,.106f,.76f,8);
+   if(charge>0)strip(0,.074f,i*.22f,1.46f*charge,.012f,.106f,1,6);
+   if(jet>0&&i%2==0)for(int j=-2;j<=2;++j){
+    vec3 base=p+vec3(j*.31f,.08f,i*.22f);
+    float h=jet*(.35f+.17f*((j+2+i+4)%3));
+    tube(m,base,base+vec3(0,h,0),.095f,.008f,5,1,6);
+    tube(m,base+vec3(0,h+.04f,0),base+vec3(0,h+.16f,0),.041f,.005f,4,.35f,8);
+   }
+  }
+ }
+}

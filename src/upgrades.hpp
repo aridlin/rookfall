@@ -122,11 +122,11 @@ static constexpr int majorInterval=5;
 static int nextMajorLevel(int level){
  return level<2?2:(level/majorInterval+1)*majorInterval;
 }
-// The surcharge bends gently between the opening and Endless. It approaches
-// one extra XP per level in the tail and never grows exponentially.
+// Preserve opening costs through level 20. Then alternate +1 and +2 XP.
 static constexpr int curveKnee=24,levelLimit=1000000;
 static constexpr int levelGoal(int level){
  const int64_t n=std::clamp(level,1,levelLimit)-1;
+ if(n>19)return 49+int((3*(n-19)+1)/2);
  return int(3+2*n+n*n/(n+curveKnee));
 }
 static int lastMinorUpgrade=-1;

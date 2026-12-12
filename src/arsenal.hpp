@@ -71,6 +71,15 @@ static void stepSpool(float previous,float phase){
    if(firstContact&&ranks[RatchetReturn])emitBurst(BurstKind::Snare,u.x,.48f,u.z,shove);
   }
   const float force=back?2.4f+2.2f*ranks[RatchetReturn]:1.55f;
+  if(back&&firstContact&&evolved(ArcSlot)){
+   emitBurst(BurstKind::ShortCircuit,u.x,.58f,u.z,direction);
+   for(auto& other:units){
+    if(&other==&u||other.hp<=0||std::hypot(other.x-u.x,other.z-u.z)>1.65f||
+       !dungeon.clear(u.x,u.z,other.x,other.z,.05f))continue;
+    damage(other,1,0,0,0,0,false,true,ArcSlot);
+    emitBurst(BurstKind::ShortCircuit,other.x,.55f,other.z);
+   }
+  }
   const bool snag=back&&firstContact&&evolved(SpoolSlot)&&u.kind!=4;
   damage(u,amount,shove.x,shove.y,force,0,snag,false,SpoolSlot);
   if(snag&&u.hp>0){

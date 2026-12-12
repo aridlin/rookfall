@@ -27,12 +27,13 @@ static bool nearTrial(){
  return court.floor>=2&&!court.summoned&&trial.phase==TrialPhase::Ready&&
         glm::distance(trialCenter,vec2(g.x,g.z))<=trialReach;
 }
+static constexpr float trialWaves[]={9.f,5.f};
 static bool guestTrial=false;
 static bool beginTrial(){
  if(g.mode!=1||g.hp<=1||!nearTrial())return false;
  --g.hp;balance::received(6,1);guestTrial=guestFighterActive;
  trial={TrialPhase::Running,trialDuration(),court.captures};
- for(int i=0;i<4;i++)addUnit();
+ queueEnemyWave(4);
  return true;
 }
 static void stepTrial(float dt){
@@ -46,7 +47,7 @@ static void stepTrial(float dt){
  const float before=trial.time;
  trial.time=std::max(0.f,before-dt);
  if(trial.time==0.f){trial.phase=TrialPhase::Expired;return;}
- if(!court.defeated)for(float remaining:{9.f,5.f})if(before>remaining&&trial.time<=remaining){
-  addUnit();addUnit();
+ if(!court.defeated)for(float remaining:trialWaves)if(before>remaining&&trial.time<=remaining){
+  queueEnemyWave(2);
  }
 }

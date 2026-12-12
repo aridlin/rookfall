@@ -197,7 +197,7 @@ static void renderDungeonMap(){
  rect(0,0,uw,uh,paper);
  rect(9,8,3,14,red);label(17,7,"FLOOR MAP",1.3f,black);
  char floor[48];
- snprintf(floor,sizeof floor,"%02d / %s",court.floor,floorNames[floorThemeIndex(court.floor)]);
+ snprintf(floor,sizeof floor,"%02d / %s",court.floor,currentFloorName());
  fitLabel(17,19,uw-100,floor,.76f,black);
  button(0,uw-65,4,56,"BACK");
  rect(8,29,uw-16,footer-29,black);
@@ -223,6 +223,12 @@ static void renderDungeonMap(){
   if(!dungeon.open(x+1,z))rect(p.x+step-.55f,p.y,.55f,step,red);
   if(!dungeon.open(x,z-1))rect(p.x,p.y,step,.55f,red);
   if(!dungeon.open(x,z+1))rect(p.x,p.y+step-.55f,step,.55f,red);
+ }
+ if(route==Route::Foundry&&!debt.active&&!court.defeated){
+  for(const auto& plate:hotPlates()){
+   vec2 c=mapLayout.project(plate.center);
+   for(int row=-1;row<=1;++row)rect(c.x-step*.6f,c.y+row*step*.4f,step*1.2f,step*.23f,red);
+  }
  }
  for(int i=0;i<kingSlot;++i){
   const auto& enemy=units[i];

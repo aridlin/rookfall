@@ -203,7 +203,7 @@ static int nearbyCounterDisplay(){
  }
  return selected;
 }
-static bool byShopExit(){return counterWalker.x>3.32f&&counterWalker.y>1.3f&&counterWalker.y<3.6f;}
+static bool byShopExit(){return nearbyCounterDisplay()<0&&counterWalker.x>3.32f&&counterWalker.y>1.3f&&counterWalker.y<3.6f;}
 static void moveInCounter(float& x,float& z,float dx,float dz,float radius){
  const auto fits=[&](vec2 p){
   if(p!=glm::clamp(p,counterRoomMin+vec2(radius),counterRoomMax-vec2(radius)))return false;
@@ -831,11 +831,17 @@ static bool startTaunt(int seat,bool alive,bool dance){
  }
  return true;
 }
+static void departCounter(Route destination){
+ advanceFloor(destination);
+ if(court.floor>=6)unlockAward(DeepCourt);
+ if(runWon&&court.floor>=15)unlockAward(EndlessWatch);
+ castleReadyPulse=0;rig.reset();flashAge=10;runIris=false;show(Screen::Play);checkpoint(true);
+}
 static void invoke(int id,bool dance=false){
  if(screen==Screen::Counter){
   if(id>=counterBuyAction&&id<counterBuyAction+counterDisplayCount&&
      id-counterBuyAction!=nearbyCounterDisplay())return;
-  if(id==counterExitAction){if(!byShopExit())return;id=6;}
+  if(id==counterExitAction||id==counterExitAction+1){if(!byShopExit())return;id=id==counterExitAction?6:8;}
  }
  if(roomDraftPending()&&id==79){roomDraftDeferred=false;renderRequested=true;return;}
  if(roomDraftControl){
@@ -1233,12 +1239,10 @@ static void invoke(int id,bool dance=false){
    }else if(sound)playClip(MenuOpenCue,.30f);
    renderRequested=true;
   }
-  if(id==6&&(!onlineMatch()||applyingOnlineFrame))irisCut([]{
-   advanceFloor();
-   if(court.floor>=6)unlockAward(DeepCourt);
-   if(runWon&&court.floor>=15)unlockAward(EndlessWatch);
-   castleReadyPulse=0;rig.reset();flashAge=10;runIris=false;show(Screen::Play);checkpoint(true);
-  });
+  if(!onlineMatch()||applyingOnlineFrame){
+   if(id==6)irisCut([]{departCounter(Route::Foundry);});
+   if(id==8)irisCut([]{departCounter(Route::Treasury);});
+  }
   if(id==7){if(coopActive)leaveCoop();else if(sandboxRun)leaveSandbox();else{checkpoint(true);if(!saveError)show(Screen::Title,1);}}
   break;
  case Screen::Upgrade:{
@@ -1504,7 +1508,7 @@ static void inputKey(int k,bool down,bool repeat){
    const int display=nearbyCounterDisplay();
    if(focused==7&&k==4)invoke(7);
    else if(k==4&&display>=0)invoke(counterBuyAction+display);
-   else if(byShopExit())invoke(counterExitAction);
+   else if(byShopExit())invoke(counterExitAction+int(k==4));
   }
   if(down&&!repeat&&k==5){
    focused=focused==7?-1:7;
@@ -1876,6 +1880,7 @@ static void startBrassParty(){
  brassPartyAge=0;++brassPartySerial;
  clearInput();refreshSoundtrack();
 }
+static void soundFoundry(float previous);
 static void tickFrame(float elapsed){
  float dt=std::min(std::max(elapsed,0.f),.1f);
  if(debugConsoleOpen||tickTrailer(dt))return;
@@ -2020,7 +2025,17 @@ static void tickFrame(float elapsed){
   const auto& collector=units[kingSlot];
   const float beforeEntry=collector.wait,beforeShot=collector.vy,beforeCollectorHp=collector.hp,beforeFall=collector.dead;
   const int beforeFloor=court.floor;
+  const float beforeMachine=g.clock,trialBefore=trial.time;
   tick(step,intent.x,intent.y);
+  if(sound&&court.floor==beforeFloor&&!wasCollection){
+   soundFoundry(beforeMachine);
+   if(trialActive&&trial.phase==TrialPhase::Expired)playClip(GateSlam,.38f);
+   if(trialActive&&trial.phase==TrialPhase::Running){
+    if(court.captures>capturesBefore)
+     playClip(FirstNote+std::min(11,(court.captures-trial.captures)*11/trialTarget()),.23f);
+    if(trial.time<3.f&&std::ceil(trialBefore)>std::ceil(trial.time))playClip(Stamp,.32f);
+   }
+  }
   if(inIncident()&&incidentTicks<UINT32_MAX)++incidentTicks;
   if(!coopActive)tape.record();
   if(wasCollection&&debt.active){
@@ -2229,6 +2244,11 @@ static void tickFrame(float elapsed){
 }
 #include "landmark_art.hpp"
 #include "floor_art.hpp"
+static const char* currentFloorName(){
+ if(route==Route::Foundry)return "FOUNDRY";
+ if(route==Route::Treasury)return "TREASURY";
+ return floorNames[floorThemeIndex(court.floor)];
+}
 #include "variation_art.hpp"
 #include "reinforcement_art.hpp"
 #include "kwietek_art.hpp"
@@ -2236,7 +2256,7 @@ static void tickFrame(float elapsed){
 #include "dance_art.hpp"
 static void createMap(){
  mapMesh.clear();
- const int theme=floorThemeIndex(court.floor);
+ const int theme=foundryWorks()?int(FloorTheme::Boilerworks):route==Route::Treasury?int(FloorTheme::Assay):floorThemeIndex(court.floor);
  constexpr float half=Dungeon::tile*.5f;
  auto edge=[](int cell){return Dungeon::center(cell)-half;};
  std::array<unsigned char,Dungeon::area> remaining=dungeon.floor;
@@ -2338,6 +2358,7 @@ static void createMap(){
  }
  if(!inPractice()){
   bakeLandmarks(mapMesh);
+  if(route==Route::Treasury)bakeVaultDial(mapMesh);
   bakeFloorReliefs(mapMesh,static_cast<FloorTheme>(theme));
  }
  glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glBufferData(GL_ARRAY_BUFFER,mapMesh.size()*sizeof(Vertex),mapMesh.data(),GL_STATIC_DRAW);
@@ -2573,16 +2594,7 @@ static void drawDungeonMap(const mat4& vp,bool inside){
 #include "arsenal_art.hpp"
 #include "mint_art.hpp"
 #include "discovery_art.hpp"
-static void drawTrial(Mesh& m){
- mat4 frame=glm::translate(mat4(1),vec3(trialCenter.x,0,trialCenter.y));
- frame=glm::rotate(frame,Pi*.25f,{0,1,0});
- int face=trial.phase==TrialPhase::Running?6:5;
- b(m,frame,{0,.029f,0},{1.35f,.04f,1.35f},.84f,8);
- b(m,frame,{0,.053f,0},{1.16f,.02f,1.16f},.88f,face);
- for(float x:{-.40f,.40f})for(float z:{-.40f,.40f})b(m,frame,{x,.12f,z},{.13f,.19f,.13f},1,7);
- b(m,frame,{0,.070f,0},{.21f,.028f,.88f},1,7);
- b(m,frame,{0,.074f,0},{.63f,.030f,.18f},1,7);
-}
+#include "trial_art.hpp"
 template<size_t Count>
 static void cardBlank(Mesh& mesh,const std::array<vec2,Count>& outline,vec2 center,float low,float top,int ink){
  for(size_t i=0;i<Count;++i){
@@ -2878,6 +2890,16 @@ static void worldActors(const mat4& vp,vec3 eye){
   drawLootGuide(m,view);
   drawLessonCues(m,view);
  }
+ drawFoundry(m,view,eye);drawHotPlates(m,view);
+ if(!inPractice()&&mirrorPiece())for(const auto& site:landmarks){
+  if(site.kind!=RejectedRook||landmarkUsed(unsigned(&site-landmarks.data())))continue;
+  vec3 p(site.center.x,.24f,site.center.y-1.18f);
+  if(!view.containsSphere(p,2.f))continue;
+  p.x-=clamp((g.x-p.x)*.46f,-.68f,.68f);
+  p.z+=clamp((g.z-site.center.y)*.18f,-.29f,.29f);
+  contact(m,p+vec3(0,.012f,0),.38f);
+  piece(actorSprites,p,eye,atan2f(-g.dirX,g.dirZ),rookActor(equippedRook()),PieceSize::Rook,0,rookMaterial(equippedRook()));
+ }
  drawEnemyDoors(m,actorSprites,view,eye);royalBoard(m);drawLoot(m,view);if(!inPractice())drawDiscoveries(m,view);drawWhite(m,actorSprites,view,eye);drawWorldBursts(m,view,eye);
  if(!inPractice())for(const auto& site:landmarks)if(site.kind==ObservationCell&&view.containsSphere({site.center.x,.5f,site.center.y-1.45f},1.6f)){
   unsigned index=unsigned(&site-landmarks.data());
@@ -2892,7 +2914,7 @@ static void worldActors(const mat4& vp,vec3 eye){
   box(m,{x,.515f,z+.122f},{.19f,.04f,.04f},1,6);
  }
  if(!inPractice()&&view.containsSphere({mintCenter.x,.4f,mintCenter.y},2.4f))drawMint(m);
- if(court.floor>=2&&trial.phase<=TrialPhase::Running&&view.containsSphere({trialCenter.x,.15f,trialCenter.y},1.1f))drawTrial(m);
+ drawTrial(m,view,eye);
  activeCards[0]=activeCards[1]=0;rookOutline.clear();
  drawRunRook(m,eye,view,false);
  if(coopActive){GuestFighter fighter;drawRunRook(m,eye,view,true);}
@@ -4170,13 +4192,14 @@ static void hud(){
  if(!whitePrompt&&screen==Screen::Play&&(nearTrial()||trial.phase==TrialPhase::Running)){
   float x=uw*.5f-54,y=bottom-60;
   if(trial.phase==TrialPhase::Running){
-   char trialLabel[36];snprintf(trialLabel,sizeof trialLabel,"TRIAL %d/%d / %02ds",
+   char trialLabel[36];snprintf(trialLabel,sizeof trialLabel,"TRIAL %d/%d / %02d S",
     std::min(trialTarget(),court.captures-trial.captures),trialTarget(),int(std::ceil(trial.time)));
    rect(x,y,108,16,black);label(x+6,y+4,trialLabel,.88f,paper);
   }else if(g.hp>1){
    button(2,x,y-9,108,touch?"TIMED CAPTURE / 1 HP":"E / TRIAL / 1 HP");
-   char trialOffer[40];snprintf(trialOffer,sizeof trialOffer,"%d CAPTURES / %d SEC",trialTarget(),int(trialDuration()));
-   label(x+9,y-18,trialOffer,.68f,black);
+   char trialOffer[48];snprintf(trialOffer,sizeof trialOffer,"%d CAPTURES / %d SEC / +1 LV",trialTarget(),int(trialDuration()));
+   rect(x,y-22,108,13,black);
+   fitLabel(x+4,y-19,100,trialOffer,.69f,paper);
   }else{
    rect(x,y,108,16,black);label(x+6,y+4,"TRIAL / NEED 2 HP",.88f,paper);
   }
@@ -4194,7 +4217,7 @@ static void hud(){
     float y=bottom-53+10.f*(1-rise);
     const char* lines[]={"SPARE PLATING FITTED","LETTERS NEVER SENT","IT FOLLOWS THE LENS","THREE KNOCKS FURTHER DOWN","FACTORY SECOND. STILL WAITING."};
     rect(x+2,y+2,w,25,red);rect(x,y,w,25,black);rect(x+4,y+4,3,17,red);
-    label(x+11,y+3,landmarkNames[kind],.84f,paper);label(x+11,y+14,lines[kind],.70f,paper);
+    label(x+11,y+3,landmarkNames[kind],.84f,paper);label(x+11,y+14,kind==RejectedRook&&mirrorPiece()?"YOU MOVED FIRST.":lines[kind],.70f,paper);
     rect(x+11,y+23,(w-15)*landmarkNoticeTime/3.25f,1,red);
    }else{
     float y=bottom-60;
@@ -4256,7 +4279,7 @@ static void hud(){
  }else if(court.arrival>0){
   char floor[48];
   if(inIncident())snprintf(floor,sizeof floor,"%s / %s",incidentPage?"SEALED":"DAILY",currentIncident().name);
-  else snprintf(floor,sizeof floor,"F%d / %s",court.floor,floorNames[floorThemeIndex(court.floor)]);
+  else snprintf(floor,sizeof floor,"F%d / %s",court.floor,currentFloorName());
   float appear=smooth(0.f,.22f,1.5f-court.arrival)*smooth(0.f,.24f,court.arrival);
   const float width=std::min(uw-40.f,std::max(106.f,labelWidth(floor,1.17f)+20));
   float x=(uw-width)*.5f,y=34.f-12.f*(1-appear);
@@ -4338,7 +4361,8 @@ static void hud(){
   if(ridingScooter()){
    rect(cx,cy,48,17,black);label(cx+4,cy+4,"KUKIRIN",.86f,paper);rect(cx,cy+14,48,3,red);
   }else{
-  if(castleCooldown<=0&&!castleChecks&&!debt.active&&!coopActive&&!court.summoned&&court.arrival<=0&&g.clock<30){
+  if(castleCooldown<=0&&!castleChecks&&!debt.active&&!coopActive&&!court.summoned&&court.arrival<=0&&g.clock<30&&
+     !whitePrompt&&!nearTrial()&&nearDiscovery()<0&&landmarkAt(2.92f)<0&&landmarkNoticeTime<=0){
    const char* tip=touch?"CASTLE INTO A PIECE TO CHECK":"LEFT SHIFT   /   DASH INTO A PIECE TO CHECK";
    const float w=labelWidth(tip,.75f)+8,left=touch?cx+45-w:cx;
    rect(left,cy-16,w,13,black);label(left+4,cy-13,tip,.75f,paper);

@@ -7,6 +7,11 @@ static int runDifficulty=0;
 static bool runWon=false;
 
 static constexpr float bossBreakDuration=1.2f,crownSettleTime=.65f;
+enum class Route : uint8_t { Regular, Foundry, Treasury };
+static Route route=Route::Regular;
+static int districtDepth(int floor){
+ return route==Route::Foundry?4:route==Route::Treasury?6:floor;
+}
 enum class Loot { Shard, Repair, Seal, Crown };
 struct Drop { Loot type; float x,z,age; int value; };
 static std::vector<Drop> drops;
@@ -95,6 +100,8 @@ static constexpr float guardFeedbackTime=.60f;
 static float guardPeriod(){return 9.f-2.f*ranks[Grounding]-(ranks[Plating]&&hasRelic(QuietBell)?2.f:0.f);}
 // Separate from the save layout and telemetry. A guard still has an origin
 // and attacker even though it never increments the run's hit counter.
+// Keep the replay label distinct while reporting both machines as environment.
+static constexpr int environmentSource=5,hotPlateSource=7;
 struct ContactStamp {
  vec2 origin{};
  int enemy=-1,source=-1,lost=0;
@@ -128,7 +135,7 @@ static void hurtRook(float x,float z,int amount,int source=4,bool toll=false,int
  court.lastLoss=std::min(amount,int(g.hp));
  lastContact.lost=court.lastLoss;
  if(attacker>=0&&attacker<balance::EnemyStatCount)encounters[attacker].lost+=court.lastLoss;
- balance::received(source,court.lastLoss,attacker);
+ balance::received(source==hotPlateSource?environmentSource:source,court.lastLoss,attacker);
  g.hp-=court.lastLoss;court.hurt=.74f;++court.hits;
  if(!toll&&hasRelic(CounterSpine)){
   emitBurst(BurstKind::Check,g.x,.45f,g.z);

@@ -187,7 +187,7 @@ static void drawSelfieScene(float age,int pose){
  spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
  const ViewVolume view(vp);
  vec3 rook(g.x,0,g.z);
- drawLoot(m,view);drawWorldBursts(m,view,worldEye);
+ drawTrial(m,view,worldEye);drawFoundry(m,view,worldEye);drawHotPlates(m,view);drawLoot(m,view);drawWorldBursts(m,view,worldEye);
  contact(m,rook+vec3(0,.012f,0),.52f);
 
  auto& enemies=actorSprites;enemies.clear();

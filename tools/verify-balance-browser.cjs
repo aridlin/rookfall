@@ -126,6 +126,7 @@ async function main() {
     await uploaded;
     assert.equal(batches.length, 1);
     const {body, headers} = batches[0];
+    assert.equal(body.rules, 5);
     assert.equal(body.platform, 'web');
     assert.equal(body.outcome, 'suspend');
     assert.ok(body.active_ms > 0);
