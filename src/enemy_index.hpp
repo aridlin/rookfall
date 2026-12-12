@@ -106,7 +106,7 @@ static void attackPreview(float x,float y,float width,float height){
  const float yaw=atan2f(push.x,push.z);
  vec3 dummy=target+(mark?side*.64f*std::clamp((at+.04f)/enemy.tell,0.f,1.f):vec3(0));
  spriteRight={1,0,0};
- piece(sprites,dummy,eye,yaw,2,PieceSize::Pawn,0,22);
+ piece(sprites,dummy,eye,yaw,rookAtlasActor,PieceSize::Pawn,0,22);
  if(variantKind(enemy.tile))drawEnemyPiece(sprites,variant,actor,eye);
  else if(enemy.tile>=0){
   if(id==SentryLesson||id==EliteSentryLesson){
@@ -114,7 +114,7 @@ static void attackPreview(float x,float y,float width,float height){
    enemyTell(flat,copy,actor);
   }
   float lean=warning?-.12f*at/enemy.tell:live?.16f:0.f;
-  piece(sprites,actor,eye,yaw,enemy.tile,id==PawnLesson?PieceSize::Pawn:PieceSize::Rook,lean,19);
+  piece(sprites,actor,eye,yaw,enemyAtlasActor(enemy.tile),id==PawnLesson?PieceSize::Pawn:PieceSize::Rook,lean,19);
  }else{
   static const Mesh iron=makeIronKing(),regent=makeGlassRegent(),gate=makeGatekeeper(),knight=makeHollowKnight();
   const Mesh& model=id==RegentLesson?regent:id==GateLesson?gate:id==HollowLesson?knight:iron;

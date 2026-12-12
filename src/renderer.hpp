@@ -21,9 +21,11 @@
 using glm::vec2;
 using glm::vec3;
 using glm::mat4;
-static constexpr int tileSize=112,views=16,tiers=4,atlasActors=6,atlasColumns=18,atlasRows=22;
+static constexpr int tileSize=112,views=16,tiers=4,atlasActors=7,atlasColumns=18,atlasRows=25;
+static constexpr int rookAtlasActor=2,sentryAtlasActor=6,chessSpriteStride=1024;
+static int enemyAtlasActor(int kind){return kind==2?sentryAtlasActor:kind;}
 static constexpr int overheadBase=atlasActors*tiers*views,spriteTiles=overheadBase+atlasActors*views;
-static_assert(atlasColumns*atlasRows>=overheadBase&&spriteTiles<512);
+static_assert(atlasColumns*atlasRows>=overheadBase&&spriteTiles<chessSpriteStride);
 static constexpr float overheadElevation=86.f;
 struct SpriteBounds { unsigned char left=tileSize-1,top=tileSize-1,right=0,bottom=0; };
 struct AtlasLayout {
@@ -772,15 +774,15 @@ void main(){
     return;
   }
   if(kind==14||kind>=16){
-    float sprite=mod(cellId,512.);
-    bool overhead=sprite>=384.;
-    float index=overhead?sprite-384.:sprite;
+    float sprite=mod(cellId,1024.);
+    bool overhead=sprite>=448.;
+    float index=overhead?sprite-448.:sprite;
     float columns=overhead?16.:18.;
     vec2 tile=vec2(mod(index,columns),floor(index/columns));
     vec2 pixel=tile+clamp(uv,.001,.999);
-    vec4 texel=overhead?texture(spritesOverhead,pixel/vec2(16,6)):texture(sprites,pixel/vec2(18,22));
+    vec4 texel=overhead?texture(spritesOverhead,pixel/vec2(16,7)):texture(sprites,pixel/vec2(18,25));
     if(texel.r<.5/255.)discard;
-    float tone=fractured(texel.r,texel.b,int(cellId)>>9);
+    float tone=fractured(texel.r,texel.b,int(cellId)>>10);
     bool dyed=tone>253.5/255.&&tone<254.5/255.;
     vec3 surface=pos+normalize(eye-pos)*(texel.g*128.-32.)*unit;
     vec4 projected=vp*vec4(surface,1.);
@@ -788,6 +790,7 @@ void main(){
     applySelfieDepth(gl_FragDepth);
     if((theme2011||stained||craft)&&kind!=20&&kind!=21){
      int actor=int(index)/(overhead?16:64);
+     if(actor==6)actor=2;
      bool player=kind==22||(kind>=31&&kind<=33)||(kind>=40&&kind<=43);
      if(stained){outColor=vec4(stainedPiece(uv,texel.r,tone,dyed,player,actor),1.);return;}
      if(craft){outColor=vec4(craftPiece(uv,texel.r,tone,dyed,player,actor),1.);return;}
@@ -1001,7 +1004,7 @@ void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,PieceSize size,float ti
  const int tile=tier==tiers?overheadBase+type*views+view:(type*tiers+tier)*views+view;
  const vec3 right=(facing.right*cosf(tilt)-facing.up*sinf(tilt))*(1.f+squash);
  const vec3 up=(facing.up*cosf(tilt)+facing.right*sinf(tilt))*(1.f-squash);
- drawAtlasCell(m,p,right,up,pieceScales[int(size)],spriteBounds[tile],tile+512*fracture,state,size);
+ drawAtlasCell(m,p,right,up,pieceScales[int(size)],spriteBounds[tile],tile+chessSpriteStride*fracture,state,size);
 }
 void contact(Mesh&m,vec3 p,float radius){
  const auto& circle=unitCircle(20);

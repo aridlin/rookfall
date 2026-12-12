@@ -172,7 +172,6 @@ struct CounterRoomCamera {
  vec3 eye,right,up,toward;
  mat4 vp;
 };
-static constexpr vec3 counterClerk(-.85f,.66f,-1.47f);
 static CounterRoomCamera counterRoomView(float aspect){
  const vec3 eye=counterRig.lens(),target=counterRig.aim;
  const vec3 toward=glm::normalize(eye-target);
@@ -180,27 +179,6 @@ static CounterRoomCamera counterRoomView(float aspect){
  const vec3 up=glm::cross(toward,right);
  return {eye,right,up,toward,glm::perspective(CeilingRig::fieldOfView(aspect),aspect,.055f,70.f)*
              glm::lookAt(eye,target,vec3(0,0,-1))};
-}
-
-static void counterTouchWalk(float nx,float ny){
- const auto camera=counterRoomView(float(fw)/fh);
- const auto inverse=glm::inverse(camera.vp);
- const glm::vec4 nearClip=inverse*glm::vec4(nx*2-1,1-ny*2,-1,1);
- const glm::vec4 farClip=inverse*glm::vec4(nx*2-1,1-ny*2,1,1);
- const vec3 origin=vec3(nearClip)/nearClip.w,ray=vec3(farClip)/farClip.w-origin;
- if(std::abs(ray.y)<.001f)return;
- const vec3 hit=origin-ray*(origin.y/ray.y);
- vec2 target=glm::clamp(vec2(hit.x,hit.z),vec2(-4.2f,-.35f),vec2(4.2f,3.55f));
- for(int display=0;display<counterDisplayCount;++display){
-  const vec2 at=counterDisplayPosition(display);
-  if(glm::distance(target,at)>=.56f)continue;
-  const vec2 delta=counterWalker-at;
-  const float length=glm::length(delta);
-  target=at+(length>.01f?delta/length:vec2(0,1))*.70f;
-  break;
- }
- counterTouchTarget=target;
- counterTouchMoving=true;renderRequested=true;
 }
 
 static void shadeCounterSurfaces(Mesh& mesh){
@@ -223,15 +201,16 @@ static void shadeCounterSurfaces(Mesh& mesh){
 static void drawCounterRoom(const CounterRoomCamera& camera,int selected){
  static const Mesh room=[]{
   Mesh m;
-  quad(m,{-4.75f,0,-3.85f},{-4.75f,0,6.6f},{4.75f,0,6.6f},{4.75f,0,-3.85f},1,12);
+  const float left=counterRoomMin.x,back=counterRoomMin.y,right=counterRoomMax.x,front=counterRoomMax.y;
+  quad(m,{left,0,back},{left,0,front},{right,0,front},{right,0,back},1,12);
   const auto wall=[&](vec2 from,vec2 to){
    quad(m,{from.x,0,from.y},{from.x,4.2f,from.y},{to.x,4.2f,to.y},{to.x,0,to.y},
         2.f+2.f*floorThemeIndex(4)+float(from.x!=to.x),11);
   };
-  wall({-4.75f,-3.85f},{4.75f,-3.85f});
-  wall({4.75f,-3.85f},{4.75f,6.6f});
-  wall({4.75f,6.6f},{-4.75f,6.6f});
-  wall({-4.75f,6.6f},{-4.75f,-3.85f});
+  wall({left,back},{right,back});
+  wall({right,back},{right,front});
+  wall({right,front},{left,front});
+  wall({left,front},{left,back});
   return m;
  }();
  static const Mesh furniture=[]{
@@ -257,7 +236,7 @@ static void drawCounterRoom(const CounterRoomCamera& camera,int selected){
   }
   // The counter and point of sale share the same parts as the supply cabinets.
   box(m,{-1.07f,.42f,-.91f},{4.32f,.84f,.72f},.66f,8);
-  box(m,{-1.07f,.86f,-.91f},{4.48f,.10f,.84f},.83f,8);
+  box(m,{counterDeskCenter.x,.86f,counterDeskCenter.y},{2*counterDeskHalfSize.x,.10f,2*counterDeskHalfSize.y},.83f,8);
   box(m,{-1.07f,.79f,-.478f},{4.50f,.044f,.017f},0,7);
   box(m,{-1.07f,.10f,-.518f},{4.32f,.17f,.036f},.12f,8);
   for(float x:{-2.55f,-1.07f,.41f}){
@@ -292,7 +271,7 @@ static void drawCounterRoom(const CounterRoomCamera& camera,int selected){
    const auto position=[&](float x,float y,float z){return vec3(at.x+x,y,at.y+z);};
    box(m,position(0,.055f,0),{.88f,.11f,.69f},.12f,8);
    box(m,position(0,.225f,0),{.64f,.25f,.53f},.56f,8);
-   box(m,position(0,.388f,0),{.99f,.087f,.76f},.83f,8);
+   box(m,position(0,.388f,0),{2*counterDisplayHalfSize.x,.087f,2*counterDisplayHalfSize.y},.83f,8);
    box(m,position(0,.363f,.389f),{.99f,.034f,.028f},.12f,8);
    box(m,position(0,.184f,.274f),{.28f,.047f,.025f},1,6);
    for(float x:{-.45f,.45f})

@@ -154,14 +154,19 @@ static bool sandboxRun=false;
 static constexpr int settingsItem=32,settingsDismiss=63;
 static constexpr int counterExitAction=10,counterBuyAction=80;
 static constexpr int counterDisplayCount=2*counterStockSize;
-static constexpr vec2 counterEntrance(.85f,3.55f);
-static vec2 counterWalker=counterEntrance,counterTouchTarget=counterEntrance,counterWalkVelocity{};
-static bool counterTouchMoving=false;
+static constexpr vec2 counterEntrance(-1.04f,4.0f);
+static constexpr vec2 counterRoomMin(-4.75f,-3.85f),counterRoomMax(4.75f,6.6f);
+static constexpr vec2 counterDeskCenter(-1.07f,-.91f),counterDeskHalfSize(2.24f,.42f);
+static constexpr vec2 counterDisplayHalfSize(.495f,.38f);
+static constexpr vec3 counterClerk(-.85f,.66f,-1.47f);
+static vec2 counterWalker=counterEntrance,counterWalkVelocity{};
 static float counterWalkerHeading=Pi;
 static vec2 counterDisplayPosition(int display){
- return {(display%counterStockSize-2)*1.58f-.28f, display<counterStockSize?.42f:2.40f};
+ const int column=display%counterStockSize;
+ return {(column-2)*1.58f-(column<2?.50f:0.f),display<counterStockSize?1.05f:3.03f};
 }
 static int nearbyCounterDisplay(){
+ if(glm::distance(counterWalker,vec2(counterClerk.x,counterClerk.z))<1.6f)return -1;
  float nearest=.94f*.94f;
  int selected=-1;
  for(int display=0;display<counterDisplayCount;++display){
@@ -171,9 +176,23 @@ static int nearbyCounterDisplay(){
  }
  return selected;
 }
-static constexpr float counterDisplayClearance=.64f;
-static bool byShopExit(){return counterWalker.x>3.32f&&counterWalker.y>1.3f;}
-static void counterTouchWalk(float nx,float ny);
+static bool byShopExit(){return counterWalker.x>3.32f&&counterWalker.y>1.3f&&counterWalker.y<3.6f;}
+static void moveInCounter(float& x,float& z,float dx,float dz,float radius){
+ const auto fits=[&](vec2 p){
+  if(p!=glm::clamp(p,counterRoomMin+vec2(radius),counterRoomMax-vec2(radius)))return false;
+  const auto overlaps=[&](vec2 center,vec2 half){
+   const vec2 gap=p-glm::clamp(p,center-half,center+half);
+   return glm::dot(gap,gap)<radius*radius;
+  };
+  if(overlaps(counterDeskCenter,counterDeskHalfSize)||overlaps({counterClerk.x,-1.55f},{.38f,.30f}))return false;
+  for(float rack:{-3.10f,2.42f})if(overlaps({rack,-3.45f},{1.07f,.45f}))return false;
+  for(int display=0;display<counterDisplayCount;++display)
+   if(overlaps(counterDisplayPosition(display),counterDisplayHalfSize))return false;
+  return true;
+ };
+ if(dx!=0&&fits({x+dx,z}))x+=dx;
+ if(dz!=0&&fits({x,z+dz}))z+=dz;
+}
 static Screen selfieParent=Screen::Play;
 static int selfiePose=0;
 static vec3 selfieEntryEye{},selfieEntryTarget{};
@@ -415,7 +434,7 @@ static void show(Screen next,int focus=0){
  if(next==Screen::Over||next==Screen::Victory)prepareUnlockReview();
  if(next==Screen::Promotion){coopDraftSeat=0;onlineRoyalPicked=0;}
  if(next==Screen::Counter&&screen!=Screen::Counter){
-  counterWalker=counterEntrance;counterTouchMoving=false;
+  counterWalker=counterEntrance;
   counterWalkVelocity={};counterWalkerHeading=Pi;focus=-1;
   counterRig={};counterRig.body=counterWalker+vec2(0,2.38f);
   counterRig.aim={counterWalker.x,.65f,counterWalker.y-.9f};
@@ -1249,7 +1268,7 @@ static void advanceTaunt(float elapsed){
 }
 
 static vec2 playMovement(){
- return stick+(networkCoop?vec2(0):padTravel[0])+vec2(float(keys[1])-keys[0],float(keys[3])-keys[2]);
+ return stick+(networkCoop&&screen!=Screen::Counter?vec2(0):padTravel[0])+vec2(float(keys[1])-keys[0],float(keys[3])-keys[2]);
 }
 static void inputKey(int k,bool down,bool repeat){
  if(debugConsoleOpen)return;
@@ -1311,7 +1330,7 @@ static void inputKey(int k,bool down,bool repeat){
   return;
  }
  if(screen==Screen::Counter){
-  if(k>=0&&k<4){keys[k]=down;counterTouchMoving=false;focused=-1;renderRequested=true;return;}
+  if(k>=0&&k<4){keys[k]=down;focused=-1;renderRequested=true;return;}
   if(down&&!repeat&&(k==4||k==12)){
    const int display=nearbyCounterDisplay();
    if(focused==7&&k==4)invoke(7);
@@ -1496,9 +1515,6 @@ static void pointer(int phase,float nx,float ny,bool finger){
  for(const auto& b:buttons){
   if(p.x>=b.x&&p.x<b.x+b.w&&p.y>=b.y&&p.y<b.y+b.h){target=b.id;break;}
  }
- if(screen==Screen::Counter&&phase==2&&pointerPress<0&&target<0){
-  focused=-1;counterTouchWalk(nx,ny);return;
- }
  if(target<0&&screen==Screen::CheckerBattle&&checkerBattle.winner<0)target=checkerTileAt(p);
  if(screen==Screen::Settings&&settingsList<0&&(volumeRow(pointerPress)||phase==0&&volumeRow(target))){
   if(phase==0){finishVolumeDrag();audioWake();focused=hovered=pointerPress=target;keyPress=-1;}
@@ -1520,7 +1536,10 @@ static void pointer(int phase,float nx,float ny,bool finger){
   audioWake();keyPress=-1;pointerPress=hovered=target;
   if(screen==Screen::Play&&target==tauntAction)tauntPointerAge=0;
   if(target>=0){if(target!=settingsDismiss)focused=target;anchor=p;return;}
-  if((screen==Screen::Play&&(finger||!mouseLook))||(screen==Screen::Duel&&finger)){dragging=true;anchor=p;stick={};}
+  if(((screen==Screen::Play||screen==Screen::Counter)&&(finger||!mouseLook))||(screen==Screen::Duel&&finger)){
+   if(screen==Screen::Counter)focused=-1;
+   dragging=true;anchor=p;stick={};
+  }
  }else if(phase==1){
   hovered=target;
   if(target!=tauntAction&&tauntPointerAge>=0)tauntPointerAge=-1;
@@ -4158,28 +4177,13 @@ static bool runFrame(float elapsed){
  advanceTaunt(elapsed);
  if(screen==Screen::Counter){
   const vec2 previous=counterWalker;
-  vec2 direction=padTravel[0]+vec2(float(keys[1])-keys[0],float(keys[3])-keys[2]);
-  if(glm::dot(direction,direction)>.001f)counterTouchMoving=false;
-  if(counterTouchMoving){
-   direction=counterTouchTarget-counterWalker;
-   if(glm::length(direction)<.14f){counterTouchMoving=false;direction={};}
-  }
-  const float length=glm::length(direction);
   const float dt=std::clamp(elapsed,0.f,.10f);
-  counterWalkVelocity=direction*(3.25f/std::max(1.f,length));
-  const vec2 next=counterWalker+counterWalkVelocity*dt;
-  counterWalker=glm::clamp(next,vec2(-4.2f,-.35f),vec2(4.2f,3.55f));
-  for(int display=0;display<counterDisplayCount;++display){
-   const vec2 at=counterDisplayPosition(display),gap=counterWalker-at;
-   const float distance=glm::length(gap);
-   if(distance<counterDisplayClearance)
-    counterWalker=at+(distance>.001f?gap/distance:vec2(0,1))*counterDisplayClearance;
-  }
-  if(glm::distance(previous,counterWalker)<.0008f){
-   counterWalkVelocity={};
-   if(counterTouchMoving&&length<.22f)counterTouchMoving=false;
-  }else if(length>.025f)counterWalkerHeading=atan2f(direction.x,direction.y);
-  const vec2 tracked=counterWalker+vec2(0,2.38f);
+  const int boots=networkCoop&&onlineSeat==1?guestBuild.ranks[Boots]:ranks[Boots];
+  walkRook(counterWalker.x,counterWalker.y,counterWalkVelocity,playMovement(),boots,dt,moveInCounter);
+  const vec2 travelDirection=counterWalker-previous;
+  if(glm::dot(travelDirection,travelDirection)>.000001f)
+   counterWalkerHeading=atan2f(travelDirection.x,travelDirection.y);
+  const vec2 tracked(counterWalker.x,std::min(counterWalker.y+2.38f,counterRoomMax.y-.23f));
   const vec2 past=counterRig.body;
   const float cameraBlend=1.f-expf(-dt*11.f);
   counterRig.body=glm::mix(past,tracked,cameraBlend);

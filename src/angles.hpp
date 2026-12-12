@@ -82,13 +82,14 @@ static AtlasMesh kingerMesh(){
 static AtlasMesh pieceMesh(int type){
     if(type==4)return pomeranianMesh();
     if(type==5)return kingerMesh();
+    const bool rook=type==rookAtlasActor||type==sentryAtlasActor;
     Mesh m;
     std::vector<Section> profile={{0,0},{25,0},{26,3},{25,7},{21,8},{21,11},{17,13}};
     for(int j=1;j<=16;j++){float t=j/16.f,u=1-t;
         profile.push_back({17*u*u+14*u*t+8*t*t,13*u*u+60*u*t+47*t*t});}
     for(Section s: {Section{13,48},{14,51},{10,54}})profile.push_back(s);
     if(type==3){profile.resize(7);profile.push_back({16,16});profile.push_back({0,16});}
-    else if(type==2){for(Section s:{Section{18,56},{18,65},{0,65}})profile.push_back(s);}
+    else if(rook){for(Section s:{Section{18,56},{18,65},{0,65}})profile.push_back(s);}
     else if(type==1){for(Section s:{Section{6,55},{11,61},{12,66},{10,72},{3,81},{0,84}})profile.push_back(s);}
     else for(int j=0;j<=20;j++){float a=-1.05f+(Pi/2+1.05f)*j/20;profile.push_back({12*cosf(a),65+12*sinf(a)});}
     AtlasMesh atlas;
@@ -103,11 +104,13 @@ static AtlasMesh pieceMesh(int type){
         atlas.triangles.insert(atlas.triangles.end(),{a,uint16_t(a+1),uint16_t(b+1),a,uint16_t(b+1),b});
     }
     atlas.latheEnd=atlas.triangles.size();
-    if(type==2){
+    if(rook){
         for(int j=0;j<6;j++){
             mat4 rot=glm::rotate(mat4(1),j*Pi/3,{0,1,0});
             box(m,{0,68.5,14},{9,7,6},1,0,rot);
         }
+    }
+    if(type==sentryAtlasActor){
         // The sentry's steel runners and ram are baked into the same depth
         // billboard as its body so the base moves and fades with the piece.
         for(float side:{-14.2f,14.2f})box(m,{side,4.7f,0},{5.8f,7.9f,46.8f},1,7);
@@ -217,13 +220,13 @@ static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned c
             if((p.y>7&&p.y<9)||(p.y>48&&p.y<50))ink=63;
             if(type==1 && p.y>62 && p.z>1 && std::abs(p.x-(p.y-66)*.46f)<1.5f)ink=1;
             if(type==3 && p.y>61 && p.y<65 && p.z>7 && p.z<12)ink=1;
-            bool accent=type==2 && p.y>55&&p.y<61;
+            bool accent=(type==rookAtlasActor||type==sentryAtlasActor)&&p.y>55&&p.y<61;
             if(!mesh.inks.empty()){
               unsigned char pigment=mesh.inks[i/3];
               // Center the marking on the rump so it stays attached as the view changes.
               vec3 rump=(p-vec3(2,17,-24))/vec3(10,8,7);
               bool patch=!pigment&&dot(rump,rump)<1.f+.14f*sinf(.6f*p.x+.8f*p.y);
-              tone[id]=type==2&&!pigment?(accent?254:ink):patch?124:pigment?pigment:(dot(p,right)<-5?178:255);
+              tone[id]=type==sentryAtlasActor&&!pigment?(accent?254:ink):patch?124:pigment?pigment:(dot(p,right)<-5?178:255);
             }else tone[id]=accent?254:ink;
           }
         }

@@ -34,7 +34,7 @@ static int equippedRook(){return skinUnlocked(rookStyles[rookStyle])?rookStyle:0
 static constexpr unsigned extendedSkinEncoding=1u<<16;
 static constexpr unsigned expandedWeaponEncoding=1u<<24;
 static constexpr int kingerRookStyle=5;
-static int rookActor(int style){return style==kingerRookStyle?5:2;}
+static int rookActor(int style){return style==kingerRookStyle?5:rookAtlasActor;}
 static constexpr int weaponStyleShift(int slot){return slot>=ArcSlot?2*(slot+1):slot*2;}
 static int weaponSkinCount(int slot){return weaponStyles[slot][4].name?5:4;}
 // The low slots (including Kiko) keep their original layout.

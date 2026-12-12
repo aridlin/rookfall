@@ -188,7 +188,7 @@ static AtlasMesh variantPose(int kind,int frame){
 
 static void drawEnemyPiece(Mesh& sprites,const Unit& unit,vec3 at,vec3 eye,float tilt=0,int fracture=-1){
  if(!variantKind(unit.kind)){
-  piece(sprites,at,eye,unit.heading,int(unit.kind),unit.kind?PieceSize::Opponent:PieceSize::Pawn,
+  piece(sprites,at,eye,unit.heading,enemyAtlasActor(int(unit.kind)),unit.kind?PieceSize::Opponent:PieceSize::Pawn,
         tilt,14,fracture>=0?fracture:fractureStage(unit.hp,unit.maxHp));
   return;
  }

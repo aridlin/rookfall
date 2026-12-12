@@ -6,7 +6,8 @@ static unsigned castleChecks=0;
 static vec2 travelDirection(0,-1),castleDirection(0,-1);
 // Ground travel is local to each fighter. Castle and recoil remain independent impulses.
 static vec2 walkVelocity{};
-static void walkRook(float& x,float& z,vec2& velocity,vec2 input,int boots,float dt){
+template<class Move>
+static void walkRook(float& x,float& z,vec2& velocity,vec2 input,int boots,float dt,Move moveRook){
  const float input2=glm::dot(input,input);
  if(input2==0&&velocity==vec2(0))return;
  const float speed=3.1f*(1+.12f*boots);
@@ -30,10 +31,13 @@ static void walkRook(float& x,float& z,vec2& velocity,vec2 input,int boots,float
  const vec2 next=difference>rate*dt?velocity+change*(rate*dt/difference):target;
  distance+=(velocity+next)*(.5f*ramp)+next*(dt-ramp);
  const vec2 before(x,z);
- move(x,z,distance.x,distance.y,.35f);
+ moveRook(x,z,distance.x,distance.y,.35f);
  velocity=next;
  if(distance.x!=0&&x==before.x)velocity.x=0;
  if(distance.y!=0&&z==before.y)velocity.y=0;
+}
+static void walkRook(float& x,float& z,vec2& velocity,vec2 input,int boots,float dt){
+ walkRook(x,z,velocity,input,boots,dt,move);
 }
 static void resetCastle(){walkVelocity={};castleTime=castleCooldown=0;castleCanCheck=false;castleChecks=0;travelDirection={0,-1};}
 static float castlePeriod(){
