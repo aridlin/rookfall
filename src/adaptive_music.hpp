@@ -44,9 +44,9 @@ static void updateScore(float dt){
    float dx=u.x-p.x,dz=u.z-p.z;
    return p.hp>0?std::max(0.f,1.f-(dx*dx+dz*dz)/49.f):0.f;
   };
-  float near=proximity(g);
-  if(coopActive)near=std::max(near,proximity(guestRook));
-  danger+=near*(u.wind>0?.31f:.125f);
+  float nearestProximity=proximity(g);
+  if(coopActive)nearestProximity=std::max(nearestProximity,proximity(guestRook));
+  danger+=nearestProximity*(u.wind>0?.31f:.125f);
  }
  if(trial.phase==TrialPhase::Running)danger+=.35f;
  if(court.defeated)danger=0;
