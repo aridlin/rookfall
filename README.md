@@ -165,6 +165,8 @@ The benchmark reports CPU simulation and submission separately from elapsed time
 
 On desktop, launch the executable with `--frame-log rookfall-frames.csv` to capture frame stalls. The local CSV records any gameplay frame gap or input, simulation, draw, presentation, or save operation that took at least 50 ms.
 
+Use `--frame-trace rookfall-frames.csv` for sustained low FPS. It records every gameplay frame, including time spent waiting for display sync, and reports the active graphics renderer and window backend to stderr. Close the game normally to flush the trace.
+
 ## Update the preview
 
 Install FFmpeg, activate Emscripten 7.0.0, and run `npm ci` and `npx playwright install chromium`. Enable automatic captures once per clone with `git config core.hooksPath .githooks`. Normal commits that change the game then record a seeded run through the first promotion, verify combat and audio, and stage the screenshots and video with the source. Documentation-only commits reuse the previous recording.

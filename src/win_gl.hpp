@@ -27,6 +27,7 @@ static PFNGLCOMPILESHADERPROC glCompileShader;
 static PFNGLCOPYTEXSUBIMAGE2DPROC glCopyTexSubImage2D;
 static PFNGLCREATEPROGRAMPROC glCreateProgram;
 static PFNGLCREATESHADERPROC glCreateShader;
+static PFNGLDELETESHADERPROC glDeleteShader;
 static PFNGLDEPTHFUNCPROC glDepthFunc;
 static PFNGLDEPTHMASKPROC glDepthMask;
 static PFNGLDISABLEPROC glDisable;
@@ -44,6 +45,7 @@ static PFNGLGETPROGRAMINFOLOGPROC glGetProgramInfoLog;
 static PFNGLGETPROGRAMIVPROC glGetProgramiv;
 static PFNGLGETSHADERINFOLOGPROC glGetShaderInfoLog;
 static PFNGLGETSHADERIVPROC glGetShaderiv;
+static PFNGLGETSTRINGPROC glGetString;
 static PFNGLGETUNIFORMLOCATIONPROC glGetUniformLocation;
 static PFNGLLINKPROGRAMPROC glLinkProgram;
 static PFNGLSHADERSOURCEPROC glShaderSource;
@@ -88,6 +90,7 @@ static bool loadGL(){
  LOAD(glCopyTexSubImage2D)
  LOAD(glCreateProgram)
  LOAD(glCreateShader)
+ LOAD(glDeleteShader)
  LOAD(glDepthFunc)
  LOAD(glDepthMask)
  LOAD(glDisable)
@@ -105,6 +108,7 @@ static bool loadGL(){
  LOAD(glGetProgramiv)
  LOAD(glGetShaderInfoLog)
  LOAD(glGetShaderiv)
+ LOAD(glGetString)
  LOAD(glGetUniformLocation)
  LOAD(glLinkProgram)
  LOAD(glShaderSource)

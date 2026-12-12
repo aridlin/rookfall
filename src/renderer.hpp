@@ -292,13 +292,13 @@ const char* frag=R"(#version 300 es
 precision highp float;precision highp int;
 uniform float inverseDitherCell;uniform sampler2D sprites;uniform sampler2D spritesOverhead;uniform sampler2D kwietekAtlas;uniform sampler2D whiteAtlas;uniform sampler2D danceAtlas;uniform sampler2D variationAtlas;uniform sampler2D fractureMask;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
 out vec4 outColor;
-uniform bool darkPalette;uniform int visualTheme;uniform vec3 themeEye;uniform vec3 accent;uniform vec3 eye;uniform mat4 vp;flat in float unit;flat in int surfaceCrack;
+uniform bool darkPalette;uniform vec3 themeEye;uniform vec3 accent;uniform vec3 eye;uniform mat4 vp;flat in float unit;flat in int surfaceCrack;
 #ifdef DUNGEON_ONLY
 uniform bool accessibleDungeon;
 #endif
-#define theme2011 (visualTheme==1)
-#define stained (visualTheme==2)
-#define craft (visualTheme==3)
+#define theme2011 (MATERIAL_THEME==1)
+#define stained (MATERIAL_THEME==2)
+#define craft (MATERIAL_THEME==3)
 float orderedThreshold(ivec2 cell){
   cell&=3;
   int both=cell.x^cell.y;

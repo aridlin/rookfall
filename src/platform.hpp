@@ -859,10 +859,13 @@ int main(int argc,char** argv){
  if(argc==2&&std::strcmp(argv[1],"--licenses")==0){printLaunchInfo(thirdPartyNotices);return 0;}
  if(int update=buildUpdate::handle(argc,argv);update>=0)return update;
 #endif
- if(argc==3&&std::strcmp(argv[1],"--frame-log")==0){
+ const bool frameTrace=argc==3&&std::strcmp(argv[1],"--frame-trace")==0;
+ if(frameTrace||(argc==3&&std::strcmp(argv[1],"--frame-log")==0)){
   frameLog=fopen(argv[2],"w");
   if(!frameLog){fprintf(stderr,"Could not open frame log: %s\n",argv[2]);return 1;}
-  fputs("version,gap_ms,input_ms,sim_ms,draw_ms,present_ms,save_ms,draws,triangles\n",frameLog);
+  fputs("version,gap_ms,input_ms,sim_ms,draw_ms,present_ms,save_ms,draws,triangles",frameLog);
+  if(frameTrace)fputs(",limiter_ms,width,height,refresh_hz,sync,swap_interval",frameLog);
+  fputc('\n',frameLog);
  }
  SDL_SetMainReady();
  SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR,"0");
@@ -893,6 +896,13 @@ int main(int argc,char** argv){
 #ifdef _WIN32
  if(!loadGL()){SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Rookfall","OpenGL 3.3 is required.",win);return 1;}
 #endif
+ if(frameTrace){
+  fprintf(stderr,"Rookfall %s | SDL %s | GL vendor: %s | renderer: %s | version: %s\n",
+   ROOKFALL_VERSION,SDL_GetCurrentVideoDriver(),
+   reinterpret_cast<const char*>(glGetString(GL_VENDOR)),
+   reinterpret_cast<const char*>(glGetString(GL_RENDERER)),
+   reinterpret_cast<const char*>(glGetString(GL_VERSION)));
+ }
  setWindowIcon(win);
  loadSaveProfile();initGame();loadSlot();balance::excludedSession=frameLog!=nullptr;balance::consent=readBalanceConsent();restoreNativeBalance();loadCloudLink();loadLineMusic(lineMusicPath());touch=SDL_GetNumTouchDevices()>0;
  if(needsNativeSetup(std::filesystem::u8path(prefs())))startSetup();
@@ -1041,6 +1051,7 @@ int main(int argc,char** argv){
   }
 #endif
   bool presented=runFrame(elapsed);last=now;
+  double limiterMs=0;
   if(presented){
    bool measurePresent=frameLog||(perf.enabled&&screen==Screen::Play&&frameCost.interval>0);
    double beforeSwap=measurePresent?SDL_GetPerformanceCounter():0;
@@ -1054,16 +1065,22 @@ int main(int argc,char** argv){
     // Some compositors accept a swap interval while presenting immediately.
     double done=SDL_GetPerformanceCounter();
     nextPresent=std::max(done,nextPresent+interval);
-    if(nextPresent>done)SDL_Delay(Uint32(std::ceil((nextPresent-done)*1000/frequency)));
+    if(nextPresent>done){
+     SDL_Delay(Uint32(std::ceil((nextPresent-done)*1000/frequency)));
+     if(frameTrace)limiterMs=1000*(SDL_GetPerformanceCounter()-done)/frequency;
+    }
    }
   }else nextPresent=now;
   if(frameLog){
    double gap=preceding==Screen::Play&&screen==Screen::Play?1000*elapsed:0;
    double input=1000*(now-inputStart)/frequency;
-   if(std::max({gap,input,double(frameCost.update),double(frameCost.submit),double(frameCost.present),double(saveDelay)})>=50){
-    fprintf(frameLog,"%s,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%d\n",ROOKFALL_VERSION,gap,input,frameCost.update,
+   if(frameTrace?(presented&&gap>0):
+      std::max({gap,input,double(frameCost.update),double(frameCost.submit),double(frameCost.present),double(saveDelay)})>=50){
+    fprintf(frameLog,"%s,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%d",ROOKFALL_VERSION,gap,input,frameCost.update,
      frameCost.submit,frameCost.present,saveDelay,frameCost.calls,frameCost.triangles);
-    fflush(frameLog);
+    if(frameTrace)fprintf(frameLog,",%.2f,%d,%d,%.0f,%d,%d",limiterMs,w,h,frequency/interval,frameSync,SDL_GL_GetSwapInterval());
+    fputc('\n',frameLog);
+    if(!frameTrace)fflush(frameLog);
    }
   }
   wait=eventWait(presented);

@@ -315,8 +315,8 @@ static bool cloudFormKey(char key,bool down,bool repeat){
  return true;
 }
 static int displayedTheme=-1;
-struct ThemeUniforms {GLint choice,eye;};
-static ThemeUniforms sceneTheme,mapTheme,dungeonTheme;
+static GLint sceneThemeEye,mapThemeEye,dungeonThemeEye;
+static vec3 currentThemeEye(0);
 static int activeAccent=-1,activeDither=-1,activeAccessibility=-1,activeDark=-1;
 static GLint uEye,uVP,uAccent,uDither,uDark,uSelfieDepthMode,mapDark,dungeonDark;
 static GLint mapVP,mapAccent,mapDither,dungeonVP,dungeonAccent,dungeonDither,dungeonAccessibility,cardInstanced;
@@ -2112,49 +2112,84 @@ struct SelfieDepthBuffer {
 };
 static SelfieDepthBuffer selfieDepth;
 
-static void initGame(){
- themeWorld={};selfieDepth={};
- kwietekTexture=whiteTexture=danceTexture=variationTexture=0;
- if(clips[0].empty())decodeRecordings();
- drawnGeneration=0;displayedTheme=-1;activeAccent=activeDither=activeAccessibility=activeDark=-1;
- prog=glCreateProgram();
- glAttachShader(prog,compile(GL_VERTEX_SHADER,vert));glAttachShader(prog,compile(GL_FRAGMENT_SHADER,frag));
- glLinkProgram(prog);GLint linked=0;glGetProgramiv(prog,GL_LINK_STATUS,&linked);
- if(!linked){char msg[2048];glGetProgramInfoLog(prog,sizeof msg,nullptr,msg);fprintf(stderr,"%s\n",msg);exit(1);}
+struct ScenePrograms {GLuint actors=0,ink=0,dungeon=0;};
+static std::array<ScenePrograms,ThemeCount> scenePrograms;
+
+static void setThemeEye(vec3 eye){
+ currentThemeEye=eye;
+ glUseProgram(dungeonProgram);glUniform3fv(dungeonThemeEye,1,glm::value_ptr(eye));
+ glUseProgram(mapProgram);glUniform3fv(mapThemeEye,1,glm::value_ptr(eye));
+ glUseProgram(prog);glUniform3fv(sceneThemeEye,1,glm::value_ptr(eye));
+}
+
+static GLuint linkSceneProgram(GLuint vertex,const std::string& defines){
+ std::string source(frag);
+ source.insert(source.find('\n')+1,defines);
+ const GLuint shader=compile(GL_FRAGMENT_SHADER,source.c_str());
+ const GLuint program=glCreateProgram();
+ glAttachShader(program,vertex);glAttachShader(program,shader);
+ glLinkProgram(program);
+ glDeleteShader(shader);
+ GLint linked=0;glGetProgramiv(program,GL_LINK_STATUS,&linked);
+ if(!linked){char msg[2048];glGetProgramInfoLog(program,sizeof msg,nullptr,msg);fprintf(stderr,"%s\n",msg);exit(1);}
+ return program;
+}
+
+static void selectScenePrograms(int theme){
+ auto& programs=scenePrograms[theme];
+ if(prog&&prog==programs.actors)return;
+ if(!programs.actors){
+  // Compile only the active material code, and reuse it when the theme returns.
+  static_assert(ClassicTheme==0&&Theme2011==1&&StainedGlassTheme==2&&FeltTheme==3);
+  const std::string material="#define MATERIAL_THEME "+std::to_string(theme)+"\n";
+  const GLuint vertex=compile(GL_VERTEX_SHADER,vert);
+  programs.actors=linkSceneProgram(vertex,material);
+  programs.dungeon=linkSceneProgram(vertex,material+"#define OPAQUE_MAP\n#define DUNGEON_ONLY\n");
+  glDeleteShader(vertex);
+  std::string mapVertex(vert);
+  mapVertex.insert(mapVertex.find('\n')+1,"#define CARD_INSTANCES\n");
+  const GLuint instancedVertex=compile(GL_VERTEX_SHADER,mapVertex.c_str());
+  programs.ink=linkSceneProgram(instancedVertex,material+"#define OPAQUE_MAP\n");
+  glDeleteShader(instancedVertex);
+ }
+ prog=programs.actors;mapProgram=programs.ink;dungeonProgram=programs.dungeon;
  glUseProgram(prog);uEye=glGetUniformLocation(prog,"eye");uVP=glGetUniformLocation(prog,"vp");
  uDither=glGetUniformLocation(prog,"inverseDitherCell");uAccent=glGetUniformLocation(prog,"accent");
  uDark=glGetUniformLocation(prog,"darkPalette");
  uSelfieDepthMode=glGetUniformLocation(prog,"selfieDepthMode");
  glUniform1i(glGetUniformLocation(prog,"selfieSubjectDepth"),8);
- sceneTheme={glGetUniformLocation(prog,"visualTheme"),glGetUniformLocation(prog,"themeEye")};
- std::string mapFragment(frag);
- mapFragment.insert(mapFragment.find('\n')+1,"#define OPAQUE_MAP\n");
- std::string mapVertex(vert);
- mapVertex.insert(mapVertex.find('\n')+1,"#define CARD_INSTANCES\n");
- mapProgram=glCreateProgram();
- glAttachShader(mapProgram,compile(GL_VERTEX_SHADER,mapVertex.c_str()));
- glAttachShader(mapProgram,compile(GL_FRAGMENT_SHADER,mapFragment.c_str()));
- glLinkProgram(mapProgram);glGetProgramiv(mapProgram,GL_LINK_STATUS,&linked);
- if(!linked){char msg[2048];glGetProgramInfoLog(mapProgram,sizeof msg,nullptr,msg);fprintf(stderr,"%s\n",msg);exit(1);}
+ sceneThemeEye=glGetUniformLocation(prog,"themeEye");
  mapVP=glGetUniformLocation(mapProgram,"vp");
  mapAccent=glGetUniformLocation(mapProgram,"accent");
  mapDither=glGetUniformLocation(mapProgram,"inverseDitherCell");
  mapDark=glGetUniformLocation(mapProgram,"darkPalette");
- mapTheme={glGetUniformLocation(mapProgram,"visualTheme"),glGetUniformLocation(mapProgram,"themeEye")};
- // A discard-free program lets the GPU reject hidden dungeon pixels before shading.
- std::string dungeonFragment(frag);
- dungeonFragment.insert(dungeonFragment.find('\n')+1,"#define OPAQUE_MAP\n#define DUNGEON_ONLY\n");
- dungeonProgram=glCreateProgram();
- glAttachShader(dungeonProgram,compile(GL_VERTEX_SHADER,vert));
- glAttachShader(dungeonProgram,compile(GL_FRAGMENT_SHADER,dungeonFragment.c_str()));
- glLinkProgram(dungeonProgram);glGetProgramiv(dungeonProgram,GL_LINK_STATUS,&linked);
- if(!linked){char msg[2048];glGetProgramInfoLog(dungeonProgram,sizeof msg,nullptr,msg);fprintf(stderr,"%s\n",msg);exit(1);}
+ mapThemeEye=glGetUniformLocation(mapProgram,"themeEye");
  dungeonVP=glGetUniformLocation(dungeonProgram,"vp");
  dungeonAccent=glGetUniformLocation(dungeonProgram,"accent");
  dungeonDither=glGetUniformLocation(dungeonProgram,"inverseDitherCell");
  dungeonAccessibility=glGetUniformLocation(dungeonProgram,"accessibleDungeon");
  dungeonDark=glGetUniformLocation(dungeonProgram,"darkPalette");
- dungeonTheme={glGetUniformLocation(dungeonProgram,"visualTheme"),glGetUniformLocation(dungeonProgram,"themeEye")};
+ dungeonThemeEye=glGetUniformLocation(dungeonProgram,"themeEye");
+ cardInstanced=glGetUniformLocation(mapProgram,"instancedCards");
+ glUseProgram(mapProgram);glUniform1i(glGetUniformLocation(mapProgram,"fractureMask"),3);
+ glUseProgram(prog);glUniform1i(glGetUniformLocation(prog,"fractureMask"),3);
+ glUniform1i(glGetUniformLocation(prog,"spritesOverhead"),4);
+ glUniform1i(glGetUniformLocation(prog,"kwietekAtlas"),5);
+ glUniform1i(glGetUniformLocation(prog,"whiteAtlas"),6);
+ glUniform1i(glGetUniformLocation(prog,"danceAtlas"),7);
+ glUniform1i(glGetUniformLocation(prog,"variationAtlas"),9);
+ if(theme!=ClassicTheme)setThemeEye(currentThemeEye);
+}
+
+static void initGame(){
+ themeWorld={};selfieDepth={};
+ kwietekTexture=whiteTexture=danceTexture=variationTexture=0;
+ if(clips[0].empty())decodeRecordings();
+ drawnGeneration=0;displayedTheme=-1;activeAccent=activeDither=activeAccessibility=activeDark=-1;
+ scenePrograms={};
+ prog=0;
+ currentThemeEye=vec3(0);
+ selectScenePrograms(ClassicTheme);
  GLuint tex;
  glGenVertexArrays(worldBuffers,vertexArrays);glGenBuffers(worldBuffers,buffers);glGenBuffers(2,uiElements);
  graphUploadNeeded=renderRequested=worldUploadNeeded=true;
@@ -2172,17 +2207,10 @@ static void initGame(){
  glTexImage2D(GL_TEXTURE_2D,0,GL_R8,tileSize,tileSize,0,GL_RED,GL_UNSIGNED_BYTE,fractures.data());
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
- glUseProgram(mapProgram);glUniform1i(glGetUniformLocation(mapProgram,"fractureMask"),3);
- glUseProgram(prog);glUniform1i(glGetUniformLocation(prog,"fractureMask"),3);
  glActiveTexture(GL_TEXTURE0);
  glGenTextures(1,&tex);glBindTexture(GL_TEXTURE_2D,tex);auto atlas=generateChessAtlas(fractures);
  glTexImage2D(GL_TEXTURE_2D,0,GL_RGB8,tileSize*atlasColumns,tileSize*atlasRows,0,GL_RGB,GL_UNSIGNED_BYTE,atlas.data());
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
- glUseProgram(prog);glUniform1i(glGetUniformLocation(prog,"spritesOverhead"),4);
- glUniform1i(glGetUniformLocation(prog,"kwietekAtlas"),5);
- glUniform1i(glGetUniformLocation(prog,"whiteAtlas"),6);
- glUniform1i(glGetUniformLocation(prog,"danceAtlas"),7);
- glUniform1i(glGetUniformLocation(prog,"variationAtlas"),9);
  GLuint overheadTexture;
  glGenTextures(1,&overheadTexture);glActiveTexture(GL_TEXTURE4);glBindTexture(GL_TEXTURE_2D,overheadTexture);
  auto overhead=generateChessAtlas(fractures,true);
@@ -2207,20 +2235,18 @@ static void drawMesh(int buffer,const Mesh& m,bool upload=true){
 static void usePalette(){
  const int theme=equippedTheme();
  if(displayedTheme==theme&&activeAccent==accent&&activeDither==ditherIndex&&activeAccessibility==accessibilityMode&&activeDark==darkMode)return;
+ selectScenePrograms(theme);
  displayedTheme=theme;activeAccent=accent;activeDither=ditherIndex;activeAccessibility=accessibilityMode;activeDark=darkMode;
  unsigned color=accents[accent].rgb;
  float red=((color>>16)&255)/255.f,green=((color>>8)&255)/255.f,blue=(color&255)/255.f;
  if(darkMode){red=.18f+.82f*red;green=.18f+.82f*green;blue=.18f+.82f*blue;}
  float cell=1.f/ditherCells[ditherIndex];
  glUseProgram(dungeonProgram);
- glUniform1i(dungeonTheme.choice,theme);
  glUniform1i(dungeonDark,darkMode);glUniform1i(dungeonAccessibility,accessibilityMode);
  glUniform1f(dungeonDither,cell);glUniform3f(dungeonAccent,red,green,blue);
  glUseProgram(mapProgram);
- glUniform1i(mapTheme.choice,theme);
  glUniform1i(mapDark,darkMode);glUniform1f(mapDither,cell);glUniform3f(mapAccent,red,green,blue);
  glUseProgram(prog);
- glUniform1i(sceneTheme.choice,theme);
  glUniform1i(uDark,darkMode);glUniform1f(uDither,cell);glUniform3f(uAccent,red,green,blue);
 }
 static void useFlatInk(const mat4& vp){
@@ -2296,7 +2322,6 @@ static Mesh makeCardModel(bool bankedCard,int style=0){
  return model;
 }
 static void initCards(){
- cardInstanced=glGetUniformLocation(mapProgram,"instancedCards");
  Mesh cards;
  for(int finish=0;finish<weaponStyleCount;++finish)for(int banked=0;banked<2;++banked){
   int variant=finish*2+banked;
@@ -4059,11 +4084,7 @@ static void render(){
    }
   }
   if(!cachedHit){
-   if(theme!=ClassicTheme){
-    glUseProgram(dungeonProgram);glUniform3fv(dungeonTheme.eye,1,glm::value_ptr(eye));
-    glUseProgram(mapProgram);glUniform3fv(mapTheme.eye,1,glm::value_ptr(eye));
-    glUseProgram(prog);glUniform3fv(sceneTheme.eye,1,glm::value_ptr(eye));
-   }
+   if(theme!=ClassicTheme)setThemeEye(eye);
    glEnable(GL_DEPTH_TEST);
    glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3f(uEye,eye.x,eye.y,eye.z);
 
