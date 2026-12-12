@@ -271,7 +271,7 @@ void main(){
   unit=scales[int(spriteInfo.w)];kind=ink;cellId=value;pos=world;
   const vec2 corners[6]=vec2[](vec2(0,1),vec2(1,1),vec2(1,0),vec2(0,1),vec2(1,0),vec2(0,0));
   surfaceCrack=ink<14?int(spriteInfo.w):0;
-  uv=ink==63?spriteInfo.yz/64.:ink==58?spriteInfo.yz/vec2(80.,176.):
+  uv=ink==63?spriteInfo.yz/64.:ink==62?spriteInfo.yz/vec2(112.,128.):ink==58?spriteInfo.yz/vec2(80.,176.):
       (ink==14||(ink>=16&&ink!=38)||surfaceCrack>0)?spriteInfo.yz/112.:corners[gl_VertexID%6];
   float tone;
   if (ink==8) tone=value;

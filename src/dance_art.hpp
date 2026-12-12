@@ -4,7 +4,8 @@
 constexpr int dancePoses=4,danceAngles=8,danceTiers=3,danceColumns=8;
 constexpr int danceTiles=dancePoses*danceAngles*danceTiers;
 constexpr int danceRows=danceTiles/danceColumns;
-constexpr AtlasLayout danceCell{112,112,56,83,2,32.f,128.f,4.f};
+// Leave space below the pivot for kicks projected toward the overhead lens.
+constexpr AtlasLayout danceCell{112,128,56,83,2,32.f,128.f,4.f};
 constexpr float danceScale=.019f;
 constexpr uint8_t inkBlack=1,inkAccent=254,inkWhite=255;
 
