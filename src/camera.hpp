@@ -65,6 +65,7 @@ struct CeilingRig {
  }
  void step(float dt,bool steady=false){
   const vec2 rook=cameraRook();
+  if((coopActive&&onlineSeat==1?guestBuild.castleTime:castleTime)>0&&(coopActive&&onlineSeat==1?guestBuild.castleChain:castleChain).crossed&&!clear(body,rook))reset();
   float boom=reach();
   const vec2 target=crawlTarget(rook,perch(rook,boom)),to=target-body;
   float distance=glm::length(to);

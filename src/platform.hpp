@@ -58,6 +58,15 @@ EM_JS(void,retryWebMusicAfterInput,(),{
 });
 void audioWake(){webWake();retryWebMusicAfterInput();}
 static void outputClip(int id,float gain){webClip(id,clips[id].data(),clips[id].size(),audioSampleRate,gain,cuePitch(id),id==WhiteFreezeCue,duckMusicFor(id,gain));}
+EM_JS(void,applyWebScore,(unsigned cutoff,unsigned gain,unsigned speed),{
+ const p=Module.trackPlayers?.regular;
+ if(!p||!p.scoreFilter)return;
+ const now=Module.audio.currentTime;
+ p.scoreFilter.frequency.setTargetAtTime(cutoff,now,.035);
+ p.scoreLevel.gain.setTargetAtTime(gain/100,now,.035);
+ if(p.playbackRate!==speed/100)p.playbackRate=speed/100;
+});
+static void webScoreMix(unsigned cutoff,unsigned gain,unsigned speed){applyWebScore(cutoff,gain,speed);}
 EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume,const unsigned char* cue,int bytes,unsigned serial,int preload),{
  const file=UTF8ToString(filename);
  Module.trackShouldPlay=!!playing;
@@ -76,7 +85,14 @@ EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume,const un
   if(Module.audio){
    const gain=Module.audio.createGain();
    Module.audio.createMediaElementSource(player).connect(gain);
-   gain.connect(Module.musicBus);
+   if(lane==='regular'){
+    player.preservesPitch=false;
+    player.scoreFilter=Module.audio.createBiquadFilter();
+    player.scoreFilter.frequency.value=20000;
+    player.scoreFilter.Q.value=-3;
+    player.scoreLevel=Module.audio.createGain();
+    gain.connect(player.scoreFilter).connect(player.scoreLevel).connect(Module.musicBus);
+   }else gain.connect(Module.musicBus);
    player.rookfallGain=gain;
   }
  }
@@ -165,7 +181,7 @@ EM_JS(void,writePref,(int n,int value),{try{localStorage.setItem('rookfall.cpp.'
 EM_JS(void,cloudPreferencesChanged,(),{globalThis.rookCloud?.changed();});
 void savePrefs(bool syncCloud){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);writePref(6,accessibilityFlags());writePref(7,int(learnedCues));writePref(8,darkMode);writePref(9,rookStyle);writePref(10,int(weaponStylesPacked));writePref(11,mouseLook);
  for(int channel=0;channel<VolumeCount;++channel)writePref(12+channel,volumePercent(channel));
- writePref(15,selectedTheme);
+ writePref(15,selectedTheme);writePref(16,language);
  if(syncCloud&&!setupReplay)cloudPreferencesChanged();}
 static void loadWebPrefs(){
  accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;
@@ -174,7 +190,7 @@ static void loadWebPrefs(){
  const int dither=readPref(3);
  ditherIndex=dither>=1&&dither<=6?dither-1:1;
  for(int channel=0;channel<VolumeCount;++channel)loadVolume(channel,readPref(12+channel));
- loadTheme(readPref(15));
+ loadTheme(readPref(15));language=std::clamp(readPref(16),0,3);
  applyWebVolumes();
 }
 EM_JS(int, pollWebCloud,(bool safe),{return Number(globalThis.rookCloud?.poll(safe)===true);});
@@ -518,6 +534,8 @@ EMSCRIPTEN_KEEPALIVE float gameValue(int i){
  if(i==45)return roomSettingsOpen();
  if(i==46)return roomLoadouts;
  if(i==47)return guestRook.weapon;
+ if(i==48||i==49)return int(roles[i-48]);
+ if(i==50)return int(chosenRole);
  if(i>=33&&i<=39){
   switch(i){case 33:return guestRook.x;case 34:return guestRook.z;case 35:return guestRook.hp;
    case 36:return guestRook.level;case 37:return coopSkins[0];case 38:return coopSkins[1];
@@ -807,7 +825,7 @@ void savePrefs(bool syncCloud){
  if(FILE* f=fopen(prefs().c_str(),"w")){
   fprintf(f,"%d %d %d %d %d %d %d %d %d %u %d %d %u %d",accent,sound,best,ditherIndex,perf.enabled,soundtrack,frameSync,borderless,accessibilityFlags(),learnedCues,darkMode,rookStyle,weaponStylesPacked,mouseLook);
   for(int channel=0;channel<VolumeCount;++channel)fprintf(f," %d",volumePercent(channel));
-  fprintf(f," %d\n",selectedTheme);fclose(f);if(syncCloud)nativeCloudChanged();
+  fprintf(f," %d %d\n",selectedTheme,language);fclose(f);if(syncCloud)nativeCloudChanged();
  }
 }
 unsigned runSeed(){return unsigned(std::time(nullptr))^unsigned(SDL_GetPerformanceCounter());}
@@ -845,6 +863,7 @@ static void loadDesktopPrefs(){
    for(int channel=0,level=0;channel<VolumeCount&&fscanf(f,"%d",&level)==1;++channel)loadVolume(channel,level);
    int theme=ClassicTheme;
    if(fscanf(f,"%d",&theme)==1)loadTheme(theme);
+   int lang=0;if(fscanf(f,"%d",&lang)==1)language=std::clamp(lang,0,3);
   }
   fclose(f);
  }

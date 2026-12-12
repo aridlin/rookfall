@@ -35,3 +35,21 @@ static GuestFlow guestFlow;
 static const std::array<short,Dungeon::area>& fighterDistance(){
  return guestFighterActive?guestFlow.distance:dungeon.distance;
 }
+
+// Team effects run on simulation time. Never use presentation or network
+// arrival times to decide which player made a follow-up.
+struct TeamPlay {
+ struct Tag {float remaining=0;int seat=-1;};
+ std::array<Tag,N> tags{};
+ float dashWindow[2]{},rescue=0,notice=0;
+ unsigned rescued=0;
+ int rescuerHits=0;
+ enum Event { None, FollowUp, Tandem, Revived } event=None;
+ unsigned serial=0;
+ void signal(Event cue){
+  if(notice>.45f&&cue<event)return;
+  event=cue;notice=1.18f;++serial;
+ }
+};
+static TeamPlay teamPlay;
+static constexpr float rescueDuration=1.45f,rescueRadius=1.40f;

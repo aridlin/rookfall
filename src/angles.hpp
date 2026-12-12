@@ -89,6 +89,9 @@ static AtlasMesh pieceMesh(int type){
         profile.push_back({17*u*u+14*u*t+8*t*t,13*u*u+60*u*t+47*t*t});}
     for(Section s: {Section{13,48},{14,51},{10,54}})profile.push_back(s);
     if(type==3){profile.resize(7);profile.push_back({16,16});profile.push_back({0,16});}
+    else if(type==7){
+        for(Section s:{Section{9,57},{17,61},{16,64},{10,66},{5,72},{3,78},{0,79}})profile.push_back(s);
+    }
     else if(rook){for(Section s:{Section{18,56},{18,65},{0,65}})profile.push_back(s);}
     else if(type==1){for(Section s:{Section{6,55},{11,61},{12,66},{10,72},{3,81},{0,84}})profile.push_back(s);}
     else for(int j=0;j<=20;j++){float a=-1.05f+(Pi/2+1.05f)*j/20;profile.push_back({12*cosf(a),65+12*sinf(a)});}
@@ -110,6 +113,15 @@ static AtlasMesh pieceMesh(int type){
             box(m,{0,68.5,14},{9,7,6},1,0,rot);
         }
     }
+    if(type==7){
+        for(int i=0;i<8;i++){
+            float a=i*Pi*.25f;
+            vec3 dir(cosf(a),0,sinf(a));
+            vec3 tip=dir*20.f+vec3(0,75,0);
+            tube(m,dir*13.f+vec3(0,62,0),tip,4.6f,1.3f,8,1,0);
+            tube(m,tip-vec3(0,1,0),tip+vec3(0,3,0),2.8f,1.8f,8,1,0);
+        }
+    }
     if(type==sentryAtlasActor){
         // The sentry's steel runners and ram are baked into the same depth
         // billboard as its body so the base moves and fades with the piece.
@@ -121,13 +133,19 @@ static AtlasMesh pieceMesh(int type){
             atlas.inks.push_back(m[i].kind==6?254:m[i].kind==7?38:0);
     }
     if(type==3){
+        for(float side:{-1.f,1.f})
+         tube(m,{side*6,65,2},{side*12,80,-3},5.f,1.f,8,1,0);
         // Extrude the neck, muzzle and ears in profile. A triangle fan from
         // inside the neck closes each face, preserving the horse silhouette.
         const vec2 outline[]={{-16,15},{16,15},{12,31},{7,43},{11,51},{21,48},
-         {25,53},{21,61},{11,68},{10,80},{5,74},{0,78},{-2,70},{-11,64},{-17,52},{-20,34}};
+         {25,53},{21,61},{11,68},{9,69},{5,70},{0,70},{-2,70},{-11,64},{-17,52},{-20,34}};
         for(int i=0;i<16;i++){
          vec2 a=outline[i],b=outline[(i+1)%16];
-         auto v=[](vec2 q,float x){return vec3(x,q.y,q.x);};
+         auto v=[](vec2 q,float x){
+          float width=q.y<=48?15.5f-(q.y-15)*.21f:std::min(11.f,9.f+(q.y-48)*.2f);
+          if(q.y>=74)width=5.f;
+          return vec3(x<0?-width:width,q.y,q.x);
+         };
          quad(m,v(a,-6),v(b,-6),v(b,6),v(a,6),1);
          for(float x:{-6.f,6.f})tri(m,v({-2,51},x),v(a,x),v(b,x),1);
         }
@@ -220,7 +238,7 @@ static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned c
             if((p.y>7&&p.y<9)||(p.y>48&&p.y<50))ink=63;
             if(type==1 && p.y>62 && p.z>1 && std::abs(p.x-(p.y-66)*.46f)<1.5f)ink=1;
             if(type==3 && p.y>61 && p.y<65 && p.z>7 && p.z<12)ink=1;
-            bool accent=(type==rookAtlasActor||type==sentryAtlasActor)&&p.y>55&&p.y<61;
+            bool accent=(type==3&&p.y>24&&p.y<30)||(type==7&&p.y>59&&p.y<65)||(type==rookAtlasActor||type==sentryAtlasActor)&&p.y>55&&p.y<61;
             if(!mesh.inks.empty()){
               unsigned char pigment=mesh.inks[i/3];
               // Center the marking on the rump so it stays attached as the view changes.

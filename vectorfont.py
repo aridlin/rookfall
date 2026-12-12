@@ -29,7 +29,8 @@ for name,args,ret in [
  ("gluTessBeginContour",[ptr],None),("gluTessEndContour",[ptr],None),
  ("gluTessProperty",[ptr,C.c_uint,C.c_double],None),("gluTessVertex",[ptr,C.POINTER(C.c_double),ptr],None)]:
  fn=getattr(glu,name);fn.argtypes=args;fn.restype=ret
-for ch in range(32,91):
+extra="ĄĆĘŁŃÓŚŹŻĂÂÎȘȚЁ"+"".join(map(chr,range(0x410,0x430)))
+for ch in [*range(32,91),*map(ord,extra)]:
  name=font.getBestCmap()[ch];o=Outline();glyphs[name].draw(o);start=len(indices)
  tess=glu.gluNewTess();primitive=[];batch=[];coordinates=[]
  @C.CFUNCTYPE(None,C.c_uint)
@@ -63,5 +64,6 @@ out+=f'constexpr float capUnits={font["OS/2"].sCapHeight}.f;\n'
 out+='static constexpr short glyphPoints[][2]={\n'+lines(pairs(points),12)+'};\n'
 out+='static constexpr unsigned short glyphIndex[]={\n'+lines(list(map(str,indices)),32)+'};\n'
 out+='struct Glyph{unsigned short first,count,advance;};\nstatic constexpr Glyph glyphs[]={\n'+lines(pairs(glyphInfo),6)+'};\n'
+out+="static constexpr char32_t extraGlyphs[]=U\""+extra+"\";\n"
 assert len(indices)<65536
 Path(__file__).with_name('src').joinpath('font.hpp').write_text(out)

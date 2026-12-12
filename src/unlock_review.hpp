@@ -7,7 +7,7 @@ static std::vector<UnlockCard> unlockCards;
 static size_t unlockCard=0;
 static float unlockCardAge=0.f;
 static bool unlockReviewStarted=false,unlockReviewPreview=false;
-static constexpr float defeatUnlockDelay=.40f;
+static constexpr float defeatUnlockDelay=.40f,unlockBurstTime=.12f;
 
 static bool rareUnlock(int award){
  return award==FinalCrown||award==NinthCrown||award==TenthCrown||award==BlackStandard||
@@ -45,7 +45,7 @@ static void previewUnlockReview(bool victory){
  show(victory?Screen::Victory:Screen::Over);
  buildUnlockReview(victory?(1u<<FirstMint)|(1u<<FinalCrown):1u<<FirstMint,victory?1u:0u);
  unlockReviewPreview=true;
- screenAge=victory?victoryCelebrationTime:defeatUnlockDelay;
+ screenAge=victory?endingDuration()+victoryCelebrationTime:defeatUnlockDelay;
  victoryFanfarePending=false;
 }
 static bool unlockReviewPending(){
@@ -54,7 +54,7 @@ static bool unlockReviewPending(){
 }
 static bool unlockReviewVisible(){
  return unlockReviewPending()&&brassPartyAge<0&&
-   (accessibilityMode||screenAge>=(screen==Screen::Over?defeatUnlockDelay:victoryCelebrationTime));
+   (accessibilityMode||screenAge>=(screen==Screen::Over?defeatUnlockDelay:endingDuration()+victoryCelebrationTime));
 }
 static bool unlockReviewAnimating(){
  if(!unlockReviewPending()||accessibilityMode||brassPartyAge>=0)return false;
@@ -74,7 +74,10 @@ static void tickUnlockReview(float dt){
   clearInput();
   playUnlockCard();
  }
+ const float before=unlockCardAge;
  unlockCardAge+=dt;
+ if(sound&&!accessibilityMode&&unlockCards[unlockCard].rare&&
+    before<unlockBurstTime&&unlockCardAge>=unlockBurstTime)playClip(FirstNote+9,.34f);
 }
 static void acknowledgeUnlocks(bool skip){
  if(!unlockReviewVisible())return;

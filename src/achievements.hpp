@@ -1,7 +1,7 @@
 #pragma once
 
 enum Award { FirstCapture, FirstCastle, FirstMint, RoyalCapture, PuzzleMate, DeepCourt,
-             WorkshopFit, FullWorkshop, GateBroken, KnightFallen, FinalCrown, Ascendant, FlawlessCourt, MasterMinter, FullArsenal, TrialVictory, NinthCrown, TenthCrown, EliteCapture, BlackStandard, Unbroken, LoneBastion, EndlessWatch, AwardCount };
+             WorkshopFit, FullWorkshop, GateBroken, KnightFallen, FinalCrown, Ascendant, FlawlessCourt, MasterMinter, FullArsenal, TrialVictory, NinthCrown, TenthCrown, EliteCapture, BlackStandard, Unbroken, LoneBastion, EndlessWatch, RegisterEnding, LiftEnding, ShiftEnding, AwardCount };
 struct AwardInfo { const char* name; const char* goal; int icon; };
 static constexpr AwardInfo awards[]={
  {"FIRST CAPTURE","TAKE YOUR FIRST PIECE",Hammer},
@@ -26,7 +26,10 @@ static constexpr AwardInfo awards[]={
  {"BLACK STANDARD","WIN AT MAXIMUM ASCENSION",CrownBreaker},
  {"UNBROKEN","WIN AT +3 OR HIGHER WITHOUT TAKING DAMAGE",Plating},
  {"LONE BASTION","WIN AT +2 OR HIGHER WITH ONE WEAPON EQUIPPED",Hammer},
- {"ENDLESS WATCH","REACH FLOOR 15 IN ENDLESS",ArcLance}
+ {"ENDLESS WATCH","REACH FLOOR 15 IN ENDLESS",ArcLance},
+ {"PUBLIC RECORD","WIN WITH THE REGISTER ONLY",MintDies},
+ {"RETURN SERVICE","WIN WITH RESERVE POWER ONLY",Grounding},
+ {"SHIFT ENDED","WIN WITH BOTH SEALED FLOORS RESTORED",CrownBreaker}
 };
 static_assert(std::size(awards)==AwardCount&&(1u<<AwardCount)-1u<=runAwardMask);
 static int awardQueue[AwardCount],awardRead=0,awardWrite=0;

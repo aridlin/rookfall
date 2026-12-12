@@ -38,7 +38,44 @@ static Mesh discoveryModel(bool field,bool opened){
  }
  return m;
 }
+static void drawTreasure(Mesh& m,const ViewVolume& view){
+ vec3 p(treasure.at.x,0,treasure.at.y);
+ if(!chestPresent()||!view.containsSphere(p,2.f))return;
+ const bool opened=discoveryOpened(chestBit);
+ const float t=treasure.age;
+ const float lift=opened?(accessibilityMode?1.f:smooth(chestStop,.36f,t)):0.f;
+ const mat4 frame=glm::translate(mat4(1),p);
+ const auto hinge=glm::rotate(glm::translate(frame,{0,.48f,-.37f}),-lift*1.94f,vec3(1,0,0));
+ auto plate=[&](const mat4& model,vec3 pos,vec3 size,int ink){
+  b(m,model,pos,size,landmarkTone(ink),landmarkMaterial(ink));
+ };
+ plate(frame,{0,.23f,0},{1.25f,.42f,.74f},7);
+ plate(frame,{0,.45f,0},{1.31f,.07f,.80f},5);
+ plate(frame,{0,.49f,0},{1.12f,.025f,.61f},7);
+ plate(frame,{0,.22f,.378f},{1.10f,.23f,.025f},8);
+ plate(hinge,{0,.11f,.37f},{1.29f,.22f,.76f},8);
+ plate(hinge,{0,.24f,.37f},{1.20f,.065f,.57f},5);
+ for(float x:{-.46f,.46f}){
+  plate(frame,{x,.23f,0},{.11f,.46f,.81f},6);
+  plate(hinge,{x,.14f,.37f},{.11f,.29f,.79f},6);
+ }
+ plate(hinge,{0,.0f,.78f},{.24f,.30f,.065f},5);
+ plate(hinge,{0,.01f,.82f},{.09f,.13f,.025f},7);
+ if(opened&&!treasure.prize&&t>=chestFlash&&t<1.46f&&!accessibilityMode){
+  const float a=smooth(chestFlash,.64f,t),fade=1-smooth(1.f,1.46f,t);
+  for(int i=0;i<7;i++){
+   float h=(.42f+.66f*a-.16f*abs(i-3))*fade;
+   if(h<=0)continue;
+   auto ray=glm::rotate(glm::translate(frame,{(i-3)*.10f,.50f,0}),.19f*(3-i),vec3(0,0,1));
+   plate(ray,{0,h*.5f,0},{.045f,h,.045f},i%2?5:6);
+  }
+  auto token=glm::rotate(glm::translate(frame,{0,.62f+.68f*a,.02f}),t*6.f,vec3(0,1,0));
+  plate(token,{0,0,0},{.4f*fade,.50f*fade,.08f},7);
+  for(float z:{-.05f,.05f})plate(token,{0,0,z},{.22f*fade,.3f*fade,.03f},6);
+ }
+}
 static void drawDiscoveries(Mesh& m,const ViewVolume& view){
+ drawTreasure(m,view);
  static const Mesh models[]={discoveryModel(false,false),discoveryModel(false,true),
                             discoveryModel(true,false),discoveryModel(true,true)};
  for(int i=0;i<2;++i){

@@ -15,11 +15,12 @@ static unsigned predictionFloor=0;
 static vec2 roomCorrection{};
 
 struct PredictedRook {
+ PieceRole role=PieceRole::Rook;
  vec2 position{},walkVelocity{},travel{0,-1},castleDirection{0,-1},recoilDirection{};
  float heading=0,cooldown=0,dash=0,freeze=0,recoil=0,weaponPhase=0;
  float castleRecharge=0,castleScale=1,steer=1;
  int boots=0;
- bool scooter=false,alive=false;
+ bool scooter=false,alive=false,phase=false,crossed=false;
 };
 static PredictedRook roomPrediction,roomAuthoritative;
 static unsigned authoritativeFloor=0;
@@ -91,10 +92,11 @@ static PredictedRook snapshotLocalRook(){
  result.position={g.x,g.z};result.walkVelocity=walkVelocity;
  result.heading=ridingScooter()?scooter.yaw:g.heading;
  result.travel=travelDirection;result.castleDirection=castleDirection;
+ result.phase=ranks[IllegalMove]!=0;result.crossed=castleChain.crossed;
  result.cooldown=castleCooldown;result.dash=castleTime;
  result.freeze=g.freeze;result.recoil=recoil;result.recoilDirection={g.dirX,g.dirZ};
  result.weaponPhase=g.phase;result.castleRecharge=castlePeriod();
- result.castleScale=hasRelic(LongStep)?1.33f:1.f;
+ result.role=activeRole();result.castleScale=hasRelic(LongStep)?1.33f:1.f;
  result.steer=hasRelic(CounterBearing)?1.30f:1.f;
  result.boots=ranks[Boots];result.scooter=ridingScooter();result.alive=g.hp>0;
  return result;
@@ -113,17 +115,20 @@ static void predictRook(PredictedRook& state,vec2 movement,bool castling,float d
  }
  float length=glm::length(movement);
  if(castling&&state.dash<=0&&state.cooldown<=0){
-  state.dash=castleDuration;state.cooldown=state.castleRecharge;
+  state.crossed=false;state.dash=castleDuration;state.cooldown=state.castleRecharge;
   state.castleDirection=length>.05f?movement/length:state.travel;
  }
  state.cooldown=std::max(0.f,state.cooldown-dt);
  if(length>.1f)state.travel=movement/length;
  if(state.dash>0){
+  const vec2 start=state.position;
   const float slice=std::min(dt,state.dash);
-  slide(state.castleDirection*((4.f+8.f*state.dash/castleDuration)*state.castleScale*slice));
+  strideAbility(state.role,state.castleDirection,movement,state.dash,castleDuration,slice,state.castleScale,
+   [&](vec2 v){phaseStep(state.position.x,state.position.y,v,state.phase,state.crossed);});
   state.dash-=slice;
+  if(state.dash<=0)carryCastle(state.role,state.castleDirection,movement,state.position-start,state.walkVelocity);
  }
- walkRook(state.position.x,state.position.y,state.walkVelocity,movement,state.boots,dt);
+ walkRook(state.position.x,state.position.y,state.walkVelocity,movement,state.boots,dt,move,rolePace(state.role,movement));
  if(length>0&&state.weaponPhase>.6f)state.heading=atan2f(movement.x,movement.y);
  state.weaponPhase+=dt;
 }

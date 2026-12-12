@@ -57,7 +57,7 @@ class MusicVoice {
  int track=0,offset=0,count=0,index=0,sourceRate=audioSampleRate,channels=2;
  bool playing=false;
  unsigned fade=0;
- float fraction=0;
+ float fraction=0,scoreGain=1,scoreSpeed=1,filteredL=0,filteredR=0;
  Frame current{},next{};
  float decoded[MINIMP3_MAX_SAMPLES_PER_FRAME]{};
 
@@ -90,7 +90,7 @@ public:
  void pause(){playing=false;}
  void reset(){
   if(opus){op_free(opus);opus=nullptr;}
-  source=loaded={};track=0;playing=false;
+  source=loaded={};track=0;playing=false;filteredL=filteredR=0;scoreGain=scoreSpeed=1;
  }
  void mix(float* out,int frames,int rate,int wanted){
   const auto bytes=musicBytes(wanted);
@@ -111,12 +111,25 @@ public:
   if(!playing){playing=true;fade=0;}
   const float step=float(sourceRate)/rate;
   const float volume=trackGain(track)*channelGain(MusicVolume);
+  const bool adaptive=track>0&&track<lineTrack;
+  const auto mix=adaptive?ScoreMix::unpack(scoreControl.load(std::memory_order_relaxed)):ScoreMix{};
+  const float pole=expf(-6.2831853f*mix.cutoff/rate);
+  const float ease=1-expf(-30.f/rate);
   for(int i=0;i<frames;i++){
    float gain=volume*float(std::min(fade,256u))/256.f;
    if(fade<256)++fade;
-   out[2*i]+=(current.left+(next.left-current.left)*fraction)*gain;
-   out[2*i+1]+=(current.right+(next.right-current.right)*fraction)*gain;
-   fraction+=step;
+   float left=current.left+(next.left-current.left)*fraction;
+   float right=current.right+(next.right-current.right)*fraction;
+   if(adaptive){
+    scoreGain+=(.01f*mix.gain-scoreGain)*ease;
+    scoreSpeed+=(.01f*mix.speed-scoreSpeed)*ease;
+    gain*=scoreGain;
+    left=filteredL=left+pole*(filteredL-left);
+    right=filteredR=right+pole*(filteredR-right);
+   }
+   out[2*i]+=left*gain;
+   out[2*i+1]+=right*gain;
+   fraction+=step*scoreSpeed;
    while(fraction>=1.f){current=next;next=pull();fraction-=1.f;}
   }
  }

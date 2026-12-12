@@ -141,7 +141,7 @@ static void drawEvolution(float x,float y,float width){
  const auto& entry=evolutions[indexPage];const int id=weaponUpgradeIds[indexPage];
  rect(x,y,width,32,black);upgradeIcon(id,x+6,y+5,1.3f,paper);
  fitLabel(x+36,y+10,width-40,entry.name,1.45f,paper);
- char text[100];snprintf(text,sizeof text,"%s LV 3 + %s",catalog[id].title,catalog[entry.support].title);
+ char text[160];snprintf(text,sizeof text,"%s %s 3 + %s",translated(catalog[id].title),translated("LV"),translated(catalog[entry.support].title));
  fitLabel(x,y+42,width,text,.93f,black);
  readingLine(x,y+60,width,entry.effect,.86f,black);
  const char* link=indexPage==Hammer?"BOMB / BLASTS TRIGGER A FREE ECHO":
@@ -149,7 +149,7 @@ static void drawEvolution(float x,float y,float width){
                   indexPage==ArcSlot?"SPOOL / FIRST RETURN HIT SHOCKS NEARBY PIECES":nullptr;
  if(link)fitLabel(x,y+78,width,link,.78f,red);
  if(indexParent==Screen::Paused){
-  snprintf(text,sizeof text,"WEAPON %d/3    SUPPORT %d/1    %s",std::min(rankOf(id),3),std::min(rankOf(entry.support),1),evolved(indexPage)?"EVOLVED":"");
+  snprintf(text,sizeof text,"%s %d/3    %s %d/1    %s",translated("WEAPON"),std::min(rankOf(id),3),translated("SUPPORT"),std::min(rankOf(entry.support),1),evolved(indexPage)?translated("EVOLVED"):"");
   fitLabel(x,y+89,width,text,.86f,red);
  }
 }
@@ -158,28 +158,31 @@ static void drawIncident(float x,float y,float width){
  const auto& entry=incidents[incidentId(indexPage,day)];
  const auto& journal=profile.journal;
  const auto result=indexPage?journal.floors[entry.slot]:journal.day==day?journal.daily:IncidentResult{};
- char text[110];
- if(indexPage)snprintf(text,sizeof text,"SEALED FLOOR / %02d",indexPage);
+ char text[192];
+ if(indexPage)snprintf(text,sizeof text,"%s / %02d",translated("SEALED FLOOR"),indexPage);
  else{
   const std::time_t time=std::time_t(day)*86400;
   char date[24]="";
   if(auto* utc=std::gmtime(&time))std::strftime(date,sizeof date,"%Y-%m-%d",utc);
-  snprintf(text,sizeof text,"DAILY / %s UTC / %s",date,dailyRule[dailyBonus(day)]);
+  snprintf(text,sizeof text,"%s / %s UTC / %s",translated("DAILY"),date,translated(dailyRule[dailyBonus(day)]));
  }
  fitLabel(x,y,width,text,.82f,red);
  fitLabel(x,y+12,width,entry.name,1.35f,black);
  readingLine(x,y+28,width,entry.rule,.80f,black);
  constexpr const char* bosses[]={"IRON KING","GLASS REGENT","ARBITER","GATEKEEPER","HOLLOW KNIGHT"};
- snprintf(text,sizeof text,"%s LV 3 / %s / %s",catalog[weaponUpgradeIds[entry.slot]].title,evolutions[entry.slot].name,bosses[entry.boss]);
+ snprintf(text,sizeof text,"%s %s 3 / %s / %s",translated(catalog[weaponUpgradeIds[entry.slot]].title),translated("LV"),translated(evolutions[entry.slot].name),translated(bosses[entry.boss]));
  fitLabel(x,y+49,width,text,.78f,black);
  if(result.attempts){
-  snprintf(text,sizeof text,"CLEARS %u / %u",result.clears,result.attempts);
+  snprintf(text,sizeof text,"%s %u / %u",translated("CLEARS"),result.clears,result.attempts);
   fitLabel(x,y+61,width*.48f,text,.79f,black);
   if(result.bestTicks){
-   snprintf(text,sizeof text,"BEST %.2f S",result.bestTicks/60.);
+   snprintf(text,sizeof text,"%s %.2f S",translated("BEST"),result.bestTicks/60.);
    fitLabel(x+width*.52f,y+61,width*.48f,text,.79f,red);
   }
  }
- if(indexParent==Screen::Title)button(5,x,y+76,width,"ENTER / SEPARATE RUN",true);
- else label(x,y+82,"ENTER FROM THE TITLE SCREEN",.8f,black);
+ if(indexParent==Screen::Title){
+  button(5,x,y+76,width*.62f-2,"ENTER / SEPARATE RUN",true);
+  button(6,x+width*.62f+2,y+76,width*.38f-2,"CUSTOM");
+ }
+ else fitLabel(x,y+82,width,"ENTER FROM THE TITLE SCREEN",.8f,black);
 }

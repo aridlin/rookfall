@@ -62,7 +62,7 @@ struct Court : CourtState {
  }
  int quota()const{return std::min(4,1+floor);}
  int capturesPerSeal()const{return std::min(8,4+floor);}
- int maxHP()const{return whiteDeal==WhiteDeal::ThreeHearts?3:6+2*vitality;}
+ int maxHP()const{return challengeRules&ThinShell?2:whiteDeal==WhiteDeal::ThreeHearts?3:6+2*vitality;}
 };
 static Court court;
 static int enemyStat(const Unit& unit){
@@ -178,6 +178,7 @@ static void summonKing(){
  king.z=Dungeon::center(spawnCell/Dungeon::side);int depth=std::min(court.floor-1,80);
  court.kingHealth=12+8*depth+2*std::max(0,depth-1)*std::max(0,depth-1);
  court.kingHealth+=court.kingHealth*runDifficulty/10;
+ if(bossCursed()&&armoredCourt())court.kingHealth+=(court.kingHealth+1)/2;
  king.phase=float(court.bossPhase());
  king.hp=king.maxHp=court.kingHealth;king.wait=royalEntryTime;
  court.summoned=true;court.timer=.68f;
@@ -219,7 +220,7 @@ static void gather(float dt){
   bool crown=d.type==Loot::Crown,repair=d.type==Loot::Repair;
   if((crown&&whiteCastlePending)||d.age<(crown?crownSettleTime:.20f)){++i;continue;}
   const vec2 rook(g.x,g.z),where(d.x,d.z);
-  const float radius=crown?.86f:repair?.58f:(d.type==Loot::Seal?2.45f:2.f)+.7f*court.magnet+.60f*ranks[FieldCoil];
+  const float radius=crown?.86f:repair?.58f:(d.type==Loot::Seal?2.45f:2.f)+.7f*court.magnet+coilReach(ranks[FieldCoil]);
   const float selfDistance=glm::distance(rook,where);
   const bool selfCan=g.hp>0&&selfDistance<=radius&&(!repair||(whiteDeal!=WhiteDeal::RedLedger&&g.hp<court.maxHP()))&&dungeon.clear(d.x,d.z,g.x,g.z,.03f);
   const float allyDistance=coopActive?glm::distance(partnerPosition(),where):100.f;
@@ -388,7 +389,7 @@ static void stepKing(Unit &king,float dt,bool sight,float dist,vec2 player){
   if(court.strike<=0){court.target.clear();court.timer=court.gatekeeper()?2.25f:royalRush()?2.10f:(king.hp<=court.kingHealth*.5f?1.25f:1.8f);}
  }
  if(resting)return;
- court.timer-=dt;
+ court.timer-=dt*(bossCursed()&&!armoredCourt()?1.5f:1.f);
  if(sight&&dist<(court.regent()||court.hollowKnight()?6.8f:5.3f)&&court.timer<=0){markBoard(king,player);return;}
  vec2 target=sight&&dungeon.clear(king.x,king.z,player.x,player.y,.32f)?player:dungeon.next(king.x,king.z);
  vec2 delta=target-vec2(king.x,king.z);float d=glm::length(delta);

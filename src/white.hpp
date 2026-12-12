@@ -6,18 +6,21 @@ static bool whitePlaced=false;
 static vec2 whiteCenter{};
 
 // A single roll per campaign, with at most one scheduled appearance.
-static int whiteEncounterFloor(uint32_t seed,int floor){
+static int whiteEncounterFloor(uint32_t seed,int floor,int luck=0){
  if(floor<whiteFloor||floor>whiteFloor+2)return 0;
  // Recover the floor-four seed from later floors without changing save data.
  for(int i=whiteFloor;i<floor;++i)seed=(seed-1013904223u)*4276115653u;
  seed^=seed>>16;seed*=0x7feb352du;seed^=seed>>15;seed*=0x846ca68bu;seed^=seed>>16;
- return seed%5<2?whiteFloor+int((seed/5)%3):0;
+ // Keep the original appointments. Extra invitations use the same day so
+ // earning luck later cannot schedule a second meeting.
+ const bool invited=seed%5<2||int((seed/15)%10)<luck;
+ return invited?whiteFloor+int((seed/5)%3):0;
 }
 static_assert(uint32_t(1664525u*4276115653u)==1);
 
 static void placeWhite(){
  whitePlaced=false;
- if(coopActive||debt.active||whiteEncounterFloor(court.seed,court.floor)!=court.floor||whiteDeal!=WhiteDeal::None)return;
+ if(coopActive||debt.active||whiteEncounterFloor(court.seed,court.floor,ranks[LuckyPenny])!=court.floor||whiteDeal!=WhiteDeal::None)return;
  const auto& rooms=dungeon.rooms;
  size_t first=court.seed%rooms.size();
  for(size_t offset=0;offset<rooms.size();++offset){
@@ -27,6 +30,7 @@ static void placeWhite(){
   if(glm::length(center)<4.f)continue;
   for(vec2 shift:{vec2(0),vec2(1.68f,0),vec2(-1.68f,0),vec2(0,1.68f),vec2(0,-1.68f)}){
    const vec2 spot=center+shift;
+   if(overlapsChest(spot))continue;
    if(!dungeon.fits(spot.x,spot.y,.52f)||!dungeon.clear(center.x,center.y,spot.x,spot.y,.32f))continue;
    if(glm::distance(spot,mintCenter)<1.70f||glm::distance(spot,trialCenter)<1.70f)continue;
    if(std::any_of(landmarks.begin(),landmarks.end(),[&](const Landmark& mark){return glm::distance(spot,mark.center)<1.55f;}))continue;

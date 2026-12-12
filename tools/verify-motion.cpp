@@ -24,7 +24,7 @@ static void verifyChecks(){
    if(phase==1)unit.wind=.04f;
    if(phase==2)unit.burst=.2f;
    assert(launchCastle({1,0}));
-   for(int i=0;i<11;i++){
+   for(int i=0;i<18;i++){
     moveFighter(dt,1,0);g.inv-=dt;
     assert(g.inv>0);
    }
@@ -55,7 +55,165 @@ static void verifyChecks(){
  puts("Check contacts, interruption, recovery, misses, Blood Castle and instant dash passed.");
 }
 
+static void verifyBounce(){
+ constexpr float dt=1.f/60;
+ auto setup=[](){
+  start(Hammer,717);
+  for(int i=0;i<4;i++){
+   auto& u=units[i];u={};u.hp=u.maxHp=8;u.x=.85f+i*.88f;
+  }
+  assert(launchCastle({1,0}));
+ };
+ setup();
+ for(int i=0;i<32;++i)moveFighter(dt,1,0);
+ assert(castleChecks==3&&castleImpact.count==3&&!castleCanCheck&&castleTime==0);
+ assert(castleCooldown<=castlePeriod()*.20f);
+ for(int i=0;i<4;++i)assert(units[i].hp==(i<3?7:8));
+ setup();
+ for(int i=0;i<20;++i)moveFighter(dt,0,0);
+ assert(castleChecks==1&&walkVelocity==vec2(0));
+ setup();
+ units[1].x=.2f;units[1].z=1.3f;
+ moveFighter(dt,0,1);
+ assert(castleDirection==vec2(0,1)&&castleChain.hop>0);
+ for(int i=0;i<7;++i)moveFighter(dt,0,1);
+ assert(castleChecks==2&&units[1].hp==7);
+ auto checkpoint=captureRun();
+ assert(unpack(checkpoint,true)&&!castleCanCheck&&!castleChain.count&&castleTime==0);
+ start(Hammer,717);
+ auto prediction=snapshotLocalRook();
+ assert(launchCastle({1,0}));
+ for(int i=0;i<11;++i){
+  moveFighter(dt,1,0);predictRook(prediction,{1,0},i==0,dt);
+  assert(glm::distance(prediction.position,{g.x,g.z})<.0001f);
+ }
+ assert(walkVelocity.x>6&&walkVelocity==prediction.walkVelocity);
+ for(int i=0;i<6;++i)moveFighter(dt,0,0);
+ assert(glm::length(walkVelocity)<.001f);
+ setup();
+ const int mid=Dungeon::side/2;
+ dungeon.floor[Dungeon::index(mid+1,mid)]=0;
+ dungeon.rebuildClearance();
+ units[0].x=.24f;units[1].x=2.15f;
+ for(int i=0;i<30;++i)moveFighter(dt,1,0);
+ assert(castleChecks==1&&units[1].hp==8&&g.x<Dungeon::tile*.5f&&walkVelocity.x==0);
+ setup();coopActive=true;resetPartner();
+ {GuestFighter guest;
+  assert(launchCastle({1,0}));
+  moveFighter(dt,1,0);assert(castleChain.count==1);
+ }
+ assert(!castleChain.count&&guestBuild.castleChain.count==1);
+ coopActive=false;
+ puts("Three distinct checks, release, redirected hop, save recovery, momentum, prediction and guest isolation passed.");
+}
+static void verifyChestActions(){
+ sandboxRun=true;sound=false;screen=Screen::Play;
+ for(int first:{0,1})for(int local:{0,1}){
+  coopActive=networkCoop=true;onlineSeat=local;
+  start(Cards,119);marks=50;
+  guestRook.x=g.x=treasure.at.x;guestRook.z=g.z=treasure.at.y+1.16f;
+  const int reward=treasureReward();
+  applyRoomAction(first,2,4,0); // Free cache input must never authorize a purchase.
+  assert(!discoveryOpened(chestBit)&&marks==50);
+  applyRoomAction(first,2,chestAction,0);
+  applyRoomAction(1-first,2,chestAction,0);
+  assert(treasure.seat==first&&treasure.reward==reward&&marks==50-chestPrice());
+  assert(rankOf(reward)==int(first==0));
+  {GuestFighter guest;assert(rankOf(reward)==int(first==1));}
+  treasure.age=3;
+  applyRoomAction(first,2,curseAction,0);
+  applyRoomAction(1-first,2,curseAction,0);
+  assert(bossCursed()&&bool(discoveries.opened&guestContract)==bool(first));
+  summonKing();
+  auto& boss=units[kingSlot];boss.wait=0;boss.x=g.x;boss.z=g.z-1.6f;
+  {GuestFighter killer(first==0);damage(boss,100,1,0,0,0,false,false,Cards);}
+  assert(treasure.prize&&treasure.seat==first&&court.defeated);
+  treasure.age=3;drops.back().age=3;
+  applyRoomAction(first,2,overtimeAction,0);
+  assert(overtime());court.timer=22;
+  applyRoomAction(1-first,2,overtimeAction,0);
+  assert(court.timer==22&&overtimeTier()==2);
+ }
+ onlineSeat=-1;coopActive=networkCoop=sandboxRun=false;screen=Screen::Title;
+ puts("Chest requests from both seats replayed in both orders with exactly one charge.");
+}
+static void verifyTraversal(){
+ constexpr float dt=1.f/60;
+ for(int walls:{1,2})for(int sign:{1,-1})for(bool enabled:{false,true}){
+  start(Cards,117);
+  int mid=Dungeon::side/2;
+  for(int x=-5;x<=5;++x)for(int z=-3;z<=3;++z)
+   dungeon.floor[Dungeon::index(mid+x,mid+z)]=int(x*sign<=0||x*sign>walls);
+  dungeon.rebuildClearance();
+  auto& behind=units[0];behind.hp=behind.maxHp=8;behind.x=-.26f*sign;
+  auto& ahead=units[1];ahead.hp=ahead.maxHp=8;ahead.x=2.7f*sign;ahead.z=1.1f;
+  ranks[IllegalMove]=enabled;
+  vec2 input(sign,0);
+  auto predicted=snapshotLocalRook();
+  assert(launchCastle(input));
+  for(int i=0;i<11;++i){
+   moveFighter(dt,sign,0);
+   predictRook(predicted,input,i==0,dt);
+   assert(glm::distance(predicted.position,{g.x,g.z})<.0001f);
+   assert(dungeon.fits(g.x,g.z,rookFootprint));
+  }
+  bool through=enabled&&walls==1;
+  assert(castleChain.crossed==through&&behind.hp==8&&ahead.hp==(through?4:8));
+ }
+ start(Cards,119);
+ ranks[EnPassant]=1;
+ for(int i=0;i<6;i++){
+  auto& u=units[i];u.hp=u.maxHp=8;u.x=.5f;u.z=i%2?1.f:-1.f;
+ }
+ assert(launchCastle({1,0}));
+ for(int i=0;i<5;++i)moveFighter(dt,0,0);
+ assert(passes.cuts[0].slot==0&&passes.cuts[3].slot==3&&castleChecks==0);
+ stepCuts(.18f);assert(units[0].hp==8);
+ auto saved=captureRun();start(Hammer,117);assert(unpack(saved,true));
+ units[1].hp=0;units[2].x+=3;
+ stepCuts(.05f);stepCuts(.25f);
+ assert(units[0].hp==5&&units[1].hp==0&&units[2].hp==8&&units[3].hp==5&&units[4].hp==8);
+ coopActive=true;resetPartner();
+ {GuestFighter guest;assert(passes.cuts[0].slot<0);}
+ coopActive=false;
+ puts("Thin and double walls, prediction, landing damage, slash cap, delayed save, stale targets and guest isolation passed.");
+}
+static void verifyMiracles(){
+ start(Cards,119);ranks[PromotionFraud]=1;
+ auto& pawn=units[0];
+ for(int n=1;n<=20;++n){
+  pawn={};pawn.hp=pawn.maxHp=1;pawn.x=-.9f;
+  damage(pawn,2,0,0,0,0);
+  assert(miracles.pawns==n%20&&bool(miracles.life)==(n==20));
+  if(n==19){resetCastle();assert(miracles.pawns==19);}
+ }
+ auto& victim=units[1];victim.hp=victim.maxHp=20;victim.x=.8f;
+ stepMiracles(.33f);assert(victim.hp==18);
+ ranks[DivineIntervention]=1;
+ pawn.kind=1;
+ int rolls=0;
+ for(int n=0;n<10000;++n){
+  captureMiracle(pawn,false);assert(!miracles.fall);
+  captureMiracle(pawn,true);rolls+=miracles.fall>0;miracles.fall=0;
+ }
+ assert(rolls>320&&rolls<480);
+ miracles.drop={.8f,0};miracles.fall=.72f;
+ stepMiracles(.6f);assert(victim.hp==18);
+ auto saved=captureRun();start(Hammer,117);assert(!miracles.life&&!miracles.fall);
+ assert(unpack(saved,true)&&miracles.life>13&&miracles.fall>0);
+ stepMiracles(.13f);assert(units[1].hp==6&&!miracles.fall);
+ stepMiracles(.01f);assert(units[1].hp==6);
+ coopActive=true;resetPartner();
+ {GuestFighter guest;assert(!miracles.life&&!miracles.fall);miracles.pawns=9;}
+ assert(miracles.life&&miracles.pawns==0);
+ coopActive=false;
+ printf("Promotion, guest isolation, checkpoint slam and %d/10000 divine rolls passed.\n",rolls);
+}
 int main(){
+ verifyMiracles();
+ verifyTraversal();
+ verifyChestActions();
+ verifyBounce();
  verifyChecks();
  start(Hammer,717);
  const int middle=Dungeon::side/2;

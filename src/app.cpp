@@ -7,6 +7,7 @@
 #include "save.hpp"
 #include "performance.hpp"
 #include "font.hpp"
+#include "language.hpp"
 #include "audio.hpp"
 #include <atomic>
 #include <sstream>
@@ -43,7 +44,7 @@ static void restoreRoomWorkshop();
 static bool trailerActionAllowed(int id);
 static bool debugTouchInput(int phase,vec2 point);
 static void debugConsolePointer(int phase,vec2 point);
-static constexpr int tauntAction=76,tauntKey=23,whiteAction=83;
+static constexpr int tauntAction=76,tauntKey=23,whiteAction=83,chestAction=73,curseAction=72,overtimeAction=71;
 static constexpr int whiteLeave=3,whiteNext=4;
 static int whitePage=0;
 struct WhiteOption {WhiteDeal deal;const char* name;const char* boon;const char* cost;};
@@ -100,9 +101,9 @@ static bool dungeonMapPointer(int phase,vec2 point,bool finger);
 static void dungeonMapKey(int key,bool repeat);
 static constexpr int titleIndex=titleButtons,titleDifficulty=titleIndex+1,titleSandbox=titleDifficulty+1,titleMultiplayer=titleSandbox+1,titleIncidents=titleMultiplayer+1,titleDownloads=titleIncidents+1;
 #ifdef __EMSCRIPTEN__
-static constexpr int titleFocusCount=titleDownloads+1;
+static constexpr int titlePiece=titleDownloads+1,titleFocusCount=titlePiece+1;
 #else
-static constexpr int titleFocusCount=titleIncidents+1;
+static constexpr int titlePiece=titleIncidents+1,titleFocusCount=titlePiece+1;
 #endif
 static Screen screen=Screen::Title,settingsParent=Screen::Title,indexParent=Screen::Title;
 static int indexTab=0,indexPage=0;
@@ -115,7 +116,7 @@ static constexpr FieldNote fieldNotes[]={
  {"SEALS","COLLECT THE FLOOR QUOTA TO SUMMON ITS BOSS."},
  {"CROWNS","DEFEAT THE BOSS, TAKE ITS CROWN AND CHOOSE A ROYAL RELIC."},
  {"CASTLE","AIM WITH MOVEMENT. LEFT SHIFT OR THE CASTLE BUTTON DASHES IMMEDIATELY."},
- {"CHECK","DASH INTO ONE NON-BOSS TO STUN IT AND HALVE RECHARGE. HIT DURING A WIND-UP TO CANCEL IT."},
+ {"CHECK","DASH INTO A NON-BOSS TO STUN IT AND HALVE RECHARGE. HOLD A DIRECTION AS ROOK TO BOUNCE THROUGH THREE."},
  {"ASCENSION","WIN AT YOUR HIGHEST TIER TO UNLOCK THE NEXT DIFFICULTY."},
  {"LEVELS","MINOR LEVELS TUNE YOUR EQUIPMENT AS YOU PLAY. THE HUD SHOWS YOUR NEXT MAJOR DRAFT."},
  {"MAJOR DRAFT","TAKE A NEW WEAPON OR SPECIALIZE AT A MILESTONE. A LOCKED FORK CLOSES THE OTHER PATH."},
@@ -141,7 +142,7 @@ static constexpr SettingsTab settingsTabs[]={
  {"VIDEO",{0,2,darkSetting,3}},
 #endif
  {"AUDIO",{1,4,volumeSetting+MasterVolume,volumeSetting+MusicVolume,volumeSetting+EffectsVolume}},
- {"CONTROLS",{mouseLookSetting,accessibilitySetting}},
+ {"CONTROLS",{mouseLookSetting,accessibilitySetting,flagFirst}},
  {"ONLINE",{cloudSetting,balanceSetting,saveProfilesSetting,replaySetupSetting}},
 };
 static constexpr int settingsTabButton=64,settingsTabCount=std::size(settingsTabs),settingsStep=25;
@@ -254,6 +255,7 @@ static bool roomDraftVisible(){return roomDraftPending()&&!roomDraftDeferred;}
 static bool draftScreen(){return screen==Screen::Upgrade||screen==Screen::Promotion;}
 static float pickedPulse=0,castleReadyPulse=0;
 struct MinorReceipt {
+ int rank=0;
  unsigned seen=0;
  int upgrade=-1;
  float left=0;
@@ -273,7 +275,7 @@ static int runLogTab=0;
 static int introPage=0;
 static int receipt=-1,brassGained=0,workshopPage=0,awardPage=0;
 static constexpr int shopSkinsButton=8;
-static constexpr int awardsPerPage=10;
+static constexpr int awardsPerPage=7;
 static float bossIntro=0,redrawPulse=0;
 static bool redrawSuccess=false,selectBanish=false;
 static float bankNotice=0;
@@ -302,7 +304,7 @@ static CeilingRig rig,counterRig;
 static Mesh mapMesh,actorsMesh,actorSprites,ui,rookOutline,bombSmoke;
 static std::vector<uint32_t> uiIndices;
 static size_t uiIndexedThrough=0;
-static unsigned drawnGeneration=0;
+static unsigned drawnGeneration=0,drawnDamageRevision=0;
 static constexpr int smokeBuffer=6,worldBuffers=7;
 static GLuint prog,mapProgram,dungeonProgram,buffers[worldBuffers],vertexArrays[worldBuffers],uiElements[2];
 static bool graphUploadNeeded=true,renderRequested=true,worldUploadNeeded=true;
@@ -403,6 +405,7 @@ static void clearInput(bool keepDance=false){
   danceLatched=false;
  }
  tauntKeyAge=tauntPointerAge=-1;lastTauntTap={};finishVolumeDrag();lastBombTap=-10;bombDashTap=partnerBombDashTap={};touchDashWait=touchTauntWait=0;multiTouchTap=false;renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};padTravel={};stick={};mouseAim={};dragging=false;roomLocalTouch={};roomLocalDirections={};}
+#include "adaptive_music.hpp"
 static void refreshSoundtrack(bool focusedWindow=true){
  if(screen==Screen::Play&&(danceTime[0]>0||danceTime[1]>0)){
   setSoundtrack(danceTrack,focusedWindow&&sound);
@@ -417,7 +420,7 @@ static void refreshSoundtrack(bool focusedWindow=true){
   setSoundtrack(kwietekTrack,focusedWindow&&sound&&soundtrack>0&&screen==Screen::Play&&boss.wait<=0&&boss.hp>0);
   return;
  }
- bool playing=screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Upgrade||
+ bool playing=(screen==Screen::WhiteOffer&&freezeMusic)||screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Upgrade||
               screen==Screen::Promotion||(screen==Screen::Settings&&previewSoundtrack);
  bool lineScreen=screen==Screen::Play||screen==Screen::Paused;
  bool shop=soundtrack>0&&(screen==Screen::Counter||screen==Screen::Workshop||screen==Screen::Skins||
@@ -456,6 +459,7 @@ struct RoomSettingsScope {
   else if(roomSettingsView==Screen::Play)refreshSoundtrack();
  }
 };
+#include "team_trade.hpp"
 static void prepareUnlockReview();
 static void show(Screen next,int focus=0){
  if(next==Screen::Title)std::fill_n(encounters,balance::EnemyStatCount,Encounter{});
@@ -466,7 +470,7 @@ static void show(Screen next,int focus=0){
  }
  balance::transition(next);
  if((next==Screen::Over||next==Screen::Victory)&&screen!=Screen::Index)prepareUnlockReview();
- if(next==Screen::Promotion){coopDraftSeat=0;onlineRoyalPicked=0;}
+ if(next==Screen::Promotion){coopDraftSeat=0;onlineRoyalPicked=0;openTeamTrade();}
  if(next==Screen::Counter&&screen!=Screen::Counter){
   counterWalker=counterEntrance;counterTalkVisits=0;counterTalkNear=false;
   counterWalkVelocity={};counterWalkerHeading=Pi;focus=-1;
@@ -559,8 +563,14 @@ static void recordProgress(Profile next,Bytes run,bool immediate=false){
 }
 static void finishIncident(bool won){
  Profile next=profile;
- scoreIncident(next.journal,won);
- // Preserve the exact campaign checkpoint, wallet and lifetime counters.
+ if(challengeRules){
+  if(challengeSettled)return;
+  challengeSettled=true;
+  if(!won)return;
+  challengePaid=std::min(brassLimit-next.brass,challengePrize(challengeRules));
+  next.brass+=challengePaid;
+ }else scoreIncident(next.journal,won);
+ // Keep the campaign checkpoint and its already-claimed brass intact.
  recordProgress(next,savedRun,true);
  spoolUnlocked=currentIncident().slot==SpoolSlot;
 }
@@ -602,6 +612,7 @@ static void irisCut(void (*cut)(),float duration);
 static void leaveCoop();
 static void leaveSandbox();
 #include "arbiter.hpp"
+#include "ending.hpp"
 #include "unlock_review.hpp"
 static void resumeRun(){
  if(!unpack(savedRun,true))return;
@@ -638,7 +649,10 @@ static void beginRun(){
  dodgeLesson={};upgradeFit=guestUpgradeFit={};
  if(inPractice())startPractice();
  else if(inIncident())startIncident();
- else start(starting,onlineMatch()?onlineSeed:runSeed(),selectedDifficulty);
+ else{
+  start(starting,onlineMatch()?onlineSeed:runSeed(),selectedDifficulty);
+  if(!onlineMatch())roles={chosenRole,chosenRole};
+ }
  if(!onlineMatch()&&!inIncident()&&!inPractice()){
   applyStartingStock();
   if(coopActive){GuestFighter fighter;applyStartingStock();}
@@ -664,6 +678,7 @@ static void leaveSandbox(){
  if(inIncident())spoolUnlocked=ownedStock(YoYoStock);
  clearEncounters();
  const int lesson=practicePage;
+ editingChallenge=false;challengeRules=0;
  incidentPage=practicePage=-1;featuredKind=0;sandboxRun=false;sandboxInvincible=false;
  if(lesson>=0){
   debt={};indexParent=Screen::Title;indexTab=3;indexPage=lesson;tapePlayer={};
@@ -805,6 +820,15 @@ static void chooseOnlineRoyal(int seat,int id){
   int relic=relicOffer(court.seed,id);balance::decision(0,128+relic);applyRoyalRelic(relic);
   if(seat==onlineSeat){pickedName=relics[relic].name;pickedIcon=UpgradeCount+relic;pickedEvolution=-1;pickedPulse=1.02f;}
  }
+ if(teamTrade.open()){
+  // A relic locks both inventories. Discard approvals and any input still
+  // pressed on the disappearing offer before the other seat can confirm.
+  teamTrade.accepted=0;
+  if(focused>=3)focused=0;
+  if(hovered>=3)hovered=-1;
+  if(pointerPress>=3)pointerPress=-1;
+  if(keyPress>=3)keyPress=-1;
+ }
  onlineRoyalPicked|=1u<<seat;renderRequested=true;
  if(sound&&onlineSeat==seat)playClip(DraftLockCue,.80f);
  if(onlineRoyalPicked==3)irisCut([]{
@@ -861,6 +885,7 @@ static void invoke(int id,bool dance=false){
   if(screen==Screen::Play&&id==0){toggleRoomSettings();return;}
   if(coopChoiceScreen()){
    if(onlineRoyalReady()&&id>=0&&id<3)sendRoomInput(2,id,0);
+   if(teamTrade.open()&&(id==3||id==4))sendRoomInput(11,id-3,teamTrade.revision);
    return;
   }
   if(coopActive&&screen==Screen::Counter&&id>=counterBuyAction&&id<counterBuyAction+counterDisplayCount){
@@ -873,7 +898,7 @@ static void invoke(int id,bool dance=false){
    return;
   }
   if(networkCoop&&screen==Screen::Play&&id==75){sendRoomInput(2,id,0);return;}
-  if(onlineSeat==1&&screen==Screen::Play&&id>=2&&id<=4){sendRoomInput(2,id,0);return;}
+  if(onlineSeat==1&&screen==Screen::Play&&((id>=2&&id<=4)||id==chestAction||id==curseAction||id==overtimeAction)){sendRoomInput(2,id,0);return;}
   if(networkCoop&&screen==Screen::Play&&id==1){requestRoomCastle();return;}
   if(onlineSeat==1&&screen==Screen::Play&&id==1){
    sendRoomInput(1,17,1);sendRoomInput(1,17,0);return;
@@ -1025,6 +1050,7 @@ static void invoke(int id,bool dance=false){
 #endif
   break;
  case Screen::Title:
+  if(id==titlePiece){chosenRole=PieceRole((int(chosenRole)+1)%roleCount);renderRequested=true;break;}
 #ifdef __EMSCRIPTEN__
   if(id==titleDownloads){show(Screen::Downloads);break;}
 #endif
@@ -1102,6 +1128,10 @@ static void invoke(int id,bool dance=false){
    else chooseSettingsValue(id-settingsItem);
    break;
   }
+  if(id>=flagFirst&&id<flagFirst+4){
+   language=setupStep==0?id-flagFirst:(language+1)%4;
+   savePrefs(false);renderRequested=true;break;
+  }
   if(setupStep>=0){
    if(id==setupNext){
     if(++setupStep==int(std::size(setupPages))){
@@ -1169,6 +1199,7 @@ static void invoke(int id,bool dance=false){
   if(id==2){if(coopActive)leaveCoop();else if(sandboxRun)leaveSandbox();else{checkpoint(true);if(!saveError)show(Screen::Title,1);}}
   break;
  case Screen::Promotion:{
+  if(!networkCoop&&(id==3||id==4)){applyTrade(0,id-3,teamTrade.revision);return;}
   if(id<0||id>=3)return;
   if(balance::active){
    GuestFighter seat(coopActive&&coopDraftSeat==1);
@@ -1200,6 +1231,20 @@ static void invoke(int id,bool dance=false){
   });
   break;}
  case Screen::Index:
+  if(indexTab==5&&indexParent==Screen::Title){
+   if(!editingChallenge&&id==6){
+    editingChallenge=true;if(!indexPage)indexPage=1;focused=0;renderRequested=true;break;
+   }
+   if(editingChallenge){
+    if(id==0)indexPage=1+indexPage%int(std::size(incidents));
+    else if(id==4){editingChallenge=false;focused=6;}
+    else if(id==5){
+     if(!selectedRules)break;
+     incidentPage=indexPage;sandboxRun=true;sandboxInvincible=false;beginRun();break;
+    }else if((id>=1&&id<=3)||id==6)selectedRules^=1u<<(id==6?3:id-1);
+    renderRequested=true;break;
+   }
+  }
   if(indexTab==6&&id==7&&replayLesson()>=0){
    indexPage=replayLesson();indexTab=3;tapePlayer.reading=true;focused=4;screenAge=0;
    renderRequested=true;break;
@@ -1219,7 +1264,7 @@ static void invoke(int id,bool dance=false){
   }else if(id==4){
    const bool result=indexParent==Screen::Over||indexParent==Screen::Victory;
    show(indexParent,indexParent==Screen::Title?(indexTab==5?titleIncidents:titleIndex):result?2:5);
-   if(indexParent==Screen::Victory){screenAge=victoryCelebrationTime;victoryFanfarePending=false;}
+   if(indexParent==Screen::Victory){screenAge=endingDuration()+victoryCelebrationTime;victoryFanfarePending=false;}
   }else if(indexTab==6&&tape.available()){
    if(id==2)tapePlayer.paused=!tapePlayer.paused;
    if(id==3)tapePlayer.half=!tapePlayer.half;
@@ -1281,7 +1326,7 @@ static void invoke(int id,bool dance=false){
   if(guestDraft&&screen==Screen::Play)g.mode=1;
   break;}
  case Screen::Victory:
-  if(!accessibilityMode&&screenAge<victoryResultsAt)break;
+  if(!accessibilityMode&&victoryClock()<victoryResultsAt)break;
   if(id==2&&tape.available()){indexParent=screen;indexTab=6;indexPage=0;tapePlayer={};show(Screen::Index,2);break;}
   if(id==0&&inIncident()){beginRun();break;}
   if(id==0){balance::startRun(false,true);g.mode=5;show(Screen::Promotion);checkpoint(true);}
@@ -1311,7 +1356,7 @@ static void invoke(int id,bool dance=false){
   else if(id==0)pauseRun();
   else if(id==1)castle(stick);
   else if(id==whiteAction&&nearWhite()){
-   whitePage=0;show(Screen::WhiteOffer);
+   whitePage=0;freezeMusic=sound&&soundtrack&&!lineMusicActive&&danceTime[0]<=0&&danceTime[1]<=0;show(Screen::WhiteOffer);
    if(sound)playClip(WhiteFreezeCue,.98f);
   }
   else if(id==tauntAction)startTaunt(guestFighterActive?1:0,g.hp>0,dance);
@@ -1329,11 +1374,21 @@ static void invoke(int id,bool dance=false){
    if(g.hp>health){hpGain=int(g.hp)-health;hpPulse=.68f;}
    if(g.xp>xp){xpGain=int(g.xp)-xp;xpPulse=.32f;}
    if(sound){
-    int cue=kind==CircuitBreaker?Wood:kind==ArchiveReader?MintCashCue:kind==KnockBell?FirstNote+3:kind==RepairBench?RepairPickup:RoomFindCue;
+    int cue=kind==GreedAltar?MintCashCue:kind==CircuitBreaker?Wood:kind==ArchiveReader?MintCashCue:kind==KnockBell?FirstNote+3:kind==RepairBench?RepairPickup:RoomFindCue;
     playClip(cue,.53f);
    }
    emitBurst(kind==RepairBench?BurstKind::Repair:BurstKind::Check,g.x,.28f,g.z);
    worldUploadNeeded=true;checkpoint();
+  }else if(id==curseAction||id==overtimeAction){
+   if(id==curseAction?signContract():startOvertime()){
+    if(sound)playClip(BossArriveCue,.62f);
+    worldUploadNeeded=true;checkpoint(true);
+   }
+  }else if(id==chestAction){
+   if(buyChest()){
+    if(sound)playClip(Wood,.62f);
+    worldUploadNeeded=true;checkpoint(true);
+   }
   }else if(id==4){
    auto reward=claimDiscovery();
    if(reward==DiscoveryReward::None)break;
@@ -1501,7 +1556,7 @@ static void inputKey(int k,bool down,bool repeat){
   if(k==5&&down&&!repeat)pauseRun();
   if(k==18&&down&&!repeat){if(!networkCoop)bombDashTap={};invoke(75);}
   if(k==tauntKey)tauntKeyInput(down,repeat);
-  if(k==12&&down&&!repeat&&g.hp>0)invoke(nearWhite()?whiteAction:nearTrial()?2:nearDiscovery()>=0?4:3);
+  if(k==12&&down&&!repeat&&g.hp>0)invoke(nearWhite()?whiteAction:nearTrial()?2:nearChest()?chestAction:nearDiscovery()>=0?4:nearContract()?curseAction:nearOvertime()?overtimeAction:3);
   return;
  }
  if(screen==Screen::Counter){
@@ -1550,10 +1605,14 @@ static void inputKey(int k,bool down,bool repeat){
  if(k==5){if(screen==Screen::Downloads){invoke(3);return;}if(screen==Screen::WhiteOffer){invoke(whiteLeave);return;}if(screen==Screen::SaveProfiles){invoke(saveProfileCount);return;}if(screen==Screen::Multiplayer){invoke(3);return;}if(screen==Screen::Rooms){invoke(4);return;}if(screen==Screen::BalanceData){invoke(1);return;}if(screen==Screen::Cloud){invoke(5);return;}if(screen==Screen::Accessibility){invoke(2);return;}if(screen==Screen::Sandbox){invoke(5);return;}if(screen==Screen::Skins){invoke(5);return;}if(screen==Screen::Index){invoke(4);return;}if(screen==Screen::Intro){invoke(1);return;}if(screen==Screen::Difficulty){invoke(2);return;}if(screen==Screen::Upgrade&&selectBanish){selectBanish=false;return;}if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::RunLog){invoke(2);return;}if(screen==Screen::Awards||screen==Screen::Loadout){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
  if(k>=6&&k<9){if(screen==Screen::Upgrade||screen==Screen::Promotion||screen==Screen::WhiteOffer)invoke(k-6);else if(screen==Screen::Title)starting=k-6;return;}
  if(screen==Screen::Settings){
+  if(setupStep==0&&(k==0||k==1)){
+   focused=flagFirst+(language+(k==0?3:1))%4;invoke(focused);return;
+  }
   if(setupStep<0&&(k==0||k==1))invoke(settingsTabButton+(settingsTab+settingsTabCount+(k==0?-1:1))%settingsTabCount);
   if(k==2||k==3){
-   std::array<int,7> visible{};
+   std::array<int,12> visible{};
    int count=0;
+   if(setupStep==0)for(int i=0;i<4;i++)visible[count++]=flagFirst+i;
    for(int id:visibleSettings())if(settingAvailable(id))visible[count++]=id;
    if(setupStep!=0)visible[count++]=settingsBack;
    if(setupStep>=0)visible[count++]=setupNext;
@@ -1563,6 +1622,7 @@ static void inputKey(int k,bool down,bool repeat){
   return;
  }
  int count=screen==Screen::Title?titleFocusCount:(screen==Screen::Over||screen==Screen::Victory)?2+int(tape.available()):3;
+ if(teamTrade.open())count=5;
  if(unlockReviewVisible()&&unlockCard+1==unlockCards.size())count=1;
  const bool guestDraft=coopActive&&screen==Screen::Upgrade&&coopDraftSeat==1;
  const int* inputOffers=guestDraft?guestBuild.offers:offers;
@@ -1612,7 +1672,20 @@ static void inputKey(int k,bool down,bool repeat){
   if(k==0||k==1){invoke(k==0?2:3);return;}
  }
  if(screen==Screen::Index){
-  count=5+int((indexTab==5||indexTab==3)&&indexParent==Screen::Title);
+  count=5+int(indexTab==3&&indexParent==Screen::Title);
+  if(indexTab==5&&indexParent==Screen::Title){
+   count=7;
+   if(editingChallenge&&(k==0||k==1)){
+    indexPage=1+(indexPage-1+int(std::size(incidents))+(k?1:-1))%int(std::size(incidents));
+    renderRequested=true;return;
+   }
+   if(k==2||k==3){
+    constexpr int editor[]={0,1,2,3,6,5,4},list[]={0,1,5,6,2,3,4};
+    const int* order=editingChallenge?editor:list;
+    int pos=0;while(pos<6&&order[pos]!=focused)++pos;
+    do{pos=(pos+(k==2?6:1))%7;}while(editingChallenge&&!selectedRules&&order[pos]==5);focused=order[pos];renderRequested=true;return;
+   }
+  }
   if(indexTab==3&&indexParent==Screen::Title&&(k==2||k==3)){
    constexpr int next[]={1,2,3,5,0,4},previous[]={4,0,1,2,5,3};
    focused=focused<0||focused>=count?0:(k==2?previous[focused]:next[focused]);renderRequested=true;return;
@@ -1674,7 +1747,10 @@ static void inputKey(int k,bool down,bool repeat){
         (screen==Screen::Workshop&&focused<shopPageSize&&focused>=workshopRows(workshopPage))||
         (screen==Screen::Loadout&&((focused==1&&!ranks[Kukirin])||(focused==2&&!ranks[Pomeranian]))));
  }
- if(screen==Screen::Title&&(k==0||k==1))cycleStarter(k==0?-1:1);
+ if(screen==Screen::Title&&(k==0||k==1)){
+  if(focused==titlePiece){chosenRole=PieceRole((int(chosenRole)+(k==0?roleCount-1:1))%roleCount);renderRequested=true;}
+  else cycleStarter(k==0?-1:1);
+ }
 
 }
 static void pointer(int phase,float nx,float ny,bool finger){
@@ -1854,7 +1930,7 @@ static void soundImpactMarks(unsigned first,float dt){
   switch(burst.kind){
    case BurstKind::Ram:clip=Slab;break;
    case BurstKind::Fold:case BurstKind::Snare:clip=SpringCatchCue;break;
-   case BurstKind::Fork:clip=BankCutCue;break;
+   case BurstKind::PassSlash:case BurstKind::Fork:clip=BankCutCue;break;
    case BurstKind::Staple:clip=Stamp;break;
    case BurstKind::ShortCircuit:clip=ArcContactCue;break;
    case BurstKind::Bellows:clip=AirPistonCue;break;
@@ -1901,8 +1977,14 @@ static void tickFrame(float elapsed){
   draftSounds(screenAge,dt,screen==Screen::Promotion,draftOffers);
  }
  if(screen==Screen::Index&&indexTab==6)tapePlayer.advance(dt);
+ updateScore(dt);
  menuTime+=dt;screenAge+=dt;shutterAge+=dt;checkAge+=dt;redrawPulse=std::max(0.f,redrawPulse-dt);shopPulse=std::max(0.f,shopPulse-dt);brassPulse=std::max(0.f,brassPulse-dt);
- if(screen==Screen::Victory&&victoryFanfarePending&&(accessibilityMode||screenAge>=victoryLanding)){
+ if(screen==Screen::Victory&&sound&&!accessibilityMode&&endingDuration()>0){
+  if(screenAge-dt<.22f&&screenAge>=.22f)playClip(Reel,.49f);
+  if(screenAge-dt<1.46f&&screenAge>=1.46f)playClip((endingEvidence&ReservePower)?DoorLift:Stamp,.55f);
+  if(screenAge-dt<2.58f&&screenAge>=2.58f)playClip(Shutter,.47f);
+ }
+ if(screen==Screen::Victory&&victoryFanfarePending&&(accessibilityMode||victoryClock()>=victoryLanding)){
   victoryFanfarePending=false;
   if(sound)playClip(VictoryFanfareCue,.72f);
  }
@@ -1956,6 +2038,10 @@ static void tickFrame(float elapsed){
   const unsigned serial=seat?guestBuild.minorGrantSerial:minorGrantSerial;
   if(serial==receipt.seen)continue;
   receipt.seen=serial;receipt.upgrade=seat?guestBuild.lastMinorUpgrade:lastMinorUpgrade;
+  if(receipt.upgrade>=0&&receipt.upgrade<UpgradeCount){
+   GuestFighter fighter(seat==1);
+   receipt.rank=rankOf(receipt.upgrade);
+  }
   if(serial&&(!onlineMatch()||onlineSeat==seat)){receipt.left=minorHold;minorSound=true;}
  }
  if(minorSound&&sound)playClip(MinorLevelCue,.44f);
@@ -2009,6 +2095,7 @@ static void tickFrame(float elapsed){
   bool castleWasCharging=(onlineSeat==1?guestBuild.castleCooldown:castleCooldown)>0.f;
   float guestSwing=guestRook.swing,guestSerial=guestRook.serial;
   int guestHits=guestBuild.hits,guestBlocks=guestBuild.blocked,doorCue=enemyDoorSound;
+  const auto priorBreaks=battleDamage.broken;
   const int guestHealth=int(guestRook.hp),guestKills=int(guestRook.kills);
   auto localBankShot=[]{
    return onlineSeat==1?guestRook.levels[Cards]>=3&&guestBuild.ranks[Piercing]>0:bankShotUnlocked();
@@ -2028,7 +2115,23 @@ static void tickFrame(float elapsed){
   const float beforeEntry=collector.wait,beforeShot=collector.vy,beforeCollectorHp=collector.hp,beforeFall=collector.dead;
   const int beforeFloor=court.floor;
   const float beforeMachine=g.clock,trialBefore=trial.time;
+  const unsigned beforeReserve=reserveStep;
+  const unsigned previousTeamEvent=teamPlay.serial;
+  float beforeChest=treasure.age;
   tick(step,intent.x,intent.y);
+  if(beforeChest<chestFlash&&treasure.age>=chestFlash&&treasure.reward>=0){
+   if(sound){
+    playClip(MintCashCue,.60f);
+    playClip(FirstNote+3+(treasure.reward>=UpgradeCount?2:int(catalog[treasure.reward].rarity))*3,.48f);
+   }
+   if(!accessibilityMode)emitBurst(BurstKind::Royal,treasure.prize?units[kingSlot].x:treasure.at.x,.65f,treasure.prize?units[kingSlot].z:treasure.at.y);
+  }
+  if(coopActive&&sound&&teamPlay.serial!=previousTeamEvent&&teamPlay.notice>0&&teamPlay.event!=TeamPlay::Revived)
+   playClip(teamPlay.event==TeamPlay::Tandem?CastleCheckCue:FirstNote+7,.48f);
+  if(beforeReserve<reserveStep&&screen==Screen::Play){
+   if(sound)playClip(reserveStep==3?MintCashCue:FirstNote+reserveStep*3,.54f);
+   checkpoint(true);
+  }
   if(sound&&court.floor==beforeFloor&&!wasCollection){
    soundFoundry(beforeMachine);
    if(trialActive&&trial.phase==TrialPhase::Expired)playClip(GateSlam,.38f);
@@ -2097,6 +2200,7 @@ static void tickFrame(float elapsed){
    captureCueWait=crowd?.17f:.09f;
   }
   soundImpactMarks(burstStart,step);
+  if(sound&&(battleDamage.broken&~priorBreaks)&&glm::distance(lastFixtureBreak,cameraRook())<8.f)playClip(CaptureScatterCue,.46f);
   if(sound&&enemyDoorSound>doorCue&&std::any_of(enemyDoors.begin(),enemyDoors.end(),[](const EnemyDoor& door){
    return door.queued>0&&glm::distance(door.wall,cameraRook())<8.f;
   }))playClip(DoorLift,.39f);
@@ -2216,6 +2320,7 @@ static void tickFrame(float elapsed){
    if(!sandboxRun&&!coopActive){
     recordRunResult(RunResult::Victory);
     unlockAward(FinalCrown);
+    if(secretEnding())unlockAward(endingAward());
     if(runFinalFloor==9)unlockAward(NinthCrown);
     if(runFinalFloor==10)unlockAward(TenthCrown);
     if(runDifficulty>0)unlockAward(Ascendant);
@@ -2259,6 +2364,7 @@ static const char* currentFloorName(){
 #include "white_art.hpp"
 #include "dance_art.hpp"
 static void createMap(){
+ if(enemyDoorGeneration!=dungeon.generation)resetEnemyDoors();
  mapMesh.clear();
  const int theme=foundryWorks()?int(FloorTheme::Boilerworks):route==Route::Treasury?int(FloorTheme::Assay):
                  route==Route::Archive?int(FloorTheme::Records):route==Route::Subbasement?int(FloorTheme::Signals):floorThemeIndex(court.floor);
@@ -2367,7 +2473,7 @@ static void createMap(){
   bakeFloorReliefs(mapMesh,static_cast<FloorTheme>(theme));
  }
  glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glBufferData(GL_ARRAY_BUFFER,mapMesh.size()*sizeof(Vertex),mapMesh.data(),GL_STATIC_DRAW);
- drawnGeneration=dungeon.generation;
+ drawnGeneration=dungeon.generation;drawnDamageRevision=damageRevision;
 }
 #include "impact.hpp"
 // The themed dungeon is drawn at half the display width and height.
@@ -2818,9 +2924,35 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
  vec3 p(center.x,0,center.y);
  float phase=g.phase,load=g.serial>0&&phase<.23f?sinf(Pi*phase/.23f):0;
  if(bomb.age>=0)drawBombAttack(m,bombSmoke,eye,view);
+ if(miracles.life>0){
+  vec3 q(miracles.queen.x,.03f,miracles.queen.y);
+  contact(m,q,.34f);
+  ring(m,q,.40f,.055f,0,2*Pi,1,6);
+  piece(actorSprites,q+vec3(0,.08f+.04f*sinf(g.clock*6),0),eye,0,playerActor(PieceRole::Queen,0),PieceSize::Opponent,0,14,0,0,.78f);
+  if(miracles.wait>.71f){
+   vec3 end(miracles.beam.x,.60f,miracles.beam.y);
+   q.y=.72f;
+   tri(m,q-vec3(.055f,0,0),q+vec3(.055f,0,0),end,1,6);
+  }
+ }
+ if(miracles.fall>0||miracles.landed>0){
+  vec3 target(miracles.drop.x,.034f,miracles.drop.y);
+  float t=1-miracles.fall/.72f;
+  contact(m,target,.35f+.6f*t);
+  for(int n=0;n<8;++n)ring(m,target,2.25f,.043f,n*Pi/4,.67f,1,6);
+  ring(m,target,2.25f*(1-t),.06f,0,2*Pi,1,6);
+  if(t>.42f){
+   float f=(t-.42f)/.58f;
+   piece(actorSprites,target+vec3(0,2.8f*(1-f*f),0),eye,0,rookAtlasActor,PieceSize::Rook,0,14,0,miracles.landed,1.71f);
+  }
+ }
  if(!view.containsSphere(p+vec3(0,.8f,0),3.7f)&&!local)return;
  contact(m,p+vec3(0,.01,0),.55f);
  if(coopActive)ring(m,p+vec3(0,.026f,0),.49f,.035f,0,2*Pi,1,second?6:7);
+ if(coopActive&&g.hp<=0&&!(teamPlay.rescued&(second?2u:1u))){
+  ring(m,p+vec3(0,.034f,0),rescueRadius,.034f,0,2*Pi,1,7);
+  if(teamPlay.rescue>0)ring(m,p+vec3(0,.04f,0),rescueRadius,.075f,0,2*Pi*teamPlay.rescue/rescueDuration,1,6);
+ }
  if(castleTime>0&&!accessibilityMode){
   vec3 dir(castleDirection.x,0,castleDirection.y),side(dir.z,0,-dir.x);
   float tail=1.f-castleTime/castleDuration;
@@ -2849,7 +2981,10 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
   if(local)rookOutline.clear();
  }else{
   const float tilt=g.hp>0?drawTaunt(m,rider,eye,tauntTime[second])+lean:0;
-  piece(actorSprites,rider,eye,heading,rookActor(rookLook),PieceSize::Rook,g.hp<=0?1.12f:-.12f*load+tilt,
+  if(castleChain.hop>0&&!accessibilityMode)rider.y+=.36f*sinf(Pi*castleChain.hop/.16f);
+  if(activeRole()==PieceRole::Knight&&castleTime>0&&!accessibilityMode)
+   rider.y+=.62f*sinf(Pi*castleTime/castleDuration);
+  piece(actorSprites,rider,eye,heading,playerActor(activeRole(),rookActor(rookLook)),PieceSize::Rook,g.hp<=0?1.12f:-.12f*load+tilt,
         !accessibilityMode&&court.hurt>.48f?21:rookMaterial(rookLook),fractureStage(g.hp,float(court.maxHP())),squash);
   if(local){rookOutline.assign(actorSprites.end()-6,actorSprites.end());for(auto &v:rookOutline)v.kind=20;}
  }
@@ -2871,7 +3006,7 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
   if(guardEquipped())cooldownRing(m,p,.70f,cooldownFill(guardTimer,guardPeriod()),7);
   if(ranks[Bomb]&&bomb.cooldown<=0&&screen==Screen::Play)drawBombReady(m,p,screenAge);
  }
- if(echoAt>=0)ring(m,{echoX,.026f,echoZ},1.6f-3.1f*echoAt,.045f,0,2*Pi,1,6);
+ if(echoAt>=0)ring(m,{echoX,.026f,echoZ},echoRadius(ranks[Aftershock])*(1.f-.86f*std::clamp(echoAt/.38f,0.f,1.f)),.045f,0,2*Pi,1,6);
  drawRunWeapons(m,p,eye,view,second);
  float age=second?guestFlashAge:flashAge;
  if(local&&age<.32f){float r=.52f+age*6.4f;
@@ -2897,6 +3032,15 @@ static void worldActors(const mat4& vp,vec3 eye){
   drawLessonCues(m,view);
  }
  drawFoundry(m,view,eye);drawHotPlates(m,view);drawDetours(m,view);
+ if(!inPractice()&&route==Route::Regular)for(const auto& site:landmarks){
+  if(site.kind!=GreedAltar)continue;
+  vec3 panel(site.center.x,.54f,site.center.y-.20f);
+  if(!view.containsSphere(panel,.6f))continue;
+  for(int j=0;j<3;++j){
+   int ink=j<greedTier?6:5;
+   box(m,panel+vec3((j-1)*.25f,0,0),{.13f,.19f,.07f},landmarkTone(ink),landmarkMaterial(ink));
+  }
+ }
  if(!inPractice()&&mirrorPiece())for(const auto& site:landmarks){
   if(site.kind!=RejectedRook||landmarkUsed(unsigned(&site-landmarks.data())))continue;
   vec3 p(site.center.x,.24f,site.center.y-1.18f);
@@ -2905,6 +3049,28 @@ static void worldActors(const mat4& vp,vec3 eye){
   p.z+=clamp((g.z-site.center.y)*.18f,-.29f,.29f);
   contact(m,p+vec3(0,.012f,0),.38f);
   piece(actorSprites,p,eye,atan2f(-g.dirX,g.dirZ),rookActor(equippedRook()),PieceSize::Rook,0,rookMaterial(equippedRook()));
+ }
+ auto drawCuts=[&](const PassState& state){
+  for(const auto& cut:state.cuts)if(cut.slot>=0){
+   auto& unit=units[cut.slot];
+   if(unit.hp<=0||!view.containsSphere({unit.x,.6f,unit.z},1.f))continue;
+   const float phase=1.f-cut.remaining/.22f;
+   vec3 center(unit.x,.67f+unit.y,unit.z);
+   center+=glm::normalize(eye-center)*.42f;
+   vec3 stroke=pieceView(center,eye).right*.65f+vec3(0,.39f,0);
+   tube(m,center-stroke,center+stroke,.043f,.018f,5,.9f,7);
+   if(phase>.001f)tube(m,center-stroke,center+stroke*(phase*2-1),.061f,.037f,5,1,6);
+  }
+ };
+ drawCuts(passes);
+ if(coopActive)drawCuts(guestBuild.passes);
+ for(const auto& trace:chainTraces){
+  if(trace.age>=.26f)continue;
+  const vec3 a(trace.from.x,.6f,trace.from.y),b(trace.to.x,.6f,trace.to.y);
+  if(trace.from==trace.to){
+   const float phase=trace.age/.26f;
+   ring(m,{a.x,.047f,a.z},chainRadius*(.24f+.76f*smooth(0,.8f,phase)),.075f*(1.f-phase),0,2*Pi,1,6);
+  }else if(trace.age<.16f)arcRibbon(m,a,b,eye,trace.age,.036f*(1.f-trace.age/.16f));
  }
  drawEnemyDoors(m,actorSprites,view,eye);royalBoard(m);drawLoot(m,view);if(!inPractice())drawDiscoveries(m,view);drawWhite(m,actorSprites,view,eye);drawWorldBursts(m,view,eye);
  if(!inPractice())for(const auto& site:landmarks)if(site.kind==ObservationCell&&view.containsSphere({site.center.x,.5f,site.center.y-1.45f},1.6f)){
@@ -3060,54 +3226,59 @@ template<class Emit> static void textGlyphs(const char* text,float scale,Emit em
  for(const auto* p=reinterpret_cast<const unsigned char*>(text);*p;++p){
   if(p[0]==0xe2&&p[1]==0x84&&p[2]==0xa2){
    emit('T',scale*.51f);emit('M',scale*.51f);p+=2;
-  }else if(p[0]==0xc5&&(p[1]==0x81||p[1]==0x82)){
-   emit(0x141,scale);++p;
-  }else emit((*p>=32&&*p<=90)||*p=='_'?*p:' ',scale);
+  }else if(*p>=0xc2&&*p<=0xdf&&(p[1]&0xc0)==0x80){
+   unsigned code=((*p&31)<<6)|(p[1]&63);++p;
+   if(code==0x142)code=0x141;
+   const auto* at=std::find(std::begin(extraGlyphs),std::end(extraGlyphs)-1,code);
+   emit(*at?91+unsigned(at-extraGlyphs):' ',scale);
+  }else emit((*p>=32&&*p<=90)?*p:*p=='_'?255:' ',scale);
  }
 }
 static float glyphAdvance(unsigned ch,float scale){
- if(ch=='_')return 5.2f*scale;
- if(ch==0x141)ch='L';
+ if(ch==255)return 5.2f*scale;
+
  return glyphs[ch-32].advance*7.6f*scale/capUnits+.36f*scale;
 }
-static void label(float x,float y,const char* s,float scale,int ink){
+static void literalLabel(float x,float y,const char* s,float scale,int ink){
  indexPlainUi();
  const auto& compact=indexedGlyphs();
  textGlyphs(s,scale,[&](unsigned ch,float glyphScale){
-  if(ch=='_'){
+  if(ch==255){
    uiIndexedThrough=ui.size();
    rect(x,y+7.6f*glyphScale,4.7f*glyphScale,.85f*glyphScale,ink);
    x+=glyphAdvance(ch,glyphScale);return;
   }
   float factor=7.6f*glyphScale/capUnits;
-  const bool stroke=ch==0x141;
-  const auto& model=compact[(stroke?'L':ch)-32];
+  const auto& model=compact[ch-32];
   uint32_t first=static_cast<uint32_t>(ui.size());
   for(uint16_t ix:model.points){
    auto point=glyphPoints[ix];
    ui.emplace_back(vec3(x+point[0]*factor,y+7.6f*glyphScale-point[1]*factor,0),vec2(1.f,float(ink)));
   }
   for(uint16_t ix:model.indices)uiIndices.push_back(first+ix);
-  if(stroke){
-   const auto at=[&](float dx,float dy){return vec3(x+dx*glyphScale,y+dy*glyphScale,0);};
-   const auto slash=static_cast<uint32_t>(ui.size());
-   for(auto point:{at(-.18f,4.84f),at(3.55f,2.38f),at(3.55f,3.54f),at(-.18f,6.f)})
-    ui.emplace_back(point,vec2(1.f,float(ink)));
-   for(unsigned index:{0,1,2,0,2,3})uiIndices.push_back(slash+index);
-  }
   x+=glyphAdvance(ch,glyphScale);
  });
  uiIndexedThrough=ui.size();
 }
-static float labelWidth(const char* text,float scale){
+static void label(float x,float y,const char* text,float scale,int ink){
+ literalLabel(x,y,translated(text),scale,ink);
+}
+static float literalWidth(const char* text,float scale){
  float width=0;
  textGlyphs(text,scale,[&](unsigned ch,float glyphScale){width+=glyphAdvance(ch,glyphScale);});
  return width;
 }
-static void fitLabel(float x,float y,float maxWidth,const char* text,float scale,int ink){
- float natural=labelWidth(text,scale);
+static float labelWidth(const char* text,float scale){
+ return literalWidth(translated(text),scale);
+}
+// Names supplied by players must bypass translation, even when they match a menu key.
+static void fitLiteral(float x,float y,float maxWidth,const char* text,float scale,int ink){
+ float natural=literalWidth(text,scale);
  float fitted=natural>maxWidth?scale*std::max(0.f,maxWidth)/natural:scale;
- if(fitted>0)label(x,y+3.8f*(scale-fitted),text,fitted,ink);
+ if(fitted>0)literalLabel(x,y+3.8f*(scale-fitted),text,fitted,ink);
+}
+static void fitLabel(float x,float y,float maxWidth,const char* text,float scale,int ink){
+ fitLiteral(x,y,maxWidth,translated(text),scale,ink);
 }
 static void zlotyNote(float x,float y,float scale){
  const auto plate=[&](float dx,float dy,float w,float h,int ink){
@@ -3218,7 +3389,7 @@ static float coverScan(){
 static void coverRook(float cx,float cy,float size){
  // Reuse the game's azimuth/elevation atlas as a printed cover illustration.
  float x=cx-size/2,y=cy-size/2;
- quad(ui,{x,y,0},{x+size,y,0},{x+size,y+size,0},{x,y+size,0},(rookActor(equippedRook())*tiers+1)*16+coverView(),rookMaterial(equippedRook()));
+ quad(ui,{x,y,0},{x+size,y,0},{x+size,y+size,0},{x,y+size,0},(playerActor(chosenRole,rookActor(equippedRook()))*tiers+1)*16+coverView(),rookMaterial(equippedRook()));
  vec2 uv[6]={{0,0},{1,0},{1,1},{0,0},{1,1},{0,1}};
  for(int j=0;j<6;j++)ui[ui.size()-6+j].setSpriteCorner(uv[j]);
 }
@@ -3238,10 +3409,16 @@ static void coverFeed(float x,float y,float w,float h){
   rect(sign<0?cx:cx-10,cy,10,1.5f,black);
   rect(cx,edge<0?cy:cy-10,1.5f,11,black);
  }
- float span=std::min(w-16,h-20);
- titleRookCenter={x+w*.5f,y+h*.51f};
- titleRookRadius={span*.49f,span*.53f};
- coverRook(x+w*.5f,y+h*.51f,span*1.14f);
+ float span=std::min({w-16,h-20,(h-61)*1.24f});
+ titleRookCenter={x+w*.5f,y+(h-39)*.5f};
+ titleRookRadius={span*.49f,std::min(span*.53f,(h-57)*.5f)};
+ coverRook(titleRookCenter.x,titleRookCenter.y,span*.98f);
+ const auto& role=roleData(chosenRole);
+ float controlW=std::min(w-16,122.f);
+ char caption[48];snprintf(caption,sizeof caption,"%s / %s",role.name,role.ability);
+ button(titlePiece,x+(w-controlW)*.5f,y+h-47,controlW,caption);
+ float hintScale=std::min(.78f,(w-18)/labelWidth(role.hint,1));
+ label(x+(w-labelWidth(role.hint,hintScale))*.5f,y+h-16,role.hint,hintScale,black);
  rect(x+10,y+11,5,5,red);
  float phase=coverScan();
  if(phase>=0.f){
@@ -3360,7 +3537,7 @@ static void title(){
  if(sandbox)button(titleSandbox,x+menuWidth+4,row+107,titleButtons>4?third:w-menuWidth-4,"SANDBOX");
  if(titleButtons>4)button(4,x+(sandbox?2:1)*(menuWidth+4),row+107,menuWidth,"QUIT");
  label(x,row+111+quitSpace+(titleButtons>4?0:extra),touch?"DRAG TO MOVE":"WASD / ARROWS TO MOVE",1,black);
- label(x,row+122+quitSpace+(titleButtons>4?0:extra),touch?"TAP OR DRAG CASTLE":"LEFT SHIFT TO CASTLE",1,black);
+ label(x,row+122+quitSpace+(titleButtons>4?0:extra),touch?"TAP OR DRAG ABILITY":"LEFT SHIFT FOR ABILITY",1,black);
  if(saveError)label(x,row+134+quitSpace+(titleButtons>4?0:extra),"SAVE UNAVAILABLE",.86f,red);
 }
 #include "viewfinder.hpp"
@@ -3416,7 +3593,7 @@ static void drawVolumeSlider(int id,float x,float y,float width){
  buttons.push_back({x,y,width,23.f,id});
  rect(x,y,width,23.f,active?red:black);
  rect(x+1,y+1,width-2,21,paper);
- label(x+sliderMargin,y+4,names[channel],.78f,black);
+ fitLabel(x+sliderMargin,y+4,track-28,names[channel],.78f,black);
  char value[8];snprintf(value,sizeof value,"%d%%",percent);
  const float number=labelWidth(value,.78f);
  label(x+width-sliderMargin-number,y+4,value,.78f,black);
@@ -3541,11 +3718,14 @@ static void panel(){
  const auto settingsRows=visibleSettings();
  const int settingsCount=int(std::count_if(settingsRows.begin(),settingsRows.end(),settingAvailable));
  constexpr float settingsHeaderAndFooter=94.f;
- float ph=screen==Screen::SaveProfiles?176.f:screen==Screen::BalanceData?169.f:screen==Screen::Accessibility?156.f:screen==Screen::Cloud?242.f:screen==Screen::Social?248.f:screen==Screen::Rooms?242.f:screen==Screen::Multiplayer?253.f:screen==Screen::Sandbox?205.f:screen==Screen::Paused?(sandboxRun&&!inIncident()&&!inPractice()?218.f:192.f):screen==Screen::Loadout?(ranks[Kukirin]||ranks[Pomeranian]?218.f:180.f):screen==Screen::Difficulty?215.f:screen==Screen::Settings?settingsHeaderAndFooter+settingsStep*settingsCount:(screen==Screen::Workshop||screen==Screen::Awards||screen==Screen::RunLog)?248.f:screen==Screen::Upgrade?218.f:158.f;
+ float ph=screen==Screen::SaveProfiles?176.f:screen==Screen::BalanceData?169.f:screen==Screen::Accessibility?185.f:screen==Screen::Cloud?242.f:screen==Screen::Social?248.f:screen==Screen::Rooms?242.f:screen==Screen::Multiplayer?253.f:screen==Screen::Sandbox?205.f:screen==Screen::Paused?(sandboxRun&&!inIncident()&&!inPractice()?218.f:192.f):screen==Screen::Loadout?(ranks[Kukirin]||ranks[Pomeranian]?218.f:180.f):screen==Screen::Difficulty?215.f:screen==Screen::Settings?settingsHeaderAndFooter+settingsStep*settingsCount:(screen==Screen::Workshop||screen==Screen::Awards||screen==Screen::RunLog)?248.f:screen==Screen::Upgrade?218.f:158.f;
  float w=std::min(screen==Screen::Settings?252.f:224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
  if(screen==Screen::Settings)y=(uh-settingsHeaderAndFooter-settingsStep*settingsTabs[0].rows.size())*.5f;
  const bool setup=screen==Screen::Settings&&setupStep>=0;
  if(setup){ph=230;y=(uh-ph)*.5f;}
+ if(screen==Screen::Promotion&&coopActive&&(teamTrade.open()||teamTrade.done)){
+  ph=218.f;y=(uh-ph)*.5f;
+ }
  const bool draftPage=draftScreen();
  if(screen==Screen::Paused||draftPage||screen==Screen::Over)
   heldFeed(x,y,w,ph);
@@ -3570,7 +3750,7 @@ static void panel(){
   rect(x,y,3,32*engaged,red);
   char floorStamp[20];
   if(screen==Screen::Promotion)snprintf(floorStamp,sizeof floorStamp,"F%d",court.floor);
-  else snprintf(floorStamp,sizeof floorStamp,"LV %d",int(g.level)+1);
+  else snprintf(floorStamp,sizeof floorStamp,"%s %d",translated("LV"),int(g.level)+1);
   const float stampW=std::min(36.f,labelWidth(floorStamp,.83f)+8);
   rect(x+w-stampW-9,y+10,stampW,13,black);
   fitLabel(x+w-stampW-5,y+13,stampW-8,floorStamp,.83f,paper);
@@ -3586,14 +3766,14 @@ static void panel(){
   rect(x+w-21,y+14,11,2,red);
  }
  const char* title=screen==Screen::SaveProfiles?"SAVE PROFILES":screen==Screen::BalanceData?"BALANCE DATA":screen==Screen::Accessibility?"ACCESSIBILITY":screen==Screen::Cloud?"CLOUD SAVE":screen==Screen::Social?"FRIENDS":screen==Screen::Rooms?"ONLINE ROOMS":screen==Screen::Multiplayer?"MULTIPLAYER":screen==Screen::Sandbox?"SANDBOX":screen==Screen::Workshop?"WORKSHOP":screen==Screen::Awards?"ACHIEVEMENTS":screen==Screen::RunLog?"STATS":screen==Screen::Difficulty?"ASCENSION":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"ROYAL RELICS":screen==Screen::Upgrade?"MAJOR DRAFT":screen==Screen::Paused?"PAUSED":screen==Screen::Loadout?"LOADOUT":inPractice()?(practiceCleared()?"CLEARED":"TRY AGAIN"):"RUN OVER";
- fitLabel(x+10,y+9,w-(draftPage?65.f:49.f),setup?setupPages[setupStep].title:title,2.4f,
+ fitLabel(x+10,y+9,w-(screen==Screen::Workshop?84.f:draftPage?65.f:49.f),setup?setupPages[setupStep].title:title,2.4f,
    screen==Screen::Paused||screen==Screen::Over?paper:black);
  rect(x+10,y+34,w-20,1,black);
  rect(x+10,y+33,(w-20)*engaged,1,red);
- char s[64];
+ char s[192];
  if(screen==Screen::SaveProfiles){
   for(int index=0;index<saveProfileCount;++index){
-   snprintf(s,sizeof s,index==saveProfile?"PROFILE %d / ACTIVE":"PROFILE %d",index+1);
+   snprintf(s,sizeof s,"%s %d%s%s",translated("PROFILE"),index+1,index==saveProfile?" / ":"",index==saveProfile?translated("ACTIVE"):"");
    button(index,x+10,y+42+29*index,w-20,s,index==saveProfile);
   }
   if(saveProfileError)fitLabel(x+10,y+130,w-20,"COULD NOT SWITCH / TRY AGAIN",.79f,red);
@@ -3601,16 +3781,17 @@ static void panel(){
  }else if(screen==Screen::BalanceData){
   fitLabel(x+10,y+42,w-20,"SHARE RUN STATS WITH ROOKFALL",1.f,black);
   fitLabel(x+10,y+56,w-20,"FLOORS, DAMAGE AND UPGRADE CHOICES",.84f,black);
-  fitLabel(x+10,y+68,w-20,"RANDOM ID PER RUN / OPTIONAL",.84f,black);
+  fitLabel(x+10,y+68,w-20,"RUN ID AND PLAYER ID WHEN AVAILABLE",.84f,black);
   fitLabel(x+10,y+80,w-20,"LOCAL CO-OP SHARES BOTH HANDS",.84f,black);
   fitLabel(x+10,y+93,w-20,balance::settingsError?"COULD NOT SAVE THIS SETTING":balance::consent?"TURN OFF TO DISCARD QUEUED DATA":"APPLIES TO YOUR NEXT RUN",.84f,red);
   button(0,x+10,y+107,w-20,"SHARE RUN STATS",false,balance::consent);
   button(1,x+10,y+137,w-20,"BACK");
  }else if(screen==Screen::Accessibility){
   button(0,x+10,y+40,w-20,"REDUCED EFFECTS",false,accessibilityMode);
-  fitLabel(x+13,y+66,w-26,"STEADY CAMERA / SOFT DITHER / LESS MOTION",.69f,black);
-  button(1,x+10,y+77,w-20,"CHESS DUMBASS MODE",false,dumbassMode);
-  button(2,x+10,y+116,w-20,"BACK");
+  fitLabel(x+13,y+70,w-26,"STEADY CAMERA / SOFT DITHER / LESS MOTION",.69f,black);
+  button(1,x+10,y+89,w-20,"CHESS DUMBASS MODE",false,dumbassMode);
+  fitLabel(x+13,y+119,w-26,"REPLACE CHESS PUZZLES WITH A TIMING TEST.",.69f,black);
+  button(2,x+10,y+144,w-20,"BACK");
  }else if(screen==Screen::Social){
   drawSocial(x,y,w);
  }else if(screen==Screen::Cloud){
@@ -3622,7 +3803,7 @@ static void panel(){
    fitLabel(x+12,y+40,w-24,cloudStatus?status[cloudStatus]:
     cloudForm==1&&cloudLegacy?"REGISTER / IMPORT LINKED SAVE":cloudForm==1?"REGISTER / PIN 4-12 DIGITS":"SIGN IN",.80f,red);
    auto field=[&](int i,float at,float top,float width,const char* caption){
-    std::string text=caption;
+    std::string text=translated(caption);
     if(!cloudFields[i].empty()){
      text+="  ";
      for(char ch:cloudFields[i])text+=i?'*':ch>='a'&&ch<='z'?char(ch-'a'+'A'):ch;
@@ -3665,15 +3846,15 @@ static void panel(){
   bool waiting=roomStatus==RoomOpening||roomStatus==RoomWaiting||roomStatus==RoomConnecting;
   if(roomStatus==RoomLobby){
    const char* modes[]={"CO-OP","PIECE DUEL","CHECKER SIEGE"};
-   snprintf(s,sizeof s,"%s / %06d",modes[lobbyMode],roomCode);
+   snprintf(s,sizeof s,"%s / %06d",translated(modes[lobbyMode]),roomCode);
    fitLabel(x+12,y+46,w-24,s,1.14f,black);
    for(int seat=0;seat<2;seat++){
     float row=y+64+seat*36;
     const bool ready=lobbyMask&(1<<seat);
     rect(x+10,row,w-20,34,black);
     rect(x+10,row,3,34,ready?red:paper);
-    fitLabel(x+18,row+6,w-36,roomNames[seat].empty()?(seat?"GUEST":"HOST"):roomNames[seat].c_str(),1,paper);
-    snprintf(s,sizeof s,"%s%s",seat==lobbySeat?"YOU / ":"",ready?"READY":"WAITING");
+    fitLiteral(x+18,row+6,w-36,roomNames[seat].empty()?translated(seat?"GUEST":"HOST"):roomNames[seat].c_str(),1,paper);
+    snprintf(s,sizeof s,"%s%s%s",seat==lobbySeat?translated("YOU"):"",seat==lobbySeat?" / ":"",translated(ready?"READY":"WAITING"));
     label(x+18,row+20,s,.76f,paper);
    }
    if(!lobbyMode){
@@ -3685,7 +3866,7 @@ static void panel(){
   }else if(waiting){
    fitLabel(x+12,y+54,w-24,roomStatus==RoomOpening?"OPENING ROOM":roomStatus==RoomWaiting?"SHARE THIS ROOM CODE":"CONNECTING",1.01f,black);
    if(roomCode){snprintf(s,sizeof s,"%06d",roomCode);label(x+12,y+77,s,2.1f,red);}
-   if(!roomNames[0].empty())fitLabel(x+12,y+108,w-24,roomNames[0].c_str(),.94f,black);
+   if(!roomNames[0].empty())fitLiteral(x+12,y+108,w-24,roomNames[0].c_str(),.94f,black);
   }else if(enteringCode){
    char digits[8]="------";
    if(joinDigits){
@@ -3725,7 +3906,7 @@ static void panel(){
   button(1,x+10,row+31,w-20,"LOCAL PIECE DUEL");
   button(2,x+10,row+62,w-20,"SPLIT-SCREEN CHECKER SIEGE");
   label(x+12,row+97,"P1  WASD / SPACE / Q / E / R",.8f,black);
-  label(x+12,row+111,"P2  ARROWS / R SHIFT / ENTER / L / O",.8f,black);
+  fitLabel(x+12,row+111,w-24,"P2  ARROWS / R SHIFT / ENTER / L / O",.8f,black);
   button(3,x+10,y+219,w-20,"BACK");
  }else if(screen==Screen::Sandbox){
   float inner=w-20,small=32;
@@ -3746,22 +3927,23 @@ static void panel(){
   const int tier=previewDifficulty;
   button(0,x+10,y+42,37,"<");
   button(1,x+w-47,y+42,37,">");
-  snprintf(s,sizeof s,"DIFFICULTY +%d",tier);
-  label(x+53,y+51,s,1.04f,black);
+  snprintf(s,sizeof s,"%s +%d",translated("DIFFICULTY"),tier);
+  fitLabel(x+53,y+51,w-106,s,1.04f,black);
   const char* labels[]={"CAMPAIGN FLOORS","PIECE HEALTH","ARRIVAL RATE","BOSS HEALTH"};
   int values[]={campaignLength(tier),tier/2,int(std::round(4.5f*tier)),10*tier};
   for(int row=0;row<4;++row){
    float at=y+78+17*row;
-   label(x+10,at,labels[row],.87f,black);
-   snprintf(s,sizeof s,row==0?"%d":row==1?"+%d HP":"+%d%%",values[row]);
+   fitLabel(x+10,at,w-65,labels[row],.87f,black);
+   if(row==1)snprintf(s,sizeof s,"+%d %s",values[row],translated("HP"));
+   else snprintf(s,sizeof s,row==0?"%d":"+%d%%",values[row]);
    label(x+w-50,at,s,.87f,red);
    rect(x+10,at+12,w-20,.5f,black);
   }
-  snprintf(s,sizeof s,"ELITE PIECES FROM FLOOR %d",eliteStartFloor(tier));
-  label(x+10,y+148,s,.80f,black);
+  snprintf(s,sizeof s,"%s %d",translated("ELITE PIECES FROM FLOOR"),eliteStartFloor(tier));
+  fitLabel(x+10,y+148,w-20,s,.80f,black);
   if(profile.highestDifficulty<maximumDifficulty){
-   snprintf(s,sizeof s,"WIN AT +%d TO UNLOCK +%d",profile.highestDifficulty,profile.highestDifficulty+1);
-   label(x+10,y+159,s,.80f,black);
+   snprintf(s,sizeof s,"%s +%d %s +%d",translated("WIN AT"),profile.highestDifficulty,translated("TO UNLOCK"),profile.highestDifficulty+1);
+   fitLabel(x+10,y+159,w-20,s,.80f,black);
   }
   float half=(w-24)*.5f;
   button(2,x+10,y+177,half,"CANCEL");
@@ -3794,41 +3976,67 @@ static void panel(){
     if(record.result==RunResult::None)continue;
     const char* result=record.result==RunResult::Victory?"VICTORY":record.result==RunResult::Endless?"ENDLESS":"DEFEAT";
     rect(x+10,row,w-20,24,black);
-    snprintf(s,sizeof s,"%s / +%u / FLOOR %u",result,record.difficulty,record.floor);
+    snprintf(s,sizeof s,"%s / +%u / %s %u",translated(result),record.difficulty,translated("FLOOR"),record.floor);
     fitLabel(x+16,row+3,w-32,s,.81f,paper);
-    snprintf(s,sizeof s,"%u CAPTURES / %u:%02u / %u BRASS",record.captures,
-     record.seconds/60,record.seconds%60,record.brass);
+    snprintf(s,sizeof s,"%u %s / %u:%02u / %u %s",record.captures,translated("CAPTURES"),
+     record.seconds/60,record.seconds%60,record.brass,translated("BRASS"));
     fitLabel(x+16,row+13,w-32,s,.73f,paper);
     row+=27;
    }
-   if(row==y+76)label(x+10,row,"NO FINISHED RUNS",.90f,black);
+   if(row==y+76)fitLabel(x+10,row,w-20,"NO FINISHED RUNS",.90f,black);
   }
   button(2,x+10,y+216,w-20,"BACK");
  }else if(screen==Screen::Replace){
-  label(x+9,y+40,"REPLACE SAVED RUN",1,black);
+  fitLabel(x+9,y+40,w-18,"REPLACE SAVED RUN",1,black);
   button(2,x+10,y+54,w-20,names[starting]);button(0,x+10,y+86,w-20,"START NEW RUN");button(1,x+10,y+118,w-20,"KEEP SAVED RUN");
  }else if(screen==Screen::Settings){
   if(!setup)drawSettingsTabs(x+10,y+42,w-20);
   else if(setupStep==0){
-   rect(x+10,y+45,10,6,black);rect(x+22,y+45,10,6,black);
-   rect(x+23,y+46,8,4,paper);rect(x+34,y+45,10,6,red);
-   fitLabel(x+51,y+43,w-61,"THE CAMERA HAS NO PREFERENCE.",.83f,black);
+   const float width=(w-32)/4;
+   for(int i=0;i<4;i++){
+    float left=x+10+i*(width+4),top=y+40;
+    buttons.push_back({left,top,width,31,flagFirst+i});
+    bool hot=(hovered>=0?hovered:focused)==flagFirst+i;
+    rect(left,top,width,31,hot?black:paper);
+    float fx=left+width/2-11,fy=top+3;
+    rect(fx-1,fy-1,24,15,hot?paper:black);
+    constexpr int whiteInk=101,blueInk=102,scarlet=103,gold=104;
+    rect(fx,fy,22,13,whiteInk);
+    if(i==0){
+     rect(fx,fy,22,13,blueInk);
+     for(int n=0;n<22;n++){
+      float dy=n*11.f/21;
+      for(float off:{dy,11-dy}){
+       rect(fx+n,fy+off,1,2,whiteInk);
+       rect(fx+n,fy+off+.5f,1,1,scarlet);
+      }
+     }
+     rect(fx+8,fy,6,13,whiteInk);rect(fx,fy+4,22,5,whiteInk);
+     rect(fx+9.5f,fy,3,13,scarlet);rect(fx,fy+5,22,3,scarlet);
+    }else if(i==1)rect(fx,fy+6.5f,22,6.5f,scarlet);
+    else if(i==2){rect(fx,fy+4,22,5,blueInk);rect(fx,fy+9,22,4,scarlet);}
+    else{rect(fx,fy,8,13,blueInk);rect(fx+8,fy,7,13,gold);rect(fx+15,fy,7,13,scarlet);}
+    float scale=std::min(.84f,(width-3)/labelWidth(languages[i],1));
+    label(left+(width-labelWidth(languages[i],scale))/2,top+19,languages[i],scale,hot?paper:black);
+    if(language==i)rect(left,top+28,width,3,red);
+   }
   }else if(setupStep==1){
    fitLabel(x+10,y+43,w-20,"THE CAMERA CAN BE NEGOTIATED WITH.",.83f,black);
   }else if(setupStep==2){
    fitLabel(x+10,y+43,w-20,"OPTIONAL. YOUR ROOK CAN TRAVEL.",.83f,black);
   }
-  float row=y+(setup?60:67),anchor=row;
+  float row=y+(setupStep==0?78:setup?60:67),anchor=row;
   for(int id:settingsRows){
    if(!settingAvailable(id))continue;
    if(volumeRow(id)){drawVolumeSlider(id,x+10,row,w-20);row+=settingsStep;continue;}
    const char* text;
    int checked=-1;
-   if(id==0){snprintf(s,sizeof s,"ACCENT / %s",accents[accent].name);text=s;}
+   if(id==flagFirst)text=languages[language];
+   else if(id==0){snprintf(s,sizeof s,"%s / %s",translated("ACCENT"),translated(accents[accent].name));text=s;}
    else if(id==1){text="MASTER AUDIO";checked=sound;}
-   else if(id==2){snprintf(s,sizeof s,"DITHER / %d PX",ditherCells[ditherIndex]);text=s;}
+   else if(id==2){snprintf(s,sizeof s,"%s / %d PX",translated("DITHER"),ditherCells[ditherIndex]);text=s;}
    else if(id==3){text="FRAME GRAPH";checked=perf.enabled;}
-   else if(id==4){snprintf(s,sizeof s,"MUSIC / %s",soundtracks[soundtrack].label);text=s;}
+   else if(id==4){snprintf(s,sizeof s,"%s / %s",translated("MUSIC"),translated(soundtracks[soundtrack].label));text=s;}
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
    else if(id==5)text=frameSync?"FRAME RATE / SYNC":"FRAME RATE / UNCAPPED";
    else if(id==6)text=borderless?"DISPLAY / BORDERLESS":"DISPLAY / WINDOWED";
@@ -3837,7 +4045,7 @@ static void panel(){
    else if(id==mouseLookSetting){text="MOUSE LOOK";checked=mouseLook;}
    else if(id==accessibilitySetting)text="ACCESSIBILITY";
    else if(id==replaySetupSetting)text=setupBackupError?"BACKUP FAILED / TRY AGAIN":"REPLAY SETUP";
-   else if(id==saveProfilesSetting){snprintf(s,sizeof s,"SAVE PROFILE / %d",saveProfile+1);text=s;}
+   else if(id==saveProfilesSetting){snprintf(s,sizeof s,"%s / %d",translated("SAVE PROFILE"),saveProfile+1);text=s;}
    else if(id==balanceSetting)text=balance::consent?"BALANCE DATA / ON":"BALANCE DATA / OFF";
    else if(id==setupEffects){text="REDUCED EFFECTS";checked=accessibilityMode;}
    else if(id==setupChess){text="CHESS DUMBASS MODE";checked=dumbassMode;}
@@ -3880,8 +4088,8 @@ static void panel(){
    float cardX=x+(i%2?-1.f:1.f)*ease*(stamped?5.f:3.f);
    float restY=y+41+i*36,row=restY-ease*(stamped?3.f:1.f);
    const char* tier=!royal&&rankOf(id)?"LV":"NEW";
-   if(royal)snprintf(s,sizeof s,"%s",relics[id].name);else if(rankOf(id))snprintf(s,sizeof s,"%s / %s %d",catalog[id].title,tier,rankOf(id)+1);
-   else snprintf(s,sizeof s,"%s / %s",catalog[id].title,tier);
+   if(royal)snprintf(s,sizeof s,"%s",relics[id].name);else if(rankOf(id))snprintf(s,sizeof s,"%s / %s %d",translated(catalog[id].title),translated(tier),rankOf(id)+1);
+   else snprintf(s,sizeof s,"%s / %s",translated(catalog[id].title),translated(tier));
    buttons.push_back({x+8,restY,w-16,33,i});
    bool active=i==(hovered>=0?hovered:focused);
    float faceY=row+(keyPress==i||(pointerPress==i&&hovered==i)?2.f:menuContact.recoil(i));
@@ -3915,19 +4123,19 @@ static void panel(){
    rect(stampX,faceY+4,stampWidth,9,stamped?paper:rarity==Rarity::Standard?black:red);
    label(stampX+2,faceY+6,tierInk,.59f,stamped?black:paper);
    if(!touch&&(royal||!ownedStock(BrassRatingStock))){char digit[]={char('1'+i),0};label(cardX+w-18,faceY+20,digit,.64f,letter);}
-   if(second)snprintf(s,sizeof s,"%s / 2 EVOLUTIONS",catalog[id].title);
-   else if(evolution)snprintf(s,sizeof s,"%s / %s",catalog[id].title,evolution->name);
+   if(second)snprintf(s,sizeof s,"%s / 2 %s",translated(catalog[id].title),translated("EVOLUTIONS"));
+   else if(evolution)snprintf(s,sizeof s,"%s / %s",translated(catalog[id].title),translated(evolution->name));
    int competing=royal?-1:competingUpgrade(id);
    bool rated=!royal&&ownedStock(BrassRatingStock);
    float detailWidth=w-(rated?86:59);
    fitLabel(cardX+37,faceY+4,stampX-cardX-41,s,.91f,letter);
    if(evolution){
     fitLabel(cardX+37,faceY+14,detailWidth,detailOf(id),.68f,letter);
-    if(second)snprintf(s,sizeof s,"%s + %s",evolution->name,second->name);
+    if(second)snprintf(s,sizeof s,"%s + %s",translated(evolution->name),translated(second->name));
     fitLabel(cardX+37,faceY+23,detailWidth,second?s:evolution->effect,.68f,letter);
    }else fitLabel(cardX+37,faceY+(competing<0?19:14),detailWidth,royal?relics[id].detail:detailOf(id),.74f,letter);
    if(competing>=0){
-    snprintf(s,sizeof s,"LOCKS %s",catalog[competing].title);
+    snprintf(s,sizeof s,"%s %s",translated("LOCKS"),translated(catalog[competing].title));
     fitLabel(cardX+37,faceY+23,detailWidth,s,.60f,stamped?paper:red);
    }
    if(rated){
@@ -3940,18 +4148,34 @@ static void panel(){
     fitLabel(tag+3,faceY+19,27,s,.56f,rating==4?paper:black);
    }
   }
+  if(screen==Screen::Promotion&&coopActive&&(teamTrade.open()||teamTrade.done)){
+   auto& t=teamTrade;
+   const auto pair=t.options[t.index];
+   snprintf(s,sizeof s,"P1 %s  /  P2 %s",translated(catalog[pair.host].title),translated(catalog[pair.guest].title));
+   if(t.done){
+    rect(x+8,y+152,w-16,49,black);
+    fitLabel(x+14,y+160,w-28,"RANKS EXCHANGED",1.f,paper);
+    fitLabel(x+14,y+179,w-28,s,.83f,paper);
+   }else{
+    button(3,x+8,y+151,w-16,s);
+    if(t.options.size()>1)fitLabel(x+w-27,y+158,14,">",.9f,focused==3?paper:black);
+    const bool own=networkCoop&&(t.accepted&(1u<<onlineSeat));
+    button(4,x+8,y+182,w-16,own?"OFFER SENT":t.accepted?"ACCEPT TRADE":networkCoop?"OFFER TRADE":"SWAP ONE RANK",t.accepted&&!own);
+   }
+  }
   if(screen==Screen::Upgrade){
    if(redrawPulse>0&&!redrawSuccess){
     snprintf(s,sizeof s,"%s",saveError?"SAVE FAILED":profile.brass<redrawBrass?"NEED 4 BRASS":"NO OTHER CARDS");
    }else if(inIncident())snprintf(s,sizeof s,"REDRAW LOCKED");
    else if(sandboxRun)snprintf(s,sizeof s,"FREE REDRAW");
-   else snprintf(s,sizeof s,"REDRAW / 4 BRASS    BANK %d",profile.brass);
+   else snprintf(s,sizeof s,"%s / 4 %s    %s %d",translated("REDRAW"),translated("BRASS"),translated("BANK"),profile.brass);
    if(selectBanish)snprintf(s,sizeof s,"CHOOSE A CARD TO REMOVE");
    if(selectBanish)label(x+9,y+159,s,.9f,red);
    else if(inIncident())label(x+9,y+159,"FIXED DRAFT",.9f,black);
    else button(3,x+8,y+151,w-16,s);
    if(banishesLeft()>0){
-    snprintf(s,sizeof s,selectBanish?"CANCEL BANISH":"BANISH / %d LEFT",banishesLeft());
+    if(selectBanish)snprintf(s,sizeof s,"CANCEL BANISH");
+    else snprintf(s,sizeof s,"%s / %s %d",translated("BANISH"),translated("REMAINING"),banishesLeft());
     button(4,x+8,y+183,w-16,s);
    }
   }
@@ -3972,13 +4196,13 @@ static void panel(){
     fork=catalog[perk].title;break;
    }
    const bool inlineFork=fork&&capacity>3;
-   snprintf(s,sizeof s,"%s / LV %d%s%s",active?evolutions[slot].name:catalog[id].title,rankOf(id),inlineFork?" / ":"",inlineFork?fork:"");
+   snprintf(s,sizeof s,"%s / %s %d%s%s",translated(active?evolutions[slot].name:catalog[id].title),translated("LV"),rankOf(id),inlineFork?" / ":"",inlineFork?translated(fork):"");
    fitLabel(x+38,at+3,w-52,s,.89f,paper);
    if(fork&&!inlineFork)fitLabel(x+38,at+12,w-52,fork,.70f,paper);
    if(active)snprintf(s,sizeof s,"%s",evolutions[slot].effect);
    else if(banishedUpgrades[support]||((rankOf(id)<3)&&banishedUpgrades[id]))snprintf(s,sizeof s,"EVOLUTION BANISHED");
-   else if(rankOf(support))snprintf(s,sizeof s,"LV 3 FOR %s",evolutions[slot].name);
-   else snprintf(s,sizeof s,"%s%s FOR %s",rankOf(id)<3?"LV 3 + ":"",catalog[support].title,evolutions[slot].name);
+   else if(rankOf(support))snprintf(s,sizeof s,"%s 3 > %s",translated("LV"),translated(evolutions[slot].name));
+   else snprintf(s,sizeof s,"%s%s%s > %s",rankOf(id)<3?translated("LV"):"",rankOf(id)<3?" 3 + ":"",translated(catalog[support].title),translated(evolutions[slot].name));
    fitLabel(x+38,at+step-12,w-52,s,.76f,paper);
   }
   for(;row<capacity;++row)label(x+15,y+50+step*row,"EMPTY WEAPON SLOT",.78f,black);
@@ -4073,11 +4297,24 @@ static void coopHud(const mat4& vp){
  const Run& ally=second?g:guestRook;
  const int maxHP=second?court.maxHP():6+2*guestBuild.vitality;
  const char* name=roomPlayerLabel(second?0:1);
- char text[32];
- snprintf(text,sizeof text,"%s / %s",name,ally.hp>0?"ALLY":"DOWN");
+ char text[80];
+ snprintf(text,sizeof text,"%s / %s",name,translated(ally.hp>0?"ALLY":"DOWN"));
  rect(7,38,64,16,black);fitLabel(11,42,56,text,.83f,paper);
  rect(7,54,64,2,black);
  rect(7,54,64*std::clamp(ally.hp/maxHP,0.f,1.f),2,red);
+ const char* status=nullptr;
+ if(g.hp<=0||guestRook.hp<=0){
+  if(teamPlay.rescued&(g.hp<=0?1u:2u))status="BACK NEXT FLOOR";
+  else if(teamPlay.rescue>0)status="REVIVING";
+  else status=ally.hp<=0?"STAY CLOSE TO REVIVE":"WAIT FOR ALLY";
+ }else if(teamPlay.notice>0){
+  status=teamPlay.event==TeamPlay::Revived?"REVIVED":teamPlay.event==TeamPlay::Tandem?"TANDEM / -40%":"FOLLOW UP / +2";
+ }
+ if(status){
+  rect(7,59,96,16,black);
+  fitLabel(11,63,88,status,.83f,paper);
+  if(teamPlay.rescue>0)rect(7,73,96*teamPlay.rescue/rescueDuration,2,red);
+ }
  const glm::vec4 clip=vp*glm::vec4(ally.x,.58f,ally.z,1);
  if(clip.w>0&&std::abs(clip.x)<.94f*clip.w&&std::abs(clip.y)<.94f*clip.w&&
     dungeon.clear(rig.body.x,rig.body.y,ally.x,ally.z,.04f))return;
@@ -4089,10 +4326,10 @@ static void coopHud(const mat4& vp){
  vec2 at=vec2(uw,uh)*.5f+direction*scale,side(-direction.y,direction.x);
  tri(ui,vec3(at+direction*9.f,0),vec3(at-direction*9.f+side*7.f,0),vec3(at-direction*9.f-side*7.f,0),1,red);
  const vec2 badge=at-direction*18.f;
- const float width=std::clamp(labelWidth(name,.84f)+6.f,18.f,68.f);
+ const float width=std::clamp(literalWidth(name,.84f)+6.f,18.f,68.f);
  const float left=std::clamp(badge.x-width*.5f,3.f,uw-width-3.f);
  rect(left,badge.y-6,width,12,black);
- fitLabel(left+3,badge.y-3,width-6,name,.84f,paper);
+ fitLiteral(left+3,badge.y-3,width-6,name,.84f,paper);
 }
 #include "dungeon_map.hpp"
 static void guardFractures(float time){
@@ -4129,6 +4366,31 @@ static void guardFractures(float time){
  }
 }
 static void checkFeedback(const mat4& vp){
+ if(treasure.reward>=0&&treasure.age>=chestFlash&&treasure.age<chestDuration){
+  const bool sigil=treasure.reward>=UpgradeCount;
+  const auto& card=catalog[sigil?0:treasure.reward];
+  float w=std::min(182.f,uw-20),x=(uw-w)*.5f;
+  float y=uh-94+(accessibilityMode?0:8*(1-smooth(chestFlash,.47f,treasure.age)));
+  rect(x+2,y+2,w,29,red);rect(x,y,w,29,black);
+  upgradeIcon(treasure.reward,x+6,y+6,1,paper);
+  char title[80];
+  snprintf(title,sizeof title,"%s%s%s",treasure.prize?"BOUNTY / ":"",coopActive?(treasure.seat?"P2 / ":"P1 / "):"",sigil?relics[IronSigil].name:card.title);
+  fitLabel(x+28,y+4,w-33,title,.91f,paper);
+  fitLabel(x+28,y+17,w-33,sigil?relics[IronSigil].detail:card.detail,.65f,paper);
+  rect(x,y+28,w*(chestDuration-treasure.age)/(chestDuration-chestFlash),1,red);
+ }
+ if(critStamp.age<.42f&&critStamp.multiplier>1&&checkAge>=.35f){
+  const auto clip=vp*glm::vec4(critStamp.at.x,1.45f,critStamp.at.y,1);
+  if(clip.w>.01f){
+   const float x=uw*(.5f+.5f*clip.x/clip.w)-27;
+   const float y=uh*(.5f-.5f*clip.y/clip.w)-17-(accessibilityMode?0.f:critStamp.age*23);
+   if(x>0&&x+54<uw&&y>38&&y<uh-42){
+    char text[28];snprintf(text,sizeof text,"CRIT X%d",critStamp.multiplier);
+    rect(x+2,y+2,54,14,red);rect(x,y,54,14,black);
+    fitLabel(x+4,y+3,46,text,.90f,paper);
+   }
+  }
+ }
  if(checkAge>=.86f)return;
  const auto clip=vp*glm::vec4(lastCheck.at.x,1.08f,lastCheck.at.y,1);
  vec2 p(uw*.5f,uh*.42f);
@@ -4136,13 +4398,18 @@ static void checkFeedback(const mat4& vp){
  const float rise=accessibilityMode?0.f:smooth(0.f,.22f,checkAge)*8;
  const bool right=p.x<uw-120;
  const float x=std::clamp(p.x+(right?37.f:-113.f),5.f,uw-81);
- const float y=std::clamp(p.y-18-rise,54.f,uh-72);
+ const float y=std::clamp(p.y-55-rise,54.f,uh-72);
  const float edge=right?x:x+76;
  tri(ui,{edge,y+7,0},{edge+(right?-6.f:6.f),y+13,0},{edge,y+19,0},1,black);
  rect(x+2,y+2,76,25,red);rect(x,y,76,25,black);
  const char* title=coopActive?(checkSeat?"P2 CHECK":"P1 CHECK"):lastCheck.interrupted?"CHECK!":"CHECK";
+ char chainTitle[24];
+ if(lastCheck.count>1){
+  snprintf(chainTitle,sizeof chainTitle,"%s X%d",title,lastCheck.count);
+  title=chainTitle;
+ }
  fitLabel(x+5,y+3,66,title,1.09f,paper);
- fitLabel(x+5,y+15,66,checkReady?"CASTLE READY":"HALF RECHARGE",.72f,paper);
+ fitLabel(x+5,y+15,66,checkReady?"READY":lastCheck.count==3?"80% REFUND":lastCheck.count==2?"67% REFUND":"HALF RECHARGE",.72f,paper);
  rect(x,y+24,76*(1-checkAge/.86f),2,red);
 }
 static void hud(){
@@ -4190,7 +4457,7 @@ static void hud(){
   float x=uw*.5f-45,y=bottom-38;
   rect(x,y,90,16,black);
   const char* status=mint.cleared?"MINT / +4 BRASS":mint.warning>0?"DODGE MARKED HALF":mint.charge>0?"HOLD THE PLATE":"BRASS MINT / HOLD";
-  label(x+4,y+3,status,.86f,paper);
+  fitLabel(x+4,y+3,82,status,.86f,paper);
   rect(x+2,y+12,86,2,paper);rect(x+2,y+12,86*mint.charge/mintHold,2,red);
  }
  const bool whitePrompt=screen==Screen::Play&&nearWhite();
@@ -4198,19 +4465,24 @@ static void hud(){
  if(!whitePrompt&&screen==Screen::Play&&(nearTrial()||trial.phase==TrialPhase::Running)){
   float x=uw*.5f-54,y=bottom-60;
   if(trial.phase==TrialPhase::Running){
-   char trialLabel[36];snprintf(trialLabel,sizeof trialLabel,"TRIAL %d/%d / %02d S",
+   char trialLabel[80];snprintf(trialLabel,sizeof trialLabel,"%s %d/%d / %02d S",translated("TRIAL"),
     std::min(trialTarget(),court.captures-trial.captures),trialTarget(),int(std::ceil(trial.time)));
-   rect(x,y,108,16,black);label(x+6,y+4,trialLabel,.88f,paper);
+   rect(x,y,108,16,black);fitLabel(x+6,y+4,96,trialLabel,.88f,paper);
   }else if(g.hp>1){
    button(2,x,y-9,108,touch?"TIMED CAPTURE / 1 HP":"E / TRIAL / 1 HP");
-   char trialOffer[48];snprintf(trialOffer,sizeof trialOffer,"%d CAPTURES / %d SEC / +1 LV",trialTarget(),int(trialDuration()));
+   char trialOffer[96];snprintf(trialOffer,sizeof trialOffer,"%d %s / %d S / +1 %s",trialTarget(),translated("CAPTURES"),int(trialDuration()),translated("LV"));
    rect(x,y-22,108,13,black);
    fitLabel(x+4,y-19,100,trialOffer,.69f,paper);
   }else{
-   rect(x,y,108,16,black);label(x+6,y+4,"TRIAL / NEED 2 HP",.88f,paper);
+   rect(x,y,108,16,black);fitLabel(x+6,y+4,96,"TRIAL / NEED 2 HP",.88f,paper);
   }
  }
- if(!whitePrompt&&screen==Screen::Play&&trial.phase!=TrialPhase::Running&&nearDiscovery()<0){
+ if(!whitePrompt&&screen==Screen::Play&&trial.phase!=TrialPhase::Running&&!nearChest()&&!nearContract()&&!nearOvertime()&&nearDiscovery()<0){
+  if(reserveOpen()&&glm::distance(vec2(g.x,g.z),vec2(0))<3.6f&&(reserveStep<3||reservePulse>0)){
+   const char* message=reserveStep==3?"LIFT ONLINE / 40 ZŁ":"STEP ON THE LIT PLATE";
+   rect(uw*.5f-62,33,124,15,black);
+   fitLabel(uw*.5f-57,37,114,message,.86f,paper);
+  }
   int room=landmarkAt(2.92f);
   int notice=landmarkNoticeTime>0?landmarkNotice:-1;
   if(notice>=0||room>=0){
@@ -4218,24 +4490,38 @@ static void hud(){
    auto kind=landmarks[index].kind;
    const bool sidePrompt=kind==CircuitBreaker&&uw>385;
    const float w=std::min(sidePrompt?122.f:175.f,uw-28.f),x=sidePrompt?10.f:(uw-w)*.5f;
-   if(notice>=0){
+   if(kind==GreedAltar){
+    const bool ready=notice<0&&!debt.active&&!landmarkUsed(index)&&!court.defeated&&greedTier<3&&g.hp>0;
+    const int tier=greedTier+int(ready);
+    char title[48],risk[64],reward[64];
+    snprintf(title,sizeof title,"GREED ALTAR  /  %d OF 3",tier);
+    snprintf(risk,sizeof risk,"+%d%% ENEMY HP   +%d%% WAVES",15*tier,20*tier);
+    snprintf(reward,sizeof reward,"+%d XP AND %d ZŁ PER 4 KILLS",tier,tier);
+    float y=bottom-91;
+    rect(x+2,y+2,w,36,red);rect(x,y,w,36,black);
+    fitLabel(x+6,y+3,w-12,title,.84f,paper);
+    fitLabel(x+6,y+15,w-12,risk,.69f,paper);
+    fitLabel(x+6,y+25,w-12,reward,.69f,paper);
+    if(ready&&landmarkAt(1.48f)==index)button(3,x,y+40,w,touch?"ACCEPT / THIS FLOOR":"E / ACCEPT FOR THIS FLOOR");
+   }else if(notice>=0){
     float age=3.25f-landmarkNoticeTime;
     float rise=smooth(0.f,.19f,age)*smooth(0.f,.25f,landmarkNoticeTime);
     float y=bottom-53+10.f*(1-rise);
     const char* records[]={"11 / NIGHT SHIFT CLOCKED IN","11 / LIFT TAKEN OUT OF SERVICE","11 / STAIRS BRICKED UP","11 / OVERTIME APPROVED"};
-    const char* lines[]={"SPARE PLATING FITTED","LETTERS NEVER SENT","IT FOLLOWS THE LENS","THREE KNOCKS FURTHER DOWN","FACTORY SECOND. STILL WAITING.",records[index],"RAIL DISCONNECTED"};
+    const char* lines[]={"SPARE PLATING FITTED","LETTERS NEVER SENT","IT FOLLOWS THE LENS","THREE KNOCKS FURTHER DOWN","FACTORY SECOND. STILL WAITING.",records[index],reserveOpen()?"RESERVE LOCK / ENTRANCE":"RAIL DISCONNECTED"};
     rect(x+2,y+2,w,25,red);rect(x,y,w,25,black);rect(x+4,y+4,3,17,red);
-    label(x+11,y+3,landmarkNames[kind],.84f,paper);label(x+11,y+14,kind==RejectedRook&&mirrorPiece()?"YOU MOVED FIRST.":lines[kind],.70f,paper);
+    fitLabel(x+11,y+3,w-15,kind==ArchiveReader&&usedLandmarks==landmarkMask?"REGISTER COMPLETE":landmarkNames[kind],.84f,paper);
+    fitLabel(x+11,y+14,w-15,kind==RejectedRook&&mirrorPiece()?"YOU MOVED FIRST.":lines[kind],.70f,paper);
     rect(x+11,y+23,(w-15)*landmarkNoticeTime/3.25f,1,red);
    }else{
     float y=bottom-60;
-    rect(x,y-9,w,12,black);label(x+5,y-7,landmarkNames[kind],.80f,paper);
+    rect(x,y-9,w,12,black);fitLabel(x+5,y-7,w-10,landmarkNames[kind],.80f,paper);
     if(!landmarkUsed(index)&&landmarkAt(1.48f)==index){
      const char* action=kind==ArchiveReader?"READ FILE":kind==CircuitBreaker?"CUT POWER":kind==RepairBench?"FIT SPARE PLATING":kind==DeadLetters?"OPEN LETTERS":kind==KnockBell?"RING BELL":"INSPECT";
      char prompt[48];
      if(kind==RepairBench&&g.hp>=court.maxHP())label(x+5,y+8,"HEALTH FULL",.77f,black);
      else{
-      snprintf(prompt,sizeof prompt,touch?"%s":"E / %s",action);
+      snprintf(prompt,sizeof prompt,touch?"%s":"E / %s",translated(action));
       button(3,x,y+5,w,prompt);
      }
     }
@@ -4244,24 +4530,43 @@ static void hud(){
  }
  if(!whitePrompt&&screen==Screen::Play){
   int nearby=nearDiscovery();
-  if(nearby>=0){
+  if(nearChest()){
+   const float x=uw*.5f-65,y=bottom-(trial.phase==TrialPhase::Running?92:55);
+   char prompt[64];
+   if(marks>=chestPrice()&&treasureReward()>=0){
+    snprintf(prompt,sizeof prompt,touch?"OPEN / %d ZŁ":"E / OPEN FOR %d ZŁ",chestPrice());
+    button(chestAction,x,y,130,prompt);
+   }else{
+    snprintf(prompt,sizeof prompt,marks<chestPrice()?"NEED %d MORE ZŁ":"NO UPGRADES LEFT",chestPrice()-marks);
+    rect(x,y,130,16,black);fitLabel(x+6,y+4,118,prompt,.84f,paper);
+   }
+  }else if(nearby>=0){
    float x=uw*.5f-54,y=bottom-(trial.phase==TrialPhase::Running?87:50);
    button(4,x,y-5,108,nearby==0?(touch?"OPEN BRASS STASH":"E / BRASS STASH"):
                                     (touch?"OPEN FIELD CACHE":"E / FIELD CACHE"));
+  }else if(!nearTrial()&&(nearContract()||nearOvertime())){
+   const bool curse=nearContract();
+   float w=std::min(182.f,uw-28.f),x=(uw-w)*.5f,y=bottom-(trial.phase==TrialPhase::Running?124:84);
+   rect(x,y,w,28,black);rect(x,y,3,28,red);
+   fitLabel(x+8,y+4,w-13,curse?(armoredCourt()?"IRON CROWN / +50% BOSS HP":"HASTE / 50% FASTER BOSS RECHARGE"):"OVERTIME / STRONGER WAVES EVERY 15 S",.78f,paper);
+   fitLabel(x+8,y+16,w-13,curse?"WIN A RARE OR ROYAL UPGRADE":"+1 XP AND 1 ZŁ PER KILL / CROWN TO EXIT",.68f,paper);
+   button(curse?curseAction:overtimeAction,x,y+30,w,curse?(touch?"CURSE BOSS":"E / CURSE BOSS"):(touch?"START OVERTIME":"E / START OVERTIME"));
   }
  }
  if(!debt.active){
-  char objective[64];
+  char objective[128];
   if(inPractice())snprintf(objective,sizeof objective,"%s",enemyEntries[practicePage].name);
   else if(court.defeated&&units[kingSlot].dead>bossBreakDuration-crownSettleTime)
-   snprintf(objective,sizeof objective,"%s / DEFEATED",court.bossName());
+   snprintf(objective,sizeof objective,"%s / %s",translated(court.bossName()),translated("DEFEATED"));
+  else if(overtime())snprintf(objective,sizeof objective,"OVERTIME %d / CROWN TO EXIT",overtimeTier());
   else if(court.defeated)snprintf(objective,sizeof objective,"TAKE THE CROWN");
-  else if(court.summoned)snprintf(objective,sizeof objective,"%s",court.bossName());
-  else if(inIncident())snprintf(objective,sizeof objective,"%.1f S   SEALS %d/%d",incidentTicks/60.,court.seals,court.quota());
-  else if(court.floor>runFinalFloor)snprintf(objective,sizeof objective,"ENDLESS F%d  SEALS %d/%d",court.floor,court.seals,court.quota());
-  else snprintf(objective,sizeof objective,"F%d/%d  SEALS %d/%d",court.floor,runFinalFloor,court.seals,court.quota());
-  float ow=strlen(objective)*6+10;
-  rect((uw-ow)/2,bottom-19,ow,14,black);label((uw-ow)/2+5,bottom-16,objective,1,paper);
+  else if(court.summoned)snprintf(objective,sizeof objective,"%s%s",bossCursed()?(armoredCourt()?"IRON / ":"HASTE / "):"",court.bossName());
+  else if(bossCursed())snprintf(objective,sizeof objective,"%s / SEALS %d/%d",armoredCourt()?"IRON CROWN":"HASTE",court.seals,court.quota());
+  else if(inIncident())snprintf(objective,sizeof objective,"%.1f S   %s %d/%d",incidentTicks/60.,translated("SEALS"),court.seals,court.quota());
+  else if(court.floor>runFinalFloor)snprintf(objective,sizeof objective,"%s F%d  %s %d/%d",translated("ENDLESS"),court.floor,translated("SEALS"),court.seals,court.quota());
+  else snprintf(objective,sizeof objective,"F%d/%d  %s %d/%d",court.floor,runFinalFloor,translated("SEALS"),court.seals,court.quota());
+  float ow=std::min(uw-36.f,labelWidth(objective,1.f)+12.f);
+  rect((uw-ow)/2,bottom-19,ow,14,black);fitLabel((uw-ow)/2+5,bottom-16,ow-10,objective,1,paper);
   if(sealPulse>0){
    float lift=6*(1-sealPulse/.62f);
    float x=(uw-ow)/2,y=bottom-22-lift;
@@ -4285,20 +4590,20 @@ static void hud(){
    tri(ui,{edge,y+3,0},{edge+sign*10,y+11,0},{edge,y+18,0},1,red);
   }
  }else if(court.arrival>0){
-  char floor[48];
-  if(inIncident())snprintf(floor,sizeof floor,"%s / %s",incidentPage?"SEALED":"DAILY",currentIncident().name);
-  else snprintf(floor,sizeof floor,"F%d / %s",court.floor,currentFloorName());
+  char floor[112];
+  if(inIncident())snprintf(floor,sizeof floor,"%s / %s",translated(challengeRules?"CUSTOM":incidentPage?"SEALED":"DAILY"),translated(currentIncident().name));
+  else snprintf(floor,sizeof floor,"F%d / %s",court.floor,translated(currentFloorName()));
   float appear=smooth(0.f,.22f,1.5f-court.arrival)*smooth(0.f,.24f,court.arrival);
   const float width=std::min(uw-40.f,std::max(106.f,labelWidth(floor,1.17f)+20));
   float x=(uw-width)*.5f,y=34.f-12.f*(1-appear);
   rect(x-9,y+8,width+18,2,red);rect(x,y,width,20,black);
   fitLabel(x+9,y+5,width-18,floor,1.17f,paper);
  }
- char s[48];snprintf(s,sizeof s,"LV %d   DRAFT %d",int(g.level),nextMajorLevel(int(g.level)));
+ char s[160];snprintf(s,sizeof s,"%s %d   %s %d",translated("LV"),int(g.level),translated("DRAFT"),nextMajorLevel(int(g.level)));
  const float meterW=std::min(94.f,uw*.36f),meterX=uw-34-meterW;
  rect(meterX,6,meterW,19,paper);
  if(inPractice()){
-  snprintf(s,sizeof s,"%u CHECKS   %d HITS",castleChecks,court.hits);
+  snprintf(s,sizeof s,"%u %s   %d %s",castleChecks,translated("CHECKS"),court.hits,translated("HITS"));
   fitLabel(meterX+3,8,meterW-6,s,.88f,black);
   const auto& enemy=units[enemyEntries[practicePage].tile<0?kingSlot:0];
   const char* state=enemy.hp<=0?"":enemy.wait>0&&enemy.kind==4?"ENTERING":
@@ -4311,7 +4616,7 @@ static void hud(){
   rect(meterX,25,meterW*glm::clamp(enemy.hp/std::max(1.f,enemy.maxHp),0.f,1.f),2,red);
  }else{
  fitLabel(meterX+3,8,meterW-6,s,.88f,black);
- snprintf(s,sizeof s,"XP %d/%d",int(g.xp),int(g.goal));
+ snprintf(s,sizeof s,"%s %d/%d",translated("XP"),int(g.xp),int(g.goal));
  fitLabel(meterX+3,17,meterW*.64f,s,.67f,black);
  rect(meterX,25,meterW,2,black);
  rect(meterX,25,meterW*glm::clamp(g.xp/g.goal,0.f,1.f),2,red);
@@ -4327,8 +4632,13 @@ static void hud(){
    if(receipt.left<=0||receipt.upgrade==-1||receipt.upgrade>=UpgradeCount||(onlineMatch()&&onlineSeat!=seat))continue;
    const bool upgrade=receipt.upgrade>=0;
    const char* name=upgrade?catalog[receipt.upgrade].title:"+1 ZŁ";
+   char stackName[112];
+   if(upgrade&&stackingRank(receipt.upgrade)){
+    snprintf(stackName,sizeof stackName,"%s X%d",translated(name),receipt.rank);
+    name=stackName;
+   }
    const char* heading=upgrade?"AUTO UPGRADE":"LEVEL REWARD";
-   if(coopActive)snprintf(s,sizeof s,"%s / %s",roomPlayerLabel(seat),heading);
+   if(coopActive)snprintf(s,sizeof s,"%s / %s",roomPlayerLabel(seat),translated(heading));
    else snprintf(s,sizeof s,"%s",heading);
    const float width=std::min(105.f,26.f+std::max(labelWidth(s,.65f),labelWidth(name,.94f)));
    const float ease=accessibilityMode?1.f:smooth(0.f,.10f,minorHold-receipt.left);
@@ -4351,17 +4661,17 @@ static void hud(){
   rect(x+2,y+2,width,height,red);rect(x,y,width,height,black);
   upgradeIcon(pickedIcon,x+5,y+(evolvedNow?8:4),.85f,paper);
   if(evolvedNow){
-   snprintf(s,sizeof s,"EVOLVED / %s",pickedName);
+   snprintf(s,sizeof s,"%s / %s",translated("EVOLVED"),translated(pickedName));
    fitLabel(x+24,y+4,width-29,s,.95f,paper);
    fitLabel(x+24,y+16,width-29,evolutions[pickedEvolution].effect,.78f,paper);
   }else fitLabel(x+24,y+7,width-29,pickedName,.87f,paper);
   rect(x+24,y+height-4,(width-31)*pickedPulse/duration,1.f,red);
  }
  if(bankNotice>0&&bankShotUnlocked()){
-  rect(8,51,75,12,black);label(11,54,"BANK SHOT ONLINE",.8f,paper);
+  rect(8,51,75,12,black);fitLabel(11,54,69,"BANK SHOT ONLINE",.8f,paper);
  }
- if(brassPulse>0){char earned[32];snprintf(earned,sizeof earned,"BRASS +%d",brassGained);
-  rect(8,38,53,11,paper);label(10,40,earned,.8f,red);}
+ if(brassPulse>0){char earned[32];snprintf(earned,sizeof earned,"%s +%d",translated("BRASS"),brassGained);
+  rect(8,38,53,11,paper);fitLabel(10,40,49,earned,.8f,red);}
  rect(uw-26,5,21,21,black);rect(uw-20,11,3,8,paper);rect(uw-15,11,3,8,paper);
  if(screen==Screen::Play){
   buttons.push_back({uw-32,0,32,31,0});
@@ -4369,13 +4679,13 @@ static void hud(){
   if(ridingScooter()){
    rect(cx,cy,48,17,black);label(cx+4,cy+4,"KUKIRIN",.86f,paper);rect(cx,cy+14,48,3,red);
   }else{
-  if(castleCooldown<=0&&!castleChecks&&!debt.active&&!coopActive&&!court.summoned&&court.arrival<=0&&g.clock<30&&
-     !whitePrompt&&!nearTrial()&&nearDiscovery()<0&&landmarkAt(2.92f)<0&&landmarkNoticeTime<=0){
-   const char* tip=touch?"CASTLE INTO A PIECE TO CHECK":"LEFT SHIFT   /   DASH INTO A PIECE TO CHECK";
+  if(!reserveOpen()&&castleCooldown<=0&&!castleChecks&&!debt.active&&!coopActive&&!court.summoned&&court.arrival<=0&&g.clock<30&&
+     !whitePrompt&&!nearTrial()&&!nearChest()&&!nearContract()&&!nearOvertime()&&nearDiscovery()<0&&landmarkAt(2.92f)<0&&landmarkNoticeTime<=0){
+   const char* tip=touch?"DASH INTO A PIECE TO CHECK":"LEFT SHIFT   /   DASH INTO A PIECE TO CHECK";
    const float w=labelWidth(tip,.75f)+8,left=touch?cx+45-w:cx;
    rect(left,cy-16,w,13,black);label(left+4,cy-13,tip,.75f,paper);
   }
-  rect(cx,cy,45,17,black);label(cx+4,cy+4,"CASTLE",.86f,paper);
+  rect(cx,cy,45,17,black);fitLabel(cx+4,cy+4,37,roleData(activeRole()).ability,.86f,paper);
   rect(cx,cy+14,45*cooldownFill(castleCooldown,castlePeriod()),3,red);
   if(castleReadyPulse>0){
    float ring=(1.f-castleReadyPulse/.47f)*11.f;
@@ -4465,9 +4775,11 @@ static void hud(){
 #include "counter_ui.hpp"
 #include "debug_console_ui.hpp"
 #include "unlock_review_ui.hpp"
+#include "ending_art.hpp"
 static void campaignVictory(){
  const float w=std::min(242.f,uw-20.f),x=(uw-w)*.5f;
- const float age=accessibilityMode?victoryCelebrationTime:screenAge;
+ const float age=accessibilityMode?victoryCelebrationTime:victoryClock();
+ if(age<0){drawEndingFeed(screenAge);return;}
  const float reveal=smooth(victoryResultsAt,victoryResultsAt+.33f,age);
  const float y=(uh-218.f)*.5f+31.f*(1.f-reveal);
  rect(0,0,uw,uh*.12f,blackout);rect(0,uh*.88f,uw,uh*.12f,blackout);
@@ -4483,7 +4795,7 @@ static void campaignVictory(){
   const float crownY=uh*.44f-38.f-uh*.43f*(1.f-drop)+landing;
   upgradeIcon(UpgradeCount+KingBrand,uw*.5f-42.f,crownY,5.25f,paper);
   if(age>=victoryLanding){
-   rect(x,uh*.65f,w,28,black);fitLabel(x+12,uh*.65f+5,w-24,"CROWN SECURED",2.5f,paper);
+   rect(x,uh*.65f,w,28,black);fitLabel(x+12,uh*.65f+5,w-24,endingTitle(),2.5f,paper);
   }
   return;
  }
@@ -4491,19 +4803,23 @@ static void campaignVictory(){
  rect(x+4,y+4,w,218,red);rect(x,y,w,218,black);
  rect(x+2,y+2,w-4,56,blackout);
  inkMask(x+3,y+3,w-6,54,.40f,39);
- upgradeIcon(UpgradeCount+KingBrand,uw*.5f-22.f,y+13.f,2.7f,paper);
+ if(secretEnding()){
+  drawEndingStrip(x+2,y+2,w-4,56,3.8f);
+ }else upgradeIcon(UpgradeCount+KingBrand,uw*.5f-22.f,y+13.f,2.7f,paper);
  rect(x+2,y+58,w-4,158,paper);
- fitLabel(x+12,y+68,w-24,"CROWN SECURED",2.35f,black);
+ fitLabel(x+12,y+68,w-24,endingTitle(),2.35f,black);
  rect(x+12,y+96,(w-24)*reveal,2,red);
- char line[64];
+ char line[160];
  const int elapsed=int(g.clock);
- if(inIncident())snprintf(line,sizeof line,"%s / %.2f S / %d CAPTURES",incidentRecord?"NEW BEST":"CLEAR",incidentTicks/60.,int(g.kills));
- else snprintf(line,sizeof line,"%d FLOORS   %d CAPTURES   %d:%02d",court.floor,int(g.kills),elapsed/60,elapsed%60);
+ if(inIncident())snprintf(line,sizeof line,"%s / %.2f S / %d %s",translated(incidentRecord?"NEW BEST":"CLEAR"),incidentTicks/60.,int(g.kills),translated("CAPTURES"));
+ else snprintf(line,sizeof line,"%d %s   %d %s   %d:%02d",court.floor,translated("FLOORS"),int(g.kills),translated("CAPTURES"),elapsed/60,elapsed%60);
  fitLabel(x+12,y+106,w-24,line,.90f,black);
- if(inIncident())snprintf(line,sizeof line,"%s",saveError?"RECORD SAVE FAILED":currentIncident().name);
- else if(coopActive||sandboxRun)snprintf(line,sizeof line,"%s / FINAL FLOOR CLEARED",coopActive?"CO-OP":"SANDBOX");
- else snprintf(line,sizeof line,"+%d BRASS   /   ASCENSION +%d AVAILABLE",finalFloorBrass,profile.highestDifficulty);
+ if(challengeRules&&!saveError)snprintf(line,sizeof line,"%s / +%d %s",translated(currentIncident().name),challengePaid,translated("BRASS"));
+ else if(inIncident())snprintf(line,sizeof line,"%s",saveError?"RECORD SAVE FAILED":currentIncident().name);
+ else if(coopActive||sandboxRun)snprintf(line,sizeof line,"%s / %s",translated(coopActive?"CO-OP":"SANDBOX"),translated("FINAL FLOOR CLEARED"));
+ else snprintf(line,sizeof line,"+%d %s   /   %s +%d",finalFloorBrass,translated("BRASS"),translated("ASCENSION AVAILABLE"),profile.highestDifficulty);
  fitLabel(x+12,y+122,w-24,line,.86f,red);
+ if(secretEnding())fitLabel(x+12,y+134,w-24,endingCaption(),.78f,black);
  if(!unlockReviewPending()){
   button(0,x+11,y+148,w-22,inIncident()?"PLAY AGAIN":"CONTINUE ENDLESS");
   button(1,x+11,y+181,tape.available()?w*.5f-13:w-22,"END RUN");
@@ -4543,7 +4859,7 @@ static void collectionOverlay(){
   inkMask(x-10,y-6,w+20,51,.46f,39);
   rect(x+3,y+4,w,40,black);rect(x,y,w,40,red);rect(x+3,y+3,w-6,34,paper);
   fitLabel(x+10,y+7,w-20,"TAB PAID",1.82f,black);
-  char receipt[32];snprintf(receipt,sizeof receipt,"%d ZŁ CLEARED",debt.marks);
+  char receipt[80];snprintf(receipt,sizeof receipt,"%d %s",debt.marks,translated("ZŁ CLEARED"));
   fitLabel(x+10,y+24,w-20,receipt,.88f,red);
   if(!accessibilityMode&&boss.dead<kwietekIrisTime)irisOpen({uw*.5f,y+20.f},boss.dead/kwietekIrisTime);
   return;
@@ -4637,7 +4953,7 @@ static void render(){
    glEnable(GL_DEPTH_TEST);
    glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3f(uEye,eye.x,eye.y,eye.z);
 
-   if(drawnGeneration!=dungeon.generation)createMap();
+   if(drawnGeneration!=dungeon.generation||drawnDamageRevision!=damageRevision)createMap();
    // The simulation still runs at 60 Hz. A faster display can present the
    // same scene geometry again without rebuilding and uploading it.
    if(worldUploadNeeded){
@@ -4678,17 +4994,17 @@ static void render(){
   panel();
   if(coopChoiceScreen()){
    const bool waiting=networkCoop?!onlineRoyalReady():onlineMatch()&&onlineSeat!=coopDraftSeat;
-   char text[40];
+   char text[96];
    const int seat=screen==Screen::Promotion&&networkCoop?onlineSeat:coopDraftSeat;
-   if(waiting)snprintf(text,sizeof text,"WAITING FOR %s",roomPlayerLabel(1-onlineSeat));
-   else snprintf(text,sizeof text,"%s / %s",roomPlayerLabel(seat),screen==Screen::Promotion?"ROYAL RELIC":"UPGRADE");
+   if(waiting)snprintf(text,sizeof text,"%s %s",translated("WAITING FOR"),roomPlayerLabel(1-onlineSeat));
+   else snprintf(text,sizeof text,"%s / %s",roomPlayerLabel(seat),translated(screen==Screen::Promotion?"ROYAL RELIC":"UPGRADE"));
    rect((uw-156)*.5f,6,156,15,black);fitLabel((uw-144)*.5f,10,144,text,.90f,paper);
    if(waiting)buttons.clear();
   }
  }
  if(networkCoop&&!roomLoadoutReady()){
   const float x=(uw-125)*.5f,y=uh*.5f-9;
-  rect(x,y,125,18,black);label(x+7,y+6,"SYNCING WORKSHOP GEAR",.9f,paper);
+  rect(x,y,125,18,black);fitLabel(x+7,y+6,111,"SYNCING WORKSHOP GEAR",.9f,paper);
  }
  if(roomSettingsOpen()){
   buttons.clear();
@@ -4716,7 +5032,7 @@ static void render(){
  debugConsoleHud();
  glDisable(GL_DEPTH_TEST);
  mat4 ortho=glm::ortho(0.f,uw,uh,0.f);
- if(screen==Screen::Title||screen==Screen::Intro){
+ if(screen==Screen::Title||screen==Screen::Intro||(screen==Screen::Victory&&endingEvidence==(ShiftRegister|ReservePower)&&secretEnding())){
   glUseProgram(prog);
   glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(ortho));glUniform3f(uEye,0,0,100);
  }else useFlatInk(ortho);
@@ -4776,7 +5092,7 @@ static bool runFrame(float elapsed){
   ||(onTitle&&(oldView!=coverView()||oldScan!=coverScan()));
  const bool contactTransition=menuContact.advance(std::clamp(elapsed,0.f,.1f));
  const bool panelTransition=unlockReviewAnimating()||
-   (!accessibilityMode&&screen!=Screen::Play&&screenAge<(screen==Screen::Victory?victoryCelebrationTime:screen==Screen::WhiteOffer?.46f:draftScreen()?.45f:.18f));
+   (!accessibilityMode&&screen!=Screen::Play&&screenAge<(screen==Screen::Victory?endingDuration()+victoryCelebrationTime:screen==Screen::WhiteOffer?.46f:draftScreen()?.45f:.18f));
  if(!live&&!contactTransition&&!panelTransition&&!renderRequested)return false;
  renderRequested=contactTransition||panelTransition;
  auto b=measure?Clock::now():Clock::time_point{};

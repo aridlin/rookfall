@@ -43,18 +43,44 @@ int main(){
  pick(1);
  int primary=weaponUpgradeIds[int(g.weapon)];
  for(int level=3;level<=180;++level){
+  drops.clear(); // Keep earned shards separate from the exact injected XP budget.
   g.xp=g.goal;tick(step,0,0);
   if(g.mode==2){checkHand();pick(0);}
   assert(g.mode==1&&g.level==level&&g.xp==0&&rankOf(primary)>0);
   assert(!rankOf(banned));
   for(int id=0;id<UpgradeCount;++id){
-   assert(rankOf(id)<=catalog[id].cap);
+   assert(rankOf(id)<=rankLimit(id));
    if(rankOf(id)&&competingUpgrade(id)>=0)assert(!rankOf(competingUpgrade(id)));
   }
  }
- assert(lastMinorUpgrade==-2&&marks>0);
+ assert(stackingRank(lastMinorUpgrade)&&rankOf(lastMinorUpgrade)>catalog[lastMinorUpgrade].cap);
+ int stacks[UpgradeCount];std::copy_n(ranks,UpgradeCount,stacks);
+ auto late=captureRun();
+ start(Hammer,1);
+ assert(unpack(late,true)&&std::equal(std::begin(stacks),std::end(stacks),ranks));
+ // A fully banished support pool still uses the cash fallback.
+ for(int id=0;id<UpgradeCount;++id)if(stackingRank(id))banishedUpgrades.set(id);
+ assert(minorReward(int(g.level)+1)==-1);
  // A burst of stored XP must not spend unbounded time draining a finished build.
  float level=g.level;g.xp=1000000;tick(step,0,0);assert(g.level==level+majorInterval&&g.mode==1);
+ assert(lastMinorUpgrade==-2&&marks>0);
+ for(int rank:{4,10,100,1000,levelLimit}){
+  assert(coilReach(rank)>coilReach(rank-1)&&echoRadius(rank)>=echoRadius(rank-1)&&echoRadius(rank)<=6.1f);
+  assert(castleRankFactor(rank)>.19f&&castleRankFactor(rank)<=castleRankFactor(rank-1));
+  assert(springPeriod(.5f,.82f,rank)>=.30f&&springPeriod(.5f,.82f,rank)<=springPeriod(.5f,.82f,rank-1));
+ }
+ start(Hammer,71);
+ for(int id:{Spring,QuickCastle,Aftershock,FieldCoil})ranks[id]=500;
+ auto high=captureRun();
+ start(Hammer,1);
+ assert(unpack(high,true));
+ for(int id:{Spring,QuickCastle,Aftershock,FieldCoil}){
+  assert(rankOf(id)==500&&rankAvailable(id));
+  ranks[id]=rankLimit(id)+1;
+  auto corrupt=captureRun();ranks[id]=500;
+  assert(!unpack(corrupt,true));
+ }
+ puts("Over-cap grants, empty pool fallback, high stacks, save bounds and cooldown floors passed.");
  coopActive=networkCoop=true;onlineDrafts={};start(ArcSlot,71);
  assert(guestBuild.ranks[ArcLance]==1);
  guestRook.xp=costToLevel(5);g.xp=3;

@@ -59,7 +59,7 @@ static void skinsScreen(){
  rect(x,y+stageTop,stageInset,stageHeight,paper);
  rect(x+w-stageInset,y+stageTop,stageInset,stageHeight,paper);
  rect(x,y+stageBottom,w,250-stageBottom,paper);
- label(x+11,y+8,"SKINS",1.82f,paper);
+ fitLabel(x+11,y+8,w-87,"SKINS",1.82f,paper);
  const bool browsingThemes=skinCategory==themeCategory;
  button(6,x+w-70,y+3,62,browsingThemes?"GEAR":"THEMES");
  button(0,x+9,y+34,30,"<");

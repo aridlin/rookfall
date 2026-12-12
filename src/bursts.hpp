@@ -1,7 +1,9 @@
 #pragma once
 
+struct CritStamp {vec2 at{};int multiplier=0;float age=1;};
+static CritStamp critStamp;
 enum class BurstKind { Steel, Heavy, Shatter, Repair, Royal, Check, Hurt, Dust,
- Ram, Fold, Fork, Snare, Staple, ShortCircuit, Bellows, CrownBreak, Seal, Guard, SweepRelease, MortarImpact, BellRelease };
+ Ram, Fold, Fork, Snare, Staple, ShortCircuit, Bellows, CrownBreak, Seal, Guard, SweepRelease, MortarImpact, BellRelease, PassSlash };
 struct BurstStyle { float lifetime,travel,streak,dust; int rays; };
 static constexpr BurstStyle burstStyles[]={
  {.19f,.86f,.21f,.45f,6}, {.39f,1.34f,.38f,1.53f,12},
@@ -10,7 +12,7 @@ static constexpr BurstStyle burstStyles[]={
  {.24f,1.04f,.31f,0,8}, {.32f,0,0,1.13f,0},
  // Illustrated bursts have their own shapes; they do not emit loose particles.
  {.28f}, {.26f}, {.23f}, {.29f}, {.44f}, {.30f}, {.28f}, {.52f}, {.44f}, {.38f},
- {.13f,.64f,.19f,0,4}, {.24f,.94f,.19f,.86f,7}, {.16f,.53f,.12f,0,4}
+ {.13f,.64f,.19f,0,4}, {.24f,.94f,.19f,.86f,7}, {.16f,.53f,.12f,0,4}, {.16f}
 };
 static float dustLifetime(const BurstStyle& style){return style.dust>0?.49f+.12f*style.dust:0.f;}
 struct WorldBurst {
@@ -34,12 +36,23 @@ static std::array<HammerContact,2> hammerContact{};
 static unsigned nextHammerContact=0;
 static std::array<WorldBurst,20> worldBursts{};
 static unsigned nextWorldBurst=0;
-static void resetBursts(){worldBursts={};nextWorldBurst=0;hammerContact={};}
+static constexpr float chainRadius=1.65f;
+static std::array<int,2> chainBudget{8,8};
+struct ChainTrace {vec2 from{},to{};float age=1;};
+static std::array<ChainTrace,16> chainTraces{};
+static unsigned chainTraceIndex=0;
+static void traceChain(vec2 from,vec2 to){
+ chainTraces[chainTraceIndex++%chainTraces.size()]={from,to,0};
+}
+static void resetBursts(){
+ critStamp={};chainTraces={};chainTraceIndex=0;chainBudget={8,8};worldBursts={};nextWorldBurst=0;hammerContact={};}
 static void emitBurst(BurstKind kind,float x,float y,float z,vec2 bias={}){
  unsigned sequence=nextWorldBurst++;
  worldBursts[sequence%worldBursts.size()]={{x,y,z},bias,kind,0,sequence};
 }
 static void ageBursts(float step){
+ if(critStamp.age<1)critStamp.age+=step;
+ for(auto& trace:chainTraces)if(trace.age<.26f)trace.age+=step;
  for(auto& contact:hammerContact)if(contact.age<hammerStampTime)contact.age+=step;
  for(auto& burst:worldBursts){
   const auto& style=burstStyles[int(burst.kind)];

@@ -144,6 +144,38 @@ static void upgradeIcon(int id,float x,float y,float scale,int ink){
   path({{8,5},{7,2},{10,3}},1.25f);break;
  case ChargeDie: path({{3,5},{10,5},{10,8},{3,8},{3,5}},1.5f);
   path({{7,8},{7,14},{12,14}},1.5f);break;
+ case MutualDestruction:
+  for(int i=0;i<8;i++){
+   float a=i*Pi*.25f;
+   path({{8+3*cosf(a),8+3*sinf(a)},{8+7*cosf(a),8+7*sinf(a)}},1.6f);
+  }
+  diamond(8,8,2);break;
+ case LiveWire:
+  path({{2,11},{7,4},{7,10},{14,4}},1.7f);diamond(2,11,2);diamond(14,4,2);break;
+ case EnPassant:
+  curve({1,13},{7,12},{12,8},{14,2},1.6f);
+  path({{4,4},{9,9},{12,13}},1.4f);diamond(4,4,2);break;
+ case PromotionFraud:
+  path({{2,4},{5,8},{8,2},{11,8},{14,4},{12,11},{4,11},{2,4}},1.4f);block(4,13,8,2);break;
+ case DivineIntervention:
+  block(5,1,6,6);block(3,7,10,2);
+  path({{4,11},{8,15},{12,11}},1.6f);break;
+ case IllegalMove:
+  block(5,1,2,5);block(5,10,2,5);
+  path({{1,8},{15,8},{11,4}},1.6f);path({{15,8},{11,12}},1.6f);break;
+ case LoadedDice:
+  path({{2,4},{12,2},{14,12},{4,14},{2,4}},1.4f);
+  for(vec2 p:{vec2(5,6),vec2(8,8),vec2(11,10),vec2(6,11),vec2(10,5)})diamond(p.x,p.y,1.15f);
+  break;
+ case LuckyPenny:
+  curve({8,2},{0,2},{0,14},{8,14});curve({8,2},{16,2},{16,14},{8,14});
+  diamond(8,8,2.7f);break;
+ case CompoundInterest:
+  for(int j=0;j<3;++j)block(2+5*j,11-2*j,2.5f,3+2*j);
+  path({{2,8},{7,4},{9,5},{14,1},{11,1}},1.3f);break;
+ case LastDeal:
+  path({{8,12},{2,10},{4,3},{9,5},{8,12}},1.35f);
+  path({{9,6},{13,5},{15,12},{9,14},{8,12}},1.35f);break;
  case GrandArsenal:
   for(int row=0;row<2;++row)for(int col=0;col<2;++col){
    float a=2.f+7*col,b=2.f+7*row;

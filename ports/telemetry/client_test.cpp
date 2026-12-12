@@ -74,5 +74,43 @@ int main(int argc,char** argv){
  assert(balance::floor.levels.size()==1);
  balance::close("leave");
  if(argc==2){std::ofstream out(std::string(argv[1])+".couch.json");out<<balance::pending.back();}
+ coopActive=false;start(Hammer,193);balance::startRun(false);
+ g.level=1504;g.goal=levelGoal(1504);g.xp=g.goal;g.mode=2;
+ offers[0]=Aftershock;offers[1]=Spring;offers[2]=QuickCastle;
+ ranks[Aftershock]=500;ranks[Spring]=254;ranks[QuickCastle]=255;
+ balance::observedStep(.25f);balance::offer(false);balance::decision(0,Aftershock);pick(0);
+ assert(ranks[Aftershock]==501&&balance::floor.hands.size()==1);
+ const auto& cards=balance::floor.hands.front().cards;
+ assert(cards[0][1]==255&&cards[1][1]==254&&cards[2][1]==255);
+ balance::close("leave");
+ if(argc==2){std::ofstream out(std::string(argv[1])+".stack.json");out<<balance::pending.back();}
+ start(Hammer,717);balance::startRun(false);
+ for(int i=0;i<3;i++){
+  auto& u=units[i];u={};u.hp=u.maxHp=8;u.x=.85f+i*.88f;
+ }
+ assert(launchCastle({1,0}));
+ for(int i=0;i<32;++i){moveFighter(1.f/60,1,0);balance::observedStep(1.f/60);}
+ assert(balance::floor.castles==1&&balance::floor.checks==3);
+ balance::close("leave");
+ if(argc==2){std::ofstream out(std::string(argv[1])+".bounce.json");out<<balance::pending.back();}
+ start(Hammer,718);balance::startRun(false);
+ g.level=24;g.goal=levelGoal(24);g.xp=g.goal;g.mode=2;
+ offers[0]=LoadedDice;offers[1]=LuckyPenny;offers[2]=CompoundInterest;
+ ranks[LoadedDice]=4;
+ balance::observedStep(.25f);balance::offer(false);balance::decision(0,LoadedDice);pick(0);
+ assert(ranks[LoadedDice]==5&&balance::floor.hands.size()==1);
+ balance::close("leave");
+ if(argc==2){std::ofstream out(std::string(argv[1])+".luck.json");out<<balance::pending.back();}
+ start(Cards,719);balance::startRun(false);
+ g.level=24;g.goal=levelGoal(24);g.xp=g.goal;g.mode=2;
+ offers[0]=PromotionFraud;offers[1]=DivineIntervention;offers[2]=IllegalMove;
+ balance::observedStep(.25f);balance::offer(false);balance::decision(0,PromotionFraud);pick(0);
+ assert(ranks[PromotionFraud]==1&&balance::floor.hands.size()==1);
+ auto& target=units[0];target={};target.maxHp=target.hp=14;target.x=.8f;
+ miracles.life=1;miracles.fall=.01f;
+ stepMiracles(.02f);
+ assert(target.hp==0);
+ balance::observedStep(.25f);balance::close("leave");
+ if(argc==2){std::ofstream out(std::string(argv[1])+".miracle.json");out<<balance::pending.back();}
  puts("Consent, guest privacy, couch offers, host ownership, damage, draft context, focus, bounds, retries and withdrawal passed.");
 }

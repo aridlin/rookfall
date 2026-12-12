@@ -21,7 +21,7 @@
 using glm::vec2;
 using glm::vec3;
 using glm::mat4;
-static constexpr int tileSize=112,views=16,tiers=4,atlasActors=7,atlasColumns=18,atlasRows=25;
+static constexpr int tileSize=112,views=16,tiers=4,atlasActors=8,atlasColumns=18,atlasRows=29;
 static constexpr int rookAtlasActor=2,sentryAtlasActor=6,chessSpriteStride=1024;
 static int enemyAtlasActor(int kind){return kind==2?sentryAtlasActor:kind;}
 static constexpr int overheadBase=atlasActors*tiers*views,spriteTiles=overheadBase+atlasActors*views;
@@ -653,6 +653,9 @@ vec3 letteringInk(int ink){
   return ink==6?accent:paletteTone(ink==5?1.:0.);
 }
 void main(){
+  if(kind>=101&&kind<=104){
+   outColor=vec4(kind==101?vec3(1.):kind==102?vec3(.02,.18,.55):kind==103?vec3(.83,.04,.16):vec3(1.,.81,.06),1.);return;
+  }
   if(craft&&(kind==11||kind==12)){outColor=vec4(kind==12?craftFloor(pos):craftWall(pos),1.);return;}
   if(stained&&(kind==11||kind==12)){outColor=vec4(stainedHall(pos),1.);return;}
   if(theme2011&&(kind==11||kind==12)){outColor=vec4(eraHall(pos),1.);return;}
@@ -791,12 +794,12 @@ void main(){
   }
   if(kind==14||kind>=16){
     float sprite=mod(cellId,1024.);
-    bool overhead=sprite>=448.;
-    float index=overhead?sprite-448.:sprite;
+    bool overhead=sprite>=512.;
+    float index=overhead?sprite-512.:sprite;
     float columns=overhead?16.:18.;
     vec2 tile=vec2(mod(index,columns),floor(index/columns));
     vec2 pixel=tile+clamp(uv,.001,.999);
-    vec4 texel=overhead?texture(spritesOverhead,pixel/vec2(16,7)):texture(sprites,pixel/vec2(18,25));
+    vec4 texel=overhead?texture(spritesOverhead,pixel/vec2(16,8)):texture(sprites,pixel/vec2(18,29));
     if(texel.r<.5/255.)discard;
     float tone=fractured(texel.r,texel.b,int(cellId)>>10);
     bool dyed=tone>253.5/255.&&tone<254.5/255.;
@@ -1014,13 +1017,13 @@ static void drawAtlasCell(Mesh& mesh,vec3 p,vec3 right,vec3 up,float scale,Sprit
   v.variant=static_cast<unsigned char>(size);
  }
 }
-void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,PieceSize size,float tilt,int state=14,int fracture=0,float squash=0){
+void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,PieceSize size,float tilt,int state=14,int fracture=0,float squash=0,float scale=1){
  const auto facing=pieceView(p+vec3(0,.8f,0),eye);
  const int view=atlasAngle(facing.azimuth,heading),tier=facing.tier;
  const int tile=tier==tiers?overheadBase+type*views+view:(type*tiers+tier)*views+view;
  const vec3 right=(facing.right*cosf(tilt)-facing.up*sinf(tilt))*(1.f+squash);
  const vec3 up=(facing.up*cosf(tilt)+facing.right*sinf(tilt))*(1.f-squash);
- drawAtlasCell(m,p,right,up,pieceScales[int(size)],spriteBounds[tile],tile+chessSpriteStride*fracture,state,size);
+ drawAtlasCell(m,p,right,up,scale*pieceScales[int(size)],spriteBounds[tile],tile+chessSpriteStride*fracture,state,size);
 }
 void contact(Mesh&m,vec3 p,float radius){
  const auto& circle=unitCircle(20);

@@ -3,17 +3,18 @@ static void achievementLog(float x,float y,float w){
  for(int row=0;row<awardsPerPage&&awardPage*awardsPerPage+row<AwardCount;++row){
   int i=awardPage*awardsPerPage+row;
   auto& a=awards[i];bool earned=unlockedAward(i);
-  float top=y+42+17*row;
-  rect(x+10,top,w-20,15,earned?black:paper);
-  rect(x+10,top+14.5f,w-20,.5f,black);
-  if(earned)upgradeIcon(a.icon,x+12,top+2,.65f,paper);
-  else rect(x+15,top+5,4,4,black);
-  label(x+26,top+2,a.name,.77f,earned?paper:black);
-  label(x+26,top+9,a.goal,.56f,earned?paper:black);
+  float top=y+42+24*row;
+  rect(x+10,top,w-20,22,earned?black:paper);
+  rect(x+10,top+21.5f,w-20,.5f,black);
+  if(earned)upgradeIcon(a.icon,x+13,top+4,.82f,paper);
+  else rect(x+18,top+9,4,4,black);
+  fitLabel(x+31,top+3,w-43,a.name,.94f,earned?paper:black);
+  fitLabel(x+31,top+13,w-43,a.goal,.76f,earned?paper:black);
  }
  float half=(w-24)*.5f;
  button(0,x+10,y+216,half,"BACK");
- button(1,x+14+half,y+216,half,awardPage?"PAGE 1":"PAGE 2");
+ char next[24];snprintf(next,sizeof next,"%s %d",translated("PAGE"),1+(awardPage+1)%((AwardCount+awardsPerPage-1)/awardsPerPage));
+ button(1,x+14+half,y+216,half,next);
 }
 static void achievementToast(){
  if(awardRead==awardWrite)return;
@@ -26,7 +27,7 @@ static void achievementToast(){
  rect(x+1,y+1,width-2,1,red);
  rect(x+6,y+6,21,21,paper);
  upgradeIcon(a.icon,x+9,y+9,.9f,black);
- label(x+32,y+7,"ACHIEVEMENT UNLOCKED",.65f,paper);
- label(x+32,y+17,a.name,.91f,paper);
+ fitLabel(x+32,y+7,width-36,"ACHIEVEMENT UNLOCKED",.65f,paper);
+ fitLabel(x+32,y+17,width-36,a.name,.91f,paper);
  rect(x+32,y+27,81*(1-awardAge/awardDuration),.85f,red);
 }

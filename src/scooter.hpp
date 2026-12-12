@@ -20,7 +20,7 @@ static vec2 scooterDirection(float yaw){
 static void mountScooter(){
  walkVelocity={};
  scooter={atan2f(travelDirection.x,travelDirection.y),0,0};scooterContact=false;
- castleTime=castleCooldown=0;castleCanCheck=false;
+ castleTime=castleCooldown=0;castleCanCheck=false;castleChain={};
  emitBurst(BurstKind::Dust,g.x,.08f,g.z);
 }
 static void stepScooter(float dt,float steer){

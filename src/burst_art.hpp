@@ -143,6 +143,15 @@ static void drawWorldBursts(Mesh& mesh,const ViewVolume& view,vec3 eye){
   if(burst.age>=style.lifetime)continue;
   const float time=burst.age/style.lifetime,fade=1.f-time;
   const float travel=1.f-fade*fade;
+  if(burst.kind==BurstKind::PassSlash){
+   const auto face=pieceView(burst.point,eye);
+   const vec3 center=burst.point+glm::normalize(eye-burst.point)*.46f;
+   const vec3 blade=(face.right*.92f+face.up*.48f)*(accessibilityMode?.8f:.74f+.3f*travel);
+   const vec3 edge=face.up*(.12f*fade);
+   tri(mesh,center-blade,center+edge,center+blade,1,6);
+   tri(mesh,center-blade,center-edge*.58f,center+blade,1,7);
+   continue;
+  }
   if(drawImpactMark(mesh,burst,time))continue;
   const int rays=std::min(sparkBudget,accessibilityMode?std::min(style.rays,3):style.rays);
   if(rays<3)continue;

@@ -1,6 +1,7 @@
 #pragma once
 
 static void readingLine(float x,float y,float width,const char* text,float scale,int ink){
+ text=translated(text);
  std::string line;
  while(*text){
   const char* end=text;
@@ -29,6 +30,19 @@ static void fieldIndex(){
  if(indexTab==6){drawTape();return;}
  constexpr const char* tabs[]={"UPGRADES","RELICS","FIELD GUIDE","BESTIARY","EVOLUTIONS","INCIDENTS","REPLAY"};
  const float width=std::min(260.f,uw-24),x=(uw-width)*.5f,y=(uh-240)*.5f;
+ if(indexTab==5&&editingChallenge){
+  rect(x,y,width,240,paper);matchFrame(x-2,y-2,width+4,244,black);
+  fitLabel(x+10,y+9,width-20,"CUSTOM INCIDENT",1.65f,black);
+  rect(x+10,y+29,width-20,1,red);
+  button(0,x+10,y+35,width-20,incidents[indexPage-1].name);
+  constexpr const char* rules[]={"WAVE INTERVAL -40%","REINFORCEMENTS +50% HP","MAX HEALTH 2","CASTLE COOLDOWN X2"};
+  for(int i=0;i<4;i++)button(i==3?6:i+1,x+10,y+66+i*29,width-20,rules[i],false,(selectedRules>>i)&1);
+  char prize[80];snprintf(prize,sizeof prize,"%s   /   +%d %s",translated("CLEAR"),challengePrize(selectedRules),translated("BRASS"));
+  fitLabel(x+11,y+185,width-22,selectedRules?prize:"SELECT A RULE",.97f,red);
+  button(4,x+10,y+205,width*.34f-12,"BACK");
+  if(selectedRules)button(5,x+width*.34f+2,y+205,width*.66f-12,"ENTER / SEPARATE RUN",true);
+  return;
+ }
  if(indexTab==3)attackPreview(x+10,y+89,width-20,73);
  else rect(x,y,width,240,paper);
  matchFrame(x-2,y-2,width+4,244,black);

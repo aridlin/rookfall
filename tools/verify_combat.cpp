@@ -275,7 +275,299 @@ static void committedAttacks(){
  for(int i=0;i<24;i++)tick(frame,0,0);
  assert(b.wind-a.wind>.25f);
 }
+static void formationChecks(){
+ arena(Hammer);
+ for(auto& u:units)u={};
+ court.floor=3;
+ const vec2 player(0,0);
+ auto aim=[&](int i){
+  return formationTarget(i,player,{},player,glm::length(vec2(units[i].x,units[i].z)));
+ };
+ auto& guard=piece(0,3,0);guard.kind=2;guard.wait=1;
+ piece(1,3.8f,0).kind=1;
+ auto& other=piece(2,5,0);other.kind=2;other.wait=1;
+ assert(std::abs(aim(0).x-2.63f)<.01f&&aim(2)==player);
+ guard.wind=.3f;assert(aim(0)==player);
+ guard.wind=0;units[1].hp=0;assert(aim(0)==player);
+ piece(0,3,0);piece(1,3,0);piece(2,3,0);
+ assert(aim(0).y>.9f&&aim(1)==player&&aim(2).y<-.9f);
+ auto& knight=piece(3,3,0);knight.kind=3;knight.wait=1;
+ assert(std::abs(aim(3).y)>2.f);
+ knight.burst=.2f;assert(aim(3)==player);
+ knight.burst=0;wall(2);assert(aim(3)==player);
+ court.floor=2;assert(aim(0)==player);
+}
+static void stackChecks(){
+ arena(Hammer);
+ g.x=g.z=0;
+ for(auto& u:units)u={};
+ auto& target=piece(0,0,4);
+ auto& covered=piece(1,4,0);
+ auto& far=piece(2,0,6);
+ wall(1);
+ auto pulse=[](int rank){
+  ranks[Aftershock]=rank;echoX=echoZ=0;echoAt=.001f;
+  prepareFighter(frame);prepareFighter(frame);
+ };
+ pulse(2);assert(target.hp==20);
+ pulse(10);assert(target.hp==10&&covered.hp==20&&far.hp==20);
+ drops={{Loot::Shard,0,4,1,1},{Loot::Shard,4,0,1,1}};
+ ranks[FieldCoil]=2;gather(frame);assert(drops[0].z==4);
+ ranks[FieldCoil]=10;gather(frame);assert(drops[0].z<4&&drops[1].x==4);
+ ranks[QuickCastle]=3;float before=castlePeriod();
+ ranks[QuickCastle]=10;assert(castlePeriod()<before&&castlePeriod()>castleDuration);
+ assert(springPeriod(1.f,1.f,10)<springPeriod(1.f,1.f,3));
+ puts("Stacked echo, wall occlusion, pickup range and cooldown progression passed.");
+}
+static void chainChecks(){
+ auto kill=[](int i,int source){damage(units[i],1,1,0,0,0,false,false,source);};
+ auto lane=[](){
+  arena(Cards);g.x=g.z=0;
+  for(auto& u:units)u={};
+  for(int i=0;i<12;++i)piece(i,0,i*1.5f,1);
+ };
+ lane();kill(0,Cards);assert(g.kills==1&&chainTraceIndex==0);
+ lane();ranks[MutualDestruction]=ranks[Bomb]=1;
+ balance::floor={};balance::recording=true;
+ kill(0,BombSlot);
+ assert(g.kills==7&&chainTraceIndex==6&&chainBudget[0]==2);
+ kill(7,BombSlot);
+ assert(g.kills==10&&chainTraceIndex==8&&!chainBudget[0]);
+ assert(balance::floor.kills[BombSlot]==10&&balance::floor.damage[BombSlot]==10);
+ balance::recording=false;
+ lane();ranks[LiveWire]=ranks[ArcLance]=1;
+ wall(1);piece(1,2.4f,0,1);
+ kill(0,ArcSlot);
+ assert(units[1].hp==1&&units[2].hp==0&&chainTraceIndex==6);
+ lane();ranks[MutualDestruction]=ranks[Bomb]=ranks[LiveWire]=ranks[ArcLance]=ranks[LastDeal]=1;
+ balance::floor={};balance::recording=true;
+ kill(0,Cards);
+ assert(balance::floor.kills[Cards]==1&&balance::floor.kills[BombSlot]&&balance::floor.kills[ArcSlot]);
+ assert(aliveShots()==12&&chainTraceIndex<=12);
+ balance::recording=false;
+ lane();ranks[LastDeal]=1;kill(0,Cards);
+ assert(aliveShots()==2&&(shots[0].touched&secondaryCard));
+ piece(1,shots[0].x+shots[0].vx*frame,shots[0].z+shots[0].vz*frame,1);
+ stepCards(frame);
+ assert(g.kills==2&&aliveShots()==1&&chainBudget[0]==7);
+ // A full deck must never evict a live projectile.
+ for(auto& shot:shots){shot.life=.42f;shot.touched=bankReady;}
+ kill(2,Cards);
+ for(const auto& shot:shots)assert(shot.life==.42f&&shot.touched==bankReady);
+ lane();coopActive=true;guestRook={};guestBuild={};
+ {GuestFighter fighter;g.levels[Cards]=ranks[LastDeal]=1;kill(0,Cards);}
+ assert(guestRook.kills==1&&!g.kills&&!aliveShots()&&guestBuild.cards[0].life>0);
+ assert(chainBudget[0]==8&&chainBudget[1]==7);
+ coopActive=false;start(Cards,117);
+ ranks[MutualDestruction]=ranks[LiveWire]=ranks[LastDeal]=ranks[Bomb]=ranks[ArcLance]=1;
+ piece(0,g.x,g.z,1);kill(0,Cards);
+ assert(aliveShots()==2);
+ auto saved=captureRun();start(Hammer,117);
+ assert(unpack(saved,true)&&ranks[MutualDestruction]&&ranks[LiveWire]&&ranks[LastDeal]);
+ assert(aliveShots()==2&&(shots[0].touched&secondaryCard)&&!chainTraceIndex);
+ puts("Bounded chain, blocked arcs, card provenance, full deck, co-op ownership, attribution and save checks passed.");
+}
+static void greedChecks(){
+ coopActive=networkCoop=false;
+ start(Hammer,119);
+ assert(!greedTier);
+ int site=-1;
+ for(int i=0;i<4;i++)if(landmarks[i].kind==GreedAltar){assert(site<0);site=i;}
+ assert(site>=0);
+ vec2 center=landmarks[site].center;
+ g.x=center.x;g.z=center.y;
+ court.defeated=true;assert(useLandmark()<0);court.defeated=false;
+ for(int i=1;i<=3;i++){
+  if(i==2){
+   coopActive=true;guestRook.mode=1;guestRook.hp=4;guestRook.x=center.x;guestRook.z=center.y;
+   {GuestFighter fighter;assert(useLandmark()==site);}
+   coopActive=false;
+  }else assert(useLandmark()==site);
+  assert(useLandmark()<0&&greedTier==i);
+  auto data=captureRun();start(Hammer,57);
+  assert(unpack(data,true)&&greedTier==i&&!reserveStep&&!endingEvidence);
+  assert(landmarks[site].kind==GreedAltar&&landmarkUsed(site)==(i==3));
+  auto u=makeReinforcement({1,0});
+  assert(u.hp>pieceHealth(u,court.floor,g.clock,runDifficulty));
+ }
+ assert(useLandmark()<0);
+ drops.clear();marks=0;
+ for(int i=0;i<4;++i)damage(piece(i,g.x,g.z,1),1,1,0,0,0,false,false,Hammer);
+ int value=0;
+ for(auto d:drops)if(d.type==Loot::Shard)value+=d.value;
+ assert(marks==7&&value==7);
+ advanceFloor();assert(!greedTier&&!reserveStep);
+ puts("Greed tiers, guest activation, checkpoint isolation, payouts and floor reset passed.");
+}
+static void fortuneChecks(){
+ coopActive=networkCoop=false;
+ start(Hammer,117);
+ const unsigned initial=rng;
+ assert(critMultiplier(0)==1&&critMultiplier(4)==2&&critMultiplier(8)==3&&initial==rng);
+ int triple=0,base=0,lucky=0,royal[2]={},bonus=0;
+ constexpr int samples=20000;
+ for(int i=0;i<samples;++i)triple+=critMultiplier(5)==3;
+ assert(triple>4750&&triple<5250);
+ g.level=9;
+ for(int i=0;i<samples;i++){
+  const unsigned seed=unsigned(i)*2654435761u;
+  int original=whiteEncounterFloor(seed,4),extra=whiteEncounterFloor(seed,4,4);
+  assert(!original||original==extra);
+  base+=original!=0;lucky+=extra!=0;
+  for(int j=0;j<2;j++){
+   ranks[LuckyPenny]=4*j;
+   rng=seed;
+   std::fill(previousOffers,previousOffers+3,-1);
+   assert(draft()&&offers[2]>=0);
+   royal[j]+=catalog[offers[2]].rarity==Rarity::Royal;
+  }
+ }
+ assert(lucky>base+4000&&royal[1]>royal[0]+3000);
+ start(Hammer,119);ranks[LuckyPenny]=4;
+ for(int i=0;i<samples;++i){
+  drops.clear();
+  damage(piece(0,0,0,1),1,1,0,0,0,false,false,Hammer);
+  for(auto& d:drops)bonus+=d.type==Loot::Shard&&d.value==2;
+ }
+ assert(bonus>4550&&bonus<5050);
+ printf("Per %d samples: 125%% triples %d, bonus shards %d, White %d -> %d, Royal wildcards %d -> %d.\n",samples,triple,bonus,base,lucky,royal[0],royal[1]);
+ start(Hammer,117);ranks[LoadedDice]=8;ranks[CompoundInterest]=1;
+ auto& victim=piece(0,0,0,100);
+ for(int cash:{99,100,199,200}){
+  marks=cash;
+  assert(weaponDamage(1,Hammer,victim)==3*(1+cash/100));
+  assert(weaponDamage(1,weaponKinds,victim)==1);
+ }
+ damage(victim,1,1,0,0,0,false,false,Hammer);
+ assert(victim.hp==91&&critStamp.multiplier==3);
+ coopActive=true;resetPartner();
+ {GuestFighter fighter;
+  ranks[LoadedDice]=0;ranks[CompoundInterest]=0;
+  assert(weaponDamage(1,Hammer,victim)==1);
+ }
+ assert(weaponDamage(1,Hammer,victim)==9);
+ coopActive=false;
+ start(Hammer,117);ranks[LoadedDice]=5;ranks[LuckyPenny]=4;ranks[CompoundInterest]=1;marks=240;
+ auto data=captureRun();
+ const int roll=critMultiplier(5);
+ start(Hammer,119);
+ assert(unpack(data,true)&&ranks[LoadedDice]==5&&ranks[LuckyPenny]==4&&ranks[CompoundInterest]&&marks==240);
+ assert(critMultiplier(5)==roll);
+ RunSave h;std::memcpy(&h,data.data(),sizeof h);
+ size_t offset=sizeof h+h.lootCount*sizeof(Drop)+h.tileCount*sizeof(Dungeon::Cell)+sizeof(RunExtras)+sizeof(MintState);
+ data.erase(data.begin()+offset+v29RankBytes,data.begin()+offset+sizeof(RankExtension)+sizeof(PassState)+sizeof(MiracleState));
+ h.version=29;h.bytes=data.size();h.checksum=digest(data);std::memcpy(data.data(),&h,sizeof h);
+ assert(unpack(data,true)&&!ranks[LoadedDice]&&!ranks[LuckyPenny]&&!ranks[CompoundInterest]);
+}
+static void chestChecks(){
+ coopActive=networkCoop=false;
+ start(Hammer,119);
+ int missed=0,royal[2]={},rare[2]={};
+ for(int floor=1;floor<=10;floor++)for(unsigned seed=0;seed<100;seed++){
+  court.floor=floor;court.seed=seed;
+  dungeon.generateDistrict(seed,floor);placeMint();placeTrial();placeDiscoveries();placeLandmarks();placeChest();
+  if(!treasure.placed){++missed;continue;}
+  g.x=treasure.at.x;g.z=treasure.at.y+1.16f;
+  assert(nearChest()&&dungeon.fits(g.x,g.z,rookFootprint));
+  placeWhite();assert(!whitePlaced||!overlapsChest(whiteCenter));
+ }
+ printf("Chests missing %d / 1000\n",missed);
+ assert(!missed);
+ start(Cards,119);
+ for(unsigned seed=0;seed<10000;seed++){
+  court.seed=seed;
+  for(int j=0;j<2;j++){
+   ranks[LuckyPenny]=4*j;
+   int id=treasureReward();assert(id>=0&&rankAvailable(id)&&keepsWeaponCount(id));
+   rare[j]+=catalog[id].rarity!=Rarity::Standard;
+   royal[j]+=catalog[id].rarity==Rarity::Royal;
+  }
+ }
+ assert(royal[1]>royal[0]+900&&rare[1]>rare[0]+2000);
+ printf("10000 chests rare or better %d -> %d, royal %d -> %d\n",rare[0],rare[1],royal[0],royal[1]);
+ start(Cards,119);marks=chestPrice();
+ assert(!buyChest());
+ const vec2 center=treasure.at;
+ g.x=center.x;g.z=center.y+1.16f;
+ --marks;assert(!buyChest()&&marks==chestPrice()-1&&!discoveryOpened(chestBit));++marks;
+ auto before=captureRun();int id=treasureReward(),prior=rankOf(id);
+ assert(buyChest()&&rankOf(id)==prior+1&&marks==0);
+ marks=200;assert(!buyChest()&&marks==200);
+ float clock=g.clock;tick(frame,0,0);assert(g.clock==clock);
+ auto after=captureRun();
+ start(Hammer,5);
+ assert(unpack(before,true)&&treasure.at==center&&treasureReward()==id&&buyChest());
+ assert(unpack(after,true)&&treasure.at==center&&marks==200&&!buyChest()&&rankOf(id)==prior+1);
+ advanceFloor();assert(!discoveryOpened(chestBit)&&treasure.reward<0);
+ coopActive=true;start(Cards,119);marks=200;
+ g.x=guestRook.x=treasure.at.x;g.z=guestRook.z=treasure.at.y+1.16f;
+ {GuestFighter guest;assert(buyChest()&&treasure.seat==1&&rankOf(id)==prior+1);}
+ assert(!buyChest()&&marks==200-chestPrice()&&rankOf(id)==prior);
+ coopActive=false;
+ puts("Chest price, reach, hitstop, deterministic restore, floor reset and guest ownership passed.");
+}
+static void curseChecks(){
+ coopActive=networkCoop=false;
+ auto ready=[](unsigned seed){
+  start(Cards,seed);marks=50;
+  g.x=treasure.at.x;g.z=treasure.at.y+1.16f;
+  assert(buyChest()&&!signContract());treasure.age=3;
+ };
+ for(unsigned seed:{119u,2167u}){
+  ready(seed);assert(signContract()&&!signContract());
+  auto data=captureRun();start(Hammer,5);
+  assert(unpack(data,true)&&bossCursed()&&!signContract());
+  dungeon.updateFlow(g.x,g.z);summonKing();
+  auto& boss=units[kingSlot];boss.wait=0;
+  assert(court.kingHealth==(armoredCourt()?18:12));
+  court.timer=1;stepKing(boss,.10f,false,9,{g.x,g.z});
+  assert(std::abs(court.timer-(armoredCourt()?.90f:.85f))<.001f);
+  court.warning=1;stepKing(boss,.10f,false,9,{g.x,g.z});
+  assert(std::abs(court.warning-.90f)<.001f);
+  int reward=treasureReward(true);
+  assert(reward>=0&&catalog[reward].rarity!=Rarity::Standard);
+  int old=rankOf(reward);
+  damage(boss,100,1,0,0,0,false,false,Cards);
+  damage(boss,100,1,0,0,0,false,false,Cards);
+  assert(court.defeated&&treasure.prize&&rankOf(reward)==old+1);
+  assert(!startOvertime());
+  treasure.age=3;
+  auto& crown=drops.back();assert(crown.type==Loot::Crown);
+  crown.age=1;crown.x=g.x;crown.z=g.z-1.6f;
+  assert(startOvertime()&&!startOvertime()&&overtimeTier()==1);
+  court.timer=59.99f;
+  spawn=0;unsigned posted=postedWaves;
+  tick(frame,0,0);
+  assert(postedWaves>posted&&overtimeTier()==5&&court.timer==60);
+  auto after=captureRun();start(Hammer,5);
+  assert(unpack(after,true)&&overtimeTier()==5&&rankOf(reward)==old+1);
+  int cash=marks;
+  damage(piece(0,g.x,g.z,1),1,1,0,0,0,false,false,Cards);
+  assert(marks==cash+2&&drops.back().value==2);
+  for(auto& d:drops)if(d.type==Loot::Crown){g.x=d.x;g.z=d.z;}
+  gather(frame);assert(g.mode==5);
+  advanceFloor();assert(!overtime()&&!bossCursed()&&overtimeTier()==0);
+ }
+ ready(119);court.floor=3;assert(!signContract());
+ ready(119);coopActive=true;resetPartner();
+ guestRook.x=g.x;guestRook.z=g.z;
+ {GuestFighter guest;assert(signContract());}
+ summonKing();auto& king=units[kingSlot];king.wait=0;
+ int id=treasureReward(true),before=rankOf(id);
+ damage(king,100,1,0,0,0,false,false,Cards);
+ assert(treasure.seat==1&&rankOf(id)==before);
+ {GuestFighter guest;assert(rankOf(id)==before+1);}
+ coopActive=false;
+ puts("Both curses, warning duration, one payout, signer ownership, overtime pressure, save and crown exit passed.");
+}
 int main(){
+ curseChecks();
+ chestChecks();
+ fortuneChecks();
+ greedChecks();
+ chainChecks();
+ stackChecks();
+ formationChecks();
  committedAttacks();
  variantSilhouettes();
  drive();foldAndSweep();bank();tetherAndStaple();chargeAndFuses();royals();captureReadability();variantTelegraphs();

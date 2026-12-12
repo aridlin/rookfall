@@ -12,7 +12,7 @@ struct Unit {float x,z,kind,hp,vx,vz,y,vy,stun,dust,maxHp,heading,dead,phase,wai
 struct Shot {float x,z,vx,vz,life,bounces,pierce; unsigned long long touched;};
 // Spare bits travel with the saved projectile. Cards already airborne on upgrade
 // or migrated from older builds finish the throw with their original behavior.
-static constexpr unsigned long long forkReady=1ull<<59,doubleFork=1ull<<60,bankReady=1ull<<62,banked=1ull<<63;
+static constexpr unsigned long long secondaryCard=1ull<<61,forkReady=1ull<<59,doubleFork=1ull<<60,bankReady=1ull<<62,banked=1ull<<63;
 static_assert(N<=59);
 struct Run {float x,z,heading,hp,inv,clock,kills,xp,goal,level,mode,weapon,phase,dirX,dirZ,serial,swing,freeze,score,levels[3],wave;};
 static int fractureStage(float hp,float maxHp){
@@ -83,7 +83,12 @@ static void move(float &x,float &z,float dx,float dz,float radius){
 }
 #include "coop.hpp"
 #include "bursts.hpp"
+enum ChallengeRule : unsigned { Rush=1, IronRanks=2, ThinShell=4, HeavyCastle=8 };
+static unsigned challengeRules=0;
 #include "castle.hpp"
+static bool bossCursed();
+static bool armoredCourt();
+static int overtimeTier();
 #include "court.hpp"
 #include "scooter.hpp"
 #include "pomeranian.hpp"
@@ -112,7 +117,7 @@ static bool toggleLoadout(int gear){
   if(ridingScooter())mountScooter();
   else{
    travelDirection=scooterDirection(scooter.yaw);
-   castleCooldown=castlePeriod();castleTime=0;castleCanCheck=false;scooterContact=false;
+   castleCooldown=castlePeriod();castleTime=0;castleCanCheck=false;castleChain={};scooterContact=false;
   }
   return true;
  }
@@ -121,6 +126,7 @@ static bool toggleLoadout(int gear){
  }
  return false;
 }
+static int greedTier=0;
 static int pieceHealth(const Unit& unit,int floor,float clock,int difficulty){
  int base=unit.kind==SweeperKind?4:unit.kind==MortarKind?3:unit.kind==BellKind?5:elite(unit)?6:unit.kind==2?4:unit.kind?2:1;
  return base+floor/2+int(clock/120)+difficulty/2;
@@ -156,19 +162,24 @@ static Unit makeReinforcement(vec2 inward){
   u.phase=0;
  }
  u.hp=u.maxHp=pieceHealth(u,court.floor,g.clock,runDifficulty);
+ if(greedTier||overtimeTier())u.hp=u.maxHp+=std::ceil((.15f*greedTier+.20f*overtimeTier())*u.maxHp);
+ if(challengeRules&IronRanks)u.hp=u.maxHp=std::ceil(1.5f*u.maxHp);
  u.wait=.4f+random01();return u;
 }
 #include "reinforcements.hpp"
+#include "battle_damage.hpp"
 static float guestMintRate(){return 1.f+.30f*guestBuild.ranks[MintDies];}
 #include "mint.hpp"
 #include "trial.hpp"
 #include "discoveries.hpp"
 #include "landmarks.hpp"
+static bool overlapsChest(vec2 spot);
 #include "white.hpp"
 // Keep mutations here so a local draft, an online seat, and an automatic
 // grant use exactly the same rank layout as workshop and checkpoint data.
 static void raiseRank(int id){
  if(id<3)++g.levels[id];else ++ranks[id];
+ if(id==LuckyPenny&&!featuredKind)placeWhite();
 }
 static void applyLevelReward(int id){
  if(id==Recovery){
@@ -182,6 +193,14 @@ static void applyLevelReward(int id){
   raiseRank(id);
  }
 }
+static void applyRoyalRelic(int id){
+ if(id==IronSigil)++court.temper;
+ else if(id==Heartwood)++court.vitality;
+ else if(id==Lodestone)++court.magnet;
+ else carriedRelics|=1u<<id;
+}
+
+#include "treasure.hpp"
 static void finishLevel(int automatic){
  g.xp-=g.goal;
  ++g.level;
@@ -197,15 +216,20 @@ static bool relevantSupport(int id){
 static int minorReward(int level){
  // Two of every three ordinary level numbers prefer invested equipment.
  // Rotation breaks ties deterministically without spending combat RNG.
- int best=-1,score=-1;
+ int best=-1,score=-1,stack=-1;
  for(int offset=0;offset<UpgradeCount;++offset){
   int id=(level+offset)%UpgradeCount;
   bool support=chassisUpgrade(id);
   if(!rankAvailable(id)||(support?!relevantSupport(id):rankOf(id)==0))continue;
+  // Finish ordinary ranks before granting extra stacks automatically.
+  if(stackingRank(id)&&rankOf(id)>=catalog[id].cap){
+   if(stack<0||extraStacks(id,rankOf(id))<extraStacks(stack,rankOf(stack)))stack=id;
+   continue;
+  }
   int value=(support==(level%3==1)?100:0)-rankOf(id)+10;
   if(value>score){best=id;score=value;}
  }
- return best;
+ return best>=0?best:stack;
 }
 static bool advanceEarnedLevels(){
  if(g.hp<=0||g.freeze>0)return false;
@@ -224,8 +248,8 @@ static bool advanceEarnedLevels(){
  return false;
 }
 extern "C" {
-void start(int weapon,unsigned seed,int difficulty=0){featuredKind=0;runWon=false;debt={};whiteDeal=WhiteDeal::None;whiteCastlePending=false;whitePlaced=false;marks=0;disabledLoadout=0;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};scooterContact=false;dog={};g={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
- route=Route::Regular;court=Court{};court.seed=seed;court.arrival=1.5f;drops.clear();dungeon.generateDistrict(seed,court.floor);mint={};trial={};discoveries={};placeMint();placeTrial();placeDiscoveries();placeLandmarks();spawnCount=0;guardTimer=0;echoAt=-1;
+void start(int weapon,unsigned seed,int difficulty=0){miracles={};challengeRules=0;roles={};featuredKind=0;runWon=false;debt={};whiteDeal=WhiteDeal::None;whiteCastlePending=false;whitePlaced=false;marks=0;disabledLoadout=0;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};scooterContact=false;dog={};g={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
+ teamPlay={};endingEvidence=0;battleDamage={};route=Route::Regular;court=Court{};court.seed=seed;court.arrival=1.5f;drops.clear();dungeon.generateDistrict(seed,court.floor);mint={};trial={};discoveries={};placeMint();placeTrial();placeDiscoveries();placeLandmarks();placeChest();spawnCount=0;guardTimer=0;echoAt=-1;
  std::fill(ranks,ranks+UpgradeCount,0);std::fill(previousOffers,previousOffers+3,-1);std::fill(offers,offers+3,-1);
  lastMinorUpgrade=-1;minorGrantSerial=0;
  recoil=0;g.hp=6;g.z=0;g.goal=levelGoal(1);g.level=1;g.mode=1;g.phase=5;
@@ -246,13 +270,13 @@ void pick(int slot){
 static void advanceFloor(Route choice=Route::Regular){
  if(!debt.active)route=choice;
  if(balance::active)balance::flush(debt.active?"partial":"floor");
- if(!debt.active&&debt.due==court.floor+1){startCollection();return;}
+ if(!debt.active&&debt.due==court.floor+1){discoveries.opened&=~(curseMask|guestContract|overtimeMask);treasure={};startCollection();return;}
  if(debt.active)debt={};
  resetCastle();resetBursts();scooterContact=false;++court.floor;court.captures=court.seals=court.issued=court.beat=0;
  court.summoned=court.defeated=false;court.warning=court.strike=court.hurt=court.block=0;
- court.arrival=1.5f;court.target.clear();drops.clear();
+ teamPlay={};battleDamage={};court.arrival=1.5f;court.target.clear();drops.clear();
  court.seed=court.seed*1664525u+1013904223u;dungeon.generateDistrict(court.seed,districtDepth(court.floor));
- int mintBrass=mint.brass;mint={};mint.brass=mintBrass;trial={};discoveries.opened=0;placeMint();placeTrial();placeDiscoveries();placeLandmarks();placeWhite();
+ int mintBrass=mint.brass;mint={};mint.brass=mintBrass;trial={};discoveries.opened=0;placeMint();placeTrial();placeDiscoveries();placeLandmarks();placeChest();placeWhite();
  for(auto &u:units)u={};for(auto &s:shots)s={};
  driven={};spool={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};g.x=g.z=0;if(coopActive){
   resetPartnerPosition();
@@ -269,12 +293,6 @@ static void advanceFloor(Route choice=Route::Regular){
  if(coopActive)guestFlow.update();
  queueEnemyWave(4);
 }
-static void applyRoyalRelic(int id){
- if(id==IronSigil)++court.temper;
- else if(id==Heartwood)++court.vitality;
- else if(id==Lodestone)++court.magnet;
- else carriedRelics|=1u<<id;
-}
 static void leaveRoyalDraft(){
  if(counterFloor(court.floor)){g.mode=counterMode;guestRook.mode=counterMode;}
  else advanceFloor();
@@ -286,8 +304,20 @@ void promote(int choice){
 }
 void pauseGame(){if(g.mode==1)g.mode=4;else if(g.mode==4)g.mode=1;}
 }
-static int whiteWeaponDamage(int amount,int source,const Unit& target){
+static int critMultiplier(int rank){
+ const int quarters=rank%4;
+ return 1+rank/4+int(quarters&&random01()<quarters*.25f);
+}
+static int weaponDamage(int amount,int source,const Unit& target){
  if(source<0||source>=weaponKinds)return amount;
+ if(ranks[CompoundInterest])amount+=marks/100;
+ const int multiplier=critMultiplier(ranks[LoadedDice]);
+ if(multiplier>1){
+  if(critStamp.age>=.16f||multiplier>critStamp.multiplier)
+   critStamp={{target.x,target.z},multiplier,0};
+  // Keep the entire hit inside signed arithmetic even on a deep endless save.
+  amount=int(std::min<int64_t>(100000000,int64_t(amount)*multiplier));
+ }
  if(whiteDeal==WhiteDeal::ThreeHearts)return 3*amount;
  if(whiteDeal==WhiteDeal::FirstClaim)
   return target.hp>=target.maxHp?2*amount:std::max(1,amount/2);
@@ -304,7 +334,10 @@ static void recordCapture(){
   emitBurst(BurstKind::Repair,g.x,.36f,g.z);
  }
 }
-static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bool checked=false,bool continuous=false,int source=7){
+#include "team_play.hpp"
+static void captureMiracle(const Unit&,bool);
+static void captureChain(vec2 start,int source);
+static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bool checked=false,bool continuous=false,int source=7,bool allowChain=true){
  if(u.hp<=0||(u.kind==4&&u.wait>0))return;
  amount+=court.temper;
  const bool slam=u.kind!=4&&u.y>.40f&&hasRelic(CounterPunchDie);
@@ -317,7 +350,7 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
  }
  if(debt.active&&u.kind==4){
   amount+=hasRelic(KingBrand)?2:0;
-  amount=whiteWeaponDamage(amount,source,u);
+  amount=teamDamage(u,weaponDamage(amount,source,u));
   recordEncounter(u,amount,balance::KwietekEnemy);
   balance::hit(source,4,amount,int(u.hp),balance::KwietekEnemy);
   u.hp=std::max(0.f,u.hp-amount);
@@ -332,7 +365,7 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
   // strike of each burst still gets full value, including promotion damage.
   if(court.floor>=3&&u.stun>0)amount=std::max(1,(amount+1)/2);
   else if(!continuous)u.stun=.20f;
-  amount=whiteWeaponDamage(amount,source,u);
+  amount=teamDamage(u,weaponDamage(amount,source,u));
   recordEncounter(u,amount);
   balance::hit(source,legacyEnemyKind(u.kind),amount,int(u.hp),enemyStat(u));
   const float before=u.hp;
@@ -351,11 +384,11 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
   }
   if(!continuous||u.hp<=0)emitBurst(u.hp<=0?BurstKind::Royal:BurstKind::Heavy,u.x,.90f+u.y,u.z,{dx,dz});
   if(u.hp<=0){court.defeated=true;court.warning=court.strike=0;court.target.clear();
-   u.dead=bossBreakDuration;recordCapture();g.score+=1500*court.floor;leaveDrop(Loot::Crown,u.x,u.z);}
+   u.dead=bossBreakDuration;recordCapture();g.score+=1500*court.floor;leaveDrop(Loot::Crown,u.x,u.z);payContract();}
   return;
  }
  if(u.maxHp<=0)u.maxHp=u.hp;
- amount=whiteWeaponDamage(amount,source,u);
+ amount=teamDamage(u,weaponDamage(amount,source,u));
  recordEncounter(u,amount);
  balance::hit(source,legacyEnemyKind(u.kind),amount,int(u.hp),enemyStat(u));
   u.hp-=amount;u.dust=.37f;
@@ -370,15 +403,22 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
  if(!continuous&&!braced){u.wind=u.burst=0;u.vx=dx*push;u.vz=dz*push;u.stun=std::max(u.stun,.38f+.035f*push);u.vy=lift;u.y=lift>0?.015f:0;}
  if(u.hp<=0){u.wind=u.burst=0;u.dead=unitDeathHold;recordCapture();g.score+=u.kind?150:100;++court.captures;
   if(elite(u))++eliteCaptures;
-  earnMarks((elite(u)?3:1)*(route==Route::Treasury?2:1)+int(hasRelic(CounterDividend)));
+  // Spread fractional rewards across captures without consuming simulation RNG.
+  const int bonus=int(overtime())+greedTier*court.captures/4-greedTier*(court.captures-1)/4;
+  earnMarks(bonus+(elite(u)?3:1)*(route==Route::Treasury?2:1)+int(hasRelic(CounterDividend)));
   if(hasRelic(CounterRatchet)&&court.captures%6==0){
    for(float& wait:cool)wait-=.70f;
    emitBurst(BurstKind::Check,g.x,.47f,g.z);
   }
-  leaveDrop(Loot::Shard,u.x,u.z,(elite(u)?6:u.kind?2:1)+int(route==Route::Foundry));
+  leaveDrop(Loot::Shard,u.x,u.z,bonus+(elite(u)?6:u.kind?2:1)+int(route==Route::Foundry));
   if(court.issued<court.quota()&&court.captures>=(court.issued+1-(route==Route::Archive?__builtin_popcount(usedLandmarks):0))*court.capturesPerSeal()){leaveDrop(Loot::Seal,u.x,u.z);++court.issued;}
-  if(court.captures%10==0)leaveDrop(Loot::Repair,u.x,u.z);}
+  if(ranks[LuckyPenny]&&random01()<luckBonus())leaveDrop(Loot::Shard,u.x,u.z,2);
+  if(court.captures%10==0)leaveDrop(Loot::Repair,u.x,u.z);
+  captureMiracle(u,allowChain);
+  if(allowChain)captureChain({u.x,u.z},source);
+ }
 }
+#include "chain.hpp"
 static void fireMirrorGuard(){
  const vec2 origin(g.x,g.z);
  for(auto& unit:units){
@@ -498,6 +538,7 @@ static void stepBomb(float dt){
  }
  const bool repeat=ranks[Overclock]&&previous<bombFuse+bombRepeatDelay&&bomb.age>=bombFuse+bombRepeatDelay;
  if(!repeat&&(previous>=bombFuse||bomb.age<bombFuse))return;
+ if(!repeat)hitScenery(bomb.target,radius,true);
  int interrupted=0;
  for(auto& unit:units){
   if(unit.hp<=0)continue;
@@ -525,15 +566,15 @@ static void stepBomb(float dt){
   emitBurst(BurstKind::Dust,point.x,.12f,point.y,direction);
  }
 }
-// One check per dash. Prefer a live threat when contact circles overlap.
-static void checkCharge(vec2 before){
+// One contact per tick. Prefer a live threat when contact circles overlap.
+static void checkCharge(vec2 before,vec2 input={}){
  vec2 after(g.x,g.z),path=after-before;float distance=glm::length(path);
  if(!castleCanCheck&&!whiteCastlePending)return;
  const vec2 dir=distance>.0001f?path/distance:castleDirection;
  Unit* first=nullptr;float closest=0;bool interrupt=false;
  for(auto& u:units){
   if(u.hp<=0||(u.kind==4&&u.wait>0))continue;
-  const bool checking=castleCanCheck&&u.kind!=4;
+  const bool checking=castleCanCheck&&u.kind!=4&&castleChain.count<int(castleChain.slots.size())&&!castleChain.contains(int(&u-units));
   const bool threat=u.wind>0||u.burst>0;
   if(!checking&&!whiteCastlePending)continue;
   vec2 offset=vec2(u.x,u.z)-before;
@@ -549,13 +590,22 @@ static void checkCharge(vec2 before){
  }
  if(first){
   castleCanCheck=false;++castleChecks;
-  castleImpact={{first->x,first->z},interrupt};
+  castleChain.slots[castleChain.count++]=int(first-units);
+  castleImpact={{first->x,first->z},interrupt,castleChain.count};
+  if(activeRole()==PieceRole::Rook&&glm::dot(input,input)>.30f){
+   // Redirect on impact, leaving room for a second and third distinct contact.
+   castleDirection=glm::normalize(input);
+   castleCanCheck=castleChain.count<int(castleChain.slots.size());
+   castleTime=std::min(castleDuration,castleTime+.085f);
+   castleChain.hop=.16f;
+  }
   g.inv=std::max(g.inv,castleTime+.10f);
   if(balance::recording)++balance::floor.checks;
   if(hasRelic(RedThread)){g.xp+=2;balance::gainedXp(2);}
-  damage(*first,1,dir.x,dir.y,8.4f,1.35f,true);
+  damage(*first,activeRole()==PieceRole::Pawn?3:1,dir.x,dir.y,8.4f,1.35f,true);
   if(first->hp>0)first->stun=std::max(first->stun,.82f);
-  castleCooldown=std::min(castleCooldown,castlePeriod()*.5f);
+  castleCooldown=activeRole()==PieceRole::Bishop?0.f:std::min(castleCooldown,castlePeriod()*.5f);
+  if(castleChain.count>1)castleCooldown=std::min(castleCooldown,castlePeriod()*(castleChain.count==2?.33f:.2f));
   if(evolved(Hammer)){echoX=first->x;echoZ=first->z;echoAt=.24f;}
   if(ranks[ChargeDie])cool[Hammer]=std::min(cool[Hammer],0.f);
   if(ranks[Counterplay]){
@@ -688,24 +738,28 @@ static void stepCards(float dt){
   for(uint64_t candidates=alive&~card.touched;candidates;candidates&=candidates-1){
    int j=__builtin_ctzll(candidates);
    auto& unit=units[j];
+   if(unit.hp<=0)continue;
    uint64_t bit=uint64_t{1}<<j;
    float dx=unit.x-x,dz=unit.z-z;
    if(dx*dx+dz*dz>=.24f)continue;
    int power=1+int(g.levels[Cards])/3+int((card.touched&banked)!=0);
-   damage(unit,power,card.vx/6.6f,card.vz/6.6f,2.2f,0,false,false,Cards);
+   damage(unit,power,card.vx/6.6f,card.vz/6.6f,2.2f,0,false,false,Cards,!(card.touched&secondaryCard));
    if(unit.hp<=0)alive&=~bit;
    ++cardStrikes;
    card.touched|=bit;if(card.pierce--<=0)card.life=0;break;
   }
  }
 }
+#include "passant.hpp"
+#include "miracles.hpp"
 static void prepareFighter(float dt){
+ stepCuts(dt);stepMiracles(dt);
  if(recoil>.02f){move(g.x,g.z,-g.dirX*recoil*dt,-g.dirZ*recoil*dt,.35f);recoil*=1.f/(1+dt*13.f);}
  guardTimer=std::max(0.f,guardTimer-dt);
  if(echoAt>=0&&(echoAt-=dt)<0){
   for(auto &e:units)if(e.hp>0){
    float dx=e.x-echoX,dz=e.z-echoZ,d=sqrtf_(dx*dx+dz*dz)+.0001f;
-   if(d<2.1f+.5f*ranks[Aftershock]&&dungeon.clear(echoX,echoZ,e.x,e.z,.03f))damage(e,std::max(1,ranks[Aftershock]),dx/d,dz/d,3.8f,0,false,false,Hammer);
+   if(d<echoRadius(ranks[Aftershock])&&dungeon.clear(echoX,echoZ,e.x,e.z,.03f))damage(e,std::max(1,ranks[Aftershock]),dx/d,dz/d,3.8f,0,false,false,Hammer);
   }
  }
 }
@@ -724,10 +778,31 @@ static void moveFighter(float dt,float mx,float mz){
  if(ridingScooter())stepScooter(dt,mx);
  else{
   vec2 beforeCastle(g.x,g.z);bool castling=castleTime>0;
+  bool crossed=castleChain.crossed;
   stepCastle(dt,mx,mz);
   walkRook(g.x,g.z,walkVelocity,{mx,mz},ranks[Boots],dt);
   if(castling){
-   checkCharge(beforeCastle);
+   if(!crossed&&castleChain.crossed){
+    breachImpact(beforeCastle);
+    beforeCastle={g.x,g.z};
+   }
+   if(ranks[EnPassant])markPass(beforeCastle);
+   checkCharge(beforeCastle,{mx,mz});
+   if(castleTime<=0&&(activeRole()==PieceRole::Knight||activeRole()==PieceRole::Queen)){
+    const bool leap=activeRole()==PieceRole::Knight;
+    emitBurst(leap?BurstKind::Heavy:BurstKind::Royal,g.x,.13f,g.z);
+    for(auto& u:units){
+     if(u.hp<=0||u.kind==4)continue;
+     vec2 offset(u.x-g.x,u.z-g.z);
+     float distance=glm::length(offset);
+     if(distance>(leap?1.32f:2.08f)||!dungeon.clear(g.x,g.z,u.x,u.z,.06f))continue;
+     if(leap)u.stun=std::max(u.stun,.62f);
+     else{
+      vec2 push=distance>.001f?offset/distance:castleDirection;
+      u.vx+=push.x*8;u.vz+=push.y*8;
+     }
+    }
+   }
    if(castleTime<=0&&hasRelic(CounterDeadbolt))fireDeadbolt();
    if(castleTime<=0)castleCanCheck=false;
    settleWhiteCastle();
@@ -884,6 +959,7 @@ static bool strikeMelee(float nearest){
   hit=true;
  }
  if(struck){
+  hitScenery({struck->x,struck->z},1.42f,false);
   const vec3 point(struck->x,struck->y+(struck->kind==4?.90f:.62f),struck->z);
   hammerContact[guestFighterActive]={point,front,0,++nextHammerContact,struck->hp<=0,true};
  }
@@ -919,7 +995,7 @@ static void stepFighterWeapons(float dt,float nearest,float ax,float az){
   if(best>=0){
    attack(best,ax,az);
    constexpr float periods[]={1.62f,1.20f,1.f,1.52f,1.18f};
-   cool[best]=clamp((periods[best]+(best==RivetSlot?.24f*ranks[PneumaticBolt]:0.f)-.095f*weaponRank(best)-.14f*ranks[Spring])*(hasRelic(ClockSpring)?.82f:1.f),.45f,2.f);
+   cool[best]=springPeriod(periods[best]+(best==RivetSlot?.24f*ranks[PneumaticBolt]:0.f)-.095f*weaponRank(best),hasRelic(ClockSpring)?.82f:1.f,ranks[Spring]);
   }
  }
  if(previous<.23f&&g.phase>=.23f&&g.weapon<2&&strikeMelee(nearest)){
@@ -1087,8 +1163,14 @@ static void stepLeap(Unit& u,float dt){
  if(coopActive&&guestRook.hp>0&&inside(partnerPosition()))hurtPartner(u.x,u.z,2,3,enemyStat(u));
 }
 
+#include "formation.hpp"
 #include "hot_plates.hpp"
 extern "C" void tick(float dt,float mx,float mz){
+ chainBudget={8,8};
+ if(g.mode==1&&treasure.age<chestDuration){
+  treasure.age+=dt;
+  if(treasure.age<chestStop)return;
+ }
  if(g.mode!=1)return;
  settleWhiteCastle();
  if(g.mode!=1)return;
@@ -1100,11 +1182,16 @@ extern "C" void tick(float dt,float mx,float mz){
  if(playerReady)prepareFighter(dt);
  const float previousClock=g.clock;
  g.clock+=dt;g.wave=1+(int)(g.clock/25);spawn-=dt;
- if(spawn<=0&&!court.defeated){
+ if(overtime())court.timer=std::min(60.f,court.timer+dt);
+ if(spawn<=0&&overtime()){
+  const int tier=overtimeTier();
+  queueEnemyWave(3+tier);
+  spawn=(1.34f-.16f*tier)/(1+.12f*greedTier);
+ }else if(spawn<=0&&!court.defeated){
   bool pressure=g.clock>=12.f&&int(g.clock-12.f)%18<7;
   queueEnemyWave((pressure?3:2)+int(route==Route::Treasury)-int(route==Route::Archive));
   float pace=clamp(1.26f-g.clock*.009f-(court.floor-1)*.12f,.39f,1.26f);
-  spawn=pace*(court.summoned?1.35f:1.f)*(pressure?1.75f:2.f)/(1.f+.045f*runDifficulty);
+  spawn=(challengeRules&Rush?.6f:1.f)*pace*(court.summoned?1.35f:1.f)*(pressure?1.75f:2.f)/((1.f+.045f*runDifficulty)*(1.f+.20f*greedTier));
  }
  if(playerReady)moveFighter(dt,mx,mz);
  else g.freeze=std::max(0.f,g.freeze-dt);
@@ -1121,12 +1208,14 @@ extern "C" void tick(float dt,float mx,float mz){
   }else g.freeze=std::max(0.f,g.freeze-dt);
   partnerDash=false;
  }
+ if(coopActive)stepTeam(dt);
  vec2 lead=g.hp>0?vec2(g.x,g.z):partnerPosition();
  dungeon.updateFlow(lead.x,lead.y);
  if(coopActive)guestFlow.update();
  stepEnemyDoors(dt);
  stepHotPlates(previousClock);if(g.mode!=1)return;
  stepRails(previousClock);if(g.mode!=1)return;
+ stepReserve(dt);
  gather(dt);if(g.mode!=1)return;
  if(g.hp>0)stepPomeranian(dt);
  if(g.mode!=1)return;
@@ -1171,15 +1260,7 @@ extern "C" void tick(float dt,float mx,float mz){
   move(u.x,u.z,u.vx*dt,u.vz*dt,.28f);
   continue;
  }
- // Pawns on the sides of a pack try to reach the next step from both
- // sides. The flow field still brings them single-file through a doorway.
- if(u.kind==0&&sight&&d>1.55f&&d<4.7f&&court.floor>=3){
-  const vec2 velocity=targetPartner?guestBuild.walkVelocity:walkVelocity;
-  const vec2 side(-dz/d,dx/d);
-  const float offset=i%2==0?.97f:-.97f;
-  const vec2 flank=player+velocity*.21f+side*(offset*std::clamp(d-1.55f,0.f,1.f));
-  if(dungeon.clear(u.x,u.z,flank.x,flank.y,.29f))target=flank;
- }
+ if(sight)target=formationTarget(i,player,targetPartner?guestBuild.walkVelocity:walkVelocity,target,d);
  float sx=target.x-u.x,sz=target.y-u.z,dist=sqrtf_(sx*sx+sz*sz)+.001f;
  float speed=u.kind==0?1.32f:u.kind==1?.99f:u.kind==2?.82f:1.04f;
  speed*=1.f+.045f*std::min(6,court.floor-1);
@@ -1231,7 +1312,7 @@ extern "C" void tick(float dt,float mx,float mz){
  }else if(u.burst>0){
   u.burst-=dt;float ramSpeed=enemyRushSpeed(int(u.kind),elite(u));
   u.vx=u.ax*ramSpeed;u.vz=u.az*ramSpeed;
-  if(u.kind==2&&u.burst<=0){u.vx=u.vz=0;u.stun=elite(u)?.75f:.54f;u.dust=.52f;}
+  if(u.kind==2&&u.burst<=0){u.vx=u.vz=0;hitScenery({u.x,u.z},1.22f,false);u.stun=elite(u)?.75f:.54f;u.dust=.52f;}
  }
  else if(u.wind<=0){
  for(int j=0;j<N;j++)if(j!=i&&units[j].hp>0){float rx=u.x-units[j].x,rz=u.z-units[j].z,rr=rx*rx+rz*rz;if(rr>.0001f&&rr<.44f){float f=(.66f-sqrtf_(rr))*2.8f/sqrtf_(rr);vx+=rx*f;vz+=rz*f;}}

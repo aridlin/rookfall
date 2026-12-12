@@ -47,7 +47,7 @@ static void startRoomGame(int seat,int mode,unsigned seed){
  networkCoop=coopActive=mode==0;onlineDrafts={};onlineRoyalPicked=roomLoadouts=0;
  if(mode==0){
   coopSkins={0,1};beginRun();
-  sendRoomInput(7,equippedRook(),0);
+  sendRoomInput(7,equippedRook(),int(chosenRole));
   sendRoomInput(10,profile.stock,chosen+weaponKinds*profile.kit);
  }else if(mode==1)startDuel();else startCheckerBattle();
 }
@@ -94,7 +94,7 @@ static void applyRoomAction(int seat,int operation,int code,int value){
    chooseOnlineRoyal(seat,code);
   }else if(coopActive&&screen==Screen::Counter&&code>=counterBuyAction&&code<counterBuyAction+counterDisplayCount){
    int choice=code-counterBuyAction;buyCoopCounterItem(seat,choice%counterStockSize,choice/counterStockSize);
-  }else if(coopActive&&screen==Screen::Play&&seat==1&&((code>=2&&code<=4)||code==75||code==tauntAction)&&guestRook.hp>0){
+  }else if(coopActive&&screen==Screen::Play&&seat==1&&((code>=2&&code<=4)||code==chestAction||code==curseAction||code==overtimeAction||code==75||code==tauntAction)&&guestRook.hp>0){
    GuestFighter fighter;invoke(code,code==tauntAction&&value==1);
   }else if(seat==0&&code>=0&&code<184)invoke(code,code==tauntAction&&value==1);
   if(seat==1&&screen==Screen::CheckerBattle&&(code>=14&&code<18||code>=142&&code<184))invoke(code);
@@ -106,12 +106,14 @@ static void applyRoomAction(int seat,int operation,int code,int value){
   matchInputs[seat].stick={std::clamp(code,-100,100)/100.f,std::clamp(value,-100,100)/100.f};
  }else if(operation==8){
   applyRoomMovement(seat,code,value);
+ }else if(operation==11&&networkCoop){
+  applyTrade(seat,code,value);
  }else if(operation==10){
   applyRoomWorkshop(seat,code,value);
  }else if(operation==9){
   chooseOnlineDraft(seat,code,value);
- }else if(operation==7&&coopActive&&code>=0&&code<rookStyleCount&&value==0){
-  coopSkins[seat]=code;worldUploadNeeded=true;
+ }else if(operation==7&&coopActive&&code>=0&&code<rookStyleCount&&value>=0&&value<roleCount){
+  roles[seat]=PieceRole(value);coopSkins[seat]=code;worldUploadNeeded=true;
  }else if(operation==4){
   roomMoveInbox[seat].clear();
   auto& receiver=matchInputs[seat];receiver={};
@@ -253,7 +255,7 @@ static void platformGameKey(int k,int down,int repeat){
   else if(k==12&&coopActive&&screen==Screen::Play){
    if(down&&!repeat){
     GuestFighter fighter;
-    sendRoomInput(2,nearTrial()?2:nearDiscovery()>=0?4:3,0);
+    sendRoomInput(2,nearTrial()?2:nearChest()?chestAction:nearDiscovery()>=0?4:nearContract()?curseAction:nearOvertime()?overtimeAction:3,0);
    }
    return;
   }

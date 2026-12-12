@@ -2,6 +2,7 @@
 #include "simulation.hpp"
 #include "save.hpp"
 #include <cassert>
+#include "legacy-rank-fixture.hpp"
 #include <cstdio>
 
 int main(){
@@ -61,14 +62,28 @@ int main(){
    int before=marks;units[0]={};units[0].hp=1;
    damage(units[0],1,0,0,0,0);assert(marks==before+2);
   }
-  advanceFloor();assert(route==Route::Regular);
+  if(choice==Route::Subbasement){
+   assert(reserveOpen()&&reserveStep==0);
+   int before=marks;
+   for(unsigned step=0;step<3;step++){
+    auto p=reserveContact(step);
+    assert(dungeon.fits(p.x,p.y,.63f));
+    g.x=p.x;g.z=p.y;g.freeze=0;
+    stepReserve(.01f);stepReserve(.01f);
+    assert(reserveStep==step+1);
+    auto resumed=captureRun();start(Hammer,97);
+    assert(unpack(resumed,true)&&reserveStep==step+1&&reserveOpen());
+   }
+   stepReserve(.01f);assert(marks==before+40);
+  }
+  advanceFloor();assert(route==Route::Regular&&!reserveOpen()&&!reserveStep);
  }
  start(Hammer,17);court.floor=4;debt.marks=4;debt.due=5;
  advanceFloor(Route::Treasury);assert(debt.active);
  auto pending=captureRun();start(Hammer,52);assert(unpack(pending,true)&&debt.active);
  advanceFloor();assert(route==Route::Treasury&&court.floor==5&&!debt.active);
  start(Hammer,1);g.level=30;g.goal=76;
- auto old=captureRun();old.pop_back();RunSave s;std::memcpy(&s,old.data(),sizeof s);
+ auto old=captureV27();old.resize(old.size()-sizeof(BattleDamage)-2);RunSave s;std::memcpy(&s,old.data(),sizeof s);
  s.version=23;s.bytes=old.size();s.checksum=digest(old);std::memcpy(old.data(),&s,sizeof s);
  assert(unpack(old,true)&&route==Route::Regular&&g.goal==64);
  start(Hammer,1);g.levels[Hammer]=3;ranks[QuickCastle]=1;ranks[Bomb]=1;
@@ -95,7 +110,14 @@ int main(){
   court.captures=trial.captures+trialTarget();stepTrial(.01f);stepTrial(.01f);
   assert(trial.phase==TrialPhase::Won&&!beginTrial()&&g.xp==g.goal);
  }
- coopActive=true;start(Chair,173);advanceFloor();
+ coopActive=true;start(Chair,173);court.floor=4;advanceFloor(Route::Subbasement);
+ usedLandmarks=landmarkMask;
+ for(unsigned step=0;step<3;++step){
+  auto p=reserveContact(step);guestRook.x=p.x;guestRook.z=p.y;
+  guestRook.hp=0;stepReserve(.01f);assert(reserveStep==step);
+  guestRook.hp=5;stepReserve(.01f);assert(reserveStep==step+1);
+ }
+ start(Chair,173);advanceFloor();
  guestRook.x=trialCenter.x;guestRook.z=trialCenter.y;
  {GuestFighter fighter;assert(beginTrial());}
  court.captures+=trialTarget();stepTrial(.01f);

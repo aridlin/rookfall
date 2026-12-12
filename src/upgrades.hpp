@@ -1,6 +1,8 @@
 #pragma once
 #include <bitset>
-enum Upgrade { Hammer, Chair, Cards, Boots, Spring, Plating, Aftershock, WideSweep, SplitDeck, Piercing, Recovery, SteelSpool, LongString, RatchetReturn, QuickCastle, MintDies, PatchKit, FieldCoil, Grounding, CrownBreaker, PileDriver, Counterweight, StraightFlush, ShortReel, RivetGun, BoredBarrel, PneumaticBolt, Counterplay, Overclock, Kukirin, Pomeranian, ArcLance, ArcBridge, ArcFocus, Bomb, BellowsBomb, PercussionFuse, GrandArsenal, SealShunt, BlastSpring, ChargeDie, UpgradeCount };
+#include <array>
+#include "language.hpp"
+enum Upgrade { Hammer, Chair, Cards, Boots, Spring, Plating, Aftershock, WideSweep, SplitDeck, Piercing, Recovery, SteelSpool, LongString, RatchetReturn, QuickCastle, MintDies, PatchKit, FieldCoil, Grounding, CrownBreaker, PileDriver, Counterweight, StraightFlush, ShortReel, RivetGun, BoredBarrel, PneumaticBolt, Counterplay, Overclock, Kukirin, Pomeranian, ArcLance, ArcBridge, ArcFocus, Bomb, BellowsBomb, PercussionFuse, GrandArsenal, SealShunt, BlastSpring, ChargeDie, MutualDestruction, LiveWire, LastDeal, LoadedDice, LuckyPenny, CompoundInterest, EnPassant, IllegalMove, PromotionFraud, DivineIntervention, UpgradeCount };
 enum class Rarity { Standard, Rare, Royal };
 struct UpgradeInfo {
  const char* title;
@@ -44,7 +46,17 @@ static constexpr UpgradeInfo catalog[]={
  {"GRAND ARSENAL","FIT AND EQUIP A FOURTH WEAPON",1,-1,Rarity::Royal},
  {"SEAL SHUNT","BANKING A SEAL CANCELS NEARBY ENEMY ATTACKS",1,-1,Rarity::Rare},
  {"BLAST SPRING","CANCEL TWO ATTACKS WITH ONE BOMB / CASTLE READY",1,Bomb,Rarity::Rare},
- {"CHARGE DIE","CASTLE CHECKS REARM YOUR HAMMER",1,Hammer,Rarity::Rare}
+ {"CHARGE DIE","CASTLE CHECKS REARM YOUR HAMMER",1,Hammer,Rarity::Rare},
+ {"MUTUALLY ASSURED DESTRUCTION","BOMB, ARC OR CARD KILLS EXPLODE / 2 DAMAGE",1,Bomb,Rarity::Royal},
+ {"LIVE WIRE","BOMB, ARC OR CARD KILLS ZAP THE NEXT FOE",1,ArcLance,Rarity::Rare},
+ {"LAST DEAL","BOMB, ARC OR CARD KILLS FLING TWO CARDS",1,Cards,Rarity::Rare},
+ {"LOADED DICE","+25% CRIT / EACH 100% ADDS A FULL HIT",4,-1,Rarity::Rare},
+ {"LUCKY PENNY","BETTER DROPS, ROYAL DRAFTS AND RARE ENCOUNTERS",4,-1,Rarity::Rare},
+ {"COMPOUND INTEREST","+1 WEAPON DAMAGE PER 100 ZŁ HELD",1,-1,Rarity::Royal},
+ {"EN PASSANT","DASH PAST ENEMIES / SLASH AFTER 0.22 S",1,-1,Rarity::Rare},
+ {"ILLEGAL MOVE","DASH THROUGH ONE THIN WALL / BLAST THE EXIT",1,-1,Rarity::Royal},
+ {"PROMOTION FRAUD","EVERY 20TH PAWN FIGHTS AS YOUR QUEEN FOR 14 S",1,-1,Rarity::Rare},
+ {"DIVINE INTERVENTION","4% ON KILL / A GIANT ROOK CRUSHES NEARBY FOES",1,-1,Rarity::Royal}
 };
 static_assert(std::size(catalog)==UpgradeCount);
 // Starter slots stay compact; upgrade IDs are stable across save versions.
@@ -93,21 +105,51 @@ static bool ridingScooter(){return ranks[Kukirin]>0&&!(disabledLoadout&scooterDi
 static bool kikoActive(){return ranks[Pomeranian]>0&&!(disabledLoadout&kikoDisabled);}
 static bool compatibleUpgrade(int id){
  if(id==GrandArsenal)return equippedWeaponCount()==weaponSlotLimit&&arsenalCommission()>=0;
- if(ridingScooter()&&(id==QuickCastle||id==Counterplay||id==BlastSpring||id==ChargeDie))return false;
+ if(ridingScooter()&&(id==EnPassant||id==IllegalMove||id==QuickCastle||id==Counterplay||id==BlastSpring||id==ChargeDie))return false;
  if((id==SealShunt||id==ChargeDie)&&g.level<6)return false;
  int competing=competingUpgrade(id);
  return competing<0||rankOf(competing)==0;
 }
 static bool bankShotUnlocked(){return rankOf(Cards)>=3&&rankOf(Piercing)>=1;}
+// These ranks keep growing past the original catalog tier. Keep the
+// serialized int layout and reject values beyond two players' level budgets.
+static constexpr bool stackingRank(int id){
+ return id==LoadedDice||id==Spring||id==QuickCastle||id==Aftershock||id==FieldCoil;
+}
+static int extraStacks(int id,int rank){return std::max(0,rank-catalog[id].cap);}
+static float coilReach(int rank){
+ return .60f*std::min(rank,catalog[FieldCoil].cap)+.60f*std::sqrt(float(extraStacks(FieldCoil,rank)));
+}
+static float springPeriod(float period,float relicFactor,int rank){
+ const float initial=std::clamp((period-.14f*std::min(rank,catalog[Spring].cap))*relicFactor,.45f,2.f);
+ const int extra=extraStacks(Spring,rank);
+ return extra?.30f+(initial-.30f)/(1.f+.17f*extra):initial;
+}
+static float castleRankFactor(int rank){
+ const int extra=extraStacks(QuickCastle,rank);
+ return extra?.20f+.35f/(1.f+.30f*extra):1.f-.15f*rank;
+}
+static float echoRadius(int rank){
+ const float extra=float(extraStacks(Aftershock,rank));
+ return 2.1f+.5f*std::min(rank,catalog[Aftershock].cap)+3.f*extra/(extra+7.f);
+}
+static float luckBonus(){return .06f*ranks[LuckyPenny];}
 static const char* detailOf(int id){
+ if(id==LoadedDice&&rankOf(id)){
+  static char text[80];
+  std::snprintf(text,sizeof text,"%d%% TO %d%% CRIT / +1 HIT PER 100%%",25*rankOf(id),25*(rankOf(id)+1));
+  return text;
+ }
+ if(id==QuickCastle&&rankOf(id)>=catalog[id].cap)return "SHORTER CASTLE COOLDOWN";
+ if(id==Aftershock&&rankOf(id))return "WIDER ECHO / +1 DAMAGE";
  if(id==Recovery)return "HEAL TWO / AT FULL HEALTH GAIN 1 ZŁ";
  if(id==Boots&&ridingScooter())return "RIDE 6 PERCENT FASTER";
  if(id==Overclock&&ridingScooter())return "DOUBLE STRIKES";
  if(id==GrandArsenal){
   const int issued=arsenalCommission();
   if(issued>=0){
-   static char text[64];
-   std::snprintf(text,sizeof text,"FOURTH WEAPON / %s",catalog[issued].title);
+   static char text[120];
+   std::snprintf(text,sizeof text,"%s / %s",translated("FOURTH WEAPON"),translated(catalog[issued].title));
    return text;
   }
  }
@@ -136,9 +178,12 @@ static bool isWeaponUpgrade(int id){
  return std::find(std::begin(weaponUpgradeIds),std::end(weaponUpgradeIds),id)!=std::end(weaponUpgradeIds);
 }
 static bool guardEquipped();
+static constexpr int rankLimit(int id){
+ return stackingRank(id)?2*levelLimit+64:catalog[id].cap;
+}
 static bool rankAvailable(int id){
  const auto& item=catalog[id];
- return !counterExclusive(id)&&!banishedUpgrades[id]&&rankOf(id)<item.cap&&
+ return !counterExclusive(id)&&!banishedUpgrades[id]&&rankOf(id)<rankLimit(id)&&
         (id!=SteelSpool||spoolUnlocked||rankOf(id)>0)&&
         (item.requires<0||rankOf(item.requires)>0||(id==Grounding&&guardEquipped()))&&
         canEquipUpgrade(id)&&compatibleUpgrade(id);
@@ -149,7 +194,8 @@ static bool chassisUpgrade(int id){
 #include "evolutions.hpp"
 static bool majorEligible(int id){
  if(id==Recovery)return g.hp>0&&g.hp<=3;
- return rankAvailable(id)&&((!chassisUpgrade(id)&&rankOf(id)==0)||finishesRecipes(id));
+ const bool stack=stackingRank(id)&&rankOf(id)>=catalog[id].cap&&g.level>=24;
+ return rankAvailable(id)&&(stack||(!chassisUpgrade(id)&&rankOf(id)==0)||finishesRecipes(id));
 }
 static bool keepsWeaponCount(int id){
  return id>=0&&id!=GrandArsenal&&(!isWeaponUpgrade(id)||rankOf(id)>0);
@@ -186,9 +232,9 @@ static bool draft(int replace=-1,bool repairFallback=true){
   if(!n)continue;
   // A specialization, an open weapon slot, and a wild card. All seats
   // consume the same simulation RNG when the room replays a draft.
-  bool royal=i==2&&int(g.level)+1>=majorInterval&&random01()<.22f;
+  bool royal=i==2&&int(g.level)+1>=majorInterval&&random01()<.22f+luckBonus();
   auto preferred=[&](int id){
-   if(i==0)return catalog[id].requires>=0&&catalog[id].rarity!=Rarity::Royal;
+   if(i==0)return !rankOf(id)&&catalog[id].requires>=0&&catalog[id].rarity!=Rarity::Royal;
    if(i==1)return isWeaponUpgrade(id)&&!rankOf(id);
    return (catalog[id].rarity==Rarity::Royal)==royal;
   };
@@ -197,6 +243,8 @@ static bool draft(int replace=-1,bool repairFallback=true){
   auto* chosen=pool+n;
   if(i==2&&!royal)chosen=std::find_if(pool,pool+n,[&](int id){return fresh(id)&&finishesRecipes(id);});
   if(chosen==pool+n)chosen=std::find_if(pool,pool+n,preferred);
+  // Do not let repeatable stacks crowd the last unclaimed Royal out of slot one.
+  if(i==0&&chosen==pool+n&&g.level>=24)chosen=std::find_if(pool,pool+n,[](int id){return !rankOf(id);});
   if(chosen==pool+n)chosen=std::find_if(pool,pool+n,[](int id){return catalog[id].rarity!=Rarity::Royal;});
   if(chosen==pool+n)chosen=pool;
   offers[i]=*chosen;

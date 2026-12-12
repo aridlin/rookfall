@@ -43,11 +43,25 @@ async function main() {
     await press('Enter');await screen(16);
     await page.waitForTimeout(600);await press('Escape');await screen(1);
     await page.waitForFunction(()=>Module._gameValue(17)>.3);
+    await page.waitForFunction(()=>{
+      const track=Module.trackPlayers?.regular;
+      return track && !track.paused && track.currentTime>0 &&
+        track.scoreFilter.frequency.value<19500 && track.scoreLevel.gain.value>0;
+    },null,{timeout:10000});
+    console.log('Adaptive regular track playing through district filter.');
     await press('Escape');await screen(4);
     await press('ArrowDown','ArrowDown','Enter');await screen(0);
     const original=await save();
     assert.ok(original.length>496);
     console.log('Campaign checkpoint created.');
+    await press(...Array(5).fill('ArrowDown'),'Enter');await screen(18);
+    await press('ArrowDown','Enter','ArrowRight','ArrowDown','ArrowDown','Enter');
+    await page.waitForTimeout(300);await capture('custom-web');
+    await press('ArrowDown','ArrowDown','ArrowDown','Enter');await screen(1);
+    await page.waitForTimeout(600);
+    await press('Escape','ArrowDown','ArrowDown','Enter');await screen(0);
+    assert.deepEqual(await save(),original);
+    console.log('Custom incident exited with campaign save intact.');
     await press('ArrowDown','ArrowDown','ArrowDown','Enter');await screen(18);
     await press('ArrowUp','ArrowUp','Enter','Enter'); // Previous twice from the pawn
     await press('ArrowDown','ArrowDown','Enter');await screen(1);
@@ -58,7 +72,7 @@ async function main() {
     console.log('Practice returned to the bestiary with the entire save intact.');
     await press('Escape');await screen(0);
     await press('ArrowDown','ArrowDown','Enter');await screen(18);
-    await press('ArrowUp','ArrowUp','Enter','Enter','Enter','ArrowDown','ArrowDown','Enter');
+    await press('ArrowDown','ArrowDown','ArrowDown','Enter','Enter','Enter','ArrowUp','ArrowUp','ArrowUp','Enter');
     await screen(1);
     assert.equal(await page.evaluate(()=>Module._gameValue(10)),5);
     await page.waitForFunction(()=>Module._gameValue(17)>2);

@@ -11,45 +11,6 @@ static_assert(int(FloorTheme::CrownVault)+1==floorThemeCount);
 static constexpr int floorThemeIndex(int floor){return (std::max(1,floor)-1)%floorThemeCount;}
 static_assert(floorThemeIndex(1)==floorThemeIndex(11)&&floorThemeIndex(10)==floorThemeIndex(20));
 
-struct WallBay {
- vec2 center{},inward{};
- int score=-1000;
- float widthScale=1.f;
-};
-
-static std::array<WallBay,4> floorWallBays(const Dungeon::Room& room){
- std::array<WallBay,4> best{};
- const Dungeon::Cell normals[]={{0,1},{1,0},{-1,0},{0,-1}};
- for(int face=0;face<4;++face){
-  auto n=normals[face];
-  for(int extra:{1,0}){
-   if(best[face].score!=-1000)break;
-   const int tx=std::abs(n.z)*extra,tz=std::abs(n.x)*extra;
-   const float scale=extra?1.f:.54f;
-   for(int z=room.center.z-room.rz;z<=room.center.z+room.rz-tz;++z)
-    for(int x=room.center.x-room.rx;x<=room.center.x+room.rx-tx;++x){
-     auto exposed=[&](int a,int b){
-      return dungeon.open(a,b)&&dungeon.open(a+n.x,b+n.z)&&!dungeon.open(a-n.x,b-n.z);
-     };
-     if(!exposed(x,z)||!exposed(x+tx,z+tz))continue;
-     int score=2*(std::abs(x-room.center.x)*std::abs(n.x)+std::abs(z-room.center.z)*std::abs(n.z))
-       -std::abs(2*(x-room.center.x)*std::abs(n.z)+tx+2*(z-room.center.z)*std::abs(n.x)+tz);
-     if(score<=best[face].score)continue;
-     vec2 inward(n.x,n.z);
-     vec2 center=vec2(Dungeon::center(x)+tx*Dungeon::tile*.5f,
-                      Dungeon::center(z)+tz*Dungeon::tile*.5f)-inward*(Dungeon::tile*.5f);
-     if(enemyDoorGeneration==dungeon.generation&&std::any_of(enemyDoors.begin(),enemyDoors.end(),[&](const EnemyDoor& door){
-      vec2 offset=door.wall-center;
-      return std::abs(glm::dot(offset,inward))<.08f&&
-             std::abs(glm::dot(offset,vec2(inward.y,-inward.x)))<.52f+1.13f*scale;
-     }))continue;
-     best[face]={center,inward,score,scale};
-    }
-  }
- }
- return best;
-}
-
 // Shallow wall relief uses the same opaque ink as doors and landmark models.
 struct FloorRelief {
  Mesh& mesh;
@@ -241,24 +202,22 @@ static void drawFloorRelief(FloorRelief& p,FloorTheme theme,int room){
 
 #include "foundry_art.hpp"
 
+#include "damage_art.hpp"
 static void bakeFloorReliefs(Mesh& mesh,FloorTheme theme){
  forgeBays.clear();
  bakeCastingRuns(mesh);
- for(size_t i=0;i<dungeon.rooms.size();++i){
-  auto bays=floorWallBays(dungeon.rooms[i]);
-  const bool wide=std::any_of(bays.begin(),bays.end(),[](auto b){return b.score!=-1000&&b.widthScale==1.f;});
-  int fitted=0;
-  // Face the default ceiling-camera approach first, with one cross-wall piece.
-  for(const auto& bay:bays){
-   if(bay.score==-1000||(wide&&bay.widthScale<1.f))continue;
-   FloorRelief relief(mesh,bay);
-   if(foundryWorks()&&dungeon.rooms[i].role!=Dungeon::Role::Trial){
-    bakePress(relief);
-    forgeBays.push_back({bay,float((i+fitted)%4)*.25f});
-   }else drawFloorRelief(relief,theme,int(i));
-   if(++fitted==2)break;
-  }
+ for(size_t slot=0;slot<wallFixtures().size();++slot){
+  auto& bay=wallFixtures()[slot];
+  if(bay.score==-1000)continue;
+  const int room=int(slot/2);
+  FloorRelief relief(mesh,bay);
+  if(battleDamage.broken&(1u<<slot))bakeBrokenFixture(relief,slot);
+  else if(foundryWorks()&&dungeon.rooms[room].role!=Dungeon::Role::Trial){
+   bakePress(relief);
+   forgeBays.push_back({bay,float((room+slot%2)%4)*.25f});
+  }else drawFloorRelief(relief,theme,room);
  }
+ bakeBlastMarks(mesh);
 }
 
 // A flush combination dial under the Treasury lift. Bake it once with the room.

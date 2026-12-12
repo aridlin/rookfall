@@ -116,6 +116,35 @@ int main(int argc,char** argv){
   leaveSandbox();assert(!inIncident()&&!featuredKind&&original==savedRun);
  }
  assert(seenSlots==(1u<<weaponKinds)-1);
+ const auto journal=profile.journal;
+ for(int page=1;page<=int(std::size(incidents));++page){
+  for(unsigned mask=1;mask<16;++mask){
+   const int wallet=profile.brass,claimed=profile.claimed;
+   show(Screen::Title);invoke(titleIncidents);indexPage=page;invoke(6);
+   assert(editingChallenge);
+   for(int i=0;i<4;i++)if((selectedRules^mask)&(1u<<i))invoke(i==3?6:i+1);
+   invoke(5);
+   assert(challengeRules==mask&&screen==Screen::Play&&incidentPage==page);
+   assert(g.hp==court.maxHP()&&court.maxHP()==(mask&ThinShell?2:6));
+   float cooldown=castlePeriod();
+   auto seed=rng;int count=spawnCount;
+   auto unit=makeReinforcement({1,0});
+   challengeRules=0;rng=seed;spawnCount=count;
+   auto base=makeReinforcement({1,0});
+   assert(unit.hp==(mask&IronRanks?std::ceil(1.5f*base.hp):base.hp));
+   assert(cooldown==castlePeriod()*(mask&HeavyCastle?2:1));
+   challengeRules=mask;
+   finishIncident(false);assert(profile.brass==wallet);
+   show(Screen::Over);invoke(0);assert(challengeRules==mask);
+   finishIncident(true);finishIncident(true);
+   assert(profile.brass==wallet+challengePrize(mask)&&profile.claimed==claimed);
+   decodeProfile(loadedRecord,restored,run);
+   assert(restored.brass==profile.brass&&run==original&&savedRun==original);
+   assert(!std::memcmp(&restored.journal,&journal,sizeof journal));
+   leaveSandbox();assert(!challengeRules&&!inIncident());
+  }
+ }
+ puts("105 custom challenges, retries, payouts, journal and campaign isolation passed.");
  for(int page=0;page<int(std::size(enemyEntries));++page){
   show(Screen::Title);invoke(titleIndex);indexPage=page;invoke(5);
   assert(inPractice()&&screen==Screen::Play&&practicePage==page);

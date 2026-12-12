@@ -1,19 +1,63 @@
 #pragma once
+#include "playable.hpp"
 static constexpr float rookFootprint=.35f;
 static constexpr float castleRecharge=3.4f,castleDuration=.18f;
 static float castleCooldown=0,castleTime=0;
 static bool castleCanCheck=false;
 static unsigned castleChecks=0;
-struct CastleImpact {vec2 at{};bool interrupted=false;};
+struct CastleImpact {vec2 at{};bool interrupted=false;int count=1;};
+struct CastleChain {
+ std::array<int,3> slots{};
+ int count=0;
+ bool crossed=false;
+ uint64_t passed=0;
+ float hop=0;
+ bool contains(int slot)const{
+  for(int i=0;i<count;++i)if(slots[i]==slot)return true;
+  return false;
+ }
+};
+static CastleChain castleChain;
+struct PassCut {vec2 at{};int slot=-1;float remaining=0;};
+struct PassState {std::array<PassCut,4> cuts{};};
+static PassState passes;
+struct MiracleState {
+ vec2 queen{},beam{},drop{};
+ float life=0,wait=0,fall=0,landed=0;
+ int pawns=0;
+ void leaveFloor(){int kept=pawns;*this={};pawns=kept;}
+};
+static MiracleState miracles;
+// Resolve a single axial wall face. A diagonal corner slide must never buy a
+// second crossing or place a player outside the traversable floor.
+static bool phaseStep(float& x,float& z,vec2 v,bool enabled,bool& crossed){
+ const vec2 start(x,z);
+ move(x,z,v.x,v.y,rookFootprint);
+ if(!enabled||crossed)return false;
+ const bool horizontal=std::abs(v.x)>std::abs(v.y);
+ if(horizontal?(x!=start.x||v.x==0):(z!=start.y||v.y==0))return false;
+ const int dx=horizontal?(v.x>0?1:-1):0,dz=horizontal?0:(v.y>0?1:-1);
+ auto c=Dungeon::cell(x,z);
+ if(dungeon.open(c.x+dx,c.z+dz)||!dungeon.open(c.x+2*dx,c.z+2*dz))return false;
+ float tx=dx?Dungeon::center(c.x+2*dx):x,tz=dz?Dungeon::center(c.z+2*dz):z;
+ if(!dungeon.fits(tx,tz,rookFootprint))return false;
+ x=tx;z=tz;crossed=true;return true;
+}
+// Carry a fraction of a forward dash into the first strides. Braking and
+// reversal still use ordinary walk physics. Never carry through a wall.
+static void carryCastle(PieceRole role,vec2 direction,vec2 input,vec2 displacement,vec2& velocity){
+ if(role!=PieceRole::Rook||glm::dot(input,direction)<.55f||glm::dot(displacement,direction)<.001f)return;
+ velocity+=direction*std::clamp(10.f-glm::dot(velocity,direction),0.f,6.9f);
+}
 static CastleImpact castleImpact;
 static vec2 travelDirection(0,-1),castleDirection(0,-1);
 // Ground travel is local to each fighter. Castle and recoil remain independent impulses.
 static vec2 walkVelocity{};
 template<class Move>
-static void walkRook(float& x,float& z,vec2& velocity,vec2 input,int boots,float dt,Move moveRook){
+static void walkRook(float& x,float& z,vec2& velocity,vec2 input,int boots,float dt,Move moveRook,float pace=1.f){
  const float input2=glm::dot(input,input);
  if(input2==0&&velocity==vec2(0))return;
- const float speed=3.1f*(1+.12f*boots);
+ const float speed=3.1f*pace*(1+.12f*boots);
  if(input2>1.f)input/=sqrtf_(input2);
  const vec2 target=input*speed;
  vec2 distance{};
@@ -40,31 +84,35 @@ static void walkRook(float& x,float& z,vec2& velocity,vec2 input,int boots,float
  if(distance.y!=0&&z==before.y)velocity.y=0;
 }
 static void walkRook(float& x,float& z,vec2& velocity,vec2 input,int boots,float dt){
- walkRook(x,z,velocity,input,boots,dt,move);
+ walkRook(x,z,velocity,input,boots,dt,move,rolePace(activeRole(),input));
 }
-static void resetCastle(){walkVelocity={};castleTime=castleCooldown=0;castleCanCheck=false;castleChecks=0;travelDirection={0,-1};}
+static void resetCastle(){miracles.leaveFloor();passes={};castleChain={};walkVelocity={};castleTime=castleCooldown=0;castleCanCheck=false;castleChecks=0;travelDirection={0,-1};}
 static float castlePeriod(){
  const float bearing=hasRelic(CounterBearing)&&!ridingScooter()?1.15f:1.f;
- return castleRecharge*(1.f-.15f*ranks[QuickCastle])*(ranks[Overclock]?1.30f:1.f)/bearing;
+ return (challengeRules&HeavyCastle?2.f:1.f)*castleRecharge*roleData(activeRole()).recharge*castleRankFactor(ranks[QuickCastle])*(ranks[Overclock]?1.30f:1.f)/bearing;
 }
 static bool launchCastle(vec2 direction){
  if(ridingScooter()||g.mode!=1||g.hp<=0||castleTime>0||castleCooldown>0||whiteCastlePending||g.freeze>0)return false;
  float length=glm::length(direction);
  castleDirection=length>.05f?direction/length:travelDirection;
  if(balance::recording)++balance::floor.castles;
+ if(coopActive)teamPlay.dashWindow[guestFighterActive?1:0]=.24f;
+ castleChain={};
  castleTime=castleDuration;castleCooldown=castlePeriod();castleCanCheck=true;
  whiteCastlePending=whiteDeal==WhiteDeal::BloodCastle;
  g.inv=std::max(g.inv,castleDuration+.04f);
  return true;
 }
 static void stepCastle(float dt,float mx,float mz){
+ castleChain.hop=std::max(0.f,castleChain.hop-dt);
  castleCooldown=std::max(0.f,castleCooldown-dt);
  vec2 movement(mx,mz);float len=glm::length(movement);
  if(len>.1f)travelDirection=movement/len;
  if(castleTime<=0)return;
+ const vec2 start(g.x,g.z);
  float slice=std::min(dt,castleTime);
- float speed=(4.f+8.f*castleTime/castleDuration)*(hasRelic(LongStep)?1.33f:1.f);
- vec2 travel=castleDirection*(speed*slice);
- move(g.x,g.z,travel.x,travel.y,rookFootprint);
+ strideAbility(activeRole(),castleDirection,movement,castleTime,castleDuration,slice,hasRelic(LongStep)?1.33f:1.f,
+  [](vec2 travel){phaseStep(g.x,g.z,travel,ranks[IllegalMove]!=0,castleChain.crossed);});
  castleTime-=slice;
+ if(castleTime<=0)carryCastle(activeRole(),castleDirection,movement,vec2(g.x,g.z)-start,walkVelocity);
 }

@@ -5,14 +5,14 @@ static void drawSocial(float x,float y,float width){
  const float left=x+10,right=left+half+4;
  const auto banner=[&](float at,const std::string& text){
   rect(left,at,content,17,black);
-  fitLabel(left+6,at+5,content-12,text.c_str(),.83f,paper);
+  fitLiteral(left+6,at+5,content-12,text.c_str(),.83f,paper);
  };
  const auto status=[&](float at){
   if(socialNotice)fitLabel(left+2,at,content-4,socialNotice,.77f,red);
   else if(socialBusy&&socialOperation!="beat"&&socialOperation!="list")label(left+2,at,"LOADING",.77f,red);
  };
  if(socialPage==SocialPage::Search){
-  banner(y+43,socialInput.empty()?"USERNAME":socialUpper(socialInput));
+  banner(y+43,socialInput.empty()?translated("USERNAME"):socialUpper(socialInput));
   status(y+66);
   constexpr const char* keys[]={"1234567890","qwertyuiop","asdfghjkl_","zxcvbnm"};
   const float keyWidth=content/10;
@@ -92,7 +92,7 @@ static void drawSocial(float x,float y,float width){
   const bool active=id==(hovered>=0?hovered:focused),pressed=id==keyPress||(id==pointerPress&&id==hovered);
   button(id,left,at,content,"");
   constexpr float tag=59;
-  fitLabel(left+10,at+(pressed?9:8),content-tag-20,socialUpper(contact.name).c_str(),.83f,active?paper:black);
+  fitLiteral(left+10,at+(pressed?9:8),content-tag-20,socialUpper(contact.name).c_str(),.83f,active?paper:black);
   rect(left+content-tag-7,at+7,tag,11,contact.kind=='I'||contact.kind=='J'||(contact.kind=='F'&&contact.value)?red:black);
   fitLabel(left+content-tag-4,at+10,tag-6,state,.67f,paper);
  }

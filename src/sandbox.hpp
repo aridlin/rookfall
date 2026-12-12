@@ -34,7 +34,7 @@ static void setSandboxRank(int id,int rank){
 static bool sandboxGrantUpgrade(int id){
  const auto& entry=catalog[id];
  if(id==Recovery){g.hp=float(court.maxHP());return true;}
- if(rankOf(id)>=entry.cap)return false;
+ if(rankOf(id)>=rankLimit(id))return false;
  if(id==GrandArsenal){
   if(!compatibleUpgrade(id))return false;
   applyLevelReward(id);return true;

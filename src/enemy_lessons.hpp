@@ -34,7 +34,7 @@ static void startPractice(){
  const auto& lesson=enemyEntries[page];
  start(starting,0x443500u+page);
  // Detach all interactables and queued waves from the generated campaign room.
- mint.cleared=1;trial.phase=TrialPhase::Expired;discoveries.opened=3;
+ mint.cleared=1;trial.phase=TrialPhase::Expired;discoveries.opened=3;treasure={};
  usedLandmarks=landmarkMask;whitePlaced=false;court.arrival=0;
  spawn=std::numeric_limits<float>::infinity();
  if(page==CollectorLesson){

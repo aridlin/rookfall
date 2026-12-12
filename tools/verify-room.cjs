@@ -15,14 +15,18 @@ const value = (page, id) => page.evaluate(i => Module._gameValue(i), id);
 const wait = (page, predicate, arg, timeout = 25000) =>
   page.waitForFunction(predicate, arg, { timeout, polling: 50 });
 
-async function openRooms(page) {
+async function openRooms(page, knight) {
   if(process.env.ROOK_WEB_BUILD)await page.route('**/rook-runtime.*', route => route.fulfill({
     path:path.join(process.env.ROOK_WEB_BUILD,path.basename(new URL(route.request().url()).pathname))
   }));
   await page.addInitScript(()=>localStorage.setItem("rookfall.setup.1","done"));
   await page.goto(url);
   await wait(page, () => typeof globalThis.Module?._gameScreen === 'function' && Module._gameScreen() === 0);
-  for (const key of [...Array(4).fill('ArrowUp'), 'Enter', 'Enter']) await page.keyboard.press(key);
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  if(knight)await page.keyboard.press("ArrowRight");
+  assert.equal(await value(page,50),Number(knight));
+  for (const key of [...Array(3).fill('ArrowUp'), 'Enter', 'Enter']) await page.keyboard.press(key);
   await wait(page, () => Module._gameScreen() === 24);
 }
 
@@ -44,7 +48,7 @@ async function main() {
     const pages = await Promise.all([false, true].map(async (hasTouch) => {
       const context = await browser.newContext({ viewport: { width: 480, height: 320 }, hasTouch });
       const page = await context.newPage();
-      await openRooms(page);
+      await openRooms(page, hasTouch);
       return page;
     }));
     const [host, guest] = pages;
@@ -64,8 +68,10 @@ async function main() {
     await guest.keyboard.press('Enter');
     await Promise.all(pages.map(page => wait(page, () => Module._gameOnline() && Module._gameValue(46) === 3)));
     for(const page of pages)assert.deepEqual(await Promise.all([value(page,7),value(page,47)]),[1,6]);
+    for(const page of pages)assert.deepEqual(await Promise.all([value(page,48),value(page,49)]),[0,1]);
     console.log('Both players entered play and replayed the two Workshop loadouts.');
 
+    if(process.env.ROOK_TEST_TRADE)return await verifyTrade(pages);
     const before = await Promise.all([value(host, 0), value(host, 33)]);
     await host.keyboard.down('d');
     await wait(guest, x => Math.abs(Module._gameValue(0) - x) > .25, before[0]);
@@ -125,3 +131,47 @@ async function main() {
   }
 }
 main().catch(e => { console.error(e); process.exitCode = 1; });
+
+async function verifyTrade(pages) {
+  const [host,guest]=pages;
+  const both=fn=>Promise.all(pages.map(fn));
+  const state=async(index,accepted,done)=>{
+    await both(page=>wait(page, expected=>expected.every((v,i)=>Module._tradeState(i)===v),
+      [index,accepted,done],6000));
+    const ranks=done?[1,0,1,0,1,0]:[1,1,0,0,0,1];
+    for(const page of pages)assert.deepEqual(await page.evaluate(()=>
+      Array.from({length:6},(_,i)=>Module._tradeState(i+5))),ranks);
+  };
+  const press=async(page,...keys)=>{for(const key of keys)await page.keyboard.press(key)};
+  assert.deepEqual(await both(page=>page.evaluate(()=>Module._prepareTrade())),[2,2]);
+  await state(0,0,0);
+  if(process.env.ROOK_TEST_TRADE==='decline'){
+    await press(guest,'ArrowUp','Enter');
+    await state(0,2,0);
+    await guest.keyboard.down('Enter');
+    await press(host,'Digit1');
+    await both(page=>wait(page,()=>Module._tradeState(4)===1));
+    await guest.keyboard.up('Enter');
+    assert.equal(await guest.evaluate(()=>Module._tradeState(3)),0);
+    await state(0,0,0);
+    await press(guest,'Enter');
+    await both(page=>wait(page,()=>Module._gameScreen()!==6));
+    await state(0,0,0);
+    console.log('Relic pick dismissed the pending offer and restored keyboard focus without moving ranks.');
+    return;
+  }
+  await press(host,'ArrowUp','Enter');
+  await state(0,1,0);
+  await press(guest,'ArrowUp','ArrowUp','Enter');
+  await state(1,0,0);
+  await press(guest,'ArrowDown','Enter');
+  await state(1,2,0);
+  await press(host,'Enter');
+  await state(1,3,1);
+  await both(page=>wait(page,()=>Module._tradeState(3)===0));
+  await press(host,'Digit1');
+  await both(page=>wait(page,()=>Module._tradeState(4)===1));
+  await press(guest,'Digit1');
+  await both(page=>wait(page,()=>Module._gameScreen()!==6));
+  console.log('Both clients revised the offer, cleared consent, exchanged the intended ranks and left Royal Relics.');
+}

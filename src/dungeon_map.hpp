@@ -31,7 +31,7 @@ static void waypointMapMark(vec2 p,float size){
  rect(p.x-1.5f*size,p.y-2*size,3*size,3*size,red);
 }
 
-enum class MapMark { Mint, Trial, BrassStash, FieldCache, Landmark, Repair, Seal, Crown, Boss, White };
+enum class MapMark { Mint, Trial, BrassStash, FieldCache, Landmark, Repair, Seal, Crown, Boss, White, Chest };
 
 static bool mapMintAvailable(){return !debt.active&&!mint.cleared;}
 static bool mapTrialAvailable(){return !debt.active&&court.floor>=2&&!court.summoned&&trial.phase==TrialPhase::Ready;}
@@ -47,6 +47,9 @@ static void drawMapMark(MapMark kind,vec2 p,float scale){
  case MapMark::Trial:
   block(-2.5f,-2.5f,5,5,black);block(-1.5f,-1.5f,3,3,red);
   break;
+ case MapMark::Chest:
+  block(-3.5f,-2.5f,7,5,black);block(-3.5f,-1,7,1,red);
+  block(-1,-1.5f,2,2.6f,paper);break;
  case MapMark::BrassStash:
  case MapMark::FieldCache:
   block(-3,-2.5f,6,5,black);block(-2,-1.5f,4,3,paper);
@@ -75,6 +78,7 @@ struct FloorMapMark { MapMark kind;vec2 world;const char* name; };
 
 template<class Visit> static void visitFloorMapMarks(Visit visit){
  if(!debt.active){
+  if(chestPresent()&&!discoveryOpened(chestBit))visit(FloorMapMark{MapMark::Chest,treasure.at,"TREASURE CHEST"});
   if(mapMintAvailable())visit(FloorMapMark{MapMark::Mint,mintCenter,"BRASS MINT"});
   if(mapTrialAvailable()||trial.phase==TrialPhase::Running)
    visit(FloorMapMark{MapMark::Trial,trialCenter,"TIMED CAPTURE"});
@@ -83,6 +87,7 @@ template<class Visit> static void visitFloorMapMarks(Visit visit){
               FloorMapMark{MapMark::FieldCache,discoveryCenters[i],"FIELD CACHE"});
   for(unsigned i=0;i<landmarks.size();++i)if(!landmarkUsed(i))
    visit(FloorMapMark{MapMark::Landmark,landmarks[i].center,landmarkNames[landmarks[i].kind]});
+  if(reserveOpen()&&reserveStep<3)visit(FloorMapMark{MapMark::Landmark,reserveContact(reserveStep),"RESERVE LOCK"});
  }
  for(const auto& drop:drops){
   const vec2 p(drop.x,drop.z);
@@ -195,9 +200,9 @@ static void dungeonMapKey(int key,bool repeat){
 static void renderDungeonMap(){
  const float bottom=uh-uh*bottomInsetPx/fh,footer=bottom-59;
  rect(0,0,uw,uh,paper);
- rect(9,8,3,14,red);label(17,7,"FLOOR MAP",1.3f,black);
- char floor[48];
- snprintf(floor,sizeof floor,"%02d / %s",court.floor,currentFloorName());
+ rect(9,8,3,14,red);fitLabel(17,7,uw-90,"FLOOR MAP",1.3f,black);
+ char floor[112];
+ snprintf(floor,sizeof floor,"%02d / %s",court.floor,translated(currentFloorName()));
  fitLabel(17,19,uw-100,floor,.76f,black);
  button(0,uw-65,4,56,"BACK");
  rect(8,29,uw-16,footer-29,black);
@@ -286,15 +291,15 @@ static void renderDungeonMap(){
  if(hasWaypoint())button(1,8,footer+18,93,"CLEAR PIN");
  if(selectedMark)fitLabel(infoX,footer+27,uw-infoX-9,selectedMark,.9f,black);
  else{
-  const auto key=[&](float x,MapMark kind,const char* name){
+  const auto key=[&](float x,float span,MapMark kind,const char* name){
    drawMapMark(kind,{x+4,footer+30},.9f);
-   label(x+11,footer+27,name,.65f,black);
+   fitLabel(x+11,footer+27,span-13,name,.65f,black);
   };
   const float width=uw-infoX-9;
-  key(infoX,MapMark::Mint,"MINT");
-  key(infoX+width*.29f,MapMark::BrassStash,"FINDIES");
+  key(infoX,width*.32f,MapMark::Mint,"MINT");
+  key(infoX+width*.32f,width*.33f,MapMark::BrassStash,"FINDIES");
   drawMapEnemy({infoX+width*.65f+4,footer+30},3.2f);
-  label(infoX+width*.65f+11,footer+27,"FOES",.65f,black);
+  fitLabel(infoX+width*.65f+11,footer+27,width*.35f-11,"FOES",.65f,black);
  }
- label(9,footer+49,touch?"TAP THE MAP TO PIN":"CLICK THE MAP OR USE ARROWS + ENTER",.68f,black);
+ fitLabel(9,footer+49,uw-18,touch?"TAP THE MAP TO PIN":"CLICK THE MAP OR USE ARROWS + ENTER",.68f,black);
 }

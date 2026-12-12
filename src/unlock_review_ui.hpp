@@ -29,6 +29,8 @@ static void unlockReviewHud(){
  rect(x-2,y-2,w+4,2,red);rect(x-2,y+h,w+4,2,red);
  rect(x-2,y,2,h,red);rect(x+w,y,2,h,red);
  rect(x,y,w,35,black);
+ const float reveal=accessibilityMode?1.f:smooth(0.f,unlockBurstTime,unlockCardAge);
+ rect(x+w*(1.f-reveal)*.5f,y+33,w*reveal,2,red);
  rect(x,y+35,5,94,paper);rect(x+w-5,y+35,5,94,paper);
  rect(x,y+129,w,h-129,paper);
  rect(x+5,y+35,w-10,1,black);rect(x+5,y+128,w-10,1,black);
@@ -39,16 +41,18 @@ static void unlockReviewHud(){
   upgradeIcon(card.category==AscensionUnlock?QuickCastle:UpgradeCount+KingBrand,
     uw*.5f-23.f,stageY+17.f+slide,2.85f,paper);
  }
- if(card.rare&&!accessibilityMode&&unlockCardAge>=.12f&&unlockCardAge<1.6f)
-  drawConfetti({uw*.5f,y+82},unlockCardAge-.12f,46,int(unlockCard)*107);
- label(x+11,y+10,card.rare?"RARE UNLOCK":"UNLOCKED",1.58f,paper);
+ if(card.rare&&!accessibilityMode&&unlockCardAge>=unlockBurstTime&&unlockCardAge<1.6f)
+  drawConfetti({uw*.5f,y+82},unlockCardAge-unlockBurstTime,46,int(unlockCard)*107);
+
  char count[24];
  snprintf(count,sizeof count,"%u / %u",unsigned(unlockCard+1),unsigned(unlockCards.size()));
- label(x+w-11-labelWidth(count,.80f),y+13,count,.80f,paper);
+ const float countWidth=labelWidth(count,.80f);
+ fitLabel(x+11,y+10,w-30-countWidth,card.rare?"RARE UNLOCK":"UNLOCKED",1.58f,paper);
+ label(x+w-11-countWidth,y+13,count,.80f,paper);
  fitLabel(x+12,y+137,w-24,unlockCategory(card.category),.84f,red);
- char tier[24];
+ char tier[48];
  const char* name=card.name;
- if(card.category==AscensionUnlock){snprintf(tier,sizeof tier,"ASCENSION +%d",card.style);name=tier;}
+ if(card.category==AscensionUnlock){snprintf(tier,sizeof tier,"%s +%d",translated("ASCENSION"),card.style);name=tier;}
  fitLabel(x+12,y+151,w-24,name,1.66f,black);
  const bool last=unlockCard+1==unlockCards.size();
  const float half=(w-24)*.5f;

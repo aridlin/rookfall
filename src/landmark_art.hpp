@@ -47,6 +47,23 @@ static void bakeLandmarks(Mesh& mesh){
      block(side*1.52f,.026f,.30f,.065f,.036f,1.81f,7);
     }
    }
+  }else if(site.kind==GreedAltar){
+   // A stepped octagonal plinth and three towers of minted coins.
+   for(float side:{-1.f,1.f}){
+    turned(.55f*side,.019f,.05f,1.56f,.018f,.07f,6,.7854f*side);
+    turned(.55f*side,.019f,-1.05f,1.56f,.018f,.07f,7,-.7854f*side);
+   }
+   lathe(0,-.80f,.02f,.22f,.95f,.84f,7);
+   lathe(0,-.80f,.22f,.30f,.84f,.84f,6);
+   lathe(0,-.80f,.30f,.89f,.68f,.44f,8);
+   lathe(0,-.80f,.89f,1.f,.76f,.81f,5);
+   for(int i=-1;i<=1;++i){
+    float x=i*.49f;
+    for(int j=0;j<(i?2:4);++j){
+     float y=1.f+.11f*j;
+     lathe(x,-.80f,y,y+.11f,.209f,.224f,j%2?7:6);
+    }
+   }
   }else if(site.kind==RepairBench){
    block(0,.01f,-.5f,3.55f,.015f,1.9f,7);
    block(0,.026f,-.5f,3.36f,.012f,1.73f,5);

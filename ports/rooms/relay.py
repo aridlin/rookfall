@@ -7,7 +7,7 @@ from secrets import randbelow, randbits, token_urlsafe
 from threading import Lock
 from time import monotonic
 
-PROTOCOL = 16
+PROTOCOL = 18
 SUPPORTED_PROTOCOLS = tuple(str(version) for version in range(3, PROTOCOL + 1))
 LOCK = Lock()
 ROOMS = {}
@@ -48,6 +48,8 @@ def valid_action(parts):
         return 0 <= code <= 22 and 0 <= value <= 3
     if op == 2:
         return 0 <= code < 184 and value == 0
+    if op == 11:
+        return code in (0, 1) and 0 < value <= 1000000000
     if op == 10:
         return 0 <= code < 65536 and 0 <= value < 112
     if op == 8:
@@ -55,7 +57,7 @@ def valid_action(parts):
     if op == 9:
         return 0 <= code <= 6 and 0 < value <= 1000000
     if op == 7:
-        return 0 <= code < 10 and value == 0
+        return 0 <= code < 10 and 0 <= value < 5
     if op in (3, 5, 6):
         return abs(code) <= 100 and abs(value) <= 100
     return op == 4 and code == value == 0

@@ -330,7 +330,7 @@ static void drawCounterRoom(const CounterRoomCamera& camera,int selected){
  }
  const float step=accessibilityMode?0.f:.035f*std::abs(sinf(screenAge*17.f))*std::min(1.f,glm::length(counterWalkVelocity));
  piece(sprites,{counterWalker.x,step,counterWalker.y},camera.eye,counterWalkerHeading,
-       rookActor(equippedRook()),PieceSize::Rook,0,rookMaterial(equippedRook()));
+       playerActor(roles[onlineSeat==1],rookActor(equippedRook())),PieceSize::Rook,0,rookMaterial(equippedRook()));
  glEnable(GL_DEPTH_TEST);
  glUseProgram(dungeonProgram);glUniformMatrix4fv(dungeonVP,1,GL_FALSE,glm::value_ptr(camera.vp));
  drawMesh(1,room);

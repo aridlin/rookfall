@@ -162,7 +162,7 @@ static void offer(bool relic){
    hand.cards[i][1]=std::min(255,hand.cards[i][1]);
   }else{
    int id=offers[i];
-   hand.cards[i]={id,id<0?0:rankOf(id),id<0?0:int(catalog[id].rarity)};
+   hand.cards[i]={id,id<0?0:std::min(255,rankOf(id)),id<0?0:int(catalog[id].rarity)};
    if(id>=0)hand.eligible|=uint64_t(1)<<id;
   }
  }

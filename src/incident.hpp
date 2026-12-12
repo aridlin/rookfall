@@ -18,6 +18,14 @@ static constexpr const char* dailyRule[]={"EXTRA HEARTS","FAST FOOTWORK","CASTLI
 static int dailyBonus(unsigned day){return int((day/7+day)%std::size(dailyRule));}
 static_assert(std::size(incidents)<=weaponKinds);
 static int incidentPage=-1;
+// Only the editor changes the selection. The simulation snapshots it on start.
+static bool editingChallenge=false,challengeSettled=false;
+static unsigned selectedRules=Rush;
+static int challengePaid=0;
+static int challengePrize(unsigned rules){
+ const int count=int(std::bitset<4>(rules).count());
+ return count*(count+1)/2;
+}
 static bool incidentRecord=false;
 static uint32_t incidentTicks=0;
 static unsigned incidentDay=0;
@@ -30,7 +38,14 @@ static void startIncident(){
  const auto& entry=currentIncident();
  unsigned seed=incidentPage?0x73541u+incidentPage*141u:incidentDay*2654435761u;
  spoolUnlocked=entry.slot==SpoolSlot;
+ const unsigned rules=editingChallenge?selectedRules:challengeRules;
  start(entry.slot,seed,1);
+ challengeSettled=false;challengePaid=0;
+ if(rules){
+  challengeRules=rules;
+  editingChallenge=false;
+  g.hp=court.maxHP();
+ }
  featuredKind=entry.enemy;featuredBoss=entry.boss;
  court.floor=entry.floor-1;
  runFinalFloor=entry.floor;

@@ -4,6 +4,32 @@
 // handle rotates about its lower pin and stays down on return visits.
 static void drawDetours(Mesh& m,const ViewVolume& view){
  if((route!=Route::Archive&&route!=Route::Subbasement)||debt.active)return;
+ if(reserveOpen()&&view.containsSphere({0,0,0},3.6f)){
+  // Three pressure contacts, a sliding pair of doors and a rising cash tray.
+  float open=reserveStep==3?smooth(0,.52f,1.4f-reservePulse):0;
+  auto part=[&](float x,float y,float z,float w,float h,float d,float value,int ink=8){
+   box(m,{x,y,z},{w,h,d},value,ink);
+  };
+  part(0,.055f,-1.7f,2.4f,.1f,1.16f,.14f);
+  for(float side:{-1.f,1.f}){
+   part(side*(.55f+open*.84f),.16f,-1.7f,1.08f,.16f,1.06f,.61f);
+   for(int j=0;j<4;++j)part(side*(.19f+j*.225f+open*.84f),.25f,-1.7f,.06f,.03f,.78f,.24f);
+  }
+  if(open>.01f)for(int j=-1;j<=1;++j){
+   for(int k=0;k<4;++k)part(j*.41f,.12f+open*(.15f+k*.055f),-1.7f,.37f,.05f,.64f,k%2?.91f:.42f);
+   part(j*.41f,.14f+open*.32f,-1.7f,.38f,.06f,.14f,1,6);
+  }
+  for(unsigned n=0;n<3;++n){
+   auto p=reserveContact(n);
+   bool active=n==reserveStep,pressed=n<reserveStep;
+   float lift=active?.13f+(accessibilityMode?0:.045f*sinf(g.clock*5)):.036f;
+   part(p.x,.02f,p.y,1.26f,.04f,1.26f,.19f);
+   part(p.x,lift*.5f+.04f,p.y,1.08f,lift,1.08f,pressed?.28f:.86f,active?6:8);
+   for(int j=0;j<=int(n);++j)
+    part(p.x+(j-.5f*n)*.20f,lift+.052f,p.y,.09f,.02f,.56f,active||pressed?.98f:.21f);
+   part((int(n)-1)*.43f,.27f,-1.29f,.30f,.045f,.09f,.95f,pressed?6:8);
+  }
+ }
  for(unsigned i=0;i<landmarks.size();++i){
   vec3 c(landmarks[i].center.x,0,landmarks[i].center.y);
   if(!view.containsSphere(c,3.f))continue;
