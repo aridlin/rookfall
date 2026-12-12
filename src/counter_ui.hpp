@@ -1,9 +1,39 @@
 #pragma once
 
 static constexpr const char* counterQuotes[]={
- "I'M NOT A CROOK.",
- "READ MY LIPS: NO NEW TAXES.",
- "NIE CHCEM, ALE MUSZEM."
+ "I'M NOT A CROOK.", // Richard Nixon, 1973 press conference
+ "READ MY LIPS: NO NEW TAXES.", // George H. W. Bush, 1988 convention
+ "NIE CHCEM, ALE MUSZEM.", // Lech Wałęsa
+ "PLEASE CLAP.", // Jeb Bush, 2016 New Hampshire town hall
+ "THERE YOU GO AGAIN.", // Ronald Reagan, 1980 presidential debate
+ "THE BUCK STOPS HERE.", // Harry Truman's desk sign
+ "THE LADY'S NOT FOR TURNING.", // Margaret Thatcher, 1980 Conservative conference
+ "YOU TURN IF YOU WANT TO.", // Thatcher, same speech
+ "I'M FROM THE GOVERNMENT, AND I'M HERE TO HELP.", // Reagan, 1986 press conference
+ "MR. GORBACHEV, TEAR DOWN THIS WALL!", // Reagan, 1987 Berlin address
+ "TRUST BUT VERIFY.", // Reagan, 1987 INF signing
+ "WE CHOOSE TO GO TO THE MOON.", // John F. Kennedy, 1962 Rice University address
+ "WHY DOES RICE PLAY TEXAS?", // Kennedy, same speech
+ "ICH BIN EIN BERLINER.", // Kennedy, 1963 Berlin address
+ "LET US NEVER NEGOTIATE OUT OF FEAR.", // Kennedy, 1961 inauguration
+ "ASK NOT WHAT YOUR COUNTRY CAN DO FOR YOU.", // Kennedy, same speech
+ "THIS WAS THEIR FINEST HOUR.", // Winston Churchill, June 18, 1940
+ "NEVER WAS SO MUCH OWED BY SO MANY TO SO FEW.", // Churchill, August 20, 1940
+ "I HAVE NOTHING TO OFFER BUT BLOOD, TOIL, TEARS AND SWEAT.", // Churchill, May 13, 1940
+ "WE SHALL NEVER SURRENDER.", // Churchill, June 4, 1940
+ "A HOUSE DIVIDED AGAINST ITSELF CANNOT STAND.", // Abraham Lincoln, 1858
+ "WITH MALICE TOWARD NONE; WITH CHARITY FOR ALL.", // Lincoln, second inauguration
+ "THE ONLY THING WE HAVE TO FEAR IS FEAR ITSELF.", // Franklin D. Roosevelt, first inauguration
+ "A DATE WHICH WILL LIVE IN INFAMY.", // F. D. Roosevelt, December 8, 1941
+ "SPEAK SOFTLY AND CARRY A BIG STICK.", // Theodore Roosevelt, 1901 Minnesota State Fair
+ "THE CREDIT BELONGS TO THE MAN WHO IS ACTUALLY IN THE ARENA.", // T. Roosevelt, 1910 Sorbonne address
+ "YES, WE CAN.", // Barack Obama, 2008 New Hampshire primary
+ "PEACE FOR OUR TIME.", // Neville Chamberlain, September 30, 1938
+ "JESTEM ZA, A NAWET PRZECIW.", // Lech Wałęsa
+ "BALCEROWICZ MUSI ODEJŚĆ.", // Andrzej Lepper
+ "WERSAL SIĘ SKOŃCZYŁ.", // Lepper
+ "PRZESZŁOŚĆ ODKREŚLAMY GRUBĄ LINIĄ.", // Tadeusz Mazowiecki, 1989 exposé
+ "A REPUBLIC, IF YOU CAN KEEP IT." // Benjamin Franklin, recorded by James McHenry
 };
 
 struct CounterBillboard {
@@ -58,18 +88,32 @@ static CounterBillboard counterSign(const CounterRoomCamera& camera,vec3 anchor,
  return result;
 }
 
+static constexpr float counterQuoteScale=.79f,counterQuoteLineWidth=136.f;
+static std::array<std::string,2> counterQuoteRows(std::string quote){
+ if(labelWidth(quote.c_str(),counterQuoteScale)<=counterQuoteLineWidth)return {std::move(quote),{}};
+ const auto middle=quote.size()/2;
+ const auto before=quote.rfind(' ',middle),after=quote.find(' ',middle);
+ const auto split=after==std::string::npos||(before!=std::string::npos&&middle-before<=after-middle)?before:after;
+ if(split==std::string::npos)return {std::move(quote),{}};
+ return {quote.substr(0,split),quote.substr(split+1)};
+}
+
 static void counterTalk(const CounterRoomCamera& camera){
- const unsigned line=(court.seed+unsigned(court.floor))%std::size(counterQuotes);
- const char* quote=counterQuotes[line];
- const float width=18.f+labelWidth(quote,.79f);
- const auto sign=counterSign(camera,counterClerk+vec3(0,1.08f,0),width,17.f);
+ const unsigned line=(court.seed+unsigned(court.floor)+counterTalkVisits-1)%std::size(counterQuotes);
+ const auto rows=counterQuoteRows(counterQuotes[line]);
+ const float width=18.f+std::min(counterQuoteLineWidth,std::max(labelWidth(rows[0].c_str(),counterQuoteScale),
+                                                               labelWidth(rows[1].c_str(),counterQuoteScale)));
+ const float height=rows[1].empty()?17.f:26.f;
+ const vec3 anchor=counterClerk+vec3(0,1.08f,0);
+ const auto sign=counterSign(camera,anchor,width,height);
  sign.draw([&]{
-  const float tail=width*.5f;
-  tri(ui,{tail-7,15,0},{tail+7,15,0},{tail,23,0},1,black);
-  tri(ui,{tail-4,15,0},{tail+4,15,0},{tail,20,0},1,paper);
-  rect(0,0,width,17,black);
-  rect(1,1,width-2,15,paper);
-  fitLabel(7,5,width-14,quote,.79f,black);
+  const float tail=std::clamp(glm::dot(anchor-sign.origin,camera.right)/sign.scale,8.f,width-8.f);
+  tri(ui,{tail-7,height-2,0},{tail+7,height-2,0},{tail,height+6,0},1,black);
+  tri(ui,{tail-4,height-2,0},{tail+4,height-2,0},{tail,height+3,0},1,paper);
+  rect(0,0,width,height,black);
+  rect(1,1,width-2,height-2,paper);
+  fitLabel(9,5,width-18,rows[0].c_str(),counterQuoteScale,black);
+  if(!rows[1].empty())fitLabel(9,14,width-18,rows[1].c_str(),counterQuoteScale,black);
  });
 }
 
@@ -125,7 +169,7 @@ static void counterRoom(){
  const int selected=nearbyCounterDisplay();
  drawCounterRoom(camera,selected);
  if(selected>=0)counterItemSign(camera,selected);
- else if(glm::distance(counterWalker,vec2(counterClerk.x,counterClerk.z))<3.1f)
+ else if(counterTalkNear)
   counterTalk(camera);
 
  char cash[24];snprintf(cash,sizeof cash,"%d ZŁ",marks);

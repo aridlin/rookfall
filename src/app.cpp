@@ -184,6 +184,8 @@ static constexpr vec2 counterDisplayHalfSize(.495f,.38f);
 static constexpr vec3 counterClerk(-.85f,.66f,-1.47f);
 static vec2 counterWalker=counterEntrance,counterWalkVelocity{};
 static float counterWalkerHeading=Pi;
+static unsigned counterTalkVisits=0;
+static bool counterTalkNear=false;
 static vec2 counterDisplayPosition(int display){
  const int column=display%counterStockSize;
  return {(column-2)*1.58f-(column<2?.50f:0.f),display<counterStockSize?1.05f:3.03f};
@@ -457,7 +459,7 @@ static void show(Screen next,int focus=0){
  if(next==Screen::Over||next==Screen::Victory)prepareUnlockReview();
  if(next==Screen::Promotion){coopDraftSeat=0;onlineRoyalPicked=0;}
  if(next==Screen::Counter&&screen!=Screen::Counter){
-  counterWalker=counterEntrance;
+  counterWalker=counterEntrance;counterTalkVisits=0;counterTalkNear=false;
   counterWalkVelocity={};counterWalkerHeading=Pi;focus=-1;
   counterRig={};counterRig.body=counterWalker+vec2(0,2.38f);
   counterRig.aim={counterWalker.x,.65f,counterWalker.y-.9f};
@@ -1783,7 +1785,7 @@ static void tickFrame(float elapsed){
   unsigned bumps=scooterBumps,shotBefore=rivetShot.serial,elites=eliteCaptures,reelHits=spoolStrikes,cardHits=cardStrikes,checks=castleChecks;bool hadBoss=court.summoned;
   bool castleWasCharging=(onlineSeat==1?guestBuild.castleCooldown:castleCooldown)>0.f;
   float guestSwing=guestRook.swing,guestSerial=guestRook.serial;
-  int guestHits=guestBuild.hits,doorCue=enemyDoorSound;
+  int guestHits=guestBuild.hits,guestBlocks=guestBuild.blocked,doorCue=enemyDoorSound;
   const int guestHealth=int(guestRook.hp),guestKills=int(guestRook.kills);
   auto localBankShot=[]{
    return onlineSeat==1?guestRook.levels[Cards]>=3&&guestBuild.ranks[Piercing]>0:bankShotUnlocked();
@@ -1919,7 +1921,7 @@ static void tickFrame(float elapsed){
    if(guestSwing!=guestRook.swing)playClip(guestRook.weapon==Hammer?HammerDrive:ChairClang,.63f);
    if(guestSerial!=guestRook.serial&&guestRook.weapon==Cards)playClip(CardCut,.59f);
   }
-  if(sound&&blocked!=court.blocked)playClip(RookGuardCue,.65f);
+  if(sound&&(onlineSeat==1?guestBlocks!=guestBuild.blocked:blocked!=court.blocked))playClip(RookGuardCue,.82f);
   if(sound&&bumps!=scooterBumps)playClip(SpoolImpactCue,.43f);
   flashAge+=step;guestFlashAge+=step;landWait-=step;
   if(guestSwing!=guestRook.swing)guestFlashAge=0;
@@ -3724,7 +3726,41 @@ static void coopHud(const mat4& vp){
  fitLabel(left+3,badge.y-3,width-6,name,.84f,paper);
 }
 #include "dungeon_map.hpp"
+static void guardFractures(float time){
+ const float retreat=accessibilityMode?1.f:smooth(0.f,.22f,time);
+ if(retreat<=0)return;
+ const float span=std::min(uw,uh);
+ const float reach=span*retreat*(accessibilityMode?.064f:.125f);
+ // The fractures enter from the frame, leaving the player and attack tells clear.
+ for(int i=0;i<6;++i){
+  const float offset=i%2==0?.23f:.72f;
+  const vec2 roots[]={{0,uh*offset},{uw,uh*(1.f-offset)},{uw*offset,i==4?0.f:uh}};
+  const vec2 inward[]={{1,0},{-1,0},{0,i==4?1.f:-1.f}};
+  const vec2 root=roots[i/2],dir=inward[i/2],side(-dir.y,dir.x);
+  const float flip=i%2==0?1.f:-1.f,depth=reach*(i%3==0?1.f:.77f);
+  const vec2 a=root-dir, b=root+depth*(.28f*dir+.19f*flip*side),
+             c=root+depth*(.59f*dir-.08f*flip*side), d=root+depth*(dir+.07f*flip*side);
+  const vec2 split=b+depth*(.27f*dir+.53f*flip*side);
+  const auto facet=[&](vec2 from,vec2 to,float wide,float narrow,int ink,vec2 shift){
+   const vec2 line=to-from,normal=glm::normalize(vec2(-line.y,line.x));
+   from+=shift;to+=shift;
+   quad(ui,vec3(from+normal*wide,0),vec3(to+normal*narrow,0),
+           vec3(to-normal*narrow,0),vec3(from-normal*wide,0),1,ink);
+  };
+  const float width=std::clamp(span*.0047f,.8f,1.6f)*retreat;
+  const vec2 glint=side*(width*.85f);
+  tri(ui,vec3(a-side*depth*.20f,0),vec3(b+side*depth*.14f,0),vec3(c,0),.40f,39);
+  facet(a,b,width*1.35f,width,red,glint);
+  facet(b,c,width,width*.68f,paper,glint);
+  facet(c,d,width*.68f,0.f,paper,glint);
+  facet(a,b,width,width*.77f,black,vec2(0));
+  facet(b,c,width*.77f,width*.51f,black,vec2(0));
+  facet(c,d,width*.51f,0.f,black,vec2(0));
+  facet(b,split,width*.57f,0.f,black,vec2(0));
+ }
+}
 static void hud(){
+ if(screen==Screen::Play&&court.block>0)guardFractures(court.block);
  spiderInFrame(rig);
  float bottom=uh-uh*bottomInsetPx/fh;
  rect(7,7,75,14,black);rect(11,11,5,5,red);label(20,11,"CAM 01",1,paper);
@@ -3758,7 +3794,10 @@ static void hud(){
   char loss[16];snprintf(loss,sizeof loss,"-%d HP",court.lastLoss);
   rect(ox-21,oy-4,43,16,red);rect(ox-19,oy-3,39,13,black);label(ox-14,oy,loss,1,paper);
   for(int j=0;j<court.lastLoss;j++)rect(8+(g.hp+j)*cell,22-3*life,cell-1,4,paper);
- }else if(court.block>0){rect(8,31,37,11,paper);label(10,33,"GUARD",1,black);}
+ }else if(court.block>0){
+  rect(8,31,69,12,black);rect(10,33,2,8,red);
+  fitLabel(16,34,58,"HIT BLOCKED",.86f,paper);
+ }
  if(glm::length(mintCenter-vec2(g.x,g.z))<4.f&&(!mint.cleared||mintReceipt>0)){
   float x=uw*.5f-45,y=bottom-38;
   rect(x,y,90,16,black);
@@ -4292,6 +4331,10 @@ static bool runFrame(float elapsed){
   const float dt=std::clamp(elapsed,0.f,.10f);
   const int boots=networkCoop&&onlineSeat==1?guestBuild.ranks[Boots]:ranks[Boots];
   walkRook(counterWalker.x,counterWalker.y,counterWalkVelocity,playMovement(),boots,dt,moveInCounter);
+  const float clerkDistance=glm::distance(counterWalker,vec2(counterClerk.x,counterClerk.z));
+  const bool talking=clerkDistance<(counterTalkNear?3.35f:3.1f);
+  if(talking&&!counterTalkNear)++counterTalkVisits;
+  if(talking!=counterTalkNear){counterTalkNear=talking;renderRequested=true;}
   const vec2 travelDirection=counterWalker-previous;
   if(glm::dot(travelDirection,travelDirection)>.000001f)
    counterWalkerHeading=atan2f(travelDirection.x,travelDirection.y);

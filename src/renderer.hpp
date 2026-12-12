@@ -730,7 +730,8 @@ void main(){
     outColor=vec4(letteringInk(kind-59),1.);return;
   }
   if(kind==63){
-    vec2 cell=vec2(mod(cellId,32.),floor(cellId/32.));
+    float index=mod(cellId,1024.);
+    vec2 cell=vec2(mod(index,32.),floor(index/32.));
     vec3 texel=texture(variationAtlas,(cell+clamp(uv,.001,.999))/vec2(32.,30.)).rgb;
     if(texel.r<.5/255.)discard;
     float depth=unit>0.?(texel.g*72.-28.)*(.028/.85):0.;
@@ -738,9 +739,24 @@ void main(){
     vec4 projected=vp*vec4(surface,1.);
     gl_FragDepth=.5+.5*projected.z/projected.w-.00006;
     applySelfieDepth(gl_FragDepth);
+    int actor=int(index)/288,damage=int(cellId)>>10;
     float tone=texel.r;
     bool dyed=tone>253.5/255.&&tone<254.5/255.;
-    int actor=int(cellId)/288;
+    if(actor<3){
+      // Use the chess-piece fissure mask across the shorter animated bodies.
+      if(damage>0){
+        vec2 seam=vec2(.5+(uv.x-.5)*.57,(uv.y-.18)*1.51);
+        float mark=texture(fractureMask,seam).r;
+        int stage=int(mark*255.+.5);
+        if(stage>0&&damage>=(stage>3?stage-3:stage)){
+          outColor=vec4(stage>3?accent:paletteTone(0.),1.);return;
+        }
+      }
+      if(!dyed&&tone>.03&&tone<.97){
+        float highlight=1.-smoothstep(.20,.65,uv.y);
+        tone=clamp(.05+.92*tone+.10*highlight,0.,.95);
+      }
+    }
     int style=actor==0?3:actor==1?2:actor==2?1:0;
     if(stained){outColor=vec4(stainedPiece(uv,tone,tone,dyed,false,style),1.);return;}
     if(craft){outColor=vec4(craftPiece(uv,tone,tone,dyed,false,style),1.);return;}

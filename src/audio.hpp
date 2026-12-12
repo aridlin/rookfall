@@ -174,8 +174,12 @@ static void decodeRecordings(){
  layer(RookDamageCue,Hurt,0,130,.86f,.86f);
  layer(RookDamageCue,Bass,0,97,1.08f,.52f);
  layer(RookDamageCue,Wood,3,44,1.04f,.37f);
- layer(RookGuardCue,Reel,0,58,1.42f,.57f);
- layer(RookGuardCue,ChairHit,0,62,1.14f,.58f);
+ // A sharp fracture followed by two small chips, with a short guard clang underneath.
+ layer(RookGuardCue,Wood,0,45,1.58f,.73f);
+ layer(RookGuardCue,Stamp,3,33,1.34f,.65f);
+ layer(RookGuardCue,Reel,8,90,1.10f,.42f);
+ layer(RookGuardCue,WhiteFreezeCue,13,108,1.45f,.40f);
+ layer(RookGuardCue,Tine,64,43,1.41f,.19f);
  layer(BossArriveCue,Bass,0,240,.74f,.85f);
  layer(BossArriveCue,Reel,28,101,.72f,.66f);
  layer(BossArriveCue,HammerHit,49,135,.81f,.46f);

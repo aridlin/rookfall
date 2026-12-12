@@ -94,7 +94,7 @@ static AtlasMesh pigeonPose(int frame){
 }
 
 template<class Pose> static void variationBillboard(Mesh& sprites,vec3 foot,vec3 eye,float heading,
-                                                   int actor,int frame,Pose pose){
+                                                   int actor,int frame,Pose pose,int damage=0,float tilt=0){
  constexpr std::array<unsigned char,tileSize*tileSize> intact{};
  const auto facing=pieceView(foot+vec3(0,.50f,0),eye);
  const int angle=(int(std::round((facing.azimuth-heading)*variationAngles/(2*Pi)))+
@@ -123,7 +123,9 @@ template<class Pose> static void variationBillboard(Mesh& sprites,vec3 foot,vec3
   glActiveTexture(GL_TEXTURE0);
  }
  if(!variationBounds[tile].right)return;
- drawAtlasCell(sprites,foot,facing.right,facing.up,variationScale,variationBounds[tile],tile,63,
+ const vec3 right=facing.right*cosf(tilt)-facing.up*sinf(tilt);
+ const vec3 up=facing.up*cosf(tilt)+facing.right*sinf(tilt);
+ drawAtlasCell(sprites,foot,right,up,variationScale,variationBounds[tile],tile+chessSpriteStride*damage,63,
                PieceSize::Opponent,variationCell);
 }
 
@@ -193,6 +195,7 @@ static void drawEnemyPiece(Mesh& sprites,const Unit& unit,vec3 at,vec3 eye,float
   return;
  }
  const int kind=int(unit.kind);
+ const int damage=fracture>=0?fracture:fractureStage(unit.hp,unit.maxHp);
  const auto& attack=variantAttack(kind);
  int frame=0;
  if(unit.hp<=0)frame=11;
@@ -200,5 +203,5 @@ static void drawEnemyPiece(Mesh& sprites,const Unit& unit,vec3 at,vec3 eye,float
  else if(unit.burst>0)frame=8+std::clamp(int(4*(1.f-unit.burst/attack.flash)),0,3);
  else if(!accessibilityMode&&unit.vx*unit.vx+unit.vz*unit.vz>.07f)frame=int(unit.phase*9.f)%4;
  variationBillboard(sprites,at,eye,unit.heading,kind-SweeperKind,frame,
-                    [kind](int frame){return variantPose(kind,frame);});
+                    [kind](int frame){return variantPose(kind,frame);},damage,tilt);
 }

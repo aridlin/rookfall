@@ -330,8 +330,10 @@ static void runDebugCommand(){
   if(!amount){debugStatus="USE HURT 1 THROUGH HURT 20";return;}
   if(sandboxInvincible){debugStatus="TURN OFF GOD BEFORE TESTING DAMAGE";return;}
   const float before=g.hp;
+  const int blocks=court.blocked;
   g.inv=0;
   hurtRook(g.x,g.z,amount);
+  if(sound&&court.blocked!=blocks)playClip(RookGuardCue,.82f);
   if(g.mode==3){show(Screen::Over);debugConsoleOpen=false;}
   debugStatus=g.hp<before?"DAMAGE APPLIED":"GUARD BLOCKED THE HIT";
  }else if(command=="mint"){

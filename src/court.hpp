@@ -78,12 +78,13 @@ static void leaveDrop(Loot type,float x,float z,int value=1){
 }
 static void fireMirrorGuard();
 static bool guardEquipped(){return whiteDeal!=WhiteDeal::OpenSeason&&(ranks[Plating]||hasRelic(QuietBell)||hasRelic(CounterMirror)||hasRelic(CounterBreakawayPin));}
+static constexpr float guardFeedbackTime=.60f;
 static float guardPeriod(){return 9.f-2.f*ranks[Grounding]-(ranks[Plating]&&hasRelic(QuietBell)?2.f:0.f);}
 static void hurtRook(float x,float z,int amount,int source=4,bool toll=false,int enemy=-1){
  if(g.hp<=0||(!toll&&g.inv>0))return;
  if(!toll)g.inv=1.1f;
  if(!toll&&guardEquipped()&&guardTimer<=0){
-  guardTimer=guardPeriod();court.block=.52f;++court.blocked;
+  guardTimer=guardPeriod();court.block=guardFeedbackTime;++court.blocked;
   emitBurst(BurstKind::Guard,g.x,.73f,g.z);
   if(hasRelic(CounterMirror))fireMirrorGuard();
   if(hasRelic(CounterBreakawayPin)&&!ridingScooter())castleCooldown=0;
