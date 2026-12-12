@@ -1,6 +1,6 @@
 #pragma once
 
-enum LandmarkKind { RepairBench, DeadLetters, ObservationCell, KnockBell, RejectedRook, LandmarkCount };
+enum LandmarkKind { RepairBench, DeadLetters, ObservationCell, KnockBell, RejectedRook, ArchiveReader, CircuitBreaker, LandmarkCount };
 struct Landmark {
  LandmarkKind kind;
  vec2 center;
@@ -11,7 +11,7 @@ static constexpr uint8_t landmarkMask=(1u<<landmarks.size())-1;
 static int landmarkNotice=-1;
 static float landmarkNoticeTime=0;
 static constexpr const char* landmarkNames[]={
- "REPAIR WORKSHOP","DEAD LETTER OFFICE","OBSERVATION CELL","NIGHT BELL","REJECTED ROOK"
+ "REPAIR WORKSHOP","DEAD LETTER OFFICE","OBSERVATION CELL","NIGHT BELL","REJECTED ROOK","SEALED FILE","CIRCUIT BREAKER"
 };
 
 static void placeLandmarks(uint8_t used=0){
@@ -24,7 +24,7 @@ static void placeLandmarks(uint8_t used=0){
     rooms[next++]=i;
   }
  }
- std::array<LandmarkKind,LandmarkCount> deck={RepairBench,DeadLetters,ObservationCell,KnockBell,RejectedRook};
+ std::array<LandmarkKind,5> deck={RepairBench,DeadLetters,ObservationCell,KnockBell,RejectedRook};
  unsigned seed=court.seed^0x9e3779b9u;
  for(unsigned i=deck.size()-1;i>0;--i){
   seed=seed*1664525u+1013904223u;
@@ -32,7 +32,8 @@ static void placeLandmarks(uint8_t used=0){
  }
  for(unsigned i=0;i<landmarks.size();++i){
   auto tile=dungeon.rooms[rooms[i]].center;
-  landmarks[i]={deck[i],{Dungeon::center(tile.x),Dungeon::center(tile.z)}};
+  const auto kind=route==Route::Archive?ArchiveReader:route==Route::Subbasement?CircuitBreaker:deck[i];
+  landmarks[i]={kind,{Dungeon::center(tile.x),Dungeon::center(tile.z)}};
  }
  usedLandmarks=used;landmarkNotice=-1;landmarkNoticeTime=0;
 }
@@ -53,7 +54,12 @@ static int useLandmark(){
  int index=landmarkAt(1.48f);
  if(index<0||landmarkUsed(index))return -1;
  const auto kind=landmarks[index].kind;
- if(kind==RepairBench){
+ if(kind==ArchiveReader&&court.issued<court.quota()){
+  ++court.issued;
+  leaveDrop(Loot::Seal,g.x,g.z);
+ }else if(kind==CircuitBreaker||kind==ArchiveReader){
+  g.xp+=letterXp();balance::gainedXp(letterXp());
+ }else if(kind==RepairBench){
   if(g.hp>=court.maxHP())return -1;
   balance::heal(g.hp,std::min(float(court.maxHP()),g.hp+2.f));
  }else if(kind==RejectedRook&&mirrorPiece()){

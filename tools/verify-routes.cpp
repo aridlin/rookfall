@@ -7,7 +7,7 @@
 int main(){
  static_assert(levelGoal(20)==49&&levelGoal(30)==64&&levelGoal(50)==94);
  for(int i=1;i<levelLimit;i++)assert(levelGoal(i+1)>levelGoal(i));
- for(auto choice:{Route::Foundry,Route::Treasury})for(unsigned seed=1;seed<=128;++seed){
+ for(auto choice:{Route::Foundry,Route::Treasury,Route::Archive,Route::Subbasement})for(unsigned seed=1;seed<=128;++seed){
   start(Hammer,seed);court.floor=4;advanceFloor(choice);
   assert(route==choice&&court.floor==5);
   auto layout=dungeon.floor;
@@ -28,6 +28,35 @@ int main(){
    assert(g.hp==5&&units[0].hp<=0&&lastContact.source==hotPlateSource&&drops.front().value==2);
    g.inv=0;ranks[Plating]=1;g.clock+=4;
    stepHotPlates(g.clock-.01f);assert(g.hp==5&&lastContact.guarded);
+  }else if(choice==Route::Archive||choice==Route::Subbasement){
+   const bool archive=choice==Route::Archive;
+   court.arrival=0;
+   for(unsigned i=0;i<landmarks.size();++i){
+    assert(landmarks[i].kind==(archive?ArchiveReader:CircuitBreaker));
+    auto p=landmarks[i].center;
+    if(!archive){
+     vec2 rail=railCenter(i);
+     for(float x:{-railHalfWidth,railHalfWidth})assert(dungeon.fits(rail.x+x,rail.y,railHalfDepth));
+     g.clock=railPeriod*2-railOffset(i)+.01f;
+     g.x=rail.x;g.z=rail.y;g.inv=0;
+     float hp=g.hp;
+     stepRails(g.clock-.02f);
+     assert(g.hp==hp-1&&lastContact.source==circuitSource);
+    }
+    g.x=p.x;g.z=p.y;dungeon.updateFlow(g.x,g.z);
+    assert(useLandmark()==int(i)&&useLandmark()==-1);
+    auto resumed=captureRun();
+    assert(unpack(resumed,true)&&landmarkUsed(i)&&useLandmark()==-1);
+    if(archive){
+     assert(court.issued==int(i+1));
+     gather(.21f);assert(court.seals==int(i+1));
+     assert(court.summoned==(i+1==landmarks.size()));
+    }
+    else{
+     auto rail=railCenter(i);g.x=rail.x;g.z=rail.y;g.inv=0;
+     float hp=g.hp;stepRails(g.clock-.02f);assert(g.hp==hp);
+    }
+   }
   }else{
    int before=marks;units[0]={};units[0].hp=1;
    damage(units[0],1,0,0,0,0);assert(marks==before+2);
@@ -72,5 +101,5 @@ int main(){
  court.captures+=trialTarget();stepTrial(.01f);
  assert(g.xp==0&&guestRook.xp==guestRook.goal&&guestRook.hp==5);
  puts("64 trial restores, timeout, win and co-op reward ownership passed");
- puts("256 route restores, plate damage, guard, rewards, XP migration and three combinations passed");
+ puts("512 route restores, plate damage, guard, rewards, XP migration and three combinations passed");
 }

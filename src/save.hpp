@@ -141,7 +141,7 @@ static bool unpack(const Bytes& data,bool apply,RunProgress* progress=nullptr){
  BombState savedBomb;
  const auto* payloadEnd=data.data()+data.size();
  const Route savedRoute=s.version>=24?Route(*--payloadEnd):Route::Regular;
- if(savedRoute>Route::Treasury)return false;
+ if(savedRoute>Route::Subbasement)return false;
  WhiteDeal savedWhiteDeal=WhiteDeal::None;
  bool savedWhitePending=false;
  if(s.version>=21){

@@ -376,7 +376,7 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
    emitBurst(BurstKind::Check,g.x,.47f,g.z);
   }
   leaveDrop(Loot::Shard,u.x,u.z,(elite(u)?6:u.kind?2:1)+int(route==Route::Foundry));
-  if(court.issued<court.quota()&&court.captures>=(court.issued+1)*court.capturesPerSeal()){leaveDrop(Loot::Seal,u.x,u.z);++court.issued;}
+  if(court.issued<court.quota()&&court.captures>=(court.issued+1-(route==Route::Archive?__builtin_popcount(usedLandmarks):0))*court.capturesPerSeal()){leaveDrop(Loot::Seal,u.x,u.z);++court.issued;}
   if(court.captures%10==0)leaveDrop(Loot::Repair,u.x,u.z);}
 }
 static void fireMirrorGuard(){
@@ -1102,7 +1102,7 @@ extern "C" void tick(float dt,float mx,float mz){
  g.clock+=dt;g.wave=1+(int)(g.clock/25);spawn-=dt;
  if(spawn<=0&&!court.defeated){
   bool pressure=g.clock>=12.f&&int(g.clock-12.f)%18<7;
-  queueEnemyWave((pressure?3:2)+int(route==Route::Treasury));
+  queueEnemyWave((pressure?3:2)+int(route==Route::Treasury)-int(route==Route::Archive));
   float pace=clamp(1.26f-g.clock*.009f-(court.floor-1)*.12f,.39f,1.26f);
   spawn=pace*(court.summoned?1.35f:1.f)*(pressure?1.75f:2.f)/(1.f+.045f*runDifficulty);
  }
@@ -1126,6 +1126,7 @@ extern "C" void tick(float dt,float mx,float mz){
  if(coopActive)guestFlow.update();
  stepEnemyDoors(dt);
  stepHotPlates(previousClock);if(g.mode!=1)return;
+ stepRails(previousClock);if(g.mode!=1)return;
  gather(dt);if(g.mode!=1)return;
  if(g.hp>0)stepPomeranian(dt);
  if(g.mode!=1)return;

@@ -2,7 +2,7 @@
 static_assert(std::size(lessonTypes)==std::size(enemyEntries));
 static const char* contactName(const ContactStamp& hit){
  for(size_t i=0;i<std::size(lessonTypes);i++)if(lessonTypes[i]==hit.enemy)return enemyEntries[i].name;
- return hit.source==hotPlateSource?"HOT PLATE":hit.source==5?"MINT":hit.source==6?"BLOOD CASTLE":"IMPACT";
+ return hit.source==circuitSource?"LIVE RAIL":hit.source==hotPlateSource?"HOT PLATE":hit.source==5?"MINT":hit.source==6?"BLOOD CASTLE":"IMPACT";
 }
 
 static void drawTape(){

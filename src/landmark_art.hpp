@@ -22,7 +22,32 @@ static void bakeLandmarks(Mesh& mesh){
    tube(mesh,center+vec3(x,low,z),center+vec3(x,high,z),root,tip,8,landmarkTone(ink),landmarkMaterial(ink));
   };
   // Each room has a distinct floor print and a black plate at its center.
-  if(site.kind==RepairBench){
+  if(site.kind==ArchiveReader||site.kind==CircuitBreaker){
+   bool reader=site.kind==ArchiveReader;
+   block(0,.032f,-1.16f,3.38f,.06f,1.04f,8);
+   block(0,.80f,-1.23f,1.16f,1.54f,.62f,7);
+   block(0,1.61f,-1.23f,1.24f,.09f,.69f,5);
+   block(0,1.21f,-.91f,.86f,.79f,.04f,8);
+   for(float side:{-1.f,1.f}){
+    float x=side*1.14f;
+    if(reader){
+     block(x,.92f,-1.31f,.92f,1.79f,.61f,7);
+     block(x,1.85f,-1.31f,.97f,.08f,.67f,5);
+     for(int row=0;row<5;++row){
+      float y=.26f+row*.34f,z=-1.f-(row%2)*.06f;
+      block(x,y,z,.82f,.29f,.22f,8);
+      block(x,y,z+.12f,.29f,.10f,.04f,5);
+      block(x,y-.07f,z+.14f,.22f,.04f,.07f,row==3?6:7);
+     }
+    }else{
+     lathe(x,-1.22f,.06f,.36f,.42f,.31f,7);
+     lathe(x,-1.22f,.36f,1.52f,.20f,.20f,5);
+     for(int j=0;j<7;++j)lathe(x,-1.22f,.4f+j*.15f,.47f+j*.15f,.34f,.27f,j==5?6:7);
+     lathe(x,-1.22f,1.52f,1.68f,.27f,.12f,8);
+     block(side*1.52f,.026f,.30f,.065f,.036f,1.81f,7);
+    }
+   }
+  }else if(site.kind==RepairBench){
    block(0,.01f,-.5f,3.55f,.015f,1.9f,7);
    block(0,.026f,-.5f,3.36f,.012f,1.73f,5);
    for(float x:{-1.42f,1.42f})block(x,.04f,-.5f,.10f,.014f,1.55f,6);

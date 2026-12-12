@@ -38,3 +38,21 @@ static void stepHotPlates(float previousClock){
   emitBurst(BurstKind::Bellows,p.x,.06f,p.y);
  }
 }
+
+// The breaker at the back of each bay isolates only its own bus.
+static constexpr float railPeriod=4.8f,railHalfWidth=1.65f,railHalfDepth=.38f;
+static vec2 railCenter(unsigned i){return landmarks[i].center+vec2(0,1.26f);}
+static float railOffset(unsigned i){return i*railPeriod*.25f;}
+static float railPhase(unsigned i){return fmodf(g.clock+railOffset(i),railPeriod);}
+static void stepRails(float previousClock){
+ if(route!=Route::Subbasement||court.defeated||court.arrival>0||debt.active)return;
+ for(unsigned i=0;i<landmarks.size();++i){
+  if(landmarkUsed(i)||floorf((previousClock+railOffset(i))/railPeriod)==floorf((g.clock+railOffset(i))/railPeriod))continue;
+  vec2 p=railCenter(i);
+  auto onRail=[&](float x,float z){return fabsf(x-p.x)<=railHalfWidth&&fabsf(z-p.y)<=railHalfDepth;};
+  if(onRail(g.x,g.z))hurtRook(p.x,p.y,1,circuitSource);
+  if(coopActive&&onRail(guestRook.x,guestRook.z))hurtPartner(p.x,p.y,1,circuitSource);
+  for(auto& u:units)if(u.hp>0&&u.kind!=4&&u.y<=.4f&&onRail(u.x,u.z))damage(u,4,0,0,0,1.8f,true);
+  emitBurst(BurstKind::Check,p.x,.14f,p.y);
+ }
+}

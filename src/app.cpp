@@ -190,7 +190,7 @@ static unsigned counterTalkVisits=0;
 static bool counterTalkNear=false;
 static vec2 counterDisplayPosition(int display){
  const int column=display%counterStockSize;
- return {(column-2)*1.58f-(column<2?.50f:0.f),display<counterStockSize?1.05f:3.03f};
+ return {(column-2)*1.58f-(column<2?.50f:0.f),display<counterStockSize?(column==0?.71f:1.05f):(column==0?3.37f:3.03f)};
 }
 static int nearbyCounterDisplay(){
  if(glm::distance(counterWalker,vec2(counterClerk.x,counterClerk.z))<1.6f)return -1;
@@ -203,7 +203,7 @@ static int nearbyCounterDisplay(){
  }
  return selected;
 }
-static bool byShopExit(){return nearbyCounterDisplay()<0&&counterWalker.x>3.32f&&counterWalker.y>1.3f&&counterWalker.y<3.6f;}
+static bool byShopExit(){return nearbyCounterDisplay()<0&&fabsf(counterWalker.x)>3.32f&&counterWalker.y>1.3f&&counterWalker.y<3.6f;}
 static void moveInCounter(float& x,float& z,float dx,float dz,float radius){
  const auto fits=[&](vec2 p){
   if(p!=glm::clamp(p,counterRoomMin+vec2(radius),counterRoomMax-vec2(radius)))return false;
@@ -841,7 +841,7 @@ static void invoke(int id,bool dance=false){
  if(screen==Screen::Counter){
   if(id>=counterBuyAction&&id<counterBuyAction+counterDisplayCount&&
      id-counterBuyAction!=nearbyCounterDisplay())return;
-  if(id==counterExitAction||id==counterExitAction+1){if(!byShopExit())return;id=id==counterExitAction?6:8;}
+  if(id==counterExitAction||id==counterExitAction+1){if(!byShopExit())return;id=counterWalker.x<0?(id==counterExitAction?13:14):(id==counterExitAction?6:8);}
  }
  if(roomDraftPending()&&id==79){roomDraftDeferred=false;renderRequested=true;return;}
  if(roomDraftControl){
@@ -1242,6 +1242,8 @@ static void invoke(int id,bool dance=false){
   if(!onlineMatch()||applyingOnlineFrame){
    if(id==6)irisCut([]{departCounter(Route::Foundry);});
    if(id==8)irisCut([]{departCounter(Route::Treasury);});
+   if(id==13)irisCut([]{departCounter(Route::Archive);});
+   if(id==14)irisCut([]{departCounter(Route::Subbasement);});
   }
   if(id==7){if(coopActive)leaveCoop();else if(sandboxRun)leaveSandbox();else{checkpoint(true);if(!saveError)show(Screen::Title,1);}}
   break;
@@ -1327,7 +1329,7 @@ static void invoke(int id,bool dance=false){
    if(g.hp>health){hpGain=int(g.hp)-health;hpPulse=.68f;}
    if(g.xp>xp){xpGain=int(g.xp)-xp;xpPulse=.32f;}
    if(sound){
-    int cue=kind==KnockBell?FirstNote+3:kind==RepairBench?RepairPickup:RoomFindCue;
+    int cue=kind==CircuitBreaker?Wood:kind==ArchiveReader?MintCashCue:kind==KnockBell?FirstNote+3:kind==RepairBench?RepairPickup:RoomFindCue;
     playClip(cue,.53f);
    }
    emitBurst(kind==RepairBench?BurstKind::Repair:BurstKind::Check,g.x,.28f,g.z);
@@ -2247,6 +2249,8 @@ static void tickFrame(float elapsed){
 static const char* currentFloorName(){
  if(route==Route::Foundry)return "FOUNDRY";
  if(route==Route::Treasury)return "TREASURY";
+ if(route==Route::Archive)return "ARCHIVE";
+ if(route==Route::Subbasement)return "SUBBASEMENT";
  return floorNames[floorThemeIndex(court.floor)];
 }
 #include "variation_art.hpp"
@@ -2256,7 +2260,8 @@ static const char* currentFloorName(){
 #include "dance_art.hpp"
 static void createMap(){
  mapMesh.clear();
- const int theme=foundryWorks()?int(FloorTheme::Boilerworks):route==Route::Treasury?int(FloorTheme::Assay):floorThemeIndex(court.floor);
+ const int theme=foundryWorks()?int(FloorTheme::Boilerworks):route==Route::Treasury?int(FloorTheme::Assay):
+                 route==Route::Archive?int(FloorTheme::Records):route==Route::Subbasement?int(FloorTheme::Signals):floorThemeIndex(court.floor);
  constexpr float half=Dungeon::tile*.5f;
  auto edge=[](int cell){return Dungeon::center(cell)-half;};
  std::array<unsigned char,Dungeon::area> remaining=dungeon.floor;
@@ -2591,6 +2596,7 @@ static void drawDungeonMap(const mat4& vp,bool inside){
  if(inside)glDisable(GL_CULL_FACE);
 }
 #include "court_art.hpp"
+#include "detour_art.hpp"
 #include "arsenal_art.hpp"
 #include "mint_art.hpp"
 #include "discovery_art.hpp"
@@ -2890,7 +2896,7 @@ static void worldActors(const mat4& vp,vec3 eye){
   drawLootGuide(m,view);
   drawLessonCues(m,view);
  }
- drawFoundry(m,view,eye);drawHotPlates(m,view);
+ drawFoundry(m,view,eye);drawHotPlates(m,view);drawDetours(m,view);
  if(!inPractice()&&mirrorPiece())for(const auto& site:landmarks){
   if(site.kind!=RejectedRook||landmarkUsed(unsigned(&site-landmarks.data())))continue;
   vec3 p(site.center.x,.24f,site.center.y-1.18f);
@@ -4210,12 +4216,14 @@ static void hud(){
   if(notice>=0||room>=0){
    int index=notice>=0?notice:room;
    auto kind=landmarks[index].kind;
-   const float w=std::min(175.f,uw-28.f),x=(uw-w)*.5f;
+   const bool sidePrompt=kind==CircuitBreaker&&uw>385;
+   const float w=std::min(sidePrompt?122.f:175.f,uw-28.f),x=sidePrompt?10.f:(uw-w)*.5f;
    if(notice>=0){
     float age=3.25f-landmarkNoticeTime;
     float rise=smooth(0.f,.19f,age)*smooth(0.f,.25f,landmarkNoticeTime);
     float y=bottom-53+10.f*(1-rise);
-    const char* lines[]={"SPARE PLATING FITTED","LETTERS NEVER SENT","IT FOLLOWS THE LENS","THREE KNOCKS FURTHER DOWN","FACTORY SECOND. STILL WAITING."};
+    const char* records[]={"11 / NIGHT SHIFT CLOCKED IN","11 / LIFT TAKEN OUT OF SERVICE","11 / STAIRS BRICKED UP","11 / OVERTIME APPROVED"};
+    const char* lines[]={"SPARE PLATING FITTED","LETTERS NEVER SENT","IT FOLLOWS THE LENS","THREE KNOCKS FURTHER DOWN","FACTORY SECOND. STILL WAITING.",records[index],"RAIL DISCONNECTED"};
     rect(x+2,y+2,w,25,red);rect(x,y,w,25,black);rect(x+4,y+4,3,17,red);
     label(x+11,y+3,landmarkNames[kind],.84f,paper);label(x+11,y+14,kind==RejectedRook&&mirrorPiece()?"YOU MOVED FIRST.":lines[kind],.70f,paper);
     rect(x+11,y+23,(w-15)*landmarkNoticeTime/3.25f,1,red);
@@ -4223,7 +4231,7 @@ static void hud(){
     float y=bottom-60;
     rect(x,y-9,w,12,black);label(x+5,y-7,landmarkNames[kind],.80f,paper);
     if(!landmarkUsed(index)&&landmarkAt(1.48f)==index){
-     const char* action=kind==RepairBench?"FIT SPARE PLATING":kind==DeadLetters?"OPEN LETTERS":kind==KnockBell?"RING BELL":"INSPECT";
+     const char* action=kind==ArchiveReader?"READ FILE":kind==CircuitBreaker?"CUT POWER":kind==RepairBench?"FIT SPARE PLATING":kind==DeadLetters?"OPEN LETTERS":kind==KnockBell?"RING BELL":"INSPECT";
      char prompt[48];
      if(kind==RepairBench&&g.hp>=court.maxHP())label(x+5,y+8,"HEALTH FULL",.77f,black);
      else{

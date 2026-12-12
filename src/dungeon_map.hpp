@@ -224,6 +224,13 @@ static void renderDungeonMap(){
   if(!dungeon.open(x,z-1))rect(p.x,p.y,step,.55f,red);
   if(!dungeon.open(x,z+1))rect(p.x,p.y+step-.55f,step,.55f,red);
  }
+ if(route==Route::Subbasement&&!debt.active&&!court.defeated){
+  for(unsigned i=0;i<landmarks.size();++i)if(!landmarkUsed(i)){
+   vec2 c=mapLayout.project(railCenter(i));
+   float w=mapLayout.project(railCenter(i)+vec2(railHalfWidth,0)).x-c.x;
+   rect(c.x-w,c.y-1,w*2,2,red);
+  }
+ }
  if(route==Route::Foundry&&!debt.active&&!court.defeated){
   for(const auto& plate:hotPlates()){
    vec2 c=mapLayout.project(plate.center);

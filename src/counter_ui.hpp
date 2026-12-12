@@ -182,6 +182,11 @@ static void counterRoom(){
   for(int i=0;i<2;++i){
    const float x=uw*.5f+(i?4:-w-4);
    rect(x,uh-46,w,17,black);
+   if(counterWalker.x<0){
+    fitLabel(x+5,uh-42,w-10,i?"LIVE RAILS / CUT POWER FOR XP":"FILES GIVE SEALS / FEWER FOES",.77f,paper);
+    button(counterExitAction+i,x,uh-30,w,i?(touch?"???":"SPACE / ???"):(touch?"ARCHIVE":"E / ARCHIVE"));
+    continue;
+   }
    fitLabel(x+5,uh-42,w-10,i?"DOUBLE ZŁ / EXTRA ENEMIES":"+1 XP PER KILL / HOT PLATES",.77f,paper);
    button(counterExitAction+i,x,uh-30,w,i?(touch?"TREASURY":"SPACE / TREASURY"):(touch?"FOUNDRY":"E / FOUNDRY"));
   }
