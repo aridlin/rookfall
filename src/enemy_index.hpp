@@ -10,17 +10,19 @@ static void attackPreview(float x,float y,float width,float height){
  const bool warning=at>=0&&at<enemy.tell,live=at>=enemy.tell&&at<enemy.tell+enemy.attack;
  const float fading=std::clamp((at-enemy.tell-enemy.attack)/.83f,0.f,1.f);
  const bool mark=warning||live;
- const vec3 eye(0,5.4f,5.4f);
- const float half=1.53f;
+ // Frame the entire arc and the practice rook, keeping the view fixed during the attack.
+ const bool jumping=id==HopperLesson||id==HollowLesson;
+ const float lift=id==HollowLesson?.93f:jumping?.61f:id==BishopLesson?.26f:0.f;
+ const vec3 eye(0,5.4f+lift,5.4f);
+ const float half=id==HollowLesson?1.90f:jumping?1.73f:id==BishopLesson?1.65f:1.53f;
  mat4 vp=glm::ortho(-half*width/height,half*width/height,-half,half,.1f,20.f)*
-         glm::lookAt(eye,vec3(0,.23f,0),vec3(0,1,0));
+         glm::lookAt(eye,vec3(0,.23f+lift,0),vec3(0,1,0));
  Mesh flat,sprites;
  quad(flat,{-4.5f,0,-1.7f},{4.5f,0,-1.7f},{4.5f,0,1.7f},{-4.5f,0,1.7f},1,5);
  for(int j=-4;j<=4;++j)box(flat,{float(j),.012f,0},{.016f,.005f,3.4f},.35f,10);
  for(int j=-1;j<=1;++j)box(flat,{0,.013f,float(j)},{9.f,.004f,.016f},.35f,10);
  const vec3 start(id==BellLesson?-1.35f:-1.85f,.02f,id==BishopLesson?-.86f:0.f);
  vec3 target(1.0f,.02f,id==BishopLesson?.78f:0.f);
- bool jumping=id==HopperLesson||id==HollowLesson;
  bool rushing=id==PawnLesson||id==BishopLesson||id==SentryLesson||id==EliteSentryLesson||
      jumping||(id==RegentLesson&&!alternate)||id==ArbiterLesson;
  if(id==HollowLesson)target=vec3(.85f,.02f,-1.08f);
