@@ -2986,15 +2986,17 @@ static void mast(){
   return;
  }
 #endif
- if(screen==Screen::Title){
+ if(screen==Screen::Title||screen==Screen::Downloads){
   constexpr char version[]="V" ROOKFALL_VERSION;
-  float x=uw-10-labelWidth(version,.86f);
+  const float x=uw-10-labelWidth(version,.86f);
 #ifdef __EMSCRIPTEN__
-  const float width=labelWidth("DOWNLOADS",.78f)+12.f;
-  const bool selected=focused==titleDownloads||hovered==titleDownloads;
-  rect(x-width-7,4,width,14,selected?red:black);
-  label(x-width-1,8,"DOWNLOADS",.78f,paper);
-  buttons.push_back({x-width-7,1,width,19,titleDownloads});
+  if(screen==Screen::Title){
+   const float width=labelWidth("DOWNLOADS",.78f)+12.f;
+   const bool selected=focused==titleDownloads||hovered==titleDownloads;
+   rect(x-width-7,4,width,14,selected?red:black);
+   label(x-width-1,8,"DOWNLOADS",.78f,paper);
+   buttons.push_back({x-width-7,1,width,19,titleDownloads});
+  }
 #endif
   label(x,9,version,.86f,black);
  }else label(uw-57,9,"CAM / 01",1,black);

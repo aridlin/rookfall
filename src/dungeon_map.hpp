@@ -100,7 +100,7 @@ static void dungeonMapKey(int key,bool repeat){
 }
 
 static void renderDungeonMap(){
- const float bottom=uh-uh*bottomInsetPx/fh,footer=bottom-53;
+ const float bottom=uh-uh*bottomInsetPx/fh,footer=bottom-59;
  rect(0,0,uw,uh,paper);
  rect(9,8,3,14,red);label(17,7,"FLOOR MAP",1.3f,black);
  char floor[48];
@@ -164,5 +164,5 @@ static void renderDungeonMap(){
  const float half=(uw-24)*.5f;
  if(hasWaypoint())button(1,8,footer+18,half,"CLEAR PIN");
  if(whitePresent())button(2,uw-8-half,footer+18,half,"PIN BUNT WHITE");
- label(9,footer+44,touch?"TAP A TILE TO PIN":"CLICK A TILE OR USE ARROWS + ENTER",.68f,black);
+ label(9,footer+49,touch?"TAP A TILE TO PIN":"CLICK A TILE OR USE ARROWS + ENTER",.68f,black);
 }
