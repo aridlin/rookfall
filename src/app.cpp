@@ -64,7 +64,7 @@ static std::chrono::steady_clock::time_point lastTauntTap;
 static void nativeCloudChanged();
 #endif
 extern "C" unsigned runSeed();
-enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty,Intro,Counter,Index,Skins,Sandbox,Multiplayer,Duel,CheckerBattle,Rooms,Cloud,Accessibility,BalanceData,SaveProfiles,WhiteOffer};
+enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty,Intro,Counter,Index,Skins,Sandbox,Multiplayer,Duel,CheckerBattle,Rooms,Cloud,Accessibility,BalanceData,SaveProfiles,WhiteOffer,DungeonMap,Downloads};
 namespace balance {static void transition(Screen next);}
 #ifdef __EMSCRIPTEN__
 static constexpr int titleButtons=4;
@@ -79,7 +79,31 @@ static constexpr int settingsBack=10;
 #else
 static constexpr int settingsBack=10;
 #endif
-static constexpr int titleIndex=titleButtons,titleDifficulty=titleIndex+1,titleSandbox=titleDifficulty+1,titleMultiplayer=titleSandbox+1;
+#ifdef ROOK_EMBED_NOTICES
+#include "third_party_notices.hpp"
+#endif
+#ifndef ROOKFALL_VERSION
+#define ROOKFALL_VERSION "development"
+#endif
+#ifdef __EMSCRIPTEN__
+static void downloadNative(int);
+#endif
+static constexpr int mapKey=24,mapAction=84;
+static Screen mapParent=Screen::Play;
+static unsigned waypointGeneration=0;
+static int waypointCell=-1,mapCursor=-1;
+static bool mapPointerHeld=false;
+static void setMapWaypoint(int index);
+static bool hasWaypoint(){return waypointCell>=0&&waypointGeneration==dungeon.generation&&!debt.active;}
+static void renderDungeonMap();
+static bool dungeonMapPointer(int phase,vec2 point,bool finger);
+static void dungeonMapKey(int key,bool repeat);
+static constexpr int titleIndex=titleButtons,titleDifficulty=titleIndex+1,titleSandbox=titleDifficulty+1,titleMultiplayer=titleSandbox+1,titleDownloads=titleMultiplayer+1;
+#ifdef __EMSCRIPTEN__
+static constexpr int titleFocusCount=titleDownloads+1;
+#else
+static constexpr int titleFocusCount=titleMultiplayer+1;
+#endif
 static Screen screen=Screen::Title,settingsParent=Screen::Title,indexParent=Screen::Title;
 static int indexTab=0,indexPage=0;
 static constexpr int indexRows=4;
@@ -439,14 +463,14 @@ static void show(Screen next,int focus=0){
   counterRig={};counterRig.body=counterWalker+vec2(0,2.38f);
   counterRig.aim={counterWalker.x,.65f,counterWalker.y-.9f};
  }
- const auto photoScreen=[](Screen view){return view==Screen::Play||view==Screen::Paused||view==Screen::Selfie;};
+ const auto photoScreen=[](Screen view){return view==Screen::Play||view==Screen::Paused||view==Screen::Selfie||view==Screen::DungeonMap;};
  const bool keepDance=danceLatched&&!onlineMatch()&&photoScreen(screen)&&photoScreen(next);
  if(!keepDance)danceTime={};
  tauntTime={};worldUploadNeeded=true;screen=next;selectBanish=false;screenAge=0;shopPulse=redrawPulse=0;focused=focus;
  settingsList=-1;previewSoundtrack=false;buttons.clear();clearInput(keepDance);accumulator=0;
  if(next==Screen::Play){
   const auto* objective=overdueObjective();
-  lineMusicActive=objective&&objective->age>=guideLineDelay;
+  lineMusicActive=hasWaypoint()||(objective&&objective->age>=guideLineDelay);
  }else if(next!=Screen::Paused)lineMusicActive=false;
  refreshSoundtrack();
 }
@@ -540,7 +564,7 @@ static bool buyRedraw(){
  return false;
 }
 static void checkpoint(bool immediate=false){
- if(sandboxRun||coopActive||g.hp<=0||!(screen==Screen::Play||screen==Screen::Paused||screen==Screen::Loadout||screen==Screen::Selfie||screen==Screen::Promotion||screen==Screen::Victory||screen==Screen::Upgrade||screen==Screen::Puzzle||screen==Screen::Counter||screen==Screen::WhiteOffer||(screen==Screen::Index&&indexParent==Screen::Paused)||(screen==Screen::Settings&&settingsParent==Screen::Paused)))return;
+ if(sandboxRun||coopActive||g.hp<=0||!(screen==Screen::Play||screen==Screen::Paused||screen==Screen::Loadout||screen==Screen::Selfie||screen==Screen::DungeonMap||screen==Screen::Promotion||screen==Screen::Victory||screen==Screen::Upgrade||screen==Screen::Puzzle||screen==Screen::Counter||screen==Screen::WhiteOffer||(screen==Screen::Index&&indexParent==Screen::Paused)||(screen==Screen::Settings&&settingsParent==Screen::Paused)))return;
  saveProgress(captureRun(),immediate);saveClock=0;
 }
 static void irisCut(void (*cut)(),float duration);
@@ -601,6 +625,21 @@ static void leaveCoop(){
 static void leaveSandbox(){sandboxRun=false;sandboxInvincible=false;show(Screen::Title,1);}
 static int trailerTake=0;
 static void pauseRun(){if(screen==Screen::Play&&!trailerTake){pauseGame();show(Screen::Paused);if(sound)playClip(MenuOpenCue,.55f);checkpoint();}}
+static bool canOpenDungeonMap(){
+ return !onlineMatch()&&!debt.active&&!trailerTake&&(screen==Screen::Play||screen==Screen::Paused);
+}
+static void openDungeonMap(){
+ if(!canOpenDungeonMap())return;
+ mapParent=screen;mapPointerHeld=false;
+ dungeon.updateFlow(g.x,g.z);
+ mapCursor=hasWaypoint()?waypointCell:dungeon.source;
+ if(screen==Screen::Play)pauseGame();
+ show(Screen::DungeonMap,-1);
+}
+static void closeDungeonMap(){
+ if(mapParent==Screen::Play)pauseGame();
+ show(mapParent);
+}
 static void openSelfie(){
  selfieParent=screen;
  selfieEntryEye=rig.lens();
@@ -913,7 +952,24 @@ static void invoke(int id,bool dance=false){
    }
   }
   break;
+ case Screen::DungeonMap:
+  if(id==0)closeDungeonMap();
+  else if(id==1){waypointCell=-1;renderRequested=true;}
+  else if(id==2&&whitePresent()){
+   const auto cell=Dungeon::cell(whiteCenter.x,whiteCenter.y);
+   setMapWaypoint(Dungeon::index(cell.x,cell.z));
+  }
+  break;
+ case Screen::Downloads:
+  if(id==3)show(Screen::Title,titleDownloads);
+#ifdef __EMSCRIPTEN__
+  else if(id>=0&&id<3)downloadNative(id);
+#endif
+  break;
  case Screen::Title:
+#ifdef __EMSCRIPTEN__
+  if(id==titleDownloads){show(Screen::Downloads);break;}
+#endif
   if(id==titleMultiplayer){show(Screen::Multiplayer,supportsRooms?4:0);break;}
   if(id==titleSandbox&&sandboxAvailable()){
    sandboxRun=true;sandboxInvincible=false;sandboxCategory=sandboxSelection=0;sandboxFeedback=nullptr;
@@ -1151,7 +1207,8 @@ static void invoke(int id,bool dance=false){
   }
   break;
  case Screen::Play:
-  if(id==0)pauseRun();
+  if(id==mapAction)openDungeonMap();
+  else if(id==0)pauseRun();
   else if(id==1)castle(stick);
   else if(id==whiteAction&&nearWhite()){
    whitePage=0;show(Screen::WhiteOffer);
@@ -1282,6 +1339,8 @@ static void inputKey(int k,bool down,bool repeat){
   return;
  }
  if(!repeat)renderRequested=true;
+ if(screen==Screen::DungeonMap){if(down)dungeonMapKey(k,repeat);return;}
+ if(k==mapKey&&down&&!repeat){openDungeonMap();return;}
  if(screen==Screen::Puzzle){
   if(down&&(!repeat||k<4)){audioWake();renderRequested=true;arbiterKey(k);}
   return;
@@ -1372,7 +1431,7 @@ static void inputKey(int k,bool down,bool repeat){
  if(!down||repeat)return;
  hovered=pointerPress=keyPress=-1;
  if(k==5&&unlockReviewPending()){acknowledgeUnlocks(true);return;}
- if(k==5){if(screen==Screen::WhiteOffer){invoke(whiteLeave);return;}if(screen==Screen::SaveProfiles){invoke(saveProfileCount);return;}if(screen==Screen::Multiplayer){invoke(3);return;}if(screen==Screen::Rooms){invoke(4);return;}if(screen==Screen::BalanceData){invoke(1);return;}if(screen==Screen::Cloud){invoke(5);return;}if(screen==Screen::Accessibility){invoke(2);return;}if(screen==Screen::Sandbox){invoke(5);return;}if(screen==Screen::Skins){invoke(5);return;}if(screen==Screen::Index){invoke(4);return;}if(screen==Screen::Intro){invoke(1);return;}if(screen==Screen::Difficulty){invoke(2);return;}if(screen==Screen::Upgrade&&selectBanish){selectBanish=false;return;}if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Awards||screen==Screen::Loadout||screen==Screen::RunLog){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
+ if(k==5){if(screen==Screen::Downloads){invoke(3);return;}if(screen==Screen::WhiteOffer){invoke(whiteLeave);return;}if(screen==Screen::SaveProfiles){invoke(saveProfileCount);return;}if(screen==Screen::Multiplayer){invoke(3);return;}if(screen==Screen::Rooms){invoke(4);return;}if(screen==Screen::BalanceData){invoke(1);return;}if(screen==Screen::Cloud){invoke(5);return;}if(screen==Screen::Accessibility){invoke(2);return;}if(screen==Screen::Sandbox){invoke(5);return;}if(screen==Screen::Skins){invoke(5);return;}if(screen==Screen::Index){invoke(4);return;}if(screen==Screen::Intro){invoke(1);return;}if(screen==Screen::Difficulty){invoke(2);return;}if(screen==Screen::Upgrade&&selectBanish){selectBanish=false;return;}if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::Awards||screen==Screen::Loadout||screen==Screen::RunLog){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
  if(k>=6&&k<9){if(screen==Screen::Upgrade||screen==Screen::Promotion||screen==Screen::WhiteOffer)invoke(k-6);else if(screen==Screen::Title)starting=k-6;return;}
  if(screen==Screen::Settings){
   if(setupStep<0&&(k==0||k==1))invoke(settingsTabButton+(settingsTab+settingsTabCount+(k==0?-1:1))%settingsTabCount);
@@ -1387,7 +1446,7 @@ static void inputKey(int k,bool down,bool repeat){
   }
   return;
  }
- int count=screen==Screen::Title?titleMultiplayer+1:(screen==Screen::Over||screen==Screen::Victory)?2:3;
+ int count=screen==Screen::Title?titleFocusCount:(screen==Screen::Over||screen==Screen::Victory)?2:3;
  if(unlockReviewVisible()&&unlockCard+1==unlockCards.size())count=1;
  const bool guestDraft=coopActive&&screen==Screen::Upgrade&&coopDraftSeat==1;
  const int* inputOffers=guestDraft?guestBuild.offers:offers;
@@ -1434,6 +1493,7 @@ static void inputKey(int k,bool down,bool repeat){
  }
  if(screen==Screen::Loadout)count=3;
  if(screen==Screen::RunLog)count=1;
+ if(screen==Screen::Downloads)count=4;
  if(screen==Screen::Intro)count=2;
  if(screen==Screen::Difficulty){
   count=4;
@@ -1511,6 +1571,7 @@ static void pointer(int phase,float nx,float ny,bool finger){
    }
   }
  }
+ if(screen==Screen::DungeonMap&&dungeonMapPointer(phase,p,finger))return;
  int target=-1;
  for(const auto& b:buttons){
   if(p.x>=b.x&&p.x<b.x+b.w&&p.y>=b.y&&p.y<b.y+b.h){target=b.id;break;}
@@ -2925,9 +2986,17 @@ static void mast(){
   return;
  }
 #endif
- if(screen==Screen::Title&&balance::consent&&!balance::excludedSession){
-  const char* status="SHARING RUN STATS / SETTINGS";
-  label(uw-10-labelWidth(status,.86f),9,status,.86f,black);
+ if(screen==Screen::Title){
+  constexpr char version[]="V" ROOKFALL_VERSION;
+  float x=uw-10-labelWidth(version,.86f);
+#ifdef __EMSCRIPTEN__
+  const float width=labelWidth("DOWNLOADS",.78f)+12.f;
+  const bool selected=focused==titleDownloads||hovered==titleDownloads;
+  rect(x-width-7,4,width,14,selected?red:black);
+  label(x-width-1,8,"DOWNLOADS",.78f,paper);
+  buttons.push_back({x-width-7,1,width,19,titleDownloads});
+#endif
+  label(x,9,version,.86f,black);
  }else label(uw-57,9,"CAM / 01",1,black);
  rect(10,20,uw-20,1,black);
 }
@@ -3582,7 +3651,7 @@ static void lootGuideHud(){
  };
  tri(ui,along(8,0),along(-6,6),along(-3,0),1,paper);
  tri(ui,along(8,0),along(-3,0),along(-6,-6),1,paper);
- label(center.x+12,center.y-4,lootGuide.type==Loot::Crown?"CROWN":"SEAL",.78f,paper);
+ label(center.x+12,center.y-4,lootGuide.waypoint?"PIN":lootGuide.type==Loot::Crown?"CROWN":"SEAL",.78f,paper);
  if(lootGuide.placardVisible){
   constexpr float width=127.f,height=15.f;
   float px=(lootGuide.placardNdc.x+1)*uw*.5f;
@@ -3657,6 +3726,7 @@ static void coopHud(const mat4& vp){
  rect(left,badge.y-6,width,12,black);
  fitLabel(left+3,badge.y-3,width-6,name,.84f,paper);
 }
+#include "dungeon_map.hpp"
 static void hud(){
  spiderInFrame(rig);
  float bottom=uh-uh*bottomInsetPx/fh;
@@ -3901,6 +3971,22 @@ static void hud(){
   auto at=Dungeon::cell(d.x,d.z);int x=std::clamp(at.x-c.x,-7,7),z=std::clamp(at.z-c.z,-7,7);
   rect(mapX+2*(x+7)-1,mapY+2*(z+7)-1,4,4,red);rect(mapX+2*(x+7),mapY+2*(z+7),2,2,paper);
  }
+ if(whitePresent()){
+  auto at=Dungeon::cell(whiteCenter.x,whiteCenter.y);
+  float dx=at.x-c.x,dz=at.z-c.z,range=std::max({7.f,std::abs(dx),std::abs(dz)});
+  whiteMapMark({mapX+15+12*dx/range,mapY+15+12*dz/range},.78f);
+ }
+ if(hasWaypoint()){
+  auto at=guideCellCenter(waypointCell);
+  auto target=Dungeon::cell(at.x,at.y);
+  float dx=target.x-c.x,dz=target.z-c.z,range=std::max({7.f,std::abs(dx),std::abs(dz)});
+  waypointMapMark({mapX+15+12*dx/range,mapY+15+12*dz/range},.7f);
+ }
+ if(screen==Screen::Play&&canOpenDungeonMap()){
+  rect(mapX-1,mapY-9,32,8,black);
+  fitLabel(mapX+1,mapY-8,28,touch?"MAP":"M / MAP",.53f,paper);
+  buttons.push_back({mapX-4,mapY-10,37,46,mapAction});
+ }
  rect(mapX+13,mapY+13,4,4,red);
  const auto& boss=units[kingSlot];
  if((court.summoned||debt.active)&&!court.defeated&&boss.hp>0){
@@ -4024,7 +4110,7 @@ static void collectionOverlay(){
 static void render(){
  perf.calls=perf.triangles=0;
  const bool showUnlocks=unlockReviewVisible();
- const bool inDungeon=!showUnlocks&&screen!=Screen::SaveProfiles&&screen!=Screen::BalanceData&&screen!=Screen::Cloud&&screen!=Screen::Rooms&&screen!=Screen::Multiplayer&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&((screen!=Screen::Settings&&screen!=Screen::Accessibility)||settingsParent==Screen::Paused);
+ const bool inDungeon=!showUnlocks&&screen!=Screen::DungeonMap&&screen!=Screen::Downloads&&screen!=Screen::SaveProfiles&&screen!=Screen::BalanceData&&screen!=Screen::Cloud&&screen!=Screen::Rooms&&screen!=Screen::Multiplayer&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&((screen!=Screen::Settings&&screen!=Screen::Accessibility)||settingsParent==Screen::Paused);
  const int theme=equippedTheme();
  const bool downscaled=theme==Theme2011&&inDungeon&&
   screen!=Screen::Puzzle&&screen!=Screen::Duel&&screen!=Screen::CheckerBattle&&
@@ -4061,6 +4147,18 @@ static void render(){
   counterRoom();
  }else if(screen==Screen::Index){
   fieldIndex();
+ }else if(screen==Screen::DungeonMap){
+  renderDungeonMap();
+ }else if(screen==Screen::Downloads){
+  mast();
+  const float width=std::min(212.f,uw-34.f),x=(uw-width)*.5f,y=(uh-158.f)*.5f;
+  rect(x+3,y+3,width,158,black);rect(x,y,width,158,black);rect(x+1,y+1,width-2,156,paper);
+  label(x+12,y+10,"NATIVE DOWNLOADS",1.3f,black);
+  rect(x+12,y+27,width-24,1,red);
+  button(0,x+12,y+35,width-24,"LINUX / X64");
+  button(1,x+12,y+65,width-24,"WINDOWS / X64");
+  button(2,x+12,y+95,width-24,"ANDROID / APK");
+  button(3,x+12,y+125,width-24,"BACK");
  }else if(screen==Screen::Selfie){
   drawSelfieScene(screenAge,selfiePose);
   selfieControls();
@@ -4123,7 +4221,7 @@ static void render(){
   }
  }else if(screen==Screen::Title)title();else if(screen==Screen::Intro)openingTape();else if(screen!=Screen::Workshop)mast();
  if(!showUnlocks&&screen==Screen::Victory)campaignVictory();
- else if(!showUnlocks&&screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Selfie&&screen!=Screen::Puzzle&&screen!=Screen::Counter&&screen!=Screen::Index&&screen!=Screen::Skins&&screen!=Screen::WhiteOffer&&!competitive(screen)){
+ else if(!showUnlocks&&screen!=Screen::DungeonMap&&screen!=Screen::Downloads&&screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Selfie&&screen!=Screen::Puzzle&&screen!=Screen::Counter&&screen!=Screen::Index&&screen!=Screen::Skins&&screen!=Screen::WhiteOffer&&!competitive(screen)){
   GuestFighter fighter(coopActive&&screen==Screen::Upgrade&&coopDraftSeat==1);
   panel();
   if(coopChoiceScreen()){
@@ -4167,6 +4265,7 @@ static void render(){
  glDisable(GL_DEPTH_TEST);
  mat4 ortho=glm::ortho(0.f,uw,uh,0.f);
  if(screen==Screen::Title||screen==Screen::Intro){
+  glUseProgram(prog);
   glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(ortho));glUniform3f(uEye,0,0,100);
  }else useFlatInk(ortho);
  drawIndexedUi(2,uploadUi(2));

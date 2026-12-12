@@ -2,6 +2,14 @@
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #include <emscripten/html5.h>
+EM_JS(void, openReleaseAsset,(int platform,const char* version),{
+ const names=['Rookfall-Linux-x64','Rookfall-Windows-x64.exe','Rookfall-Android.apk'];
+ const link=document.createElement('a');
+ link.href='https://github.com/aridlin/rookfall/releases/download/v'+
+  encodeURIComponent(UTF8ToString(version))+'/'+names[platform];
+ link.click();
+});
+static void downloadNative(int platform){openReleaseAsset(platform,ROOKFALL_VERSION);}
 EM_JS(int,downloadPhoto,(const char* filename),{
  try{
   // Run synchronously inside the actual shutter input while the clean WebGL
@@ -401,7 +409,7 @@ EMSCRIPTEN_KEEPALIVE void gamePageReturn(){
  balance::applyConsent(readBalanceConsent());
  const bool resumeView=screen==Screen::Play||screen==Screen::Paused||draftScreen()||
   screen==Screen::Puzzle||screen==Screen::Counter||screen==Screen::Selfie||
-  screen==Screen::Loadout||screen==Screen::WhiteOffer||(screen==Screen::Settings&&settingsParent==Screen::Paused)||
+  screen==Screen::Loadout||screen==Screen::DungeonMap||screen==Screen::WhiteOffer||(screen==Screen::Settings&&settingsParent==Screen::Paused)||
   (screen==Screen::Index&&indexParent==Screen::Paused);
  if(resumeBalanceOnPageShow&&!balance::active&&resumeView){
   balance::startRun(true,runWon);balance::transition(screen);
@@ -473,7 +481,7 @@ EM_JS(void,bindInput,(),{
  if(typeof ResizeObserver==='function')new ResizeObserver(reportSize).observe(c);
  else window.addEventListener('resize',reportSize);
  reportSize();
- let codes={KeyT:23,KeyA:0,ArrowLeft:0,KeyD:1,ArrowRight:1,KeyW:2,ArrowUp:2,KeyS:3,ArrowDown:3,Enter:4,Space:4,Escape:5,KeyP:5,Digit1:6,Digit2:7,Digit3:8,F3:9,KeyC:10,KeyH:11,KeyE:12};
+ let codes={KeyT:23,KeyM:24,KeyA:0,ArrowLeft:0,KeyD:1,ArrowRight:1,KeyW:2,ArrowUp:2,KeyS:3,ArrowDown:3,Enter:4,Space:4,Escape:5,KeyP:5,Digit1:6,Digit2:7,Digit3:8,F3:9,KeyC:10,KeyH:11,KeyE:12};
  for(let name of ['keydown','keyup'])window.addEventListener(name,e=>{
   if(name==='keydown'&&!e.repeat){
    const digit=/^(?:Digit|Numpad)([0-9])$/.exec(e.code);
@@ -557,7 +565,7 @@ EM_JS(void,pollBrowserPads,(),{
   const down=index=>Boolean(pad?.buttons[index]?.pressed);
   const x=pad?.axes[0]||0,y=pad?.axes[1]||0;
   const buttons=[down(14),down(15),down(12),down(13),
-   down(0),down(1),down(2),down(3),down(9)];
+   down(0),down(1),down(2),down(3),down(9),down(8)];
   let mask=0;
   buttons.forEach((state,index)=>{if(state)mask|=1<<index;});
   _gamePad(slot,mask,x,y);
@@ -757,8 +765,6 @@ unsigned runSeed(){return unsigned(std::time(nullptr))^unsigned(SDL_GetPerforman
 #ifdef ROOK_EMBED_NOTICES
 #include "third_party_notices.hpp"
 #include "update.hpp"
-#else
-#define ROOKFALL_VERSION "development"
 #endif
 static void printLaunchInfo(const char* body){
 #ifdef _WIN32
@@ -972,7 +978,7 @@ int main(int argc,char** argv){
      sym>=SDLK_0&&sym<=SDLK_9?char(sym):sym==SDLK_KP_0?'0':sym>=SDLK_KP_1&&sym<=SDLK_KP_9?char('1'+sym-SDLK_KP_1):0;
     if(sandboxChordKey(chord,e.type==SDL_KEYDOWN,e.key.repeat))continue;
     if(sym==SDLK_F11&&e.type==SDL_KEYDOWN&&!e.key.repeat){borderless=!borderless;renderRequested=true;}
-    switch(sym){case SDLK_t:k=tauntKey;break;case SDLK_e:k=12;break;case SDLK_q:k=18;break;case SDLK_h:k=11;break;case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
+    switch(sym){case SDLK_t:k=tauntKey;break;case SDLK_m:k=mapKey;break;case SDLK_e:k=12;break;case SDLK_q:k=18;break;case SDLK_h:k=11;break;case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
     case SDLK_w:case SDLK_UP:k=2;break;case SDLK_s:case SDLK_DOWN:k=3;break;case SDLK_SPACE:case SDLK_RETURN:k=4;break;
     case SDLK_ESCAPE:case SDLK_p:k=5;break;case SDLK_1:case SDLK_2:case SDLK_3:k=6+sym-SDLK_1;break;}
     if(pairedControls()&&!onlineMatch()){
@@ -1033,7 +1039,7 @@ int main(int argc,char** argv){
    bool buttons[]={held(SDL_CONTROLLER_BUTTON_DPAD_LEFT),held(SDL_CONTROLLER_BUTTON_DPAD_RIGHT),
     held(SDL_CONTROLLER_BUTTON_DPAD_UP),held(SDL_CONTROLLER_BUTTON_DPAD_DOWN),
     held(SDL_CONTROLLER_BUTTON_A),held(SDL_CONTROLLER_BUTTON_B),held(SDL_CONTROLLER_BUTTON_X),
-    held(SDL_CONTROLLER_BUTTON_Y),held(SDL_CONTROLLER_BUTTON_START)};
+    held(SDL_CONTROLLER_BUTTON_Y),held(SDL_CONTROLLER_BUTTON_START),held(SDL_CONTROLLER_BUTTON_BACK)};
    unsigned mask=0;
    for(int bit=0;bit<padButtons;++bit)if(buttons[bit])mask|=1u<<bit;
    updatePad(slot,mask,vec2(dx,dy)/32768.f,localPadInput);

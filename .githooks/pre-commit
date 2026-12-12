@@ -3,14 +3,14 @@ set -eu
 # Render the staged source, even if the working tree has additional edits.
 repo=$(git rev-parse --show-toplevel)
 cd "$repo"
-if git diff --cached --quiet -- src include public build.sh tools/capture.cjs package.json package-lock.json &&
+if git diff --cached --quiet -- src include public build.sh ports/android/AndroidManifest.xml tools/capture.cjs package.json package-lock.json &&
    git ls-files --error-unmatch media/demo.mp4 >/dev/null 2>&1; then
   exit 0
 fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 tree=$(git write-tree)
-git archive "$tree" -- src include public build.sh tools/capture.cjs package.json package-lock.json > "$tmp/source.tar"
+git archive "$tree" -- src include public build.sh ports/android/AndroidManifest.xml tools/capture.cjs package.json package-lock.json > "$tmp/source.tar"
 tar -xf "$tmp/source.tar" -C "$tmp"
 sdk=$(git config --get rookfall.emsdk || true)
 if ! command -v em++ >/dev/null 2>&1 && [ -n "$sdk" ]; then

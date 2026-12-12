@@ -1,7 +1,7 @@
 #pragma once
 
-// Standard D-pad/left-stick directions and south, east, west, north, start.
-static constexpr int padButtons=9;
+// Standard D-pad/left-stick directions and south, east, west, north, start, back.
+static constexpr int padButtons=10;
 struct PadState { unsigned mask=0;std::array<int,padButtons> routed{}; };
 static PadState pads[2];
 
@@ -22,14 +22,14 @@ static void updatePad(int slot,unsigned mask,vec2 axes,void(*send)(int,int,int))
  pad.mask=mask;
  const bool paired=pairedControls()&&!onlineMatch();
  const bool arena=competitive(screen);
- int mapping[padButtons]={0,1,2,3,4,5,12,21,5};
+ int mapping[padButtons]={0,1,2,3,4,5,12,21,5,mapKey};
  if(screen==Screen::Play&&paired&&slot==1){
-  const int second[]={13,14,15,16,17,17,-1,-1,5};
+  const int second[]={13,14,15,16,17,17,-1,-1,5,-1};
   std::copy(std::begin(second),std::end(second),mapping);
  }else if(arena){
   mapping[5]=18;
   if(paired&&slot==1){
-   const int second[]={13,14,15,16,17,19,20,22,5};
+   const int second[]={13,14,15,16,17,19,20,22,5,-1};
    std::copy(std::begin(second),std::end(second),mapping);
   }
  }else if(slot==1&&screen==Screen::Play)return;

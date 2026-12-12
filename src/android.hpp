@@ -184,7 +184,7 @@ static int32_t androidInput(android_app*,AInputEvent* e){
    androidPadHats[slot]=(hatX<-.5f?1u:0)|(hatX>.5f?2u:0)|(hatY<-.5f?4u:0)|(hatY>.5f?8u:0);
   }else if(AInputEvent_getType(e)==AINPUT_EVENT_TYPE_KEY){
    constexpr int actions[]={AKEYCODE_DPAD_LEFT,AKEYCODE_DPAD_RIGHT,AKEYCODE_DPAD_UP,AKEYCODE_DPAD_DOWN,
-    AKEYCODE_BUTTON_A,AKEYCODE_BUTTON_B,AKEYCODE_BUTTON_X,AKEYCODE_BUTTON_Y,AKEYCODE_BUTTON_START};
+    AKEYCODE_BUTTON_A,AKEYCODE_BUTTON_B,AKEYCODE_BUTTON_X,AKEYCODE_BUTTON_Y,AKEYCODE_BUTTON_START,AKEYCODE_BUTTON_SELECT};
    auto* found=std::find(std::begin(actions),std::end(actions),AKeyEvent_getKeyCode(e));
    if(found==std::end(actions))return 0;
    unsigned bit=1u<<(found-actions);
@@ -208,6 +208,13 @@ static int32_t androidInput(android_app*,AInputEvent* e){
   char chord=key==AKEYCODE_GRAVE?'`':key>=AKEYCODE_A&&key<=AKEYCODE_Z?char('a'+key-AKEYCODE_A):
    key==AKEYCODE_ENTER||key==AKEYCODE_NUMPAD_ENTER?'\r':key==AKEYCODE_DEL?'\b':key==AKEYCODE_TAB?'\t':key==AKEYCODE_ESCAPE?27:key==AKEYCODE_SPACE?' ':key>=AKEYCODE_0&&key<=AKEYCODE_9?char('0'+key-AKEYCODE_0):0;
   if(sandboxChordKey(chord,AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN,AKeyEvent_getRepeatCount(e)!=0))return 1;
+  if(screen==Screen::DungeonMap||key==AKEYCODE_M){
+   int action=key==AKEYCODE_M?mapKey:key==AKEYCODE_SPACE||key==AKEYCODE_ENTER?4:
+    key==AKEYCODE_ESCAPE?5:key==AKEYCODE_Q?18:key==AKEYCODE_W||key==AKEYCODE_DPAD_UP?2:
+    key==AKEYCODE_S||key==AKEYCODE_DPAD_DOWN?3:key==AKEYCODE_A||key==AKEYCODE_DPAD_LEFT?0:
+    key==AKEYCODE_D||key==AKEYCODE_DPAD_RIGHT?1:-1;
+   if(action>=0){platformGameKey(action,AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN,AKeyEvent_getRepeatCount(e)!=0);return 1;}
+  }
   if((key==AKEYCODE_Q||key==AKEYCODE_T)&&screen==Screen::Play){
    platformGameKey(key==AKEYCODE_T?tauntKey:18,AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN,AKeyEvent_getRepeatCount(e)!=0);
    return 1;
