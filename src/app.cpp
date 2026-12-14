@@ -370,27 +370,21 @@ struct Button{float x,y,w,h;int id;};
 static constexpr float sliderMargin=6.f;
 static std::vector<Button> buttons;
 static int hovered=-1, pointerPress=-1, keyPress=-1;
-enum class DashTap { Wait, Dash, Throw };
+// The window only changes the meaning of a second press. Never queue a dash.
+enum class DashTap { Dash, Throw };
 struct BombDashTap {
  float remaining=0;
  DashTap press(bool bombReady){
-  if(remaining>0){remaining=0;return bombReady?DashTap::Throw:DashTap::Dash;}
-  if(!bombReady)return DashTap::Dash;
-  remaining=.30f;
-  return DashTap::Wait;
+  if(remaining>0&&bombReady){remaining=0;return DashTap::Throw;}
+  remaining=bombReady?.30f:0.f;
+  return DashTap::Dash;
  }
- bool advance(float dt){
-  if(remaining<=0)return false;
-  remaining-=dt;
-  if(remaining>.0001f)return false;
-  remaining=0;
-  return true;
- }
+ void advance(float dt){remaining=std::max(0.f,remaining-dt);}
 };
 static BombDashTap bombDashTap,partnerBombDashTap;
 static float lastBombTap=-10;
-static vec2 lastBombTapAt{},touchDashAim{};
-static float touchDashWait=0,touchTauntWait=0;
+static vec2 lastBombTapAt{};
+static float touchBombWindow=0,touchTauntWait=0;
 static vec2 titleRookCenter{},titleRookRadius{};
 static bool multiTouchTap=false;
 static bool volumeChanged=false;
@@ -404,7 +398,7 @@ static void clearInput(bool keepDance=false){
   if(!applyingOnlineFrame&&(danceLatched||danceTime[onlineSeat==1?1:0]>0))stopHeldDance();
   danceLatched=false;
  }
- tauntKeyAge=tauntPointerAge=-1;lastTauntTap={};finishVolumeDrag();lastBombTap=-10;bombDashTap=partnerBombDashTap={};touchDashWait=touchTauntWait=0;multiTouchTap=false;renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};padTravel={};stick={};mouseAim={};dragging=false;roomLocalTouch={};roomLocalDirections={};}
+ tauntKeyAge=tauntPointerAge=-1;lastTauntTap={};finishVolumeDrag();lastBombTap=-10;bombDashTap=partnerBombDashTap={};touchBombWindow=touchTauntWait=0;multiTouchTap=false;renderRequested=true;hovered=pointerPress=keyPress=-1;std::fill(keys,keys+4,false);std::fill(partnerKeys,partnerKeys+4,false);partnerMove=partnerStick={};partnerDash=false;matchInputs={};padTravel={};stick={};mouseAim={};dragging=false;roomLocalTouch={};roomLocalDirections={};}
 #include "adaptive_music.hpp"
 static void refreshSoundtrack(bool focusedWindow=true){
  if(screen==Screen::Play&&(danceTime[0]>0||danceTime[1]>0)){
@@ -1390,10 +1384,11 @@ static void invoke(int id,bool dance=false){
     worldUploadNeeded=true;checkpoint(true);
    }
   }else if(id==4){
+   const int beforeBrass=runBrass();
    auto reward=claimDiscovery();
    if(reward==DiscoveryReward::None)break;
    finishLesson(FindLesson);
-   if(reward==DiscoveryReward::Brass){brassGained=cacheBrass;brassPulse=.85f;}
+   if(reward==DiscoveryReward::Brass){brassGained=runBrass()-beforeBrass;brassPulse=.85f;}
    else if(reward==DiscoveryReward::Health){hpGain=1;hpPulse=.68f;}
    else {xpGain=2;xpPulse=.32f;}
    emitBurst(reward==DiscoveryReward::Health?BurstKind::Repair:BurstKind::Royal,g.x,.32f,g.z);
@@ -1413,11 +1408,7 @@ static void tickTouchActions(float dt){
   touchTauntWait-=dt;
   if(touchTauntWait<=0)invoke(tauntAction);
  }
- if(touchDashWait<=0)return;
- touchDashWait-=dt;
- if(touchDashWait>0)return;
- if(onlineMatch())invoke(1);
- else castle(touchDashAim);
+ touchBombWindow=std::max(0.f,touchBombWindow-dt);
 }
 static void stopHeldDance(){
  danceLatched=false;lastTauntTap={};
@@ -1767,20 +1758,20 @@ static void pointer(int phase,float nx,float ny,bool finger){
  if(phase>=4){
   if(screen==Screen::Play){
    multiTouchTap=true;lastBombTap=-10;
-   if(phase==5){touchDashWait=0;touchTauntWait=.12f;}
+   if(phase==5){touchBombWindow=0;touchTauntWait=.12f;}
    else if(phase==4){
     const auto hit=std::find_if(buttons.begin(),buttons.end(),[&](const Button& b){
      return b.id==75&&p.x>=b.x&&p.x<b.x+b.w&&p.y>=b.y&&p.y<b.y+b.h;
     });
-    if(hit!=buttons.end()){touchDashWait=touchTauntWait=0;invoke(75);}
-    else if(dragging){
+    if(hit!=buttons.end()){touchBombWindow=touchTauntWait=0;invoke(75);}
+    else if(dragging&&glm::length(stick)>.05f){
      const bool bombReady=onlineSeat==1?guestBuild.ranks[Bomb]&&guestBuild.bomb.cooldown<=0:
                                       ranks[Bomb]&&bomb.cooldown<=0;
-     if(bombReady&&touchDashWait>0){
-      touchDashWait=0;invoke(75);
+     if(bombReady&&touchBombWindow>0){
+      touchBombWindow=0;invoke(75);
      }else{
-      touchDashAim=stick;
-      touchDashWait=bombReady?.30f:.12f;
+      touchBombWindow=bombReady?.30f:0.f;
+      if(onlineMatch())invoke(1);else castle(stick);
      }
     }
    }
@@ -1967,7 +1958,7 @@ static void tickFrame(float elapsed){
   if(irisMidpoint&&irisElapsed>=irisDuration){
    auto cut=irisMidpoint;irisMidpoint=nullptr;irisElapsed=irisDuration;cut();
   }
-  if(irisElapsed>=irisDuration*2){irisDuration=0;if(screen==Screen::Puzzle)arbiter.boardAge=std::max(arbiter.boardAge,.34f);}
+  if(irisElapsed>=irisDuration*2){irisDuration=0;boardCut=BoardCut::None;if(screen==Screen::Puzzle)arbiter.boardAge=std::max(arbiter.boardAge,.34f);}
   renderRequested=true;
   return;
  }
@@ -2028,8 +2019,8 @@ static void tickFrame(float elapsed){
  for(auto& remaining:tauntTime)remaining=std::max(0.f,remaining-dt);
  if(!onlineMatch())tickTouchActions(dt);
  if(!networkCoop){
-  if(bombDashTap.advance(dt))castle(playMovement());
-  if(coopActive&&partnerBombDashTap.advance(dt))partnerDash=true;
+  bombDashTap.advance(dt);
+  if(coopActive)partnerBombDashTap.advance(dt);
  }
  bool minorSound=false;
  for(int seat=0;seat<(coopActive?2:1);++seat){
@@ -2257,6 +2248,7 @@ static void tickFrame(float elapsed){
   if(sound&&mint.strokes>strokes)playClip(Reel,.44f);
   if(sound&&oldMintWarning>0&&mint.warning==0)playClip(HammerHit,.61f);
   bool award=g.kills>0&&unlockAward(FirstCapture);
+  award|=collectWeaponFeats();
   if(eliteCaptures!=elites)award|=unlockAward(EliteCapture);
   if(mint.brass>oldMintBrass){
    emitBurst(BurstKind::Royal,mintCenter.x,.38f,mintCenter.y);
@@ -2321,7 +2313,12 @@ static void tickFrame(float elapsed){
   if(practiceCleared()){
    show(Screen::Over);if(sound)playClip(Stamp,.66f);break;
   }
-  if(g.mode==6){checkpoint();irisCut(openArbiter,.16f);break;}
+  if(g.mode==6){
+   checkpoint();
+   if(onlineMatch()?onlineDumbassMode:dumbassMode)irisCut(openArbiter,.16f);
+   else foldBoard(BoardCut::Enter,openArbiter);
+   break;
+  }
   if(g.mode==5){show(Screen::Promotion);checkpoint();}
   if(g.mode==7){
    if(inIncident())finishIncident(true);
@@ -2711,7 +2708,27 @@ static void cardBlank(Mesh& mesh,const std::array<vec2,Count>& outline,vec2 cent
 }
 static Mesh makeCardModel(bool bankedCard,int style=0){
  Mesh model;
- if(style==1){
+ if(style==4){
+  box(model,vec3(0),{.428f,.039f,.286f},1,bankedCard?6:7);
+  box(model,vec3(0),{.401f,.045f,.259f},1,5);
+  for(float y:{-.026f,.026f}){
+   for(float s:{-1.f,1.f})finishes::strut(model,{s*.202f,y,-.119f},{0,y,.021f},.012f,7);
+   tube(model,{0,y,0},{0,y*1.35f,0},.049f,.049f,10,1,6);
+  }
+ }else if(style==5){
+  const std::array<vec2,9> stone={vec2(-.155f,.22f),{-.155f,-.09f},{-.13f,-.17f},{-.07f,-.216f},
+    {0,-.23f},{.07f,-.216f},{.13f,-.17f},{.155f,-.09f},{.155f,.22f}};
+  cardBlank(model,stone,{},-.024f,.024f,7);
+  box(model,{0,0,-.04f},{.048f,.063f,.255f},1,bankedCard?6:5);
+  box(model,{0,0,-.074f},{.181f,.064f,.044f},1,bankedCard?6:5);
+  box(model,{0,0,.193f},{.34f,.068f,.061f},1,6);
+ }else if(style==6){
+  box(model,vec3(0),{.33f,.049f,.414f},1,bankedCard?6:7);
+  for(int i=-1;i<=1;i++){
+   box(model,{0,0,i*.125f},{.292f,.054f,.104f},1,5);
+   box(model,{0,0,i*.125f},{.221f,.056f,.062f},1,i?6:7);
+  }
+ }else if(style==1){
   constexpr std::array<vec2,8> razor={vec2(0,-.294f),{.118f,-.175f},{.177f,-.018f},{.121f,.175f},
    {0,.294f},{-.121f,.175f},{-.177f,-.018f},{-.118f,-.175f}};
   cardBlank(model,razor,{},-.018f,.018f,7);
@@ -3923,10 +3940,10 @@ static void panel(){
   button(1,x+w-47,y+42,37,">");
   snprintf(s,sizeof s,"%s +%d",translated("DIFFICULTY"),tier);
   fitLabel(x+53,y+51,w-106,s,1.04f,black);
-  const char* labels[]={"CAMPAIGN FLOORS","PIECE HEALTH","ARRIVAL RATE","BOSS HEALTH"};
-  int values[]={campaignLength(tier),tier/2,int(std::round(4.5f*tier)),10*tier};
-  for(int row=0;row<4;++row){
-   float at=y+78+17*row;
+  const char* labels[]={"CAMPAIGN FLOORS","PIECE HEALTH","ARRIVAL RATE","BOSS HEALTH","BRASS"};
+  int values[]={campaignLength(tier),tier/2,int(std::round(4.5f*tier)),10*tier,brassBonus(tier)};
+  for(int row=0;row<5;++row){
+   float at=y+72+15*row;
    fitLabel(x+10,at,w-65,labels[row],.87f,black);
    if(row==1)snprintf(s,sizeof s,"+%d %s",values[row],translated("HP"));
    else snprintf(s,sizeof s,row==0?"%d":"+%d%%",values[row]);
@@ -4451,7 +4468,9 @@ static void hud(){
  if(glm::length(mintCenter-vec2(g.x,g.z))<4.f&&(!mint.cleared||mintReceipt>0)){
   float x=uw*.5f-45,y=bottom-38;
   rect(x,y,90,16,black);
-  const char* status=mint.cleared?"MINT / +4 BRASS":mint.warning>0?"DODGE MARKED HALF":mint.charge>0?"HOLD THE PLATE":"BRASS MINT / HOLD";
+  char receiptText[72];
+  snprintf(receiptText,sizeof receiptText,"%s / +%d %s",translated("MINT"),runBrass()-scaledBrass(std::max(0,mint.brass+discoveries.brass-mintPayout)),translated("BRASS"));
+  const char* status=mint.cleared?receiptText:mint.warning>0?"DODGE MARKED HALF":mint.charge>0?"HOLD THE PLATE":"BRASS MINT / HOLD";
   fitLabel(x+4,y+3,82,status,.86f,paper);
   rect(x+2,y+12,86,2,paper);rect(x+2,y+12,86*mint.charge/mintHold,2,red);
  }
@@ -4816,7 +4835,7 @@ static void campaignVictory(){
  if(challengeRules&&!saveError)snprintf(line,sizeof line,"%s / +%d %s",translated(currentIncident().name),challengePaid,translated("BRASS"));
  else if(inIncident())snprintf(line,sizeof line,"%s",saveError?"RECORD SAVE FAILED":currentIncident().name);
  else if(coopActive||sandboxRun)snprintf(line,sizeof line,"%s / %s",translated(coopActive?"CO-OP":"SANDBOX"),translated("FINAL FLOOR CLEARED"));
- else snprintf(line,sizeof line,"+%d %s   /   %s +%d",finalFloorBrass,translated("BRASS"),translated("ASCENSION AVAILABLE"),profile.highestDifficulty);
+ else snprintf(line,sizeof line,"+%d %s   /   %s +%d",scaledBrass(finalFloorBrass),translated("BRASS"),translated("ASCENSION AVAILABLE"),profile.highestDifficulty);
  fitLabel(x+12,y+122,w-24,line,.86f,red);
  if(secretEnding())fitLabel(x+12,y+134,w-24,endingCaption(),.78f,black);
  if(!unlockReviewPending()){
@@ -5025,7 +5044,9 @@ static void render(){
  else if(screen==Screen::Play&&runIris)irisOpen({uw*.5f,uh*.60f},screenAge/.41f);
  else if(draftScreen()&&!accessibilityMode)cutToCards(screenAge);
  if(brassPartyAge>=0)brassParty();else if(!showUnlocks)achievementToast();
- if(irisDuration>0){
+ if(boardCut!=BoardCut::None){
+  if(screen==Screen::Play&&!accessibilityMode)approachingBoard();
+ }else if(irisDuration>0){
   float aperture=std::abs(irisElapsed/irisDuration-1.f);
   irisOpen({uw*.5f,uh*.5f},aperture);
  }

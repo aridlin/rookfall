@@ -238,11 +238,12 @@ int main(){
  // Produced by captureRun() at 0390f4a, before introducing the extended ranks.
  std::ifstream file("tools/fixtures/v17-major-pending.run",std::ios::binary);
  Bytes historical{std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>()};
- assert(unpack(historical,true)&&g.mode==2&&g.level==8&&g.xp==21&&g.goal==17);
+ // Pre-v24 saves keep their XP but adopt the current level curve.
+ assert(unpack(historical,true)&&g.mode==2&&g.level==8&&g.xp==21&&g.goal==levelGoal(8));
  assert(offers[0]==Boots&&rankOf(Aftershock)==2&&marks==27&&hasRelic(LongStep));
  assert(rankOf(GrandArsenal)==0&&banishedUpgrades[WideSweep]&&runDifficulty==2&&court.seed==717);
  pick(0);
- assert(g.mode==1&&rankOf(Boots)==2&&g.xp==4&&g.level==9);
+ assert(g.mode==1&&rankOf(Boots)==2&&g.xp==21-levelGoal(8)&&g.level==9);
  assert(unpack(captureRun(),true)&&g.level==9&&rankOf(Boots)==2);
  puts("Actual v17 pending hand and XP overflow survive migration and a second save.");
 

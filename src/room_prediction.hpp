@@ -103,6 +103,7 @@ static PredictedRook snapshotLocalRook(){
 }
 static void predictRook(PredictedRook& state,vec2 movement,bool castling,float dt){
  if(!state.alive||dt<=0)return;
+ if(castling&&!state.scooter&&state.dash<=0&&state.cooldown<=0)state.freeze=0;
  if(state.freeze>0){state.freeze=std::max(0.f,state.freeze-dt);return;}
  auto slide=[&](vec2 v){move(state.position.x,state.position.y,v.x,v.y,.35f);};
  if(state.recoil>.02f){

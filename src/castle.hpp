@@ -92,7 +92,8 @@ static float castlePeriod(){
  return (challengeRules&HeavyCastle?2.f:1.f)*castleRecharge*roleData(activeRole()).recharge*castleRankFactor(ranks[QuickCastle])*(ranks[Overclock]?1.30f:1.f)/bearing;
 }
 static bool launchCastle(vec2 direction){
- if(ridingScooter()||g.mode!=1||g.hp<=0||castleTime>0||castleCooldown>0||whiteCastlePending||g.freeze>0)return false;
+ if(ridingScooter()||g.mode!=1||g.hp<=0||castleTime>0||castleCooldown>0||whiteCastlePending)return false;
+ g.freeze=0; // A ready castle breaks melee hit-stop.
  float length=glm::length(direction);
  castleDirection=length>.05f?direction/length:travelDirection;
  if(balance::recording)++balance::floor.castles;

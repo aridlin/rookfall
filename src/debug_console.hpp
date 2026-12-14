@@ -426,7 +426,7 @@ static bool debugTouchInput(int phase,vec2 point){
  const vec2 gap=glm::abs(point-titleRookCenter);
  const bool overRook=screen==Screen::Title&&gap.x<titleRookRadius.x&&gap.y<titleRookRadius.y;
  if(phase==6){
-  touchDashWait=touchTauntWait=0;multiTouchTap=true;
+  touchBombWindow=touchTauntWait=0;multiTouchTap=true;
   const vec2 firstGap=glm::abs(pressAt-titleRookCenter);
   if(sandboxShortcut&&brassPartyAge<0&&!onlineMatch()&&(!coopActive||trailerTake)&&!competitive(screen)&&screen!=Screen::Rooms){
    debugConsoleOpen=!debugConsoleOpen;clearInput();step=0;

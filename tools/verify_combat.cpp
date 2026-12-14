@@ -1,6 +1,7 @@
 #include "renderer.hpp"
 #include "simulation.hpp"
 #include "save.hpp"
+#include "legacy-rank-fixture.hpp"
 static constexpr bool accessibilityMode=false;
 #include "variation_art.hpp"
 #include "capture_art.hpp"
@@ -72,8 +73,14 @@ static void bank(){
   arena(Cards);ranks[SplitDeck]=rank;wall(1);
   attack(Cards,1,0);assert(aliveShots()==3);
   assert(std::count_if(shots,shots+P,[](const Shot& s){return bool(s.touched&forkReady);})==1);
+  auto& center=*std::find_if(shots,shots+P,[](const Shot& s){return bool(s.touched&forkReady);});
+  center.touched|=bankReady;
+  creditCardHit(center,0);creditCardHit(center,3);
   for(int i=0;i<15;++i)stepCards(frame);
   assert(aliveShots()==3+2*rank);
+  // Only the card that actually hit these pieces keeps its credit across the bank.
+  assert((center.touched&banked)&&(center.touched&cardCredits));
+  assert(std::count_if(shots,shots+P,[](const Shot& s){return bool(s.touched&cardCredits);})==1);
   assert(std::none_of(shots,shots+P,[](const Shot& s){return bool(s.touched&forkReady);}));
   for(int i=0;i<150;++i)stepCards(frame);
   assert(aliveShots()==0);
@@ -453,6 +460,7 @@ static void fortuneChecks(){
  start(Hammer,119);
  assert(unpack(data,true)&&ranks[LoadedDice]==5&&ranks[LuckyPenny]==4&&ranks[CompoundInterest]&&marks==240);
  assert(critMultiplier(5)==roll);
+ data=captureV34();
  RunSave h;std::memcpy(&h,data.data(),sizeof h);
  size_t offset=sizeof h+h.lootCount*sizeof(Drop)+h.tileCount*sizeof(Dungeon::Cell)+sizeof(RunExtras)+sizeof(MintState);
  data.erase(data.begin()+offset+v29RankBytes,data.begin()+offset+sizeof(RankExtension)+sizeof(PassState)+sizeof(MiracleState));

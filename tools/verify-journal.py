@@ -1,4 +1,4 @@
-"""Offline RFP5 → RFP6 checks for both room adapters and both client protocols."""
+"""Offline RFP5 → RFP6 → RFP7 checks for both room adapters and both client protocols."""
 import json
 from pathlib import Path
 import struct
@@ -33,6 +33,15 @@ def check(call):
     assert call(f"R6 {token}").splitlines()[1] == latest
     assert call({"op": "load", "token": token, "format": 5}) == 412
     assert call({"op": "load", "token": token, "format": 6})["snapshot"]["save"] == latest
+    assert call(f"R7 {token}").splitlines()[1] == latest
+    current = fixture(7, 500)
+    assert call(f"U {token} 2\n{fixture(7, 496)}\n{prefs}") == 400
+    assert call(f"U {token} 2\n{current}\n{prefs}") == "3"
+    assert call(f"R6 {token}") == 412
+    assert call(f"U {token} 3\n{latest}\n{prefs}") == 412
+    assert call(f"R7 {token}").splitlines()[1] == current
+    assert call({"op": "load", "token": token, "format": 6}) == 412
+    assert call({"op": "load", "token": token, "format": 7})["snapshot"]["save"] == current
 
 
 with tempfile.TemporaryDirectory() as folder:
@@ -57,4 +66,4 @@ with tempfile.TemporaryDirectory() as folder:
 
     check(python_call)
     check(php_call)
-    print("Both services accepted RFP5 migration and blocked malformed saves and older client overwrites.")
+    print("Both services accepted RFP5 to RFP7 migration and blocked malformed saves and older client overwrites.")

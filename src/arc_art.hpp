@@ -10,6 +10,11 @@ static vec3 drawArcTool(Mesh& mesh,vec3 grip,vec3 forward,int style){
   float x=-.23f+i*.12f;
   limb(mesh,pose,{x,0,0},{x+.026f,0,0},.152f,.152f,1,i%2?7:6,7);
  }
+ if(style>=5){
+  static const Mesh tips[]={finishes::arc(5),finishes::arc(6),finishes::arc(7)};
+  appendPosedWeapon(mesh,tips[style-5],pose);
+  return worldAt(pose,{.84f,0,0});
+ }
  if(style==4){
   limb(mesh,pose,{.29f,0,0},{.53f,0,0},.108f,.215f,.78f,8,4);
   limb(mesh,pose,{.53f,0,0},{.75f,0,0},.216f,.093f,.65f,8,4);

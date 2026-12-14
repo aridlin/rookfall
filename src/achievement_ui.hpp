@@ -18,7 +18,7 @@ static void achievementLog(float x,float y,float w){
 }
 static void achievementToast(){
  if(awardRead==awardWrite)return;
- const auto& a=awards[awardQueue[awardRead]];
+ const auto& a=awards[awardQueue[awardRead%AwardCount]];
  float bottom=uh-uh*bottomInsetPx/fh, width=121.f,height=34.f;
  float appear=smooth(0.f,.28f,awardAge)*(1.f-smooth(awardDuration-.30f,awardDuration,awardAge));
  float x=uw-width-8,y=bottom+2-(height+10)*appear;

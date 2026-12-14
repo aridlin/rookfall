@@ -1,7 +1,10 @@
 #pragma once
 
 static void drawBombBody(Mesh& mesh,vec3 p,int skin){
- if(skin==1){
+ if(skin>=4&&skin<=6){
+  static const Mesh bodies[]={finishes::bombBody(4),finishes::bombBody(5),finishes::bombBody(6)};
+  appendPosedWeapon(mesh,bodies[skin-4],glm::translate(mat4(1),p));
+ }else if(skin==1){
   for(float side:{-.100f,.100f}){
    tube(mesh,p+vec3(side,-.09f,0),p+vec3(side,.105f,0),.090f,.090f,7,.62f,8);
    tube(mesh,p+vec3(side,.042f,0),p+vec3(side,.062f,0),.095f,.095f,7,1,6);

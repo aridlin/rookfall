@@ -51,6 +51,24 @@ static void verifyChecks(){
  start(Hammer,717);ranks[Bomb]=1;sandboxRun=true;sound=false;screen=Screen::Play;
  platformGameKey(25,true,false);
  assert(castleTime>0&&bombDashTap.remaining==0&&bomb.age<0);
+ start(Hammer,717);ranks[Bomb]=1;g.freeze=.085f;
+ platformGameKey(4,true,false);
+ assert(castleTime>0&&g.freeze==0&&bomb.age<0);
+ platformGameKey(4,true,true);
+ assert(bomb.age<0);
+ platformGameKey(4,false,false);
+ bombDashTap.advance(.2f);platformGameKey(4,true,false);
+ assert(bomb.age>=0&&bombDashTap.remaining==0);
+ start(Hammer,717);ranks[Bomb]=1;
+ platformGameKey(4,false,false);platformGameKey(4,true,false);
+ bombDashTap.advance(.31f);assert(bombDashTap.remaining==0&&bomb.age<0);
+ start(Hammer,717);ranks[Bomb]=1;
+ clearInput();dragging=true;
+ pointer(4,.3f,.4f,true);assert(castleTime==0&&bomb.age<0);
+ stick={1,0};pointer(4,.3f,.4f,true);
+ assert(castleTime>0&&castleDirection.x>.99f&&bomb.age<0);
+ pointer(4,.3f,.4f,true);assert(bomb.age>=0&&touchBombWindow==0);
+ clearInput();touch=false;
  sandboxRun=false;screen=Screen::Title;
  puts("Check contacts, interruption, recovery, misses, Blood Castle and instant dash passed.");
 }

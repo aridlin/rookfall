@@ -140,21 +140,65 @@ static void checkerThrowScene(){
  if(checkerThrow.flight<0)fitLabel(x+12,y+208,width-24,touch?"TAP THROW IN THE RED":"SPACE IN THE RED",.74f,black);
 }
 
+struct BoardFrame { float x,y,side;bool wide; };
+static BoardFrame boardFrame(){
+ const float bottom=uh-uh*bottomInsetPx/fh;
+ const bool wide=uw>365.f;
+ const float side=std::min(wide?uw-175.f:uw-44.f,bottom-(wide?52.f:112.f));
+ return {wide?(uw-side-145.f)*.5f:(uw-side)*.5f,
+  wide?(bottom-side)*.5f+6.f:44.f+std::max(0.f,bottom-side-112.f)*.48f,side,wide};
+}
+// A projected board hinges up from the judge, straightens and occupies
+// exactly the puzzle's eight ranks. Run the same projection backwards on mate.
+static void approachingBoard(){
+ const auto [x,y,side,wide]=boardFrame();
+ const float t=1.f-std::abs(irisElapsed/irisDuration-1.f);
+ if(t<=0)return;
+ const auto& judge=units[kingSlot];
+ const auto clip=rig.matrix(float(fw)/fh)*glm::vec4(judge.x,1.58f,judge.z,1);
+ vec2 source(uw*.5f,uh*.5f);
+ if(clip.w>.01f)source+=vec2(uw,-uh)*.5f*glm::clamp(vec2(clip)/clip.w,vec2(-.88f),vec2(.88f));
+ const float open=smooth(0,1,t),spread=smooth(.52f,1,t);
+ const vec2 center=glm::mix(source,vec2(x,y)+side*.5f,open);
+ const float radius=side*.5f*smooth(0,1,t);
+ if(spread>0){
+  // Let the two red leading edges carry the paper beyond the board.
+  const float left=center.x*(1-spread),right=left+uw*spread;
+  rect(left,0,right-left,uh,paper);
+  rect(left-2,0,2,uh,red);rect(right,0,2,uh,red);
+ }
+ auto corner=[&](float file,float rank){
+  const float v=rank*.25f-1,u=file*.25f-1;
+  const float tilt=(1-open)*1.22f;
+  const float depth=1-v*.42f*sinf(tilt);
+  return vec3(center+vec2(u,v*cosf(tilt))*radius/depth,0);
+ };
+ auto plate=[&](float pad,float drop,int ink){
+  const auto p=[&](float i,float j){return corner(i,j)+vec3(0,drop,0);};
+  quad(ui,p(-pad,-pad),p(8+pad,-pad),p(8+pad,8+pad),p(-pad,8+pad),1,ink);
+ };
+ const float rim=16.f/side;
+ plate(rim,4*open,red);plate(rim,0,black);
+ for(int j=0;j<8;j++)for(int i=0;i<8;i++){
+  const bool dark=(i+j)&1;
+  quad(ui,corner(i,j),corner(i+1,j),corner(i+1,j+1),corner(i,j+1),dark?1.49f:1.f,dark?15:paper);
+ }
+}
 static void arbiterScene(){
- float bottom=uh-uh*bottomInsetPx/fh;
- bool wide=uw>365.f;
- float side=std::min(wide?uw-175.f:uw-44.f,bottom-(wide?52.f:112.f));
- float x=wide?(uw-side-145.f)*.5f:(uw-side)*.5f;
- float y=wide?(bottom-side)*.5f+6.f:44.f+std::max(0.f,bottom-side-112.f)*.48f;
- float tile=side/8.f;
+ const auto [x,y,side,wide]=boardFrame();
+ const float tile=side/8.f;
+ const float phase=boardCut==BoardCut::None||accessibilityMode?1.f:std::abs(irisElapsed/irisDuration-1.f);
+ const float slide=boardCut==BoardCut::Exchange?0.f:1.f-smooth(0,.84f,phase);
  rect(0,0,uw,uh,paper);
- mast();
+ size_t header=ui.size();mast();
+ for(size_t i=header;i<ui.size();++i)ui[i].p.y-=26*slide;
+ rect(x-2,y+2,side+4,side+4,red);
  rect(x-2,y-2,side+4,side+4,black);
  auto& a=arbiter;
  bool whiteChecked=a.turn==ArbiterTurn::White&&chessPuzzle::inCheck(a.board,1);
  for(int row=0;row<8;row++){
   char rank[]={char('8'-row),0};
-  label(x-8,y+row*tile+tile*.43f,rank,.65f,black);
+  label(x-8-uw*slide,y+row*tile+tile*.43f,rank,.65f,black);
   for(int file=0;file<8;file++){
    int square=row*8+file,piece=a.board[square];
    float tx=x+file*tile,ty=y+row*tile;
@@ -164,50 +208,56 @@ static void arbiterScene(){
    bool legal=a.selected>=0&&chessPuzzle::legal(a.board,{a.selected,square},1);
    bool check=(piece==-chessPuzzle::King&&a.turn==ArbiterTurn::Mate)
     ||(piece==chessPuzzle::King&&whiteChecked);
-   if(check||selected||square==a.hint.from||square==a.hint.to)
+   if(phase>.35f&&(check||selected||square==a.hint.from||square==a.hint.to))
     chessBorder(tx,ty,tile,tile,1.3f,red);
-   else if(square==a.cursor||square==hovered)
+   else if(phase>=.99f&&(square==a.cursor||square==hovered))
     chessBorder(tx+.45f,ty+.45f,tile-.9f,tile-.9f,.75f,black);
    if(legal){
     if(piece)chessBorder(tx+1.3f,ty+1.3f,tile-2.6f,tile-2.6f,1.f,red);
     else rect(tx+tile*.39f,ty+tile*.39f,tile*.22f,tile*.22f,red);
    }
-   if(square==a.last.from||square==a.last.to)
+   if(phase>.35f&&(square==a.last.from||square==a.last.to))
     rect(tx+tile*.33f,ty+tile*.87f,tile*.34f,.85f,red);
    buttons.push_back({tx,ty,tile,tile,square});
   }
  }
+ auto placeMark=[&,left=x,top=y](float file,float row,int piece){
+  const float start=.026f*(row+file);
+  const float size=tile*smooth(start,start+.61f,phase);
+  if(size>.05f)chessMark(left+(file+.5f)*tile-size*.5f,top+(row+.5f)*tile-size*.5f,size,piece);
+ };
  for(int i=0;i<64;i++)
-  if(i!=a.last.to&&a.board[i])chessMark(x+(i%8)*tile,y+(i/8)*tile,tile,a.board[i]);
+  if(i!=a.last.to&&a.board[i])placeMark(i%8,i/8,a.board[i]);
  if(a.last.to>=0){
   float phase=smooth(0,.18f,a.moveAge);
   float cx=glm::mix(float(a.last.from%8),float(a.last.to%8),phase);
   float cz=glm::mix(float(a.last.from/8),float(a.last.to/8),phase);
-  chessMark(x+cx*tile,y+cz*tile,tile,a.board[a.last.to]);
+  placeMark(cx,cz,a.board[a.last.to]);
  }
  for(int file=0;file<8;file++){
-  char name[]={char('A'+file),0};label(x+file*tile+tile*.42f,y+side+4,name,.65f,black);
+  char name[]={char('A'+file),0};label(x+file*tile+tile*.42f,y+side+8+uh*slide,name,.65f,black);
  }
+ const auto panelStart=ui.size();
  float infoX=wide?x+side+19.f:x;
  float infoY=wide?y+18.f:y-16.f;
  float infoW=wide?126.f:side;
- label(infoX,infoY,"THE ARBITER",wide?1.50f:1.04f,black);
+ fitLabel(infoX,infoY,infoW-23,"THE ARBITER",wide?1.50f:1.04f,black);
  for(int i=0;i<arbiterRounds;i++){
   float px=infoX+infoW-19+i*6;
   rect(px,infoY,4,5,i<=court.beat?red:black);
  }
  if(wide)rect(infoX,infoY+17,infoW,1,black);
- float statusY=wide?infoY+28:y+side+15;
+ float statusY=wide?infoY+28:y+side+18;
  char text[32];snprintf(text,sizeof text,"MATE IN %d",std::max(1,a.remaining));
  const char* status=a.turn==ArbiterTurn::Mate?"CHECKMATE":
   a.turn==ArbiterTurn::Black?"ARBITER MOVES":
   a.turn==ArbiterTurn::Retry?"NO MATE LEFT / RETRY":
   a.hintNotice>0?"NEED 2 HP FOR A HINT":a.markAge>0?"MOVE TO A MARKED SQUARE":text;
  rect(infoX,statusY,infoW,14,black);
- label(infoX+5,statusY+4,status,.76f,paper);
+ fitLabel(infoX+5,statusY+4,infoW-32,status,.76f,paper);
  char health[16];snprintf(health,sizeof health,"HP %d",int(g.hp));
  label(infoX+infoW-24,statusY+4,health,.68f,paper);
- if(wide)label(infoX,statusY+21,touch?"TAP PIECE, THEN SQUARE":"ARROWS / ENTER TO MOVE",.79f,black);
+ if(wide)fitLabel(infoX,statusY+21,infoW,touch?"TAP PIECE, THEN SQUARE":"ARROWS / ENTER TO MOVE",.79f,black);
  float buttonY=wide?statusY+37:statusY+20;
  if(wide){
   button(arbiterHintButton,infoX,buttonY,infoW,"HINT / -1 HP");
@@ -218,4 +268,5 @@ static void arbiterScene(){
   button(arbiterExitButton,infoX+half+4,buttonY,half,inPractice()?"BESTIARY":coopActive?"LEAVE CO-OP":sandboxRun?"EXIT":"SAVE AND QUIT");
  }
  if(saveError)label(infoX,statusY+16,"SAVE FAILED",.63f,red);
+ for(size_t i=panelStart;i<ui.size();++i)ui[i].p.x+=uw*slide;
 }

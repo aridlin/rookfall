@@ -19,6 +19,7 @@ static void captureChain(vec2 start,int source){
    const vec2 push=delta/std::max(.01f,glm::length(delta));
    const bool boom=kind==BombSlot;
    damage(target,boom?2:1,push.x,push.y,boom?2.f:0.f,boom?.45f:0.f,false,!boom,kind,false);
+   if(kind==ArcSlot&&target.hp<=0)performFeat(LiveChain);
    if(target.hp<=0&&target.kind!=4&&end<int(queue.size()))queue[end++]={target.x,target.z};
   };
   if(blast){

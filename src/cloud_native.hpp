@@ -18,7 +18,7 @@ struct NativeRoom {
  bool started=false,closing=false;
 };
 static NativeRoom nativeRoom;
-static constexpr char roomProtocol[]="18 ";
+static constexpr char roomProtocol[]="19 ";
 static std::string cloudKey,cloudOrigin=rookfallServiceRoot;
 static bool validCloudSession(const std::string& key);
 static std::chrono::steady_clock::time_point serviceTime(){return std::chrono::steady_clock::now();}
@@ -354,7 +354,7 @@ extern "C" void cloudAction(int action){
   cloudDirty=false;
   rememberCloudPending(true);
   cloudSend(action,"U "+cloudKey+" "+std::to_string(cloudRevision)+"\n"+nativeSnapshot());
- }else if(action==5&&cloudOnLinkedServer())cloudSend(action,"R6 "+cloudKey);
+ }else if(action==5&&cloudOnLinkedServer())cloudSend(action,"R7 "+cloudKey);
  else if(action==6){
   const std::string old=std::move(cloudKey);
   cloudKey.clear();cloudPlayerId.clear();cloudNeedsRestore=cloudDirty=false;cloudRevision=0;
@@ -487,7 +487,7 @@ static void pumpNativeServices(float dt){
  if(safe&&!cloudDirty&&!cloudRequest.valid()&&now>=nextCloudCheck){
   nextCloudCheck=now+std::chrono::seconds(15);
   cloudChecking=true;cloudJob=cloudAutoPull;
-  cloudRequest=sendService(cloudSlotRoute(),"R6 "+cloudKey);
+  cloudRequest=sendService(cloudSlotRoute(),"R7 "+cloudKey);
  }
 }
 static std::future<ServiceReply> socialRequestJob;

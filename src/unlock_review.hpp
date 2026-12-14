@@ -10,10 +10,12 @@ static bool unlockReviewStarted=false,unlockReviewPreview=false;
 static constexpr float defeatUnlockDelay=.40f,unlockBurstTime=.12f;
 
 static bool rareUnlock(int award){
- return award==FinalCrown||award==NinthCrown||award==TenthCrown||award==BlackStandard||
+ return award==weaponAward(RoyalGavel)||award==weaponAward(BlindSide)||award==weaponAward(PartingGift)||
+        award==weaponAward(Trawl)||award==weaponAward(ThreeDeep)||award==weaponAward(CutPower)||
+        award==weaponAward(QuietPlease)||award==FinalCrown||award==NinthCrown||award==TenthCrown||award==BlackStandard||
         award==Unbroken||award==LoneBastion||award==EndlessWatch;
 }
-static void buildUnlockReview(uint32_t earned,uint32_t ascension){
+static void buildUnlockReview(uint32_t earned,uint32_t ascension,uint32_t feats=0){
  unlockCards.clear();
  unlockCard=0;
  unlockCardAge=0;
@@ -21,7 +23,7 @@ static void buildUnlockReview(uint32_t earned,uint32_t ascension){
  const auto collect=[&](const auto& styles,int category){
   for(int style=0;style<int(std::size(styles));++style){
    const auto& item=styles[style];
-   if(item.name&&item.award>=0&&(earned&(1u<<item.award)))
+   if(item.name&&item.award>=0&&hasAward(earned,feats,item.award))
     unlockCards.push_back({item.name,category,style,rareUnlock(item.award)});
   }
  };
@@ -35,7 +37,7 @@ static void buildUnlockReview(uint32_t earned,uint32_t ascension){
 static void prepareUnlockReview(){
  unlockReviewPreview=false;
  if(coopActive||sandboxRun)buildUnlockReview(0,0);
- else buildUnlockReview(runUnlocks.awards&profile.awards,runUnlocks.ascension);
+ else buildUnlockReview(runUnlocks.awards&profile.awards,runUnlocks.ascension,runUnlocks.feats&profile.feats);
 }
 static void beginRun();
 static void previewUnlockReview(bool victory){

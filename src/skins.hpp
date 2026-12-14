@@ -9,13 +9,13 @@ static constexpr Cosmetic rookStyles[]={
  {"BLACK STANDARD",BlackStandard},{"UNBROKEN",Unbroken},{"LONE BASTION",LoneBastion},{"ENDLESS WATCH",EndlessWatch}
 };
 static constexpr Cosmetic weaponStyles[weaponKinds][weaponStyleCount]={
- {{"FACTORY",-1},{"PILE PRESS",FirstMint},{"BELL RAM",GateBroken},{"RAIL MAUL",EliteCapture},{"SIEGE YOKE",LoneBastion}},
- {{"FACTORY",-1},{"RINGSIDE",TrialVictory},{"IRON THRONE",RoyalCapture},{"FOLDING STOOL",DeepCourt},{"BARRICADE",Unbroken}},
- {{"FACTORY",-1},{"RAZOR SUIT",PuzzleMate},{"FORKED DECK",FullArsenal},{"BLACK SEAL",TenthCrown}},
- {{"FACTORY",-1},{"FLYWHEEL",WorkshopFit},{"HEX REEL",EliteCapture},{"ORRERY",EndlessWatch}},
- {{"FACTORY",-1},{"COIL DRIVER",DeepCourt},{"TWIN JAW",FinalCrown},{"CROWN STAPLER",BlackStandard}},
- {{"FACTORY",-1},{"FORKED RELAY",FirstMint},{"CAGE COIL",FinalCrown},{"TESLA FORK",GateBroken},{"PRISM COIL",FlawlessCourt}},
- {{"FACTORY",-1},{"TWIN CHARGE",FirstMint},{"LOCKBOX",TrialVictory},{"TOLL BELL",MasterMinter}}
+ {{"FACTORY",-1},{"PILE PRESS",FirstMint},{"BELL RAM",GateBroken},{"RAIL MAUL",EliteCapture},{"SIEGE YOKE",LoneBastion},{"BIG TOP",weaponAward(HammerTriple)},{"EIGHT BALL",weaponAward(Cannonball)},{"THE VERDICT",weaponAward(RoyalGavel)}},
+ {{"FACTORY",-1},{"RINGSIDE",TrialVictory},{"IRON THRONE",RoyalCapture},{"FOLDING STOOL",DeepCourt},{"BARRICADE",Unbroken},{"DINER BOOTH",weaponAward(SeatingPlan)},{"SWIVEL",weaponAward(BlindSide)},{"DIRECTOR",weaponAward(FrontRow)}},
+ {{"FACTORY",-1},{"RAZOR SUIT",PuzzleMate},{"FORKED DECK",FullArsenal},{"BLACK SEAL",TenthCrown},{"AIR MAIL",weaponAward(BankJob)},{"TOMBSTONE",weaponAward(PartingGift)},{"TRIPLE BAR",weaponAward(StraightLine)}},
+ {{"FACTORY",-1},{"FLYWHEEL",WorkshopFit},{"HEX REEL",EliteCapture},{"ORRERY",EndlessWatch},{"CASSETTE",weaponAward(Rewind)},{"SATURN",weaponAward(RoundTrip)},{"SAWBLADE",weaponAward(Trawl)}},
+ {{"FACTORY",-1},{"COIL DRIVER",DeepCourt},{"TWIN JAW",FinalCrown},{"CROWN STAPLER",BlackStandard},{"TRIPLE STAMP",weaponAward(ThreeDeep)},{"PUSHPIN",weaponAward(Pinboard)},{"POST HORN",weaponAward(LongShot)}},
+ {{"FACTORY",-1},{"FORKED RELAY",FirstMint},{"CAGE COIL",FinalCrown},{"TESLA FORK",GateBroken},{"PRISM COIL",FlawlessCourt},{"TUNING FORK",weaponAward(CutPower)},{"MOTH",weaponAward(JumpStart)},{"HIGH VOLTAGE",weaponAward(LiveChain)}},
+ {{"FACTORY",-1},{"TWIN CHARGE",FirstMint},{"LOCKBOX",TrialVictory},{"TOLL BELL",MasterMinter},{"TEAPOT",weaponAward(Renovator)},{"GIFT BOX",weaponAward(BlastRadius)},{"ALARM CLOCK",weaponAward(QuietPlease)}}
 };
 static constexpr Cosmetic kikoStyles[]={
  {"ORIGINAL",-1},{"MINT FOAM",FirstMint},{"SOOT",TrialVictory},{"ROYAL SABLE",FinalCrown}
@@ -36,7 +36,12 @@ static constexpr unsigned expandedWeaponEncoding=1u<<24;
 static constexpr int kingerRookStyle=5;
 static int rookActor(int style){return style==kingerRookStyle?5:rookAtlasActor;}
 static constexpr int weaponStyleShift(int slot){return slot>=ArcSlot?2*(slot+1):slot*2;}
-static int weaponSkinCount(int slot){return weaponStyles[slot][4].name?5:4;}
+static constexpr int weaponSkinCount(int slot){
+ int n=0;
+ while(n<weaponStyleCount&&weaponStyles[slot][n].name)++n;
+ return n;
+}
+static_assert(weaponStyleCount<=8,"The packed preferences store three bits per weapon");
 // The low slots (including Kiko) keep their original layout.
 static constexpr unsigned weaponStyleHighBit(int slot){return 1u<<(17+slot);}
 static int readWeaponStyle(unsigned packed,int slot){
@@ -79,7 +84,7 @@ static void loadCosmetics(int rook,unsigned weapons){
  weaponStylesPacked=weapons&((3u<<kikoStyleShift)|extendedSkinEncoding|expandedWeaponEncoding);
  for(int slot=0;slot<weaponKinds;++slot){
   const int latest=weaponSkinCount(slot)-1;
-  const int maximum=(weapons&expandedWeaponEncoding)?latest:(weapons&extendedSkinEncoding)?latest-1:2;
+  const int maximum=(weapons&expandedWeaponEncoding)?latest:(weapons&extendedSkinEncoding)?std::min(3,latest):2;
   writeWeaponStyle(slot,std::min(readWeaponStyle(weapons,slot),maximum));
  }
 }

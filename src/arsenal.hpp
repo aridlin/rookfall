@@ -49,6 +49,7 @@ static void stepSpool(float previous,float phase){
   auto& u=units[i];
   unsigned long long bit=1ull<<i;
   if(u.hp<=0||(touched&bit))continue;
+  if(u.kind==4&&(u.wait>0||(!debt.active&&court.hollowKnight()&&u.y>.45f)))continue;
   vec2 enemy(u.x,u.z);
   float t=clamp(glm::dot(enemy-old,travel)/len2,0,1);
   vec2 contact=old+t*travel,offset=enemy-contact;
@@ -81,7 +82,13 @@ static void stepSpool(float previous,float phase){
    }
   }
   const bool snag=back&&firstContact&&evolved(SpoolSlot)&&u.kind!=4;
+  const float before=u.hp;
   damage(u,amount,shove.x,shove.y,force,0,snag,false,SpoolSlot);
+  if(back&&u.hp<before){
+   if(u.hp<=0)performFeat(Rewind);
+   if(spool.outbound&bit)performFeat(RoundTrip);
+   if(__builtin_popcountll(touched)>=3)performFeat(Trawl);
+  }
   if(snag&&u.hp>0){
    u.stun=std::max(.55f,u.stun);
    emitBurst(BurstKind::Snare,u.x,.48f,u.z,shove);

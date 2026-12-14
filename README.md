@@ -39,7 +39,7 @@ On desktop and Android, **Quit** on the main menu closes the game.
 
 Enable **Accessibility** in Settings for a softer gray dither on the dungeon floor and walls. The mode still uses your chosen dither size, removes the full-screen hammer flash, and steadies the camera. Draft cards appear in place, the targeting marks remain visible, and combat uses fewer particles.
 
-Press **Left Shift** to Castle immediately in your movement direction. Space also works, with a short delay while Bomb is ready so you can double-tap it. On touch, tap Castle to use your last movement direction or drag from it to aim. The meter refills in 3.4 seconds. Tower sentries lock onto a straight lane one floor down. Move aside during the wind-up, then attack while they recover. Cracks deepen as a piece loses health. Elite pieces have accent diamonds at their feet. Elite towers hold their line through ordinary hits. Castle into their wind-up to break their stance.
+Press **Left Shift** or **Space** to Castle immediately in your movement direction. On touch, tap Castle to use your last movement direction or drag from it to aim. The meter refills in 3.4 seconds. Tower sentries lock onto a straight lane one floor down. Move aside during the wind-up, then attack while they recover. Cracks deepen as a piece loses health. Elite pieces have accent diamonds at their feet. Elite towers hold their line through ordinary hits. Castle into their wind-up to break their stance.
 
 A seal or crown that has been on the floor for 30 seconds gains a direction arrow. After 60 seconds the Adventure Line paints the route across floors and walls. In incidents those delays are 6 and 12 seconds. To start a route immediately, press **M**, select a reachable tile with the arrow keys, press **Enter**, then close the map with **M**. Press **E** on the map to clear the pin. The paint stays put as you walk or double back. It redraws if you stray about a tile and a half away or lose a clear path back to the stripe. Taking a crown offers three rotating **Royal Relics**. Choose one to carry through the rest of the run.
 
@@ -49,7 +49,7 @@ Captures, collected seals, and crowns earn **Marks** during the run. The **Relic
 
 Open **Index** from the main menu or pause menu to look up upgrade effects, relics, and dungeon rules. The first seal, boss dodge, and nearby discovery get in-world hints that disappear once you complete the action.
 
-Dash into a non-boss piece to **check** it. One piece per dash takes damage, gets stunned and slides back. Catch it during its attack to interrupt it. Listen for the double clack and look for **CHECK** beside the impact. A successful check halves the recharge.
+Dash into a non-boss piece to **check** it. The piece takes damage, gets stunned and slides back. As the rook, hold a direction to bounce through up to three pieces. Catch it during its attack to interrupt it. Listen for the double clack and look for **CHECK** beside the impact. A successful check halves the recharge.
 
 **Index → Evolutions** shows which support upgrade pairs with each rank-three weapon. Look for **Evolve** on draft cards that complete a pairing. The Bestiary shows enemy tells and combat totals for the run and profile. From the title screen, open **Index → Enemies**, choose one of the 16 entries and select **Practice** to face it alone without risking your save. After defeat, **Replay** shows up to the last 12 seconds on the current solo floor. Pause, step through a warning or jump to the last hit and open the attacker’s entry.
 
@@ -57,21 +57,21 @@ Dash into a non-boss piece to **check** it. One piece per dash takes damage, get
 
 New floors are built from hand-shaped chambers laid out by three route blueprints. The Archives favor split sightlines, the Foundry mixes tight approaches with broad rooms, and the Garrison opens up firing lanes. Vaults sit at the ends of side branches, and each district has a shortcut and dedicated spaces for the Mint, trial, and boss fights. The room-first approach draws on Sébastien Bénard’s account of building Dead Cells. [The Level Design of Dead Cells](https://deepnight.net/tutorial/the-level-design-of-dead-cells-a-hybrid-approach/)
 
-A standard run has eight floors through difficulty +3, nine at +4 through +7, and ten at +8 and above. Seals drop every five captures on the first floor and take up to eight captures apiece deeper down. Claim the Hollow Knight's crown to win, earn 40 brass, and choose whether to finish or enter endless mode. Winning at your highest unlocked difficulty opens the next + tier. Open the tier button beside the starting weapon to see floor count, enemy health, arrival rate, and the next unlock before choosing a difficulty.
+A standard run has eight floors through difficulty +3, nine at +4 through +7, and ten at +8 and above. Seals drop every five captures on the first floor and take up to eight captures apiece deeper down. Claim the Hollow Knight's crown to win, earn 40 base Brass, and choose whether to finish or enter endless mode. Each ascension tier adds 10% to Brass from mints, stashes and the final crown, up to 3× at +20. The bonus is calculated on the cumulative run total and rounded to the nearest whole Brass. Winning at your highest unlocked difficulty opens the next + tier. Open the tier button beside the starting weapon to see floor count, enemy health, arrival rate, and the next unlock before choosing a difficulty.
 
 A rook normally carries three weapons. **Grand Arsenal** opens a fourth slot and immediately equips the weapon shown on its card. Each weapon has a fork. A Hammer with Aftershock strikes the impact point again, while Pile Driver sends the first piece down the file into another piece or a wall. A Chair with Counterweight folds the crowd into a lane for a piercing Rivet Gun. See the equipped forks in **Pause → Loadout**. Three banishes per run let you replace an offer and remove it from later hands. [All seven weapon paths and Royal interactions](docs/combat-builds.md)
 
 Counterplay rearms weapons, Bomb and Guard on a successful Castle check. Overclock repeats attacks and lengthens the Castle recharge. Crown Breaker interrupts the monarch at health thresholds. Boss crowns still offer Royal Relics from a separate pool. Quiet Bell adds a silence around the rook when its Guard blocks a hit. [Level timing, balance controls and checkpoint compatibility](docs/progression.md)
 
-Each floor has a **Brass Mint**, marked on the minimap. Hold the pressure plate for five seconds to mint four brass. When one half is marked, move to the other before the die falls. Leaving the plate winds it back.
+Each floor has a **Brass Mint**, marked on the minimap. Hold the pressure plate for five seconds to mint four base Brass. When one half is marked, move to the other before the die falls. Leaving the plate winds it back.
 
 The first new run opens with a skippable CCTV tape. Explore the outer chambers to find a repair workshop, a dead letter office, and other oddities. Press E or tap the on-screen prompt to inspect or use a find.
 
 Starting on floor two, look for a **Trial** plate in a side chamber. Press E or tap the prompt to stake one health. Capture 10 pieces in 14 seconds on early floors or 12 in 16 seconds from floor five. Higher difficulty tiers raise the target. Reinforcements arrive during the trial, and a win awards the XP cost of your current level. The next level follows the regular milestone rules.
 
-Explore the corner rooms for a **Brass Stash** and a **Field Cache** on each floor. Press E or tap the nearby prompt. The stash holds two brass. The field cache restores one health or awards two XP if your health is full.
+Explore the corner rooms for a **Brass Stash** and a **Field Cache** on each floor. Press E or tap the nearby prompt. The stash holds two base Brass. The field cache restores one health or awards two XP if your health is full.
 
-On floor three, **the Arbiter** challenges you to three chess positions. Play White and find checkmate in one or two moves. Tap a piece and its destination or use the arrow keys and Enter. Press H or tap Hint for help. Completed rounds are saved.
+On floor three, **the Arbiter** challenges you to three chess positions drawn from 24 mate-in-one and 24 mate-in-two puzzles. Play White and find checkmate in one or two moves. Tap a piece and its destination or use the arrow keys and Enter. Press H or tap Hint for help. Completed rounds are saved.
 
 The ceiling camera also carries a **selfie stick**. Press C during a run or choose Selfie Camera from Pause. Cycle the pose with Left/Right or tap its name, then press Enter on Snap or tap the shutter to save the picture. The dungeon waits while the spider gets the shot. Desktop saves PNGs in Pictures/Rookfall. The browser downloads the PNG, Android 10 and later adds it to the photo library, and Android 8–9 opens the system save dialog.
 
@@ -87,7 +87,7 @@ On the title screen, tap the weapon or use Left/Right to cycle the loadout. Use 
 
 ## Appearance and Sandbox
 
-Open **Workshop → Skins** to preview the standard rook and factory weapons, plus achievement-locked rook styles and three or four alternate models per weapon. Kiko™ has three unlockable coats. Each unlock shows the achievement it requires. Settings include **Dark Mode** and **Mouse Look**. Mouse Look pulls the aim toward the cursor while the spider follows its normal ceiling path. It recenters if the rook is about to leave the frame. Pieces have a fifth, near-overhead view.
+Open **Workshop → Skins** to preview the standard rook and factory weapons, plus achievement-locked rook styles and six or seven alternate models per weapon. Each weapon has three combat achievements that unlock a matching set of three new models. Kiko™ has three unlockable coats. Each unlock shows the achievement it requires. Settings include **Dark Mode** and **Mouse Look**. Mouse Look pulls the aim toward the cursor while the spider follows its normal ceiling path. It recenters if the rook is about to leave the frame. Pieces have a fifth, near-overhead view.
 
 Beat the final difficulty (+20) to open **Sandbox** from the main menu. Open **Pause → Mod Menu** during a Sandbox run to grant upgrades or relics, add Marks, spawn pieces, skip floors, or toggle invulnerability. Sandbox runs have their own session and preserve your campaign save and progression.
 
@@ -97,7 +97,7 @@ Castle and Guard show their recharge as bars and as separate rings around the ro
 
 The **Arc Lance** runs alongside your other weapons. Its beam prioritizes bosses, elite bishops, and other threats in sight. Moving behind a wall, leaving its range, or castling breaks the current lock. Bridge Coil jumps to a second nearby piece. Hot Focus boosts later pulses.
 
-The **Bomb** is a manual weapon with a wide blast and a nine-second base cooldown. It aims for the largest group the blast can reach. Double-tap Space or press Q on desktop, or double-tap the play area on touch. When a Bomb is ready, Space waits up to 300 ms for a second tap before dashing. A second tap throws the Bomb and cancels that dash. Dash starts immediately when the Bomb is recharging. On touch, tap the Bomb HUD with a second finger to throw while holding your movement drag.
+The **Bomb** is a manual weapon with a wide blast and a nine-second base cooldown. It aims for the largest group the blast can reach. Double-tap Space or press Q on desktop, or double-tap the play area on touch. The first Space press castles right away. Press again within 300 ms to throw a ready Bomb. Use Q to throw without dashing. On touch, tap the Bomb HUD with a second finger to throw while holding your movement drag.
 
 Piece Duel takes place in a perspective room with dungeon walls and doors.
 
@@ -143,7 +143,7 @@ Both online players must ready up before play starts. Use WASD and Space for P1.
 
 ### Run rooms and cloud saves
 
-Update the room and cloud services before distributing clients using room protocol 14 and the RFP6 profile journal. Once a slot has migrated, older clients cannot overwrite it.
+Update the room and cloud services before distributing clients using room protocol 19 and the RFP7 profile with weapon achievements. Once a slot has migrated, older clients cannot overwrite it.
 
 Build the web runtime with `./build.sh web`, then run:
 

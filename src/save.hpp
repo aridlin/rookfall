@@ -7,7 +7,7 @@
 // the simulation layout or seeded dungeon algorithm changes.
 constexpr int legacyUpgradeCount=11;
 struct RunSave {
- uint32_t version=34,bytes=0,checksum=0;
+ uint32_t version=35,bytes=0,checksum=0;
  Run run{};CourtState courtState{};
  Unit enemies[N]{};Shot cards[P]{};
  int rank[legacyUpgradeCount]{},hand[3]{},previous[3]{};
@@ -38,8 +38,9 @@ static constexpr size_t v6RankBytes=(PneumaticBolt-QuickCastle+1)*sizeof(int);
 static constexpr size_t oldRankBytes=(CrownBreaker-QuickCastle+1)*sizeof(int);
 // Unlocks earned since starting a run or acknowledging the campaign results.
 struct RunUnlocks {
- uint32_t awards=0,ascension=0;
+ uint32_t awards=0,ascension=0,feats=0;
 };
+static_assert(sizeof(RunUnlocks)==12);
 static RunUnlocks runUnlocks;
 static constexpr uint8_t oldWhitePendingMask=1u<<2,whitePendingMask=1u<<7;
 static constexpr uint32_t runAwardMask=(1u<<29)-1u;
@@ -110,11 +111,12 @@ static bool unpack(const Bytes& data,bool apply,RunProgress* progress=nullptr){
  static_assert(std::is_trivially_copyable<RunSave>::value);
  if(data.size()<sizeof(RunSave)||data.size()>saveLimit)return false;
  RunSave s;std::memcpy(&s,data.data(),sizeof s);
- if((s.version<1||s.version>34)||s.bytes!=data.size()||s.checksum!=digest(data)||s.lootCount>128||s.tileCount>16)return false;
+ if((s.version<1||s.version>35)||s.bytes!=data.size()||s.checksum!=digest(data)||s.lootCount>128||s.tileCount>16)return false;
  size_t prefix=sizeof(s)+s.lootCount*sizeof(Drop)+s.tileCount*sizeof(Dungeon::Cell);
  const size_t rankBytes=s.version>=34?sizeof(RankExtension):s.version>=33?(IllegalMove-QuickCastle+1)*sizeof(int):s.version>=30?v32RankBytes:s.version>=28?v29RankBytes:s.version>=23?v27RankBytes:s.version>=18?v18RankBytes:s.version==17?v17RankBytes:s.version>=15?v16RankBytes:s.version>=11?v14RankBytes:s.version>=7?oldFullRankBytes:s.version==6?v6RankBytes:s.version>=4?oldRankBytes:0;
  const size_t buildBytes=rankBytes+(s.version>=34?sizeof(MiracleState):0)+(s.version>=33?sizeof(PassState):0);
- if(prefix+(s.version>=2?sizeof(RunExtras):0)+(s.version>=3?sizeof(MintState):0)+buildBytes+(s.version>=5?sizeof(carriedRelics):0)+(s.version>=7?3*sizeof(uint32_t)+sizeof(float)+sizeof(uint64_t)+sizeof(TrialState):s.version==6?2*sizeof(uint32_t)+sizeof(float):0)+(s.version>=9?sizeof(DiscoveryState):0)+(s.version>=10?sizeof(usedLandmarks):0)+(s.version>=11?sizeof(scooter):0)+(s.version>=12?sizeof(uint32_t):0)+(s.version>=13?sizeof(disabledLoadout):0)+(s.version>=14?sizeof(uint8_t):0)+(s.version>=15?sizeof(ArcSave):0)+(s.version>=16?sizeof(arcAge):0)+(s.version>=17?sizeof(BombState):0)+(s.version>=18?sizeof(DrivenPiece):0)+(s.version>=19?sizeof(CounterDebt):0)+(s.version>=20?sizeof(RunUnlocks):0)+(s.version>=21?sizeof(uint8_t):0)+(s.version>=24?sizeof(Route):0)+(s.version>=25?sizeof(PieceRole):0)+(s.version>=26?sizeof(BattleDamage):0)!=s.bytes)return false;
+ const size_t unlockBytes=s.version>=35?sizeof(RunUnlocks):s.version>=20?8:0;
+ if(prefix+(s.version>=2?sizeof(RunExtras):0)+(s.version>=3?sizeof(MintState):0)+buildBytes+(s.version>=5?sizeof(carriedRelics):0)+(s.version>=7?3*sizeof(uint32_t)+sizeof(float)+sizeof(uint64_t)+sizeof(TrialState):s.version==6?2*sizeof(uint32_t)+sizeof(float):0)+(s.version>=9?sizeof(DiscoveryState):0)+(s.version>=10?sizeof(usedLandmarks):0)+(s.version>=11?sizeof(scooter):0)+(s.version>=12?sizeof(uint32_t):0)+(s.version>=13?sizeof(disabledLoadout):0)+(s.version>=14?sizeof(uint8_t):0)+(s.version>=15?sizeof(ArcSave):0)+(s.version>=16?sizeof(arcAge):0)+(s.version>=17?sizeof(BombState):0)+(s.version>=18?sizeof(DrivenPiece):0)+(s.version>=19?sizeof(CounterDebt):0)+unlockBytes+(s.version>=21?sizeof(uint8_t):0)+(s.version>=24?sizeof(Route):0)+(s.version>=25?sizeof(PieceRole):0)+(s.version>=26?sizeof(BattleDamage):0)!=s.bytes)return false;
  RunExtras extras{};
  if(s.version>=2)std::memcpy(&extras,data.data()+prefix,sizeof extras);
  MintState savedMint{};
@@ -187,8 +189,9 @@ static bool unpack(const Bytes& data,bool apply,RunProgress* progress=nullptr){
  }
  RunUnlocks savedUnlocks{};
  if(s.version>=20){
-  payloadEnd-=sizeof savedUnlocks;
-  std::memcpy(&savedUnlocks,payloadEnd,sizeof savedUnlocks);
+  payloadEnd-=unlockBytes;
+  std::memcpy(&savedUnlocks,payloadEnd,unlockBytes);
+  if(savedUnlocks.feats&~weaponFeatMask)return false;
   if((savedUnlocks.awards&~runAwardMask)||savedUnlocks.ascension>maximumDifficulty)return false;
  }
  CounterDebt savedDebt{};
@@ -306,6 +309,7 @@ static bool unpack(const Bytes& data,bool apply,RunProgress* progress=nullptr){
  }
  if(progress)*progress=runProgress(s.run,s.courtState.floor,campaign[1]!=0);
  if(!apply)return true;
+ pendingFeats=0;
  battleDamage=savedDamage;
  roles={savedRole,PieceRole::Rook};route=savedRoute;
  if(savedLayout)dungeon.generateDistrict(s.courtState.seed,districtDepth(s.courtState.floor));

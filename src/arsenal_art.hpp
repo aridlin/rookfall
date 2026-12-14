@@ -1,6 +1,7 @@
 #pragma once
 
 static Mesh makeChairModel(int style){
+ if(style>=5)return finishes::seat(style);
  Mesh model;
  const mat4 pose(1);
  if(style==1){
@@ -98,6 +99,7 @@ static void drawChairSweep(Mesh& mesh,vec3 position,float heading,float phase){
 }
 
 static Mesh makeSpoolModel(int style){
+ if(style>=4)return finishes::reel(style);
  Mesh mesh;
  auto band=[&](float a,float b,float r,float R,int ink){tube(mesh,{0,a,0},{0,b,0},r,R,12,1,ink);};
  if(style==1){
@@ -207,6 +209,7 @@ static void drawSpool(Mesh& m,vec3 position){
 }
 
 static Mesh makeRivetTool(int style){
+ if(style>=4)return finishes::rivet(style);
  Mesh model;
  auto barrel=[&](float a,float b,float r,float R,int sides,float tone,int ink){
   tube(model,{a,0,0},{b,0,0},r,R,sides,tone,ink);

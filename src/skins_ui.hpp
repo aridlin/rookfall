@@ -41,6 +41,12 @@ static void skinStage(float x,float y,float width,float height,int category,int 
   const float zoom=.94f/std::sqrt(radiusSquared);
   mat4 pose=glm::rotate(mat4(1),yaw,vec3(0,1,0));
   if(category-1==Cards||category-1==SpoolSlot)pose=glm::rotate(pose,.91f,vec3(1,0,0));
+  // The carry pose points a chair's legs down the weapon shaft.
+  if(category-1==Chair){
+   pose=glm::rotate(pose,Pi,vec3(0,1,0));
+   pose=glm::rotate(pose,Pi*.5f,vec3(0,0,1));
+  }else if(category-1==ArcSlot&&preview==6)pose=glm::rotate(pose,.64f,vec3(1,0,0));
+  else if(category-1==SpoolSlot&&preview==5)pose=glm::rotate(pose,-.83f,vec3(1,0,0));
   for(auto& vertex:model)vertex.p=worldAt(pose,(vertex.p-center)*zoom)+vec3(0,.15f,0);
   useFlatInk(vp);drawMesh(1,model);
  }

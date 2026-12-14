@@ -2,6 +2,7 @@
 #pragma once
 #include "dungeon.hpp"
 #include "balance_stats.hpp"
+#include "weapon_feats.hpp"
 static float sqrtf_(float a){return __builtin_sqrtf(a);}
 static float absf(float x){return x<0?-x:x;}
 static float clamp(float x,float low,float high){return x<low?low:x>high?high:x;}
@@ -13,7 +14,16 @@ struct Shot {float x,z,vx,vz,life,bounces,pierce; unsigned long long touched;};
 // Spare bits travel with the saved projectile. Cards already airborne on upgrade
 // or migrated from older builds finish the throw with their original behavior.
 static constexpr unsigned long long secondaryCard=1ull<<61,forkReady=1ull<<59,doubleFork=1ull<<60,bankReady=1ull<<62,banked=1ull<<63;
-static_assert(N<=59);
+// Keep the first two distinct hits separate from the collision mask. A bank
+// resets collision eligibility while a fork starts a new card's achievement.
+static_assert(N<=47);
+static constexpr uint64_t cardCredits=0xfffull<<47;
+static void creditCardHit(Shot& card,int index){
+ const unsigned hit=index+1,first=(card.touched>>47)&63,second=(card.touched>>53)&63;
+ if(hit==first||hit==second)return;
+ if(!first||!second)card.touched|=uint64_t(hit)<<(first?53:47);
+ else performFeat(StraightLine);
+}
 struct Run {float x,z,heading,hp,inv,clock,kills,xp,goal,level,mode,weapon,phase,dirX,dirZ,serial,swing,freeze,score,levels[3],wave;};
 static int fractureStage(float hp,float maxHp){
  if(hp>=maxHp||maxHp<=0)return 0;
@@ -248,7 +258,7 @@ static bool advanceEarnedLevels(){
  return false;
 }
 extern "C" {
-void start(int weapon,unsigned seed,int difficulty=0){miracles={};challengeRules=0;roles={};featuredKind=0;runWon=false;debt={};whiteDeal=WhiteDeal::None;whiteCastlePending=false;whitePlaced=false;marks=0;disabledLoadout=0;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};scooterContact=false;dog={};g={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
+void start(int weapon,unsigned seed,int difficulty=0){pendingFeats=0;miracles={};challengeRules=0;roles={};featuredKind=0;runWon=false;debt={};whiteDeal=WhiteDeal::None;whiteCastlePending=false;whitePlaced=false;marks=0;disabledLoadout=0;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};scooterContact=false;dog={};g={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
  teamPlay={};endingEvidence=0;battleDamage={};route=Route::Regular;court=Court{};court.seed=seed;court.arrival=1.5f;drops.clear();dungeon.generateDistrict(seed,court.floor);mint={};trial={};discoveries={};placeMint();placeTrial();placeDiscoveries();placeLandmarks();placeChest();spawnCount=0;guardTimer=0;echoAt=-1;
  std::fill(ranks,ranks+UpgradeCount,0);std::fill(previousOffers,previousOffers+3,-1);std::fill(offers,offers+3,-1);
  lastMinorUpgrade=-1;minorGrantSerial=0;
@@ -538,7 +548,12 @@ static void stepBomb(float dt){
  }
  const bool repeat=ranks[Overclock]&&previous<bombFuse+bombRepeatDelay&&bomb.age>=bombFuse+bombRepeatDelay;
  if(!repeat&&(previous>=bombFuse||bomb.age<bombFuse))return;
- if(!repeat)hitScenery(bomb.target,radius,true);
+ if(!repeat){
+  const auto intactBefore=battleDamage.broken;
+  hitScenery(bomb.target,radius,true);
+  if(battleDamage.broken!=intactBefore)performFeat(Renovator);
+ }
+ int blastCaptures=0;
  int interrupted=0;
  for(auto& unit:units){
   if(unit.hp<=0)continue;
@@ -551,7 +566,10 @@ static void stepBomb(float dt){
   const bool winding=unit.kind!=4&&unit.wind>0;
   damage(unit,power,push.x,push.y,3.8f+4*strength,1.2f+1.5f*strength,counter,false,BombSlot);
   if(winding&&unit.wind<=0)++interrupted;
+  if(unit.hp<=0)++blastCaptures;
  }
+ if(blastCaptures>=3)performFeat(BlastRadius);
+ if(interrupted>=2)performFeat(QuietPlease);
  if(interrupted&&evolved(BombSlot)&&!ridingScooter())castleCooldown*=.5f;
  if(interrupted>=2&&ranks[BlastSpring]&&!ridingScooter())castleCooldown=0;
  if(!repeat&&hasRelic(CounterExitStamp)&&g.levels[Cards]>0)burstCards(bomb.target,bomb.target-bomb.origin);
@@ -684,12 +702,18 @@ static void fireRivet(){
   }
  }
  rivetShot={origin,origin+reach*direction,{},unsigned(g.serial),0};
+ int pierced=0;
  for(int j=0;j<limit&&targets[j]>=0;++j){
   auto& unit=units[targets[j]];
+  const float before=unit.hp;
   rivetShot.hits[rivetShot.count++]={unit.x,unit.z};
   const bool breach=j==0&&evolved(RivetSlot)&&unit.kind!=4&&(unit.wind>0||unit.burst>0);
   damage(unit,2+ranks[RivetGun]+3*ranks[PneumaticBolt]-j,g.dirX,g.dirZ,
          ranks[PneumaticBolt]?5.4f:3.3f,.35f,breach,false,RivetSlot);
+  if(unit.hp<before){
+   if(++pierced==3)performFeat(ThreeDeep);
+   if(ranges[j]>=5.f&&unit.hp<=0)performFeat(LongShot);
+  }
   if(breach&&unit.hp>0)unit.stun=std::max(unit.stun,.89f);
   if(ranks[PneumaticBolt]&&unit.hp>0&&unit.kind!=4&&
      !dungeon.clear(unit.x,unit.z,unit.x+.90f*g.dirX,unit.z+.90f*g.dirZ,.28f)){
@@ -699,6 +723,7 @@ static void fireRivet(){
     unit.x=x;unit.z=z;
    }
    unit.wind=unit.burst=unit.vx=unit.vz=unit.vy=unit.y=0;unit.stun=1.45f;
+   performFeat(Pinboard);
    emitBurst(BurstKind::Staple,unit.x,.49f,unit.z,{g.dirX,g.dirZ});
   }
  }
@@ -718,7 +743,7 @@ static void stepCards(float dt){
   if(card.bounces<0||card.life<=0){card.life=0;continue;}
   if(card.bounces<before){
    const uint64_t flags=card.touched;
-   if(flags&bankReady)card.touched=banked;
+   if(flags&bankReady)card.touched=banked|(flags&cardCredits);
    card.touched&=~(forkReady|doubleFork);
    if(flags&forkReady){
     // Only the centre card branches. Its children inherit its remaining flight
@@ -727,7 +752,7 @@ static void stepCards(float dt){
     for(int child=0;child<count;++child){
      auto* free=std::find_if(shots,shots+P,[](const Shot& s){return s.life<=0;});
      if(free==shots+P)break;
-     *free=card;
+     *free=card;free->touched&=~cardCredits;
      const float angle=(child%2?1.f:-1.f)*(child<2?.36f:.69f);
      free->vx=card.vx*cosf(angle)-card.vz*sinf(angle);
      free->vz=card.vx*sinf(angle)+card.vz*cosf(angle);
@@ -742,9 +767,15 @@ static void stepCards(float dt){
    uint64_t bit=uint64_t{1}<<j;
    float dx=unit.x-x,dz=unit.z-z;
    if(dx*dx+dz*dz>=.24f)continue;
+   float hpBefore=unit.hp;
    int power=1+int(g.levels[Cards])/3+int((card.touched&banked)!=0);
    damage(unit,power,card.vx/6.6f,card.vz/6.6f,2.2f,0,false,false,Cards,!(card.touched&secondaryCard));
-   if(unit.hp<=0)alive&=~bit;
+   if(unit.hp<=0){
+    alive&=~bit;
+    if(card.touched&banked)performFeat(BankJob);
+    if(card.touched&secondaryCard)performFeat(PartingGift);
+   }
+   if(unit.hp<hpBefore)creditCardHit(card,j);
    ++cardStrikes;
    card.touched|=bit;if(card.pierce--<=0)card.life=0;break;
   }
@@ -874,8 +905,12 @@ static void stepArc(float dt){
  const bool interrupt=ranks[ArcFocus]&&pulse%5==0&&target.kind!=4&&(target.wind>0||target.burst>0);
  const int power=1+int(ranks[ArcFocus]&&pulse%5==0)+int(ranks[Overclock]&&pulse%2==0);
  damage(target,power,heading.x,heading.y,0,0,interrupt,!interrupt,ArcSlot);
+ if(interrupt)performFeat(CutPower);
  if(interrupt)emitBurst(BurstKind::ShortCircuit,target.x,.68f,target.z,heading);
- if(neighbor>=0)damage(units[neighbor],1,heading.x,heading.y,0,0,false,true,ArcSlot);
+ if(neighbor>=0&&units[neighbor].hp>0){
+  damage(units[neighbor],1,heading.x,heading.y,0,0,false,true,ArcSlot);
+  if(units[neighbor].hp<=0)performFeat(JumpStart);
+ }
  if(arcAge>10.f)arcAge-=8.f;
 }
 static void stepDrivenPiece(float dt){
@@ -900,7 +935,11 @@ static void stepDrivenPiece(float dt){
  const vec2 end=origin+velocity*dt;
  if(!next&&dungeon.fits(end.x,end.y,.28f))return;
  driven={};
- if(next)damage(*next,3+int(g.levels[Hammer])/2,direction.x,direction.y,4.2f,1.3f,false,false,Hammer);
+ if(next){
+  const float before=next->hp;
+  damage(*next,3+int(g.levels[Hammer])/2,direction.x,direction.y,4.2f,1.3f,false,false,Hammer);
+  if(next->hp<before)performFeat(Cannonball);
+ }
  else if(body.hp>0)damage(body,2,0,0,0,0,false,false,Hammer);
  body.vx*=.20f;body.vz*=.20f;
  emitBurst(BurstKind::Ram,next?next->x:body.x,.62f,next?next->z:body.z,direction);
@@ -923,7 +962,10 @@ static bool strikeMelee(float nearest){
  float focusDistance=reach;
  auto noteHammer=[&](const Unit& unit,float before,float distance){
   if(unit.hp>=before)return;
-  if(unit.hp<=0)++captures;
+  if(unit.hp<=0){
+   if(++captures==3)performFeat(HammerTriple);
+   if(unit.kind==4&&!debt.active)performFeat(RoyalGavel);
+  }
   // Focus the stamp on a capture even in a mixed sweep. Among
   // equally important contacts, anchor the ink on the nearest struck piece.
   if(struck&&(struck->hp<=0)!=(unit.hp<=0)){
@@ -949,7 +991,11 @@ static bool strikeMelee(float nearest){
   const float before=unit.hp;
   damage(unit,power,shove.x,shove.y,(hammer?7.8f:fold?7.f:4.7f)*(1.15f-.12f*distance),lift,false,false,hammer?Hammer:Chair);
   if(hammer)noteHammer(unit,before,distance);
-  else if(unit.hp<before)++swept;
+  else if(unit.hp<before){
+   if(++swept==4)performFeat(SeatingPlan);
+   if(unit.hp<=0&&glm::dot(gap,front)<0)performFeat(BlindSide);
+   if(unit.hp<=0&&elite(unit))performFeat(FrontRow);
+  }
   hit=true;
  }
  if(primary){
@@ -1007,7 +1053,7 @@ static void stepFighterWeapons(float dt,float nearest,float ax,float az){
    echoAt=.38f;echoX=g.x+g.dirX*1.65f;echoZ=g.z+g.dirZ*1.65f;
    if(!dungeon.fits(echoX,echoZ,.04f)){echoX=g.x;echoZ=g.z;}
   }
-  recoil=hammer?2.9f:.85f;g.swing++;g.freeze=hammer?.085f:.035f;
+  recoil=hammer?2.9f:.85f;g.swing++;g.freeze=castleTime>0?0.f:hammer?.085f:.035f;
  }
  if(g.weapon==RivetSlot&&g.serial>0&&previous<rivetFireTime&&g.phase>=rivetFireTime)fireRivet();
  stepCards(dt);
@@ -1199,14 +1245,15 @@ extern "C" void tick(float dt,float mx,float mz){
  if(playerReady)moveFighter(dt,mx,mz);
  else g.freeze=std::max(0.f,g.freeze-dt);
  if(g.mode!=1)return;
- const bool guestReady=coopActive&&guestRook.hp>0&&guestRook.freeze<=0;
+ bool guestReady=false;
  if(coopActive){
   GuestFighter fighter;
   g.clock=guestRook.clock;g.wave=guestRook.wave;
   court.hurt=std::max(0.f,court.hurt-dt);court.block=std::max(0.f,court.block-dt);
+  if(partnerDash)launchCastle(partnerMove);
+  guestReady=g.hp>0&&g.freeze<=0;
   if(guestReady){
    prepareFighter(dt);
-   if(partnerDash)launchCastle(partnerMove);
    moveFighter(dt,partnerMove.x,partnerMove.y);
   }else g.freeze=std::max(0.f,g.freeze-dt);
   partnerDash=false;

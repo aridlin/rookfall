@@ -134,13 +134,14 @@ mat4 hammerPose(vec3 p,float t){
     tool=glm::scale(tool,vec3(appear));
     return tool;
 }
-static constexpr int weaponStyleCount=5;
+static constexpr int weaponStyleCount=8;
 static void appendPosedWeapon(Mesh& mesh,const Mesh& model,const mat4& pose){
  for(auto vertex:model){
   vertex.p=worldAt(pose,vertex.p);mesh.push_back(vertex);
  }
 }
 
+#include "weapon_finishes.hpp"
 static Mesh makeHammerTool(int style){
     Mesh model;
     const mat4 tool(1);
@@ -152,7 +153,8 @@ static Mesh makeHammerTool(int style){
       float x=-.16f+.065f*j;
       limb(model,tool,{x,0,0},{x+.045f,0,0},.084f,.084f,.42f,8,10);
     }
-    if(style==1){
+    if(style>=5)finishes::hammerHead(model,style);
+    else if(style==1){
       // A twin-post press drives a wide, stepped steel shoe.
       box(model,{1.27f,0,.24f},{.58f,.39f,.20f},.80f,8);
       for(float offset:{-.20f,.20f}){

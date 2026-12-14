@@ -1,7 +1,7 @@
 #pragma once
 
 enum Award { FirstCapture, FirstCastle, FirstMint, RoyalCapture, PuzzleMate, DeepCourt,
-             WorkshopFit, FullWorkshop, GateBroken, KnightFallen, FinalCrown, Ascendant, FlawlessCourt, MasterMinter, FullArsenal, TrialVictory, NinthCrown, TenthCrown, EliteCapture, BlackStandard, Unbroken, LoneBastion, EndlessWatch, RegisterEnding, LiftEnding, ShiftEnding, AwardCount };
+             WorkshopFit, FullWorkshop, GateBroken, KnightFallen, FinalCrown, Ascendant, FlawlessCourt, MasterMinter, FullArsenal, TrialVictory, NinthCrown, TenthCrown, EliteCapture, BlackStandard, Unbroken, LoneBastion, EndlessWatch, RegisterEnding, LiftEnding, ShiftEnding, FirstWeaponAward, AwardCount=FirstWeaponAward+WeaponFeatCount };
 struct AwardInfo { const char* name; const char* goal; int icon; };
 static constexpr AwardInfo awards[]={
  {"FIRST CAPTURE","TAKE YOUR FIRST PIECE",Hammer},
@@ -29,20 +29,59 @@ static constexpr AwardInfo awards[]={
  {"ENDLESS WATCH","REACH FLOOR 15 IN ENDLESS",ArcLance},
  {"PUBLIC RECORD","WIN WITH THE REGISTER ONLY",MintDies},
  {"RETURN SERVICE","WIN WITH RESERVE POWER ONLY",Grounding},
- {"SHIFT ENDED","WIN WITH BOTH SEALED FLOORS RESTORED",CrownBreaker}
+ {"SHIFT ENDED","WIN WITH BOTH SEALED FLOORS RESTORED",CrownBreaker},
+ {"HAT TRICK","CAPTURE 3 PIECES IN ONE HAMMER SWING",Hammer},
+ {"WRONG BALL","DRIVE A PIECE INTO ANOTHER WITH PILE DRIVER",PileDriver},
+ {"COURT ADJOURNED","FINISH A DUNGEON BOSS WITH A HAMMER SWING",CrownBreaker},
+ {"TABLE FOR FOUR","HIT 4 PIECES WITH ONE CHAIR SWING",WideSweep},
+ {"BEHIND YOU","CAPTURE A PIECE BEHIND YOU WITH THE CHAIR",Chair},
+ {"RESERVED SEATING","CAPTURE AN ELITE WITH THE CHAIR",Counterweight},
+ {"OFF THE WALL","CAPTURE A PIECE WITH A BANK SHOT CARD",Piercing},
+ {"DEAD MAN'S HAND","CAPTURE A PIECE WITH A LAST DEAL CARD",LastDeal},
+ {"THREE OF A KIND","HIT 3 PIECES WITH ONE CARD",StraightFlush},
+ {"TAKE IT BACK","CAPTURE A PIECE ON THE YO-YO'S RETURN",RatchetReturn},
+ {"ROUND TRIP","HIT THE SAME PIECE OUT AND BACK WITH THE YO-YO",SteelSpool},
+ {"GROUP DISCOUNT","HIT 3 PIECES ON ONE YO-YO RETURN",LongString},
+ {"SINGLE FILE","HIT 3 PIECES WITH ONE RIVET",BoredBarrel},
+ {"HANG IT UP","PIN A PIECE TO A WALL WITH PNEUMATIC BOLT",PneumaticBolt},
+ {"SPECIAL DELIVERY","CAPTURE FROM 5 UNITS AWAY WITH A RIVET",RivetGun},
+ {"POWER CUT","INTERRUPT AN ATTACK WITH HOT FOCUS",ArcFocus},
+ {"PLUS ONE","CAPTURE THE SECOND TARGET OF AN ARC PULSE",ArcBridge},
+ {"PASS IT ON","CAPTURE A PIECE WITH A LIVE WIRE CHAIN",LiveWire},
+ {"SECURITY DEPOSIT","BREAK A WALL FIXTURE WITH A BOMB",Bomb},
+ {"SURPRISE PARTY","CAPTURE 3 PIECES IN ONE BOMB BLAST",BellowsBomb},
+ {"DO NOT DISTURB","INTERRUPT TWO WIND-UPS WITH ONE BLAST",PercussionFuse}
 };
-static_assert(std::size(awards)==AwardCount&&(1u<<AwardCount)-1u<=runAwardMask);
+static_assert(std::size(awards)==AwardCount&&(1u<<FirstWeaponAward)-1u<=runAwardMask);
 static int awardQueue[AwardCount],awardRead=0,awardWrite=0;
 static constexpr float awardDuration=3.8f;
 static float awardAge=0;
-static bool unlockedAward(int id){return (profile.awards&(1u<<id))!=0;}
+static constexpr Award weaponAward(WeaponFeat feat){return Award(FirstWeaponAward+feat);}
+static bool hasAward(uint32_t classic,uint32_t feats,int id){
+ return id>=FirstWeaponAward?(feats&(1u<<(id-FirstWeaponAward))):(classic&(1u<<id));
+}
+static bool unlockedAward(int id){return hasAward(profile.awards,profile.feats,id);}
 static bool unlockAward(Award id){
  if(sandboxRun||coopActive||unlockedAward(id))return false;
- profile.awards|=1u<<id;
- if(id!=WorkshopFit&&id!=FullWorkshop)runUnlocks.awards|=1u<<id;
- awardQueue[awardWrite++]=id;
+ if(id>=FirstWeaponAward){
+  const uint32_t bit=1u<<(id-FirstWeaponAward);
+  profile.feats|=bit;
+  runUnlocks.feats|=bit;
+ }else{
+  profile.awards|=1u<<id;
+  if(id!=WorkshopFit&&id!=FullWorkshop)runUnlocks.awards|=1u<<id;
+ }
+ if(awardRead==awardWrite)awardRead=awardWrite=0;
+ awardQueue[awardWrite++%AwardCount]=id;
  renderRequested=true;
  return true;
+}
+static bool collectWeaponFeats(){
+ uint32_t earned=pendingFeats&~profile.feats;
+ pendingFeats=0;
+ bool changed=false;
+ for(;earned;earned&=earned-1)changed|=unlockAward(weaponAward(WeaponFeat(__builtin_ctz(earned))));
+ return changed;
 }
 static void tickAwards(float dt){
  if(awardRead==awardWrite)return;
