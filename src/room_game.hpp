@@ -161,9 +161,10 @@ static void updateRoomView(float elapsed){
    selectBanish=false;focused=0;
    if(!roomSettingsOpen())pointerPress=keyPress=-1;
   }
-  if(roomDraftVisible()&&!roomSettingsOpen())
+  if(roomDraftVisible()&&!roomSettingsOpen()){
    draftSounds(roomDraftAge,dt,false,onlineSeat==1?guestBuild.offers:offers);
-  roomDraftAge+=dt;
+   roomDraftAge+=dt;
+  }
  }
  if(networkCoop&&screen==Screen::Play&&!roomDraftVisible()&&!roomSettingsOpen()){
   bombDashTap.advance(dt);

@@ -145,14 +145,19 @@ static void scene(const Run& race){
  }
  if(race.won){
   rect(uw*.5f-82,uh*.45f-20,164,45,black);
-  fitLabel(uw*.5f-73,uh*.45f-13,146,"CHANNEL CLEAR",1.58f,paper);
-  snprintf(text,sizeof text,"%.2f S    /    %d FALLS",race.clock,race.falls);
+  fitLabel(uw*.5f-73,uh*.45f-13,race.reward?96:146,"CHANNEL CLEAR",1.58f,paper);
+  if(race.reward){
+   snprintf(text,sizeof text,"+%d ZŁ",race.reward);
+   rect(uw*.5f+28,uh*.45f-16,50,16,red);
+   fitLabel(uw*.5f+32,uh*.45f-13,42,text,1.10f,paper);
+  }
+  snprintf(text,sizeof text,"%.2f S    /    %d %s",race.clock,race.falls,race.falls==1?"FALL":"FALLS");
   fitLabel(uw*.5f-73,uh*.45f+6,146,text,.97f,paper);
   button(1,uw*.5f-82,uh*.45f+31,77,"RETRY");
   button(0,uw*.5f+3,uh*.45f+31,77,"RETURN",true);
  }else{
   const int next=race.guide();
-  if(next<finish){
+  if(race.showHints()){
    const bool left=banks[next].slope<0;
    const char* dir=touch?(left?"HOLD LEFT":"HOLD RIGHT"):(left?"A   /   LEFT":"D   /   RIGHT");
    rect(uw*.5f-46,uh-38,92,16,black);
@@ -162,7 +167,7 @@ static void scene(const Run& race){
   snprintf(text,sizeof text,"%02d M/S",int(glm::length(race.velocity)));
   rect(9,uh-24,56,15,black);fitLabel(14,uh-20,46,text,.90f,paper);
   button(1,uw-62,uh-35,51,"RETRY");
-  if(!race.started){
+  if(!race.started&&race.showHints()){
    const char* hint=race.falls?"MISSED / RESUME FROM GATE":"LEAN INTO THE HIGH SIDE";
    rect(uw*.5f-78,uh-60,156,16,black);fitLabel(uw*.5f-72,uh-56,144,hint,.92f,paper);
   }

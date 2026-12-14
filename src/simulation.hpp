@@ -277,6 +277,7 @@ void pick(int slot){
  g.mode=1;
 }
 static void advanceFloor(Route choice=Route::Regular){
+ discoveries.opened&=~spillwayPaid;
  if(!debt.active)route=choice;
  if(balance::active)balance::flush(debt.active?"partial":"floor");
  if(!debt.active&&debt.due==court.floor+1){discoveries.opened&=~(curseMask|guestContract|overtimeMask);treasure={};startCollection();return;}
@@ -825,6 +826,38 @@ static void fireDeadbolt(){
  }
  emitBurst(BurstKind::Check,g.x,.25f,g.z,castleDirection);
 }
+// Resolve on the simulation tick, never on a camera or movement prediction.
+// A roll can clip several targets. The poke commits to one visible target.
+static void strikeFlourish(){
+ const int swing=knightHop.streak>=3?flourishSwing(knightHop.spin):0;
+ if(swing!=knightHop.activeSwing){
+  knightHop.activeSwing=swing;knightHop.trickHits=0;
+ }
+ const bool poke=swing==pokeSwing;
+ if(!swing||(poke&&knightHop.trickHits))return;
+ int closest=-1;
+ float range2=poke?2.45f*2.45f:1.50f*1.50f;
+ for(int i=0;i<N;++i){
+  auto& u=units[i];
+  if(u.hp<=0||(knightHop.trickHits&(1ull<<i)))continue;
+  if(u.kind==4&&(u.wait>0||(court.hollowKnight()&&u.y>.45f)))continue;
+  const vec2 gap(u.x-g.x,u.z-g.z);
+  const float d2=glm::dot(gap,gap);
+  if(d2>=range2||!dungeon.clear(g.x,g.z,u.x,u.z,.04f))continue;
+  if(poke){closest=i;range2=d2;continue;}
+  knightHop.trickHits|=1ull<<i;
+  // Light contact doesn't pin the enemy in a perpetual stun.
+  damage(u,1,0,0,0,0,false,true);
+  if(u.hp>0)emitBurst(BurstKind::Steel,u.x,u.y+.68f,u.z);
+ }
+ if(closest<0)return;
+ auto& u=units[closest];
+ knightHop.trickHits|=1ull<<closest;
+ knightHop.pokeContact={u.x,u.y+.68f,u.z};knightHop.pokeAge=0;
+ const vec2 dir=range2>.001f?vec2(u.x-g.x,u.z-g.z)/std::sqrt(range2):castleDirection;
+ emitBurst(BurstKind::PassSlash,u.x,u.y+.68f,u.z,dir);
+ damage(u,8,dir.x,dir.y,4.6f,1.4f);
+}
 static void moveFighter(float dt,float mx,float mz){
  if(ridingScooter())stepScooter(dt,mx);
  else{
@@ -866,6 +899,7 @@ static void moveFighter(float dt,float mx,float mz){
    settleWhiteCastle();
    if(g.hp<=0)return;
   }
+  if(knight&&g.hp>0)strikeFlourish();
   const vec2 facing=knight&&knightHop.sliding()?walkVelocity:vec2(mx,mz);
   if(g.phase>.6f&&facing!=vec2(0))g.heading=atan2f(facing.x,facing.y);
  }

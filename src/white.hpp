@@ -5,12 +5,17 @@ static constexpr int whiteFloor=4;
 static bool whitePlaced=false;
 static vec2 whiteCenter{};
 
+static uint32_t whiteMix(uint32_t seed){
+ seed^=seed>>16;seed*=0x7feb352du;seed^=seed>>15;seed*=0x846ca68bu;seed^=seed>>16;
+ return seed;
+}
+
 // One appointment per campaign, including the first cycle of Endless.
 static int whiteEncounterFloor(uint32_t seed,int floor){
  if(floor<whiteFloor||floor>whiteFloor+2)return 0;
  // Recover the floor-four seed from later floors without changing save data.
  for(int i=whiteFloor;i<floor;++i)seed=(seed-1013904223u)*4276115653u;
- seed^=seed>>16;seed*=0x7feb352du;seed^=seed>>15;seed*=0x846ca68bu;seed^=seed>>16;
+ seed=whiteMix(seed);
  // Keep the date of existing appointments across the update.
  return whiteFloor+int((seed/5)%3);
 }

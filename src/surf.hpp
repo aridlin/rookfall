@@ -25,8 +25,9 @@ constexpr float tick=1.f/120;
 struct Run {
  vec3 pos{},velocity{};
  float clock=0,spin=0,carry=0,flash=0,tilt=0;
- int bank=0,checkpoint=0,falls=0;
- bool started=false,won=false;
+ int bank=0,checkpoint=0,falls=0,reward=0;
+ bool started=false,won=false,hintsDismissed=false;
+ bool showHints()const{return !hintsDismissed&&checkpoint<2&&!won;}
  int guide()const{
   return checkpoint<finish&&pos.z>=banks[checkpoint+1].start?checkpoint+1:checkpoint;
  }
@@ -40,6 +41,10 @@ struct Run {
   tilt=0;started=false;
  }
  void reset(){*this={};respawn();}
+ void retry(){
+  const bool hide=!showHints();
+  reset();hintsDismissed=hide;
+ }
  void step(vec2 input){
   flash=std::max(0.f,flash-tick);
   if(won)return;

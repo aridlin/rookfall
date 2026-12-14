@@ -131,7 +131,142 @@ static void course(){
  assert(screen==Screen::Surf);
  invoke(0);assert(screen==Screen::Title);
 }
+static void flourish(){
+ for(int hz:{30,60,120,240}){
+  arena();
+  trailerPlaceUnit(0,0,{g.x+1,g.z},40);
+  trailerPlaceUnit(1,1,{g.x-1.3f,g.z},40);
+  trailerPlaceUnit(2,2,{g.x+2,g.z},40);
+  knightHop.streak=3;
+  for(int frame=0;frame<int(2*trickCycle*hz);++frame){
+   const float dt=1.f/hz;
+   knightHop.grace=KnightHop::late;
+   moveFighter(dt,0,0);
+  }
+  assert(units[0].hp==14&&units[1].hp==30&&units[2].hp==40);
+ }
+ arena();
+ trailerPlaceUnit(0,0,{g.x+1,g.z},20);
+ knightHop.spin=.18f;knightHop.streak=2;strikeFlourish();assert(units[0].hp==20);
+ knightHop.streak=3;strikeFlourish();assert(units[0].hp==19&&units[0].stun==0);
+ trailerPlaceUnit(1,1,{g.x-.8f,g.z},20);
+ strikeFlourish();assert(units[0].hp==19&&units[1].hp==19);
+ knightHop.spin=pokePeak;strikeFlourish();
+ assert(units[0].hp==19&&units[1].hp==11&&units[1].vx<0);
+ // A second target moving in while the poke is still out cannot take it too.
+ units[1].hp=0;strikeFlourish();assert(units[0].hp==19);
+ arena();
+ auto cell=Dungeon::cell(g.x,g.z);
+ g.x+=.40f;
+ dungeon.floor[Dungeon::index(cell.x+1,cell.z)]=0;dungeon.rebuildClearance();
+ trailerPlaceUnit(0,0,{g.x+2,g.z},20);assert(units[0].hp==20);
+ trailerPlaceUnit(kingSlot,4,{g.x-.8f,g.z},20);
+ knightHop.streak=3;knightHop.spin=pokePeak;strikeFlourish();
+ assert(units[0].hp==20&&units[kingSlot].hp==20);
+ units[kingSlot].wait=0;strikeFlourish();assert(units[kingSlot].hp==12);
+ coopActive=true;start(Hammer,717);
+ roles[0]=roles[1]=PieceRole::Knight;
+ for(auto& u:units)u={};
+ trailerPlaceUnit(0,0,{g.x+1,g.z},20);
+ guestRook.x=g.x;guestRook.z=g.z;
+ for(int seat:{0,1}){
+  GuestFighter partner(seat==1);
+  knightHop.streak=3;knightHop.spin=.14f;
+  strikeFlourish();strikeFlourish();
+  assert(knightHop.trickHits==1);
+ }
+ assert(units[0].hp==16); // two contacts and the co-op follow-up
+ coopActive=false;
+}
+
+static void draftGuard(){
+ for(int control:{0,1,2,3,4}){
+  arena();
+  g.xp=g.goal;g.mode=2;draft();show(Screen::Upgrade);
+  assert(offers[0]>=0);
+  buttons={{0,0,uw,uh,0}};
+  const auto press=[&](bool down){
+   if(control<2)platformGameKey(control?6:4,down,0);
+   else if(control==4)updatePad(0,down?1u<<4:0,{},localPadInput);
+   else platformPointer(down?0:2,.5f,.5f,control==3);
+  };
+  press(true);press(false);assert(screen==Screen::Upgrade);
+  screenAge=knightDraftDelay-.01f;press(true);
+  screenAge=knightDraftDelay+.01f;press(false);
+  assert(screen==Screen::Upgrade);
+  press(true);press(false);assert(screen==Screen::Play&&g.level==2);
+ }
+ arena();roles[0]=PieceRole::Rook;
+ g.xp=g.goal;g.mode=2;draft();show(Screen::Upgrade);
+ platformGameKey(4,true,0);platformGameKey(4,false,0);
+ assert(screen==Screen::Play&&g.level==2);
+ arena();show(Screen::Promotion);assert(knightDraftLocked());
+ coopActive=true;roles[1]=PieceRole::Rook;coopDraftSeat=1;assert(!knightDraftLocked());
+ roles[1]=PieceRole::Knight;roles[0]=PieceRole::Rook;
+ assert(knightDraftLocked());
+ // Pending room hands have a separate presentation clock, even after long play.
+ networkCoop=true;start(Hammer,717);show(Screen::Play);screenAge=14;
+ for(int seat:{0,1}){
+  onlineSeat=seat;roles[seat]=PieceRole::Knight;roles[1-seat]=PieceRole::Rook;
+  onlineDrafts[seat].pending=true;roomDraftAge=0;assert(roomDraftVisible());
+  platformGameKey(4,true,0);assert(keyPress<0);
+  roomDraftAge=.6f;platformGameKey(4,false,0);assert(keyPress<0);
+  platformGameKey(4,true,0);assert(keyPress==0);
+  clearInput();
+  // Applying an already accepted choice cannot depend on the receiving
+  // client's local UI clock.
+  {GuestFighter fighter(seat==1);g.xp=g.goal;draft();}
+  roomDraftAge=0;
+  applyRoomAction(seat,9,0,onlineDrafts[seat].revision);
+  assert(!onlineDrafts[seat].pending&&(seat?guestRook:g).level==2);
+ }
+ onlineSeat=-1;onlineDrafts={};coopActive=networkCoop=false;
+}
+
+static void surfReward(){
+ arena();
+ for(int i=1;i<4;i++)advanceFloor();
+ court.defeated=true;g.mode=counterMode;show(Screen::Counter);
+ counterWalker={-2.40f,-.07f};invoke(surfAction);
+ assert(screen==Screen::Surf&&surfRun.showHints());
+ surfRun.checkpoint=2;surfRun.respawn();assert(!surfRun.showHints());
+ const int before=marks;
+ auto finish=[]{
+  surfRun.checkpoint=spillway::finish;surfRun.respawn();
+  for(int i=0;i<42;i++){keys[2]=true;tickFrame(1.f/60);}
+  assert(surfRun.won);
+ };
+ finish();assert(marks==before+50&&surfRun.reward==50);
+ invoke(1);assert(!surfRun.showHints());finish();assert(marks==before+50&&surfRun.reward==0);
+ invoke(0);assert(screen==Screen::Counter);
+ auto saved=captureRun();discoveries.opened=0;marks=0;
+ assert(unpack(saved,true)&&marks==before+50);
+ invoke(surfAction);finish();assert(marks==before+50&&surfRun.reward==0);
+ invoke(0);advanceFloor();assert(!(discoveries.opened&spillwayPaid));
+ show(Screen::Play);enterSurf();finish();assert(marks==before+50&&surfRun.reward==0);
+}
+
+static void deals(){
+ bool seen[5][5]={};
+ for(int seed=1;seed<512;++seed){
+  auto pair=blackDeals(seed);
+  assert(pair[0]!=pair[1]&&pair==blackDeals(seed));
+  seen[pair[0]][pair[1]]=true;
+ }
+ for(int i=0;i<5;++i)for(int j=0;j<5;++j)assert(seen[i][j]==(i!=j));
+ for(int slot:{0,1}){
+  arena();whitePlaced=true;whiteCenter={g.x,g.z};
+  auto pair=blackDeals(court.seed);auto before=rng;
+  invoke(whiteAction);assert(screen==Screen::WhiteOffer);
+  platformGameKey(8,true,0);assert(whiteDeal==WhiteDeal::None&&!blackDialogue::exchange.toldJoke);
+  invoke(whiteLeave);invoke(whiteAction);
+  assert(blackDeals(court.seed)==pair&&rng==before);
+  platformGameKey(6+slot,true,0);
+  assert(whiteDeal==whiteOptions[pair[slot]].deal);
+ }
+}
+
 int main(){
- hops();shopCourse();impact();course();
- puts("Knight buffers, charge, prediction, co-op, hammer, miniature, surf and checkpoint retries passed.");
+ hops();shopCourse();impact();course();flourish();draftGuard();surfReward();deals();
+ puts("Knight buffers, charge, prediction, co-op, hammer, flourish hits, draft input, surf rewards and Black deals passed.");
 }

@@ -8,6 +8,8 @@ struct DiscoveryState {
 };
 enum class DiscoveryReward { None, Brass, Health, Experience };
 static DiscoveryState discoveries;
+// Bits 2 through 5 belong to the chest, contract and overtime.
+static constexpr unsigned spillwayPaid=1u<<6;
 static std::array<vec2,2> discoveryCenters;
 static constexpr int cacheBrass=2;
 static constexpr float discoveryReach=1.18f;

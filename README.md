@@ -43,9 +43,9 @@ Press **Left Shift** or **Space** to Castle immediately in your movement directi
 
 A seal or crown that has been on the floor for 30 seconds gains a direction arrow. After 60 seconds the Adventure Line paints the route across floors and walls. In incidents those delays are 6 and 12 seconds. To start a route immediately, press **M**, select a reachable tile with the arrow keys, press **Enter**, then close the map with **M**. Press **E** on the map to clear the pin. The paint stays put as you walk or double back. It redraws if you stray about a tile and a half away or lose a clear path back to the stripe. Taking a crown offers three rotating **Royal Relics**. Choose one to carry through the rest of the run.
 
-As the **Knight**, press **Space**, **Left Shift** or **Jump** to hop. Tap again just before landing or shortly afterwards to carry speed into the next jump. Three moving landings start a flourish. The jump is always available, but only a charged jump checks enemies and stuns them on landing. A midair Hammer hit sends a shockwave across the floor.
+As the **Knight**, press **Space**, **Left Shift** or **Jump** to hop. Tap again just before landing or shortly afterwards to carry speed into the next jump. Three moving landings start a flourish. Each spin deals 1 base damage to nearby enemies. The poke strikes the nearest visible enemy for 8. When a draft opens, wait 0.4 seconds and press again to confirm your choice. The jump is always available, but only a charged jump checks enemies and stuns them on landing. A midair Hammer hit sends a shockwave across the floor. In solo play, approach the miniature at the Relic Counter to ride the **Spillway**. Your first clear at each shop pays 50 zł.
 
-In a solo campaign, look for **Bunt Black** on one of floors 4–6. Time stops while you consider a deal. Press **E** or tap the speech bubble to advance the conversation.
+In a solo campaign, look for **Bunt Black** on one of floors 4–6. Time stops while you choose between two random deals. Leaving and coming back keeps the same offers. Press **E** or tap the speech bubble to advance the conversation.
 
 Buy **KuKirin** or **Kiko™** at the Relic Counter. KuKirin replaces Castle with a fast ride. Hold a direction to turn the scooter, and let go to keep the current heading. If a wall stops it, steer away to get moving again. Kiko™ fetches nearby XP shards, dropped seals, and repair packs when the rook is hurt. Buy Kiko™ in the Workshop for 70 Brass to start future runs with him. Toggle either owned item from **Pause → Loadout**. Switching off KuKirin returns you to walking and recharges Castle.
 
@@ -147,7 +147,7 @@ Both online players must ready up before play starts. Use WASD and Space for P1.
 
 ### Run rooms and cloud saves
 
-Update the room and cloud services before distributing clients using room protocol 20 and the RFP7 profile with weapon achievements. Once a slot has migrated, older clients cannot overwrite it.
+Update the room and cloud services before distributing clients using room protocol 21 and the RFP7 profile with weapon achievements. Once a slot has migrated, older clients cannot overwrite it.
 
 Build the web runtime with `./build.sh web`, then run:
 

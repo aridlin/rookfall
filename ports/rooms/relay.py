@@ -7,7 +7,7 @@ from secrets import randbelow, randbits, token_urlsafe
 from threading import Lock
 from time import monotonic
 
-PROTOCOL = 20
+PROTOCOL = 21
 SUPPORTED_PROTOCOLS = tuple(str(version) for version in range(3, PROTOCOL + 1))
 LOCK = Lock()
 ROOMS = {}

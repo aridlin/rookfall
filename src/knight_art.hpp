@@ -5,12 +5,26 @@
 static void drawFlourish(Mesh& m,vec3 p,vec3 eye,const KnightHop& hop){
  if(hop.settle<=0)return;
  const auto view=pieceView(p,eye);
- const vec3 r=view.right,u=view.up,n=glm::cross(r,u);
+ vec3 r=view.right,u=view.up;
+ const vec3 n=glm::cross(r,u);
+ // Project the actual contact into this camera. An untargeted finish (or
+ // the Spillway) keeps the original flourish.
+ const vec3 origin=p+vec3(0,.82f,0);
+ const float aim=combatMotion::beat(hop.pokeAge,0,.045f,.24f);
+ float reach=0;
+ if(aim>0){
+  const vec3 gap=hop.pokeContact-origin;
+  const vec2 projected(glm::dot(gap,r),glm::dot(gap,u));
+  const float angle=atan2f(projected.y,projected.x)*aim;
+  r=view.right*cosf(angle)+view.up*sinf(angle);
+  u=view.up*cosf(angle)-view.right*sinf(angle);
+  reach=std::clamp(glm::length(projected)-.54f,.65f,1.94f);
+ }
  const float size=smooth(0,.14f,hop.spin)*smooth(0,.18f,hop.settle);
  if(size<.01f)return;
- const float time=std::fmod(hop.spin,6*trickBeat);
+ const float time=std::fmod(hop.spin,trickCycle);
  const float pulse=combatMotion::beat(time,2.32f,2.57f,2.91f);
- const float punch=combatMotion::beat(time,2.46f,2.58f,2.82f);
+ const float punch=combatMotion::beat(time,2.46f,pokePeak,2.82f);
  const float wind=combatMotion::beat(time,2.24f,2.45f,2.56f);
  // The gesture spans six beats. Hold the silhouettes at each catch,
  // reverse on the second roll and let the last beat travel toward the lens.
@@ -24,7 +38,7 @@ static void drawFlourish(Mesh& m,vec3 p,vec3 eye,const KnightHop& hop){
   {1.69f,5.33f,.19f,.09f,.07f,.23f},{1.91f,9.12f,2.14f,-.73f,.23f,-.04f},
   {2.16f,13.07f,.16f,.19f,.11f,.19f},{2.31f,13.07f,.16f,.19f,.11f,.19f},
   {2.46f,12.41f,.15f,-.26f,-.04f,-.07f},{2.59f,12.76f,.13f,.45f,.13f,.06f},
-  {2.94f,4*Pi+.28f,.14f,0,0,0}
+  {trickCycle,4*Pi+.28f,.14f,0,0,0}
  };
  int i=1;
  while(i+1<int(std::size(moves))&&moves[i].at<time)++i;
@@ -35,8 +49,9 @@ static void drawFlourish(Mesh& m,vec3 p,vec3 eye,const KnightHop& hop){
  const float fan=accessibilityMode?.14f:blend(a.spread,z.spread);
  const float tip=accessibilityMode?0:blend(a.tip,z.tip);
  const float speed=accessibilityMode?0:std::clamp((z.roll-a.roll)*t*(1-t),-1.f,1.f);
- const vec3 pivot=p+vec3(0,.82f,0)+r*(.80f+blend(a.dx,z.dx)+.46f*punch-.16f*wind)
-                  +u*(.12f+blend(a.dy,z.dy)+.12f*wind)+n*(.20f+punch*.43f);
+ const float extension=.80f+blend(a.dx,z.dx)+.46f*punch-.16f*wind;
+ const vec3 pivot=origin+r*glm::mix(extension,reach,aim)
+                  +u*(.12f+blend(a.dy,z.dy)+.12f*wind)*(1-aim)+n*(.20f+punch*.43f);
  const vec3 b=u*cosf(tip)+n*sinf(tip);
  auto ray=[&](float a){return size*(b*cosf(a)+r*sinf(a));};
  // Broken motion streaks run behind the rotating prop.

@@ -108,6 +108,9 @@ async function main() {
     const levelIndex = seat === 0 ? 2 : 36;
     await wait(owner, s => Module._gameScreen() === 1 && !Module._gameValue(45)
       && Module._gameValue(s === 0 ? 14 : 35) > 0 && (Module._gameValue(44) & (1 << s)), seat);
+    // A Knight's jump cannot confirm a card during the draft entrance.
+    if (await value(owner, 48 + seat) === 1)
+      await wait(owner, t => Module._gameValue(17) > t + .5, await value(owner, 17));
     const previousLevel = await value(owner, levelIndex);
     await owner.keyboard.press('Digit1');
     try {

@@ -4,6 +4,11 @@
 // Use the same input buffer, cadence and actual distance in room prediction.
 struct KnightHop {
  static constexpr float flight=.5f,early=.21f,late=.31f;
+ // Per fighter, so two Knights can hit the same piece on the same beat.
+ uint64_t trickHits=0;
+ int activeSwing=0;
+ vec3 pokeContact{};
+ float pokeAge=1;
  float air=0,grace=0,travelled=0,spin=0,settle=0;
  int streak=0;
  bool queued=false,charged=false;
@@ -23,6 +28,7 @@ struct KnightHop {
  bool sliding()const{return air>0||(streak>0&&grace>late-.12f);}
  bool step(float dt,vec2 displacement,vec2 input){
   settle=std::max(0.f,settle-dt);
+  pokeAge=std::min(1.f,pokeAge+dt);
   bool landed=false;
   if(air>0){
    if(glm::dot(input,input)>.04f)travelled+=glm::length(displacement);
@@ -42,8 +48,20 @@ struct KnightHop {
  }
 };
 static KnightHop knightHop;
-static constexpr float trickBeat=.49f;
-static bool trickPunch(float time){return int(time/trickBeat)%6==5;}
+static constexpr int pokeSwing=6;
+static constexpr float trickBeat=.49f,trickCycle=pokeSwing*trickBeat,pokePeak=2.58f;
+// The five rolls have unequal lengths. Use the same clock as drawFlourish.
+static int flourishSwing(float spin){
+ const float at=std::fmod(spin,trickCycle);
+ constexpr float windows[][2]={
+  {.11f,.33f},{.59f,.83f},{1.13f,1.38f},{1.69f,1.91f},{1.91f,2.16f},{pokePeak-.03f,pokePeak+.09f}
+ };
+ static_assert(std::size(windows)==pokeSwing);
+ for(int i=0;i<int(std::size(windows));++i)
+  if(at>=windows[i][0]&&at<windows[i][1])return i+1;
+ return 0;
+}
+static bool trickPunch(float time){return int(time/trickBeat)%pokeSwing==pokeSwing-1;}
 
 // A single outgoing front. Slots in the original sweep already took their hit.
 struct HammerWave {

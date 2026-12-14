@@ -256,7 +256,9 @@ static bool unpack(const Bytes& data,bool apply,RunProgress* progress=nullptr){
  if((savedDiscoveries.opened&guestContract)&&!(savedDiscoveries.opened&curseMask))return false;
  if((savedDiscoveries.opened&overtimeMask)&&(!s.courtState.defeated||
     !std::isfinite(s.courtState.timer)||s.courtState.timer<0||s.courtState.timer>60))return false;
- if((savedDiscoveries.opened&~(s.version>=32?63u:s.version>=31?7u:3u))||savedDiscoveries.brass<0||savedDiscoveries.brass%cacheBrass||
+ unsigned discoveryMask=s.version>=32?63u:s.version>=31?7u:3u;
+ if(s.version>=35&&s.run.mode==counterMode&&savedRole==PieceRole::Knight)discoveryMask|=spillwayPaid;
+ if((savedDiscoveries.opened&~discoveryMask)||savedDiscoveries.brass<0||savedDiscoveries.brass%cacheBrass||
     int64_t(savedDiscoveries.brass)>int64_t(s.courtState.floor)*cacheBrass||
     ((savedDiscoveries.opened&1u)&&savedDiscoveries.brass<cacheBrass))return false;
  if(campaign[0]>maximumDifficulty||campaign[1]>1)return false;
