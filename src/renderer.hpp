@@ -295,6 +295,9 @@ out vec4 outColor;
 uniform bool darkPalette;uniform vec3 themeEye;uniform vec3 accent;uniform vec3 eye;uniform mat4 vp;flat in float unit;flat in int surfaceCrack;
 #ifdef DUNGEON_ONLY
 uniform bool accessibleDungeon;
+uniform highp sampler2D lightField;
+uniform highp sampler2D paving;
+uniform float invWorldSpan;
 #endif
 #define theme2011 (MATERIAL_THEME==1)
 #define stained (MATERIAL_THEME==2)
@@ -656,6 +659,59 @@ void main(){
   if(kind>=101&&kind<=104){
    outColor=vec4(kind==101?vec3(1.):kind==102?vec3(.02,.18,.55):kind==103?vec3(.83,.04,.16):vec3(1.,.81,.06),1.);return;
   }
+#ifdef DUNGEON_ONLY
+  if(kind==12){
+    float light=texture(lightField,pos.xz*invWorldSpan+.5).r;
+    if(craft||stained||theme2011){
+      vec3 finish=craft?craftFloor(pos):stained?stainedHall(pos):eraHall(pos);
+      outColor=vec4(finish*(.48+.65*light),1.);return;
+    }
+    float tile=texture(paving,pos.xz/2.70+.25).r;
+    float value=light*tile*1.285;
+    if(accessibleDungeon){
+      float bit=inkBit(value*.62);
+      outColor=vec4(vec3(darkPalette?mix(.30,.18,bit):mix(.47,.68,bit)),1.);return;
+    }
+    outColor=vec4(grayInk(value),1.);return;
+  }
+  if(kind==65){
+    vec2 grid=abs(fract(pos.xz/2.70+.25)-.5);
+    float edge=max(grid.x,grid.y);
+    float tone=edge>.47?.18:edge>.42?.64:edge>.39?.29:.40;
+    vec3 ceiling=grayInk(tone);
+    if(theme2011)ceiling=eraWallRamp(tone*.84);
+    if(craft)ceiling=mix(vec3(.25,.14,.08),vec3(.90,.73,.47),tone)+kraftGrain(pos.xz);
+    if(stained)ceiling=mix(leadInk,vec3(.21,.24,.41),tone);
+    outColor=vec4(ceiling,1.);return;
+  }
+  if(kind==64){
+    vec3 pane=paletteTone(1.);
+    if(stained)pane=glassWindow(vec2((uv.x*2.-1.)*cellId,uv.y*2.51),2.);
+    if(theme2011)pane=mix(vec3(.92,.99,1.),vec3(.23,.66,.97),uv.y);
+    if(craft)pane=vec3(1.,.92,.76)+kraftGrain(uv*2.);
+    outColor=vec4(pane,1.);return;
+  }
+  if(kind!=11&&(craft||stained||theme2011)){
+    float tone=level*.5;
+    float height=smoothstep(.04,3.65,pos.y);
+    vec3 finish;
+    if(stained){
+      finish=mix(leadInk,vec3(.41,.44,.67),tone*tone)*(.68+.5*height);
+      if(kind==6)finish=vec3(1.,.65,.21);
+    }else if(craft){
+      vec2 paper=vec2(pos.x+pos.z,pos.y+.13*pos.z);
+      finish=mix(vec3(.20,.117,.086),vec3(.97,.79,.53),tone);
+      if(kind==6)finish=vec3(.8,.26,.16);
+      finish+=kraftGrain(paper)+.036*cardboardFlute(paper.x);
+    }else{
+      float rim=1.-smoothstep(.0,.06,abs(pos.y-.98));
+      finish=eraWallRamp(clamp(.75*tone+.21*height+.22*rim,0.,1.));
+      if(kind==6)finish=vec3(.27,.85,1.);
+      finish=eraFog(finish,pos);
+    }
+    outColor=vec4(finish,1.);return;
+  }
+#endif
   if(craft&&(kind==11||kind==12)){outColor=vec4(kind==12?craftFloor(pos):craftWall(pos),1.);return;}
   if(stained&&(kind==11||kind==12)){outColor=vec4(stainedHall(pos),1.);return;}
   if(theme2011&&(kind==11||kind==12)){outColor=vec4(eraHall(pos),1.);return;}
@@ -971,12 +1027,7 @@ void main(){
 #endif
 #ifdef DUNGEON_ONLY
   if(accessibleDungeon){
-    if(kind==12){
-      float bit=inkBit(shade<1.6?.31:.62);
-      float gray=darkPalette?mix(.30,.18,bit):mix(.47,.68,bit);
-      outColor=vec4(vec3(gray),1.);return;
-    }
-    if(kind==11){
+    if(kind==11||kind==8){
       float bit=inkBit(shade*.5);
       float wall=shade<=0.?(darkPalette?.90:0.):darkPalette?mix(.28,.11,bit):mix(.68,.91,bit);
       outColor=vec4(vec3(wall),1.);return;

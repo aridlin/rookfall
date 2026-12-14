@@ -305,7 +305,7 @@ static Mesh mapMesh,actorsMesh,actorSprites,ui,rookOutline,bombSmoke;
 static std::vector<uint32_t> uiIndices;
 static size_t uiIndexedThrough=0;
 static unsigned drawnGeneration=0,drawnDamageRevision=0;
-static constexpr int smokeBuffer=6,worldBuffers=7;
+static constexpr int smokeBuffer=6,architectureBuffer=7,worldBuffers=8;
 static GLuint prog,mapProgram,dungeonProgram,buffers[worldBuffers],vertexArrays[worldBuffers],uiElements[2];
 static bool graphUploadNeeded=true,renderRequested=true,worldUploadNeeded=true;
 static void clearCloudForm(){
@@ -2351,6 +2351,7 @@ static void tickFrame(float elapsed){
 }
 #include "landmark_art.hpp"
 #include "floor_art.hpp"
+#include "floor_light.hpp"
 static const char* currentFloorName(){
  if(route==Route::Foundry)return "FOUNDRY";
  if(route==Route::Treasury)return "TREASURY";
@@ -2360,18 +2361,26 @@ static const char* currentFloorName(){
 }
 #include "variation_art.hpp"
 #include "reinforcement_art.hpp"
+#include "architecture.hpp"
+#include "floor_sections.hpp"
 #include "kwietek_art.hpp"
 #include "white_art.hpp"
 #include "dance_art.hpp"
 static void createMap(){
  if(enemyDoorGeneration!=dungeon.generation)resetEnemyDoors();
  mapMesh.clear();
- const int theme=foundryWorks()?int(FloorTheme::Boilerworks):route==Route::Treasury?int(FloorTheme::Assay):
+ const int theme=debt.active?int(FloorTheme::Conservatory):foundryWorks()?int(FloorTheme::Boilerworks):route==Route::Treasury?int(FloorTheme::Assay):
                  route==Route::Archive?int(FloorTheme::Records):route==Route::Subbasement?int(FloorTheme::Signals):floorThemeIndex(court.floor);
+ if(drawnGeneration!=dungeon.generation){
+  floorLight::bake(FloorTheme(theme));
+  architecture::build(FloorTheme(theme));
+  floorSections::prepare(FloorTheme(theme));
+  architecture::upload();
+ }
  constexpr float half=Dungeon::tile*.5f;
  auto edge=[](int cell){return Dungeon::center(cell)-half;};
- std::array<unsigned char,Dungeon::area> remaining=dungeon.floor;
- // Merge coplanar runs. Floor and wall ink are projected in world space.
+ std::array<unsigned char,Dungeon::area> remaining=floorSections::deck;
+ // Merge the remaining coplanar runs around the open channels.
  for(int z=1;z<Dungeon::side-1;z++)for(int x=1;x<Dungeon::side-1;x++){
   if(!remaining[Dungeon::index(x,z)])continue;
   int endX=x+1,endZ=z+1;
@@ -2382,49 +2391,13 @@ static void createMap(){
    ++endZ;
   }
   for(int row=z;row<endZ;row++)std::fill_n(remaining.begin()+Dungeon::index(x,row),endX-x,0);
-  quad(mapMesh,{edge(x),0,edge(z)},{edge(x),0,edge(endZ)},
-       {edge(endX),0,edge(endZ)},{edge(endX),0,edge(z)},1,12);
+  // Overlap adjacent runs just enough to close rasterisation cracks at
+  // T junctions. World-space paving remains continuous over the join.
+  constexpr float lap=.004f;
+  floorSections::panel(mapMesh,edge(x)-lap,edge(endX)+lap,edge(z)-lap,edge(endZ)+lap,0,1,12);
  }
- auto wall=[&](vec2 from,vec2 to,float bottom=0.f){
-  if(from==to)return;
-  quad(mapMesh,{from.x,bottom,from.y},{from.x,4.2f,from.y},
-       {to.x,4.2f,to.y},{to.x,bottom,to.y},2.f+2.f*theme+float(from.x!=to.x),11);
- };
- for(int row=1;row<Dungeon::side-1;row++)for(int facing:{-1,1}){
-  for(bool horizontal:{true,false}){
-   auto exposed=[&](int along){
-    return horizontal?(dungeon.open(along,row)&&!dungeon.open(along,row+facing))
-                    :(dungeon.open(row,along)&&!dungeon.open(row+facing,along));
-   };
-   const float fixed=edge(row+(facing>0));
-   auto segment=[&](float lo,float hi,float bottom=0.f){
-    if(facing<0)std::swap(lo,hi);
-    wall(horizontal?vec2(lo,fixed):vec2(fixed,hi),
-         horizontal?vec2(hi,fixed):vec2(fixed,lo),bottom);
-   };
-   const vec2 inward=horizontal?vec2(0,-facing):vec2(-facing,0);
-   for(int a=1;a<Dungeon::side-1;){
-    if(!exposed(a)){++a;continue;}
-    int b=a+1;
-    while(b<Dungeon::side-1&&exposed(b))++b;
-    float start=edge(a);
-    for(int along=a;along<b;++along){
-     const int cell=horizontal?Dungeon::index(along,row):Dungeon::index(row,along);
-     const auto door=std::find_if(enemyDoors.begin(),enemyDoors.end(),[&](const EnemyDoor& candidate){
-      return enemyDoorGeneration==dungeon.generation&&candidate.cell==cell&&candidate.inward==inward;
-     });
-     if(door==enemyDoors.end())continue;
-     const float center=Dungeon::center(along);
-     segment(start,center-doorHalfWidth);
-     segment(center-doorHalfWidth,center+doorHalfWidth,doorHeight);
-     bakeEnemyDoorRecess(mapMesh,*door);
-     start=center+doorHalfWidth;
-    }
-    segment(start,edge(b));
-    a=b;
-   }
-  }
- }
+
+ mapMesh.insert(mapMesh.end(),floorSections::sections.begin(),floorSections::sections.end());
  // Play spaces keep their own floor markings all the way to the doorway.
  if(dungeon.authored){
   for(const auto& room:dungeon.rooms){
@@ -2467,11 +2440,16 @@ static void createMap(){
    }
   }
  }
- if(!inPractice()){
+ if(!inPractice()&&!debt.active){
   bakeLandmarks(mapMesh);
   if(route==Route::Treasury)bakeVaultDial(mapMesh);
   bakeFloorReliefs(mapMesh,static_cast<FloorTheme>(theme));
  }
+ // The wider portrait field of view and the selfie lens can see above
+ // the cornice. Close the hall with an inward-facing coffered ceiling.
+ constexpr float extent=Dungeon::side*Dungeon::tile*.5f;
+ quad(mapMesh,{-extent,4.2f,-extent},{extent,4.2f,-extent},
+      {extent,4.2f,extent},{-extent,4.2f,extent},.42f,65);
  glBindBuffer(GL_ARRAY_BUFFER,buffers[0]);glBufferData(GL_ARRAY_BUFFER,mapMesh.size()*sizeof(Vertex),mapMesh.data(),GL_STATIC_DRAW);
  drawnGeneration=dungeon.generation;drawnDamageRevision=damageRevision;
 }
@@ -2604,6 +2582,10 @@ static void selectScenePrograms(int theme){
  mapDither=glGetUniformLocation(mapProgram,"inverseDitherCell");
  mapDark=glGetUniformLocation(mapProgram,"darkPalette");
  mapThemeEye=glGetUniformLocation(mapProgram,"themeEye");
+ glUseProgram(dungeonProgram);
+ glUniform1i(glGetUniformLocation(dungeonProgram,"lightField"),10);
+ glUniform1i(glGetUniformLocation(dungeonProgram,"paving"),11);
+ glUniform1f(glGetUniformLocation(dungeonProgram,"invWorldSpan"),1.f/(Dungeon::side*Dungeon::tile));
  dungeonVP=glGetUniformLocation(dungeonProgram,"vp");
  dungeonAccent=glGetUniformLocation(dungeonProgram,"accent");
  dungeonDither=glGetUniformLocation(dungeonProgram,"inverseDitherCell");
@@ -2622,7 +2604,7 @@ static void selectScenePrograms(int theme){
 }
 
 static void initGame(){
- themeWorld={};selfieDepth={};
+ themeWorld={};selfieDepth={};floorLight::init();architecture::init();
  kwietekTexture=whiteTexture=danceTexture=variationTexture=0;
  if(clips[0].empty())decodeRecordings();
  drawnGeneration=0;displayedTheme=-1;activeAccent=activeDither=activeAccessibility=activeDark=-1;
@@ -2693,12 +2675,13 @@ static void useFlatInk(const mat4& vp){
  glUseProgram(mapProgram);
  glUniformMatrix4fv(mapVP,1,GL_FALSE,glm::value_ptr(vp));
 }
-static void drawDungeonMap(const mat4& vp,bool inside){
+static void drawDungeonMap(const mat4& vp,vec3 eye,bool inside){
  glUseProgram(dungeonProgram);
  glUniformMatrix4fv(dungeonVP,1,GL_FALSE,glm::value_ptr(vp));
  // Faces point into the rooms. The gameplay lens stays inside the walls.
  if(inside)glEnable(GL_CULL_FACE);
  drawMesh(0,mapMesh);
+ architecture::draw(vp,eye,inside);
  if(inside)glDisable(GL_CULL_FACE);
 }
 #include "court_art.hpp"
@@ -3031,6 +3014,7 @@ static void worldActors(const mat4& vp,vec3 eye){
   drawLootGuide(m,view);
   drawLessonCues(m,view);
  }
+ architecture::animate(m,view,eye);floorSections::ripples(m,view);
  drawFoundry(m,view,eye);drawHotPlates(m,view);drawDetours(m,view);
  if(!inPractice()&&route==Route::Regular)for(const auto& site:landmarks){
   if(site.kind!=GreedAltar)continue;
@@ -4422,6 +4406,7 @@ static void hud(){
   rect(83,22,57,12,black);zlotyNote(86,24,.66f);fitLabel(101,25,36,balance,.80f,paper);
  }
  int maxHP=court.maxHP();float cell=std::min(8.f,72.f/maxHP);
+ rect(7,22,cell*maxHP+1,8,paper);
  for(int i=0;i<maxHP;i++)rect(8+i*cell,24,std::max(.4f,cell-1),4,i<int(g.hp)?red:black);
  if(hpPulse>0&&court.hurt<=0){
   float drift=(1-hpPulse/.68f)*5;
@@ -4960,7 +4945,7 @@ static void render(){
     spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
     worldActors(vp,eye);
    }
-   drawDungeonMap(vp,true);
+   drawDungeonMap(vp,eye,true);
    useFlatInk(vp);drawMesh(1,actorsMesh,worldUploadNeeded);drawCards(worldUploadNeeded);
    glUseProgram(prog);drawMesh(4,actorSprites,worldUploadNeeded);
    // Only ink the part hidden behind a nearer piece or weapon.

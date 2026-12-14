@@ -179,14 +179,16 @@ static void drawSelfieScene(float age,int pose){
  glViewport(0,0,fw,fh);glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);glDepthFunc(GL_LESS);
  float fill=paperClear();glClearColor(fill,fill,fill,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  usePalette();
+ if(equippedTheme()!=ClassicTheme)setThemeEye(worldEye);
  glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3fv(uEye,1,glm::value_ptr(worldEye));
- if(drawnGeneration!=dungeon.generation)createMap();
- drawDungeonMap(vp,false);
+ if(drawnGeneration!=dungeon.generation||drawnDamageRevision!=damageRevision)createMap();
+ drawDungeonMap(vp,worldEye,false);
  glUseProgram(prog);
  auto& m=actorsMesh;m.clear();
  spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
  const ViewVolume view(vp);
  vec3 rook(g.x,0,g.z);
+ architecture::animate(m,view,worldEye);floorSections::ripples(m,view);
  drawTrial(m,view,worldEye);drawFoundry(m,view,worldEye);drawHotPlates(m,view);drawDetours(m,view);drawLoot(m,view);drawWorldBursts(m,view,worldEye);
  contact(m,rook+vec3(0,.012f,0),.52f);
 
