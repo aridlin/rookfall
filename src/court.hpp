@@ -157,7 +157,7 @@ static void settleWhiteCastle(){
  hurtRook(g.x,g.z,1,6,true);
 }
 
-static constexpr float royalEntryTime=1.40f;
+static constexpr float royalEntryTime=1.40f,royalTouchdown=royalEntryTime*.26f;
 static void summonKing(){
  // Choose an accessible tile a few steps away, preferring a clear entrance.
  int spawnCell=dungeon.source,best=-100;
@@ -357,6 +357,10 @@ static void hitRoyalMarks(const Unit& king){
 }
 static void stepKing(Unit &king,float dt,bool sight,float dist,vec2 player){
  if(king.wait>0){
+  if(king.wait>royalTouchdown&&king.wait-dt<=royalTouchdown){
+   strikeFloor({king.x,king.z},1.95f);
+   emitBurst(BurstKind::Dust,king.x,.08f,king.z);
+  }
   king.wait=std::max(0.f,king.wait-dt);
   if(king.wait==0){
    emitBurst(BurstKind::Royal,king.x,.42f,king.z);
@@ -378,7 +382,7 @@ static void stepKing(Unit &king,float dt,bool sight,float dist,vec2 player){
    king.z=king.az+(Dungeon::center(end.z)-king.az)*ease;
    if(knightLeap()){
     king.y=std::sin(t*3.14159265f)*1.5f;
-    if(t>=1.f){king.y=0;hitRoyalMarks(king);}
+    if(t>=1.f){king.y=0;strikeFloor({king.x,king.z},1.56f);hitRoyalMarks(king);}
    }else{
     if(std::hypot(king.x-g.x,king.z-g.z)<.83f)hurtRook(king.x,king.z,2);
     if(coopActive&&guestRook.hp>0&&glm::distance(vec2(king.x,king.z),partnerPosition())<.83f)

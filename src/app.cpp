@@ -2246,6 +2246,14 @@ static void tickFrame(float elapsed){
    if(sound)playClip(CastleCheckCue,onlineMatch()&&onlineSeat!=checkSeat?.54f:.93f);
   }
   if(!hadBoss&&court.summoned){bossIntro=1.2f;if(sound)playClip(BossArriveCue,.76f);}
+  if(hadBoss&&!wasCollection&&!debt.active&&units[kingSlot].hp>0){
+   const auto& boss=units[kingSlot];
+   if(sound&&beforeEntry>royalEntryTime*.72f&&boss.wait<=royalEntryTime*.72f)
+    playClip(court.regent()?GlassTell:court.hollowKnight()?HoofTell:Hinge,.43f);
+   if(beforeEntry>royalTouchdown&&boss.wait<=royalTouchdown){
+    if(sound)playClip(court.regent()?GlassCut:court.hollowKnight()?HoofLand:GateSlam,.68f);
+   }
+  }
   if(sound&&mint.strokes>strokes)playClip(Reel,.44f);
   if(sound&&oldMintWarning>0&&mint.warning==0)playClip(HammerHit,.61f);
   bool award=g.kills>0&&unlockAward(FirstCapture);
@@ -2684,6 +2692,8 @@ static void drawDungeonMap(const mat4& vp,vec3 eye,bool inside){
  architecture::draw(vp,eye,inside);
  if(inside)glDisable(GL_CULL_FACE);
 }
+#include "combat_motion.hpp"
+#include "royal_entrance.hpp"
 #include "court_art.hpp"
 #include "detour_art.hpp"
 #include "arsenal_art.hpp"
@@ -2905,7 +2915,6 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
  const bool predicted=local&&networkCoop&&roomPartnerVisualReady&&screen==Screen::Play;
  vec2 center=predicted?roomPartnerVisual:!local&&networkCoop&&roomRemoteVisualReady&&screen==Screen::Play?roomRemoteVisual:vec2(g.x,g.z);
  vec3 p(center.x,0,center.y);
- float phase=g.phase,load=g.serial>0&&phase<.23f?sinf(Pi*phase/.23f):0;
  if(bomb.age>=0)drawBombAttack(m,bombSmoke,eye,view);
  if(miracles.life>0){
   vec3 q(miracles.queen.x,.03f,miracles.queen.y);
@@ -2953,22 +2962,19 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
  const int rookLook=coopActive?coopSkins[second]:equippedRook();
  const float heading=predicted?roomLocalHeading:ridingScooter()?scooter.yaw:g.heading;
  const vec2 travel=predicted?roomLocalVelocity:walkVelocity;
- const float pace=std::min(1.f,glm::length(travel)/3.2f);
- const float stride=sinf(g.clock*18.f)*pace;
- const float toss=bomb.age>=0&&bomb.age<.22f?sinf(Pi*bomb.age/.22f):0.f;
- const float lean=accessibilityMode?0.f:std::clamp(travel.x*.029f,-.12f,.12f)+.05f*stride-.15f*toss;
- const float squash=accessibilityMode?0.f:.11f*castleTime/castleDuration+.045f*load+.06f*toss;
- if(!accessibilityMode&&!ridingScooter())rider.y+=.045f*std::abs(stride);
+ const auto pose=combatMotion::fighter(second,travel);
  if(g.hp>0&&danceTime[second]>0){
   danceBillboard(actorSprites,rider,eye,heading,danceTime[second]);
   if(local)rookOutline.clear();
  }else{
-  const float tilt=g.hp>0?drawTaunt(m,rider,eye,tauntTime[second])+lean:0;
+  rider+=pose.shift;
+  const float tilt=g.hp>0?drawTaunt(m,rider,eye,tauntTime[second])+pose.lean:0;
   if(castleChain.hop>0&&!accessibilityMode)rider.y+=.36f*sinf(Pi*castleChain.hop/.16f);
   if(activeRole()==PieceRole::Knight&&castleTime>0&&!accessibilityMode)
    rider.y+=.62f*sinf(Pi*castleTime/castleDuration);
-  piece(actorSprites,rider,eye,heading,playerActor(activeRole(),rookActor(rookLook)),PieceSize::Rook,g.hp<=0?1.12f:-.12f*load+tilt,
-        !accessibilityMode&&court.hurt>.48f?21:rookMaterial(rookLook),fractureStage(g.hp,float(court.maxHP())),squash);
+  if(g.hp>0)combatMotion::shadow(m,{p.x,rider.y-pose.shift.y,p.z},1.42f,.44f,pose);
+  piece(actorSprites,rider,eye,heading+pose.turn,playerActor(activeRole(),rookActor(rookLook)),PieceSize::Rook,g.hp<=0?1.12f:tilt,
+        !accessibilityMode&&court.hurt>.48f?21:rookMaterial(rookLook),fractureStage(g.hp,float(court.maxHP())),pose.press);
   if(local){rookOutline.assign(actorSprites.end()-6,actorSprites.end());for(auto &v:rookOutline)v.kind=20;}
  }
  if(kikoActive()){
@@ -2990,7 +2996,7 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
   if(ranks[Bomb]&&bomb.cooldown<=0&&screen==Screen::Play)drawBombReady(m,p,screenAge);
  }
  if(echoAt>=0)ring(m,{echoX,.026f,echoZ},echoRadius(ranks[Aftershock])*(1.f-.86f*std::clamp(echoAt/.38f,0.f,1.f)),.045f,0,2*Pi,1,6);
- drawRunWeapons(m,p,eye,view,second);
+ drawRunWeapons(m,p+pose.shift*.56f,eye,view,second);
  float age=second?guestFlashAge:flashAge;
  if(local&&age<.32f){float r=.52f+age*6.4f;
   float a=atan2f(g.dirZ,g.dirX)-.87f;
@@ -3014,7 +3020,9 @@ static void worldActors(const mat4& vp,vec3 eye){
   drawLootGuide(m,view);
   drawLessonCues(m,view);
  }
- architecture::animate(m,view,eye);floorSections::ripples(m,view);
+ architecture::animate(m,view,eye);
+ if(architecture::glassSound&&sound&&screen==Screen::Play)playClip(GlassCut,.40f);
+ floorSections::ripples(m,view);
  drawFoundry(m,view,eye);drawHotPlates(m,view);drawDetours(m,view);
  if(!inPractice()&&route==Route::Regular)for(const auto& site:landmarks){
   if(site.kind!=GreedAltar)continue;
@@ -3084,7 +3092,10 @@ static void worldActors(const mat4& vp,vec3 eye){
    continue;
   }
   if(e.kind==4){
-   if(e.hp>0&&e.wait<=0)contact(m,base,.36f);
+   if(e.hp>0&&e.wait<=0){
+    contact(m,base,.36f);
+    combatMotion::shadow(m,base+vec3(0,e.y,0),2.02f,.56f);
+   }
    royalPiece(m,e);continue;
   }
   if(i==driven.slot||(coopActive&&i==guestBuild.driven.slot))drivenTrail(m,e,base,accessibilityMode);
@@ -3113,8 +3124,7 @@ static void worldActors(const mat4& vp,vec3 eye){
    }
   }
   base.y+=e.y;
-  float side=glm::dot(vec2(e.vx,e.vz),glm::normalize(vec2(eye.z-e.z,e.x-eye.x)+vec2(.0001f)))>=0?1:-1;
-  drawEnemyPiece(actorSprites,e,base,eye,side*.035f*std::min(5.f,e.stun*glm::length(vec2(e.vx,e.vz))));
+  combatMotion::enemy(actorSprites,m,e,i,base,eye);
  }
 }
 
@@ -4550,9 +4560,22 @@ static void hud(){
   else if(inIncident())snprintf(objective,sizeof objective,"%.1f S   %s %d/%d",incidentTicks/60.,translated("SEALS"),court.seals,court.quota());
   else if(court.floor>runFinalFloor)snprintf(objective,sizeof objective,"%s F%d  %s %d/%d",translated("ENDLESS"),court.floor,translated("SEALS"),court.seals,court.quota());
   else snprintf(objective,sizeof objective,"F%d/%d  %s %d/%d",court.floor,runFinalFloor,translated("SEALS"),court.seals,court.quota());
-  float ow=std::min(uw-36.f,labelWidth(objective,1.f)+12.f);
-  rect((uw-ow)/2,bottom-19,ow,14,black);fitLabel((uw-ow)/2+5,bottom-16,ow-10,objective,1,paper);
-  if(sealPulse>0){
+  const bool introducing=bossIntro>0&&court.summoned&&!court.defeated&&!inPractice()&&!accessibilityMode;
+  const float open=introducing?combatMotion::beat(1.2f-bossIntro,0,.19f,1.2f):0.f;
+  const float size=1+.44f*open;
+  float ow=std::min(uw-36.f,labelWidth(objective,size)+12.f+16*open);
+  float left=(uw-ow)*.5f,y=bottom-19-10*open;
+  // Expand the actual health strip into the nameplate. It always stays
+  // below the fight, including in portrait and with a longer translation.
+  if(introducing){
+   for(float sign:{-1.f,1.f}){
+    float x=uw*.5f+sign*ow*.5f;
+    tri(ui,{x,y,0},{x+sign*12*open,y+9*open,0},{x,y+18*open,0},1,red);
+   }
+  }
+  rect(left,y,ow,14+10*open,black);
+  fitLabel(left+5+8*open,y+3+2*open,ow-10-16*open,objective,size,paper);
+  if(sealPulse>0&&!court.summoned){
    float lift=6*(1-sealPulse/.62f);
    float x=(uw-ow)/2,y=bottom-22-lift;
    rect(x,y,ow,1.3f,red);
@@ -4565,16 +4588,7 @@ static void hud(){
    rect((uw-ow)/2,bottom-8,ow,3,paper);rect((uw-ow)/2,bottom-8,ow*units[kingSlot].hp/court.kingHealth,3,red);
   }
  }
- if(bossIntro>0&&court.summoned&&!court.defeated){
-  float progress=smooth(0.f,.17f,1.2f-bossIntro);
-  float width=std::min(uw-36.f,160.f),cx=(uw-width)*.5f,y=36-13*(1-progress);
-  rect(cx+3,y+3,width,22,red);rect(cx,y,width,22,black);
-  rect(cx+4,y+3,4,16*progress,red);label(cx+13,y+6,court.bossName(),1.17f,paper);
-  for(float sign:{-1.f,1.f}){
-   float edge=uw*.5f+sign*(width*.5f+8.f*progress);
-   tri(ui,{edge,y+3,0},{edge+sign*10,y+11,0},{edge,y+18,0},1,red);
-  }
- }else if(court.arrival>0){
+ if(court.arrival>0&&bossIntro<=0){
   char floor[112];
   if(inIncident())snprintf(floor,sizeof floor,"%s / %s",translated(challengeRules?"CUSTOM":incidentPage?"SEALED":"DAILY"),translated(currentIncident().name));
   else snprintf(floor,sizeof floor,"F%d / %s",court.floor,translated(currentFloorName()));
@@ -4917,6 +4931,7 @@ static void render(){
  }else if(inDungeon){
   const float aspect=float(fw)/fh;
   mat4 vp=rig.matrix(aspect);
+  if(!debt.active&&screen==Screen::Play)vp=royalEntrance::frame(vp,units[kingSlot]);
   vec3 eye=rig.lens();
   if(screen==Screen::WhiteOffer)
    vp=glm::translate(mat4(1),uw>=395.f?vec3(.17f,0,0):vec3(0,.46f,0))*vp;

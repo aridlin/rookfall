@@ -918,11 +918,13 @@ static bool strikeMelee(float nearest){
  Unit* primary=nullptr;
  int swept=0;
  bool hit=false;
+ int captures=0;
  const Unit* struck=nullptr;
  float focusDistance=reach;
  auto noteHammer=[&](const Unit& unit,float before,float distance){
   if(unit.hp>=before)return;
-  // A capture gets the board-preserving frame even in a mixed sweep. Among
+  if(unit.hp<=0)++captures;
+  // Focus the stamp on a capture even in a mixed sweep. Among
   // equally important contacts, anchor the ink on the nearest struck piece.
   if(struck&&(struck->hp<=0)!=(unit.hp<=0)){
    if(struck->hp<=0)return;
@@ -961,7 +963,8 @@ static bool strikeMelee(float nearest){
  if(struck){
   hitScenery({struck->x,struck->z},1.42f,false);
   const vec3 point(struck->x,struck->y+(struck->kind==4?.90f:.62f),struck->z);
-  hammerContact[guestFighterActive]={point,front,0,++nextHammerContact,struck->hp<=0,true};
+  const bool finish=captures>=2||(struck->hp<=0&&(elite(*struck)||struck->kind==4));
+  hammerContact[guestFighterActive]={point,front,0,++nextHammerContact,struck->hp<=0,true,finish};
  }
  if(swept>=2&&evolved(Chair)&&g.levels[Cards]>0)burstCards({g.x,g.z},front);
  if(hit&&fold)emitBurst(BurstKind::Fold,g.x+front.x,.72f,g.z+front.y,front);
@@ -1155,7 +1158,7 @@ static void stepLeap(Unit& u,float dt){
  u.y=3.12f*progress*(1.f-progress);u.vy=0;
  u.vx=u.vz=0;
  if(u.burst>0)return;
- u.dust=.52f;u.stun=.38f;
+ u.dust=.52f;u.stun=.38f;strikeFloor({u.x,u.z},.83f);
  auto inside=[&](vec2 p){
   return glm::length(p-vec2(u.x,u.z))<=hopperRadius&&dungeon.clear(u.x,u.z,p.x,p.y,.06f);
  };

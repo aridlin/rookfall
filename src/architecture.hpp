@@ -146,11 +146,20 @@ struct Bay {
   rect(-w,w,y-.046f,y+.046f,z,t);
  }
 };
-enum class Motion {Fan,Scope,Clock,Dust,Heat};
+enum class Motion {Fan,Scope,Clock,Window,Heat,Steam,Pier};
+static FloorTheme district;
+static unsigned processedBlows;
+static bool loadScars;
+
 struct Moving {
  Motion kind;
  vec3 center,axis;
  float size,phase;
+ unsigned first=0;
+ bool broken=false;
+ float brokenAt=0;
+ vec3 damageAxis{};
+ float daylightReach=0;
 };
 static std::vector<Moving> mechanisms;
 static void motion(const Bay& b,Motion kind,float x,float y,float z,float scale){
@@ -205,6 +214,7 @@ static void upright(const Bay& b,float x,float y,float end,float radius,float z,
  }
 }
 static void pipes(const Bay& b,float w,float back,bool organ){
+ if(!organ)motion(b,Motion::Steam,0,1.34f,.09f,w);
  const int count=std::max(3,int(w*(organ?7:4))|1);
  float pitch=2*w/count,r=std::min(b.depth*.39f,pitch*.45f);
  for(int i=0;i<count;i++){
@@ -399,6 +409,16 @@ static void aperture(const Bay& b,float w,float back){
   if(!crown){
    // A local coordinate system per pane keeps the tracery centered even
    // where a door cuts the arcade short.
+   motion(b,Motion::Window,0,1.0f,z,w);
+   auto& pane=mechanisms.back();
+   pane.first=unsigned(b.m.size());
+   // End the pool of light at the first return wall, even in a short hall.
+   const vec3 direction=b.normal+b.right*((.77f*b.right.x+.51f*b.right.z)/(chapel?4.7f:4.15f));
+   const vec3 start=pane.center+b.normal*.54f;
+   for(float d=chapel?4.7f:4.15f;d>=1.55f;d-=.45f){
+    vec3 end=pane.center+direction*d;
+    if(dungeon.clear(start.x,start.z,end.x,end.z,.052f)){pane.daylightReach=d;break;}
+   }
    for(auto corner:{vec2(0,0),vec2(1,0),vec2(1,1),vec2(0,0),vec2(1,1),vec2(0,1)}){
     Vertex v(b.p((corner.x*2-1)*w,1.f+corner.y*2.51f,z),{w,64});
     v.setSpriteCorner(corner);
@@ -424,6 +444,8 @@ static void aperture(const Bay& b,float w,float back){
      float x=w*((2.f*i+1)/count-1),a=w*.91f/count;
      for(int j=0;j<3;j++){
       float y=1.31f+j*.52f;
+      // Keep the central panes attached to their glass when it falls out.
+      if(j==1&&fabsf(x)<.51f)continue;
       quad(b.m,b.p(x-a,y,z+.04f),b.p(x,y-.25f,z+.04f),b.p(x+a,y,z+.04f),b.p(x,y+.25f,z+.04f),
            .36f,(i+j)%3==1?6:8);
      }
@@ -439,7 +461,7 @@ static void aperture(const Bay& b,float w,float back){
      b.rect(l,l+.4f*w,1,h,z+.02f,.72f);
      b.rect(l+.04f,l+.4f*w-.04f,h-.08f,h,z+.032f,.53f);
     }
-    if(w>.68f)motion(b,Motion::Dust,0,1.82f,.24f,w);
+
    }
   }
   break;
@@ -535,7 +557,12 @@ static void pier(vec2 at,FloorTheme theme){
  box(m,{at.x,.112f,at.y},{1.35f,.224f,1.35f},.39f,8);
  band(.224f,.39f,.66f,.55f,.81f);
  band(.39f,.51f,.57f,.57f,.23f);
- band(.51f,2.77f,.54f,metal?.54f:.44f,metal?.5f:.85f);
+ mechanisms.push_back({Motion::Pier,{at.x,0,at.y},{1,0,0},.54f,0,unsigned(m.size())});
+ const float taper=metal?0.f:.10f;
+ for(float y:{.51f,.79f,1.54f}){
+  float top=y<.7f?.79f:y<1.f?1.54f:2.77f;
+  band(y,top,.54f-taper*(y-.51f)/2.26f,.54f-taper*(top-.51f)/2.26f,metal?.5f:.85f);
+ }
  band(2.77f,2.90f,.57f,.57f,.28f);
  band(2.90f,3.10f,.57f,.65f,.84f);
  band(3.10f,4.2f,.65f,.65f,.36f);
@@ -543,6 +570,7 @@ static void pier(vec2 at,FloorTheme theme){
  if(metal)for(float h:{.68f,2.38f})band(h,h+.12f,.60f,.60f,.18f);
 }
 static void build(FloorTheme theme){
+ district=theme;processedBlows=0;loadScars=true;
  mechanisms.clear();spans.clear();shell.clear();adjacent={};
  shell.reserve(vertexCount);
  constexpr int side=Dungeon::side;
@@ -615,17 +643,26 @@ static void build(FloorTheme theme){
   }
  }
 }
+#include "scenery_fx.hpp"
+#include "atmosphere.hpp"
 static void animate(Mesh& m,const ViewVolume& view,vec3 eye){
+ updateBreaks();
+ drawScars(m,view);
+ air(m,view,eye,g.clock);
  for(const auto& part:mechanisms){
   vec3 n(-part.axis.z,0,part.axis.x);
   vec3 delta=eye-part.center;
-  if(glm::dot(n,delta)<0||glm::dot(delta,delta)>196.f||!view.containsSphere(part.center,part.size+1))continue;
+  if((part.kind!=Motion::Pier&&glm::dot(n,delta)<0)||glm::dot(delta,delta)>225.f||
+     !view.containsSphere(part.center,part.size+3))continue;
+  if(part.broken)wreckage(m,part,n);
+  if(part.kind==Motion::Pier)continue;
   const float r=part.size,time=accessibilityMode?0.f:g.clock;
   Bay b{m,part.center,part.axis,n,r,0,0,FloorTheme::Gallery};
   switch(part.kind){
   case Motion::Fan:
-   for(int j=0;j<5;++j){
-    float angle=part.phase-time*2.7f+j*2*Pi/5;
+   exhaust(b,part,time,eye);
+   for(int j=0;j<(part.broken?3:5);++j){
+    float angle=part.phase-(part.broken?part.brokenAt:time)*2.7f+j*2*Pi/5;
     vec2 axis(cosf(angle),sinf(angle)),cross(-axis.y,axis.x);
     auto point=[&](float x,float y){vec2 q=(axis*x+cross*y)*r;return b.p(q.x,q.y,0);};
     quad(m,point(.12f,-.09f),point(.91f,-.32f),point(.98f,.15f),point(.23f,.16f),.69f,8);
@@ -633,23 +670,30 @@ static void animate(Mesh& m,const ViewVolume& view,vec3 eye){
    b.circle(0,0,.24f*r,.008f,1,6,8);break;
   case Motion::Scope:case Motion::Clock:{
    bool scope=part.kind==Motion::Scope;
-   float angle=part.phase-(scope?time*1.6f:floorf(time)*Pi/8);
+   float tooth=floorf(time);
+   float swing=smooth(0,.068f,time-tooth)+.15f*smooth(.042f,.077f,time-tooth)*(1-smooth(.077f,.15f,time-tooth));
+   float angle=part.phase-(scope?time*1.6f:(tooth+swing)*Pi/8);
    vec2 axis(cosf(angle),sinf(angle));
    b.beam(-axis*.12f*r,axis*.92f*r,.045f,.004f,1,6);
-   if(scope)b.circle(-.42f*r,.31f*r,.081f*r,.008f,.95f,8,7);
+   if(scope){
+    // Phosphor drops away behind the scanning arm.
+    vec3 prev=b.p(.91f*r*axis.x,.91f*r*axis.y,.001f);
+    vec2 trail=axis;
+    for(int i=1;i<=7;i++){
+     trail=vec2(.98007f*trail.x-.19867f*trail.y,.19867f*trail.x+.98007f*trail.y);
+     vec3 next=b.p(.91f*r*trail.x,.91f*r*trail.y,.001f);
+     tri(m,b.p(0,0,.001f),prev,next,.48f-.061f*i,39);
+     prev=next;
+    }
+    b.circle(-.42f*r,.31f*r,.081f*r,.008f,.95f,8,7);
+   }
    else b.beam({0,0},{.4f*r,-.32f*r},.059f,.008f,.18f);
    b.circle(0,0,.094f*r,.011f,.62f,8,8);break;
   }
-  case Motion::Dust:case Motion::Heat:{
-   if(accessibilityMode)break;
-   bool heat=part.kind==Motion::Heat;
-   for(int j=0;j<7;j++){
-    float q=part.phase+j*4.7f,y=fmodf(q+time*(heat?.8f:.19f),1.f);
-    float s=(heat?.021f:.015f)*sinf(Pi*y),x=r*.83f*sinf(q+.23f*y);
-    b.rect(x-s,x+s,y,y+s*(heat?4:2),.03f+.06f*cosf(q),.2f,heat?6:8);
-   }
-   break;
-  }
+  case Motion::Heat:embers(b,part,time);break;
+  case Motion::Window:daylight(b,part,time);break;
+  case Motion::Steam:exhaust(b,part,time,eye);break;
+  case Motion::Pier:break;
   }
  }
 }

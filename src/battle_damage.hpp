@@ -77,6 +77,7 @@ static vec2 lastFixtureBreak{};
 static vec2 blastCenter(uint32_t m){return vec2(m>>16,m&65535)/32.f-vec2(35);}
 static void hitScenery(vec2 origin,float radius,bool blast){
  if(debt.active||dungeon.generation==0)return;
+ strikeFloor(origin,radius,blast);
  if(blast){
   bool duplicate=false;
   for(auto m:battleDamage.marks)if(m&&glm::distance(blastCenter(m),origin)<.5f)duplicate=true;

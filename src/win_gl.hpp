@@ -12,6 +12,7 @@ static PFNGLBINDTEXTUREPROC glBindTexture;
 static PFNGLBINDVERTEXARRAYPROC glBindVertexArray;
 static PFNGLBLENDFUNCPROC glBlendFunc;
 static PFNGLBUFFERDATAPROC glBufferData;
+static PFNGLBUFFERSUBDATAPROC glBufferSubData;
 static PFNGLGENERATEMIPMAPPROC glGenerateMipmap;
 static PFNGLBINDFRAMEBUFFERPROC glBindFramebuffer;
 static PFNGLBLITFRAMEBUFFERPROC glBlitFramebuffer;
@@ -76,6 +77,7 @@ static bool loadGL(){
  LOAD(glBindVertexArray)
  LOAD(glBlendFunc)
  LOAD(glBufferData)
+ LOAD(glBufferSubData)
  LOAD(glGenerateMipmap)
  LOAD(glBindFramebuffer)
  LOAD(glBlitFramebuffer)

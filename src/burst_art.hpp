@@ -132,6 +132,7 @@ static void drawWorldBursts(Mesh& mesh,const ViewVolume& view,vec3 eye){
  const auto& circle=unitCircle(14);
  // Keep simultaneous crowd hits from covering the silhouettes. Marks carry
  // gameplay information and always draw. Spend the spark budget newest first.
+ int chipBudget=accessibilityMode?0:22;
  int sparkBudget=accessibilityMode?18:72;
  int dustBudget=accessibilityMode?0:16;
  for(unsigned offset=0;offset<worldBursts.size();++offset){
@@ -140,6 +141,20 @@ static void drawWorldBursts(Mesh& mesh,const ViewVolume& view,vec3 eye){
   const float dustLife=dustLifetime(style);
   if(burst.age>=std::max(style.lifetime,dustLife)||!view.containsSphere(burst.point,2.4f))continue;
   if(dustBudget&&burst.age<dustLife)drawImpactDust(mesh,burst,style.dust,burst.age/dustLife,eye,dustBudget);
+  if(chipBudget&&burst.age<dustLife&&(burst.kind==BurstKind::Heavy||burst.kind==BurstKind::Check||burst.kind==BurstKind::Shatter)){
+   int n=std::min(chipBudget,burst.kind==BurstKind::Heavy?7:4);
+   chipBudget-=n;
+   float t=burst.age/dustLife;
+   vec3 thrust(burst.bias.x,0,burst.bias.y);
+   thrust/=std::max(1.f,glm::length(thrust));
+   for(int j=0;j<n;j++){
+    int key=int(burst.seed%21713)*67+j;
+    auto angle=circle[(j*5+burst.seed)%14];
+    vec3 travel=vec3(angle.x,0,angle.y)*(.63f+.57f*hash(key))+thrust*.47f;
+    float size=(.059f+.075f*hash(key+12))*(1-smooth(.62f,1,t));
+    architecture::chip(mesh,burst.point,travel,t*1.04f,size,key,false);
+   }
+  }
   if(burst.age>=style.lifetime)continue;
   const float time=burst.age/style.lifetime,fade=1.f-time;
   const float travel=1.f-fade*fade;

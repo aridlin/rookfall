@@ -30,7 +30,7 @@ struct HammerContact {
  vec2 direction{};
  float age=10.f;
  unsigned sequence=0;
- bool lethal=false,pending=false;
+ bool lethal=false,pending=false,cinematic=false;
 };
 static std::array<HammerContact,2> hammerContact{};
 static unsigned nextHammerContact=0;
@@ -44,13 +44,23 @@ static unsigned chainTraceIndex=0;
 static void traceChain(vec2 from,vec2 to){
  chainTraces[chainTraceIndex++%chainTraces.size()]={from,to,0};
 }
+// Keep short-lived chip flights and a bounded trail of floor scars separate
+// from the saved bomb craters. A busy room must not evict their hit cues.
+struct FloorBlow {vec2 at{};float reach=0,age=0;unsigned generation=0;bool blast=false;};
+static std::array<FloorBlow,24> floorBlows{};
+static unsigned nextBlow=0;
+static void strikeFloor(vec2 at,float reach,bool blast=false){
+ floorBlows[nextBlow++%floorBlows.size()]={at,reach,0,dungeon.generation,blast};
+}
 static void resetBursts(){
+ floorBlows={};nextBlow=0;
  critStamp={};chainTraces={};chainTraceIndex=0;chainBudget={8,8};worldBursts={};nextWorldBurst=0;hammerContact={};}
 static void emitBurst(BurstKind kind,float x,float y,float z,vec2 bias={}){
  unsigned sequence=nextWorldBurst++;
  worldBursts[sequence%worldBursts.size()]={{x,y,z},bias,kind,0,sequence};
 }
 static void ageBursts(float step){
+ for(auto& blow:floorBlows)if(blow.reach&&blow.age<2)blow.age+=step;
  if(critStamp.age<1)critStamp.age+=step;
  for(auto& trace:chainTraces)if(trace.age<.26f)trace.age+=step;
  for(auto& contact:hammerContact)if(contact.age<hammerStampTime)contact.age+=step;

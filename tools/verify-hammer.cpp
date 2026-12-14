@@ -12,7 +12,7 @@ static void sameImpactDuration(){
  coopActive=false;accessibilityMode=false;
  auto& contact=hammerContact[0];
  for(bool lethal:{false,true}){
-  contact.pending=false;contact.lethal=lethal;
+  contact.pending=false;contact.lethal=lethal;contact.cinematic=true;
   contact.age=hammerStop-.001f;assert(hasHammerImpact());
   contact.age=hammerStop;assert(!hasHammerImpact());
  }
@@ -62,14 +62,15 @@ static int changedPixels(const Image& a,const Image& b){
  return changed;
 }
 
-static void displayAt(int hz,bool lethal,bool reduced){
+static void displayAt(int hz,bool lethal,bool reduced,bool sweep=false){
  resetArena(false,reduced);
- arm(0,lethal?1:20);
+ vec2 origin=arm(0,lethal?1:20);
+ if(sweep)target(1,origin,1.35f,.48f,1);
  bool reached=false;
  for(int frame=0;frame<2+hz/3;++frame){
   tickFrame(1.f/hz);
   const bool first=g.swing&&!reached;
-  if(first)assert(hammerContact[0].pending&&hammerContact[0].lethal==lethal);
+  if(first)assert(hasHammerImpact()==(sweep&&!reduced)&&hammerContact[0].pending&&hammerContact[0].lethal==lethal);
   render();
   if(!first)continue;
   reached=true;
@@ -81,7 +82,7 @@ static void displayAt(int hz,bool lethal,bool reduced){
   hammerContact={};resetHit();worldUploadNeeded=true;render();
   const int changed=changedPixels(pixels,playfield());
   hammerContact=shown;resetHit();worldUploadNeeded=true;
-  if(reduced)assert(changed>=4&&changed<240*90/8);
+  if(reduced||!sweep)assert(changed>=4&&changed<240*90/8);
   else{
    int light=0;
    for(size_t p=0;p<pixels.size();p+=4)if(pixels[p]>220)++light;
@@ -173,7 +174,7 @@ static void simultaneousSeats(){
  assert(hammerContact[0].pending&&!hammerContact[0].lethal);
  assert(hammerContact[1].pending&&hammerContact[1].lethal);
  // Both fighters share the couch board. A simultaneous capture gets priority.
- assert(hasHammerImpact()&&impactSeat()==1);render();
+ assert(!hasHammerImpact()&&impactSeat()==1);render();
  assert(!hammerContact[0].pending&&!hammerContact[1].pending);
 }
 
@@ -183,6 +184,7 @@ int main(){
  resizeGame(width,height);initGame();
  for(int hz:{120,60,30,20,10}){
   displayAt(hz,false,false);displayAt(hz,true,false);
+  displayAt(hz,true,false,true);displayAt(hz,true,true,true);
   displayAt(hz,false,true);displayAt(hz,true,true);
  }
  directContact();

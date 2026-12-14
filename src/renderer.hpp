@@ -656,6 +656,9 @@ vec3 letteringInk(int ink){
   return ink==6?accent:paletteTone(ink==5?1.:0.);
 }
 void main(){
+#ifndef OPAQUE_MAP
+  gl_FragDepth=gl_FragCoord.z;
+#endif
   if(kind>=101&&kind<=104){
    outColor=vec4(kind==101?vec3(1.):kind==102?vec3(.02,.18,.55):kind==103?vec3(.83,.04,.16):vec3(1.,.81,.06),1.);return;
   }
@@ -684,7 +687,24 @@ void main(){
     if(stained)ceiling=mix(leadInk,vec3(.21,.24,.41),tone);
     outColor=vec4(ceiling,1.);return;
   }
-  if(kind==64){
+  if(kind==64||kind==66){
+    if(kind==66){
+      // Match the dark backing without a discard in the opaque dungeon pass. Keep
+      // the mullions and tracery, which are separate solids in front.
+      vec2 q=(uv-vec2(.45,.44))*vec2(2.*cellId,2.51);
+      vec2 wedge=vec2(dot(q,vec2(.68,-.73)),dot(q,vec2(.73,.68)));
+      float l=max(abs(q.x),abs(q.y)*.86);
+      float r=max(abs(wedge.x),abs(wedge.y));
+      float tooth=abs(fract((q.x+.7*q.y)*4.)-.5);
+      float edge=min(l,r*1.12)+.28*tooth+.096*sin(q.y*13.);
+      float cleft=min(min(abs(q.x),abs(q.y)),min(abs(wedge.x),abs(wedge.y)));
+      if(edge<.61||(cleft<.012&&l<.98)){
+        outColor=vec4((craft||stained||theme2011)?letteringInk(7):grayInk(.15),1.);return;
+      }
+      if(edge<.66||cleft<.03&&l<.92){
+        outColor=vec4(grayInk(edge<.625?.05:.58),1.);return;
+      }
+    }
     vec3 pane=paletteTone(1.);
     if(stained)pane=glassWindow(vec2((uv.x*2.-1.)*cellId,uv.y*2.51),2.);
     if(theme2011)pane=mix(vec3(.92,.99,1.),vec3(.23,.66,.97),uv.y);
@@ -758,6 +778,17 @@ void main(){
    return;
   }
 #ifndef DUNGEON_ONLY
+  if(kind==69){
+    if(ditherThreshold()>cellId)discard;
+    outColor=vec4(letteringInk(7),1.);return;
+  }
+  if(kind==67||kind==68){
+    vec2 p=uv*2.-1.;
+    float density=kind==67?cellId*(1.-smoothstep(.59,1.,abs(p.x)))*(1.-.6*uv.y)
+                          :cellId*(1.-smoothstep(.23,1.,dot(p,p)));
+    if(ditherThreshold()>density)discard;
+    outColor=vec4(letteringInk(kind==68&&p.y<-.42?7:5),1.);return;
+  }
   if(kind>=59&&kind<=61){
     if(kind==59&&ditherThreshold()>cellId)discard;
     vec3 iceInk=kind==60?vec3(.11,.20,.27):kind==61?vec3(.64,.89,.95):vec3(.44,.67,.76);
@@ -784,7 +815,6 @@ void main(){
     outColor=vec4(lights[kind-24],1.);return;
   }
 #ifndef OPAQUE_MAP
-  gl_FragDepth=gl_FragCoord.z;
   if(kind>=64&&kind<=66){
     outColor=vec4(letteringInk(kind-59),1.);return;
   }

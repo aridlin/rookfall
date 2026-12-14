@@ -42,13 +42,16 @@ static void royalFoot(Mesh& m){
  tube(m,{0,.21f,0},{0,.28f,0},.56f,.55f,12,.16f,8);
  tube(m,{0,.28f,0},{0,.39f,0},.55f,.42f,12,.78f,8);
 }
+static size_t balanceBeam,firstPan;
 static Mesh makeArbiter(){
  Mesh m;royalFoot(m);
  tube(m,{0,.39f,0},{0,1.10f,0},.42f,.14f,12,.79f,8);
  tube(m,{0,1.10f,0},{0,1.21f,0},.33f,.29f,12,.18f,8);
  tube(m,{0,1.21f,0},{0,1.52f,0},.16f,.24f,10,.88f,8);
  tube(m,{0,1.52f,0},{0,1.96f,0},.24f,.025f,10,.24f,8);
+ balanceBeam=m.size();
  box(m,{0,1.61f,0},{1.35f,.078f,.105f},.12f,8);
+ firstPan=m.size();
  for(float x:{-.57f,.57f}){
   for(float sign:{-1.f,1.f})
    tube(m,{x,1.61f,0},{x+sign*.204f,1.10f,0},.018f,.018f,5,.18f,8);
@@ -160,6 +163,7 @@ static void variantTell(Mesh& m,const Unit& enemy,vec3 base,bool clipToWalls=fal
 
 }
 static void enemyTell(Mesh& m,const Unit& enemy,vec3 base){
+ combatMotion::skid(m,enemy,base);
  if(variantKind(enemy.kind)){variantTell(m,enemy,base,true);return;}
  if(elite(enemy)&&enemy.hp>0){
   vec3 center=base+vec3(0,.026f,0);
@@ -287,21 +291,9 @@ static void brokenRoyal(Mesh& mesh,const Mesh& model,const Unit& boss){
 static void royalPiece(Mesh& m,const Unit& king){
  const Mesh& model=royalModel(court.bossPhase());
  if(king.hp<=0){brokenRoyal(m,model,king);return;}
- float rise=0;
- if(king.wait>0){
-  const float time=1.f-king.wait/royalEntryTime;
-  const float hatch=smooth(0.f,.30f,time);
-  const vec3 center(king.x,.027f,king.z);
-  const auto& circle=unitCircle(8);
-  for(int i=0;i<8;++i){
-   const vec3 a(circle[i].x,0,circle[i].y),b(circle[i+1].x,0,circle[i+1].y);
-   tri(m,center,center+a*.83f,center+b*.83f,.14f+.15f*hatch,10);
-   quad(m,center+a*.77f,center+b*.77f,center+b*.88f,center+a*.88f,1,i%2?7:6);
-  }
-  rise=-2.15f*(1.f-smooth(.22f,.95f,time));
-  if(time<.22f)return;
- }
- mat4 t=glm::translate(mat4(1),{king.x,.02f+king.y+rise,king.z});
+ const auto lift=king.wait>0?royalEntrance::draw(m,king):royalEntrance::Lift{};
+ if(lift.rise<=-2.64f)return;
+ mat4 t=glm::translate(mat4(1),{king.x,.02f+king.y+lift.rise,king.z});
  float wind=std::clamp(1.f-court.warning,0.f,1.f);
  float charge=court.warning>0?wind*wind:0;
  float snap=court.strike>0?sinf(Pi*std::clamp(court.strike/royalStrikeTime(),0.f,1.f)):0;
@@ -309,11 +301,22 @@ static void royalPiece(Mesh& m,const Unit& king){
  if(royalRush()&&!court.target.empty()){
   auto end=court.target.back();facing=atan2f(Dungeon::center(end.x)-king.ax,Dungeon::center(end.z)-king.az);
  }
- t=glm::rotate(t,facing+(court.regent()?.38f*charge:0),vec3(0,1,0));
- t=glm::rotate(t,charge*-.12f+snap*.17f,vec3(1,0,0));
- t=glm::scale(t,vec3(1+.085f*charge,1-.16f*charge+.10f*snap,1+.085f*charge));
+ t=glm::rotate(t,facing+lift.turn+(court.regent()?.38f*charge:0),vec3(0,1,0));
+ t=glm::rotate(t,lift.pitch+charge*-.12f+snap*.17f,vec3(1,0,0));
+ const float recoil=accessibilityMode?0:combatMotion::beat(.18f-king.dust,-.01f,.03f,.16f);
+ const float press=.16f*charge-.10f*snap+lift.squat+.086f*recoil;
+ t=glm::scale(t,vec3(1+.58f*press,1-press,1+.58f*press));
  int fracture=fractureStage(king.hp,float(court.kingHealth));
- for(auto v:model){
+ const float sine=sinf(lift.scales),cosine=cosf(lift.scales);
+ for(size_t i=0;i<model.size();++i){
+  auto v=model[i];
+  if(lift.scales!=0&&i>=balanceBeam){
+   // The chains stay vertical while their suspension points follow the beam.
+   const float x=i<firstPan?v.p.x:copysignf(.57f,v.p.x);
+   const float y=i<firstPan?v.p.y-1.61f:0;
+   v.p.x+=x*(cosine-1)-y*sine;
+   v.p.y+=x*sine+y*(cosine-1);
+  }
   if(fracture>0){
    // Project the same pixel mask in model space so the scars stay on the
    // piece through wind-up, rotation, and knockback.

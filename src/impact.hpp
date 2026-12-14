@@ -70,7 +70,8 @@ static bool contactVisible(const HammerContact& contact,float length){
 static int impactSeat(){
  if(!coopActive)return 0;
  if(onlineSeat>=0)return onlineSeat;
- // Share the camera and give a simultaneous capture the first impact frame.
+ // An exceptional capture takes priority over an ordinary contact in couch play.
+ for(int seat:{0,1})if(hammerContact[seat].cinematic&&contactVisible(hammerContact[seat],hammerStop))return seat;
  const bool capture0=hammerContact[0].lethal&&contactVisible(hammerContact[0],hammerStop);
  const bool capture1=hammerContact[1].lethal&&contactVisible(hammerContact[1],hammerStop);
  if(capture0!=capture1)return capture1?1:0;
@@ -79,7 +80,8 @@ static int impactSeat(){
  return hammerContact[1].age<hammerContact[0].age?1:0;
 }
 static bool hasHammerImpact(){
- return !accessibilityMode&&contactVisible(hammerContact[impactSeat()],hammerStop);
+ const auto& hit=hammerContact[impactSeat()];
+ return !accessibilityMode&&hit.cinematic&&contactVisible(hit,hammerStop);
 }
 static bool reuseImpact(int width,int height){
  return hasHammerImpact()&&latched&&latchedContact==hammerContact[impactSeat()].sequence&&snapW==width&&snapH==height;
