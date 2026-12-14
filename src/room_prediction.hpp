@@ -15,6 +15,7 @@ static unsigned predictionFloor=0;
 static vec2 roomCorrection{};
 
 struct PredictedRook {
+ KnightHop hop;
  PieceRole role=PieceRole::Rook;
  vec2 position{},walkVelocity{},travel{0,-1},castleDirection{0,-1},recoilDirection{};
  float heading=0,cooldown=0,dash=0,freeze=0,recoil=0,weaponPhase=0;
@@ -89,6 +90,7 @@ static void finishRoomMotionTick(){
 static PredictedRook snapshotLocalRook(){
  GuestFighter fighter(onlineSeat==1);
  PredictedRook result;
+ result.hop=knightHop;
  result.position={g.x,g.z};result.walkVelocity=walkVelocity;
  result.heading=ridingScooter()?scooter.yaw:g.heading;
  result.travel=travelDirection;result.castleDirection=castleDirection;
@@ -103,7 +105,13 @@ static PredictedRook snapshotLocalRook(){
 }
 static void predictRook(PredictedRook& state,vec2 movement,bool castling,float dt){
  if(!state.alive||dt<=0)return;
- if(castling&&!state.scooter&&state.dash<=0&&state.cooldown<=0)state.freeze=0;
+ const bool knight=state.role==PieceRole::Knight&&!state.scooter;
+ const bool charged=state.dash<=0&&state.cooldown<=0;
+ if(knight){
+  castling=(castling||(state.hop.queued&&state.hop.air==0))&&state.hop.request();
+  if(castling)state.hop.takeOff(charged);
+ }
+ if(castling&&!state.scooter&&(knight||charged))state.freeze=0;
  if(state.freeze>0){state.freeze=std::max(0.f,state.freeze-dt);return;}
  auto slide=[&](vec2 v){move(state.position.x,state.position.y,v.x,v.y,.35f);};
  if(state.recoil>.02f){
@@ -114,8 +122,9 @@ static void predictRook(PredictedRook& state,vec2 movement,bool castling,float d
   slide(scooterDirection(state.heading)*(scooterSpeed*(1+.06f*state.boots)*dt));
   return;
  }
+ const vec2 before=state.position;
  float length=glm::length(movement);
- if(castling&&state.dash<=0&&state.cooldown<=0){
+ if(castling&&charged){
   state.crossed=false;state.dash=castleDuration;state.cooldown=state.castleRecharge;
   state.castleDirection=length>.05f?movement/length:state.travel;
  }
@@ -129,8 +138,10 @@ static void predictRook(PredictedRook& state,vec2 movement,bool castling,float d
   state.dash-=slice;
   if(state.dash<=0)carryCastle(state.role,state.castleDirection,movement,state.position-start,state.walkVelocity);
  }
- walkRook(state.position.x,state.position.y,state.walkVelocity,movement,state.boots,dt,move,rolePace(state.role,movement));
- if(length>0&&state.weaponPhase>.6f)state.heading=atan2f(movement.x,movement.y);
+ travelFighter(state.position.x,state.position.y,state.walkVelocity,movement,state.boots,dt,state.role,state.hop);
+ if(knight)state.hop.step(dt,state.position-before,movement);
+ const vec2 facing=knight&&state.hop.sliding()?state.walkVelocity:movement;
+ if(facing!=vec2(0)&&state.weaponPhase>.6f)state.heading=atan2f(facing.x,facing.y);
  state.weaponPhase+=dt;
 }
 static void replayRoomMove(PredictedRook& rook,int command){
@@ -192,5 +203,6 @@ static void updateLocalMovement(float dt){
  roomCorrection*=std::exp(-dt*21.f);
  vec2 displayed=preview.position+roomCorrection;
  roomPartnerVisual=dungeon.fits(displayed.x,displayed.y,.35f)?displayed:preview.position;
+ roomLocalHop=preview.hop;
  roomLocalVelocity=preview.walkVelocity;roomLocalHeading=preview.heading;roomPartnerVisualReady=true;
 }

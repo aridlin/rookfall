@@ -1,15 +1,16 @@
 #pragma once
 
-// The slimmer head and fitted clothes share a single, full-height mesh.
+// Bunt Black. Keep the existing encounter and save identifiers so a
+// suspended deal restores to the same floor and terms.
 static constexpr vec3 whiteHead(0,1.454f,.014f);
-static constexpr vec3 whiteFace(.150f,.171f,.137f);
+static constexpr vec3 whiteFace(.165f,.178f,.154f);
 static constexpr int whiteSprite=58;
-static constexpr float whiteScale=.011f;
+static constexpr float whiteScale=.0082f;
 static GLuint whiteTexture;
 static std::array<SpriteBounds,views*(tiers+1)> whiteBounds;
 
 
-static AtlasMesh makeWhiteModel(){
+static AtlasMesh makeBlackModel(){
  Mesh mesh;
  auto ellipsoid=[&](vec3 at,vec3 size,int sides,int rows,float pigment,bool shaded=false){
   const auto& circle=unitCircle(sides);
@@ -25,17 +26,18 @@ static AtlasMesh makeWhiteModel(){
 
  for(float side:{-1.f,1.f}){
   const vec3 shoe(side*.07f,.045f,.030f+side*.035f);
-  ellipsoid(shoe,{.052f,.044f,.100f},10,5,.055f);
+  ellipsoid(shoe,{.052f,.044f,.100f},10,5,.07f);
   const vec3 knee(side*.067f,.37f,shoe.z-.039f),hip(side*.068f,.72f,-.015f);
-  tube(mesh,shoe+vec3(0,.035f,-.029f),knee,.042f,.048f,9,.13f);
-  tube(mesh,knee,hip,.048f,.059f,9,.14f);
-  const vec3 shoulder(side*.150f,1.145f,-.015f);
-  const vec3 elbow(side*.185f,.950f,-.071f);
-  const vec3 wrist(side*.120f,.847f,-.133f);
-  ellipsoid(shoulder,{.053f,.066f,.057f},10,5,.14f);
-  tube(mesh,shoulder,elbow,.046f,.037f,9,.16f);
-  tube(mesh,elbow,wrist,.038f,.025f,9,.13f);
-  ellipsoid(wrist,{.029f,.043f,.027f},10,5,.84f);
+  tube(mesh,shoe+vec3(0,.035f,-.029f),knee,.046f,.050f,9,.16f);
+  tube(mesh,knee,hip,.050f,.063f,9,.20f);
+  const vec3 shoulder(side*.158f,1.155f,-.015f);
+  const vec3 elbow(side*.181f,.955f,-.090f);
+  const vec3 wrist(side*.062f,.832f,-.129f);
+  ellipsoid(shoulder,{.053f,.066f,.057f},10,5,.23f);
+  tube(mesh,shoulder,elbow,.053f,.041f,9,.23f);
+  tube(mesh,elbow,wrist,.042f,.031f,9,.20f);
+  tube(mesh,glm::mix(elbow,wrist,.72f),glm::mix(elbow,wrist,.84f),.038f,.037f,9,.93f);
+  ellipsoid(wrist,{.029f,.043f,.027f},10,5,.70f);
  }
 
  // Tapered seams preserve the jacket rather than swelling into a pawn base.
@@ -48,13 +50,35 @@ static AtlasMesh makeWhiteModel(){
    const auto& ring=jacket[level];
    return vec3(ring.x*cloth[i].x,ring.y,ring.depth+ring.z*cloth[i].y);
   };
-  const float tone=side==2||side==3?.22f:side==12||side==13?.045f:.12f;
+  const float tone=side==2||side==3?.28f:side==12||side==13?.10f:.17f;
   quad(mesh,point(row-1,side),point(row,side),point(row,side+1),point(row-1,side+1),tone);
  }
- tube(mesh,{0,1.19f,.009f},{0,1.323f,.016f},.047f,.051f,12,.98f);
+ tube(mesh,{0,1.19f,.009f},{0,1.323f,.016f},.047f,.051f,12,.11f);
  tube(mesh,{0,1.210f,.009f},{0,1.245f,.014f},.059f,.053f,12,.16f);
+ // Lapels sit proud of the double-breasted coat. The pale kite-shaped tie
+ // is the brightest mark, kept clear of the collar even from above.
+ for(float side:{-1.f,1.f}){
+  vec3 shoulder(.094f*side,1.20f,.052f),fold(.074f*side,1.118f,.082f);
+  vec3 front(0,.914f,.092f);
+  tri(mesh,shoulder,vec3(.123f*side,1.153f,.061f),fold,.58f);
+  tri(mesh,shoulder,fold,front,side<0?.42f:.31f);
+  tri(mesh,fold,vec3(.104f*side,1.090f,.078f),front,.59f);
+  tri(mesh,vec3(0,1.21f,.083f),vec3(.066f*side,1.221f,.056f),vec3(.045f*side,1.145f,.086f),.65f);
+  vec3 knot(.029f*side,1.17f,.102f),neck(.014f*side,1.133f,.103f);
+  // Close the side of the knot against the collar in profile views.
+  quad(mesh,knot,neck,neck-vec3(0,0,.043f),knot-vec3(0,0,.055f),.51f);
+  quad(mesh,neck,{.027f*side,.987f,.105f},{.027f*side,.987f,.072f},neck-vec3(0,0,.043f),.41f);
+  quad(mesh,{0,1.21f,.101f},knot,neck,{0,1.13f,.106f},side>0?1.f:.82f);
+  quad(mesh,{0,1.14f,.107f},neck,{.027f*side,.987f,.105f},{0,.949f,.105f},side>0?1.f:.83f);
+ }
+ // One vermilion pocket fold and a narrow matching seam at the waist.
+ tri(mesh,{.065f,1.052f,.092f},{.127f,1.061f,.063f},{.108f,1.082f,.075f},-1);
+ for(int i=0;i<16;++i){
+  auto seam=[&](int j,float y){return vec3(.132f*cloth[j].x,y,.091f*cloth[j].y-.007f);};
+  quad(mesh,seam(i,.786f),seam(i,.804f),seam(i+1,.804f),seam(i+1,.786f),-1);
+ }
  const size_t headStart=mesh.size();
- ellipsoid(whiteHead,whiteFace,22,10,1.f,true);
+ ellipsoid(whiteHead,whiteFace,28,14,.99f,true);
 
  // One continuous bob sweeps across the right eye and wraps around the skull.
  // The lower edge flares into longer points behind the jaw.
@@ -63,18 +87,18 @@ static AtlasMesh makeWhiteModel(){
   const float a=2*Pi*sector/sectors;
   const float t=float(row)/rows;
   const float side=sinf(a),front=cosf(a);
-  const float sweep=.96f+1.23f*smooth(-.21f,.31f,side);
-  const float fringe=glm::mix(2.26f,sweep,smooth(.05f,.89f,front));
-  const float tips=.205f*sinf(a*5.f+.70f)+.065f*sinf(a*9.f);
+  const float sweep=.67f+1.65f*smooth(-.41f,-.13f,side);
+  const float fringe=glm::mix(2.29f,sweep,smooth(.14f,.74f,front));
+  const float tips=.094f*sinf(a*5.f+.70f)+.041f*sinf(a*9.f);
   const float angle=t*(fringe+tips*smooth(.0f,.88f,1.f-front));
   const float flick=smooth(.72f,1.f,t)*smooth(.05f,.95f,1.f-front);
-  return whiteHead+vec3((.171f+.041f*flick)*sinf(angle)*side+.012f,
-    (.180f)*cosf(angle)+.013f,
-    (.160f+.045f*flick)*sinf(angle)*front-.014f);
+  return whiteHead+vec3((.178f+.042f*flick)*sinf(angle)*side+.012f,
+    .188f*cosf(angle)+.012f-.019f*flick,
+    (.195f+.019f*flick)*sinf(angle)*front-.005f);
  };
  // Outer contour, swept shell and a narrow dark rim at the physical hairline.
  for(int row=0;row<rows;++row)for(int i=0;i<sectors;++i){
-  const float tone=row==rows-1?.79f:cosf(2*Pi*i/sectors)<-.20f?.86f:1.f;
+  const float tone=row==rows-1?.055f:row<3?.28f:.16f;
   quad(mesh,hair(row,i),hair(row+1,i),hair(row+1,i+1),hair(row,i+1),tone);
  }
  for(int i=0;i<sectors;++i){
@@ -83,21 +107,21 @@ static AtlasMesh makeWhiteModel(){
  }
 
  for(float side:{-1.f,1.f}){
-  // Horns curve out from under the hair and turn inward only at the tips.
-  const vec3 base(side*.103f,1.582f,-.031f),bend(side*.187f,1.736f,-.040f),
-             tip(side*.130f,1.821f,-.057f);
+  // Tall, almost straight points sit outside the swept fringe.
+  const vec3 base(side*.112f,1.555f,-.031f),bend(side*.155f,1.69f,-.040f),
+             tip(side*.148f,1.757f,-.043f);
   auto horn=[&](int row,int sector){
    const float t=row/7.f;
    const vec3 a=glm::mix(base,bend,t),b=glm::mix(bend,tip,t);
    const vec3 at=glm::mix(a,b,t),axis=glm::normalize(b-a);
    const vec3 cross(axis.y,-axis.x,0);
    const auto& c=unitCircle(10)[sector];
-   const float radius=.050f*powf(1.f-t,1.04f)+.001f;
+   const float radius=.060f*powf(1.f-t,.77f)+.001f;
    return at+radius*(cross*c.y+vec3(0,0,c.x));
   };
   // This ring runs from horn root to tip, opposite the head latitude.
   for(int row=0;row<7;++row)for(int sector=0;sector<10;++sector){
-   quad(mesh,horn(row,sector),horn(row,sector+1),horn(row+1,sector+1),horn(row+1,sector),.96f);
+   quad(mesh,horn(row,sector),horn(row,sector+1),horn(row+1,sector+1),horn(row+1,sector),side<0?.69f:.21f);
   }
  }
 
@@ -107,17 +131,6 @@ static AtlasMesh makeWhiteModel(){
   const float x=p.x/whiteFace.x,y=p.y/whiteFace.y;
   return whiteHead+vec3(p.x,p.y,whiteFace.z*sqrtf(std::max(.0f,1.f-x*x-y*y))+lift);
  };
- const vec2 eye(-.068f,-.009f);
- const auto eyeRay=[&](float theta,float scale){
-  return eye+vec2(.055f*cosf(theta),.064f*sinf(theta))*scale;
- };
- constexpr int eyeSteps=22;
- for(int i=0;i<eyeSteps;++i){
-  const float a=Pi+.25f+(2*Pi-.5f)*i/eyeSteps,b=Pi+.25f+(2*Pi-.5f)*(i+1)/eyeSteps;
-  const vec3 small=face(eyeRay(a,.48f)),next=face(eyeRay(b,.48f));
-  tri(mesh,face(eye),small,next,.025f);
-  quad(mesh,small,face(eyeRay(a,1)),face(eyeRay(b,1)),next,.025f);
- }
  auto line=[&](vec2 a,vec2 b,vec2 c,float thick,float tail,float tone){
   vec2 p=a;
   for(int i=1;i<=8;++i){
@@ -130,11 +143,14 @@ static AtlasMesh makeWhiteModel(){
    p=q;
   }
  };
- line({-.124f,.055f},{-.081f,.094f},{-.027f,.057f},.003f,.009f,.025f);
- line({-.106f,-.048f},{-.117f,-.059f},{-.127f,-.061f},.006f,.0009f,.025f);
- line({-.080f,-.089f},{-.059f,-.104f},{-.035f,-.089f},.002f,.002f,.06f);
+ // One closed eyelid, with two lashes and a long arched brow.
+ line({-.142f,.034f},{-.090f,.083f},{-.016f,.020f},.003f,.009f,.01f);
+ line({-.131f,-.005f},{-.079f,-.039f},{-.015f,-.014f},.004f,.010f,.01f);
+ line({-.112f,-.007f},{-.061f,-.017f},{-.017f,-.011f},.005f,.008f,.01f);
+ line({-.092f,-.021f},{-.114f,-.019f},{-.134f,-.012f},.007f,.0009f,.01f);
+ line({-.054f,-.111f},{-.026f,-.103f},{-.005f,-.112f},.005f,.003f,.025f);
  // Fit the entire head, including horns and facial ink, around the collar.
- const vec3 collar(0,1.29f,.015f),headScale(.81f,.82f,.86f);
+ const vec3 collar(0,1.29f,.015f),headScale(.86f,.86f,.88f);
  for(size_t i=headStart;i<mesh.size();++i)mesh[i].p=collar+(mesh[i].p-collar)*headScale;
  AtlasMesh model;
  model.points.reserve(mesh.size());
@@ -144,14 +160,26 @@ static AtlasMesh makeWhiteModel(){
   model.points.push_back(mesh[i].p/whiteScale);
   model.triangles.push_back(uint16_t(i));
   // The atlas reserves zero for transparency and 254 for accent ink.
-  if(i%3==0)model.inks.push_back(mesh[i].tone>=.99f?255:std::max(1,int(mesh[i].tone*253)));
+  if(i%3==0){
+   float tone=mesh[i].tone;
+   if(tone<0){model.inks.push_back(254);continue;}
+   // Broad planes of paper and dense dots survive the CCTV camera. Split the
+   // suit and the hair into light, half-light and shade like the black pieces.
+   if(tone>=.07f&&tone<=.28f){
+    vec3 n=glm::cross(mesh[i+1].p-mesh[i].p,mesh[i+2].p-mesh[i].p);
+    float key=glm::dot(n,vec3(-.69f,.67f,.27f))/std::max(1.e-7f,glm::length(n));
+    float exposure=i<headStart?std::abs(key):key;
+    tone+=exposure>.82f?.30f:exposure>.51f?.12f:-.06f;
+   }
+   model.inks.push_back(tone>=.99f?255:std::max(2,int(tone*253)));
+  }
  }
  return model;
 }
 
 static void loadWhiteAtlas(){
  if(whiteTexture)return;
- const auto model=makeWhiteModel();
+ const auto model=makeBlackModel();
  const std::array<unsigned char,tileSize*tileSize> intact{};
  const auto angles=generateChessAtlas(intact,false,&model,whiteBounds.data(),whiteLayout);
  const auto overhead=generateChessAtlas(intact,true,&model,whiteBounds.data()+views*tiers,whiteLayout);
@@ -177,7 +205,7 @@ static void whiteBillboard(Mesh& sprites,vec3 foot,vec3 eye,float heading){
 }
 
 static void drawWhite(Mesh& mesh,Mesh& sprites,const ViewVolume& view,vec3 eye){
- if(!whitePresent())return;
+ if(!whitePresent()&&screen!=Screen::WhiteOffer)return;
  const vec3 foot(whiteCenter.x,0,whiteCenter.y);
  if(!view.containsSphere(foot+vec3(0,.9f,0),1.02f))return;
  loadWhiteAtlas();
@@ -186,7 +214,34 @@ static void drawWhite(Mesh& mesh,Mesh& sprites,const ViewVolume& view,vec3 eye){
  float heading=atan2f(toward.x,toward.y);
  if(screen==Screen::WhiteOffer){
   const float lens=atan2f(eye.x-foot.x,eye.z-foot.z);
-  heading+=std::clamp(std::remainder(lens-heading,2*Pi),-1.10f,1.10f);
+  heading=lens;
  }
  whiteBillboard(sprites,foot,eye,heading);
+}
+
+// Frame the frozen exchange from the player's side. Pull round a corner if
+// the usual angle would put the lens behind a wall.
+static mat4 blackConversation(float aspect,vec3& eye){
+ const bool wide=uw>=395.f;
+ const float bearing=atan2f(g.x-whiteCenter.x,g.z-whiteCenter.y);
+ float distance=0;
+ vec2 axis{};
+ for(float turn:{0.f,.45f,-.45f,.93f,-.93f,1.57f,-1.57f,Pi}){
+  vec2 toward(sinf(bearing+turn),cosf(bearing+turn));
+  for(float d=2.8f;d>distance;d-=.25f){
+   vec2 end=whiteCenter+toward*d;
+   if(dungeon.clear(whiteCenter.x,whiteCenter.y,end.x,end.y,.18f)){
+    distance=d;axis=toward;break;
+   }
+  }
+  if(distance>=2.75f)break;
+ }
+ if(distance<.5f){axis={sinf(bearing),cosf(bearing)};distance=.5f;}
+ const vec3 subject(whiteCenter.x,.90f,whiteCenter.y);
+ eye=subject+vec3(axis.x,.21f,axis.y)*distance;
+ const float span=wide?2.75f:4.7f;
+ const float fov=2*atanf(.5f*span/distance);
+ const vec3 offset=wide?vec3(.39f,-.15f,0):vec3(0,.35f,0);
+ return glm::translate(mat4(1),offset)*glm::perspective(fov,aspect,.075f,65.f)*
+        glm::lookAt(eye,subject,vec3(0,1,0));
 }

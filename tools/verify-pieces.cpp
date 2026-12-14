@@ -47,14 +47,14 @@ int main(){
   fixture(role);
   vec2 origin(g.x,g.z);
   assert(launchCastle({1,0}));
-  for(int j=0;j<50&&castleTime>0;++j){
-   if(castleTime<=.01f){
+  for(int j=0;j<60&&(castleTime>0||knightHop.air>0);++j){
+   if(std::max(castleTime,knightHop.air)<=.011f){
     u={};u.hp=10;u.x=g.x-.95f;u.z=g.z;
    }
-   moveFighter(.01f,0,role==PieceRole::Queen?1:0);
+   moveFighter(.01f,role==PieceRole::Knight?1:0,role==PieceRole::Queen?1:0);
   }
   assert(castleTime==0&&g.x>origin.x);
-  if(role==PieceRole::Knight)assert(g.z>origin.y+.2f&&u.stun>.5f);
+  if(role==PieceRole::Knight)assert(g.z==origin.y&&u.stun>.5f&&knightHop.streak==1);
   if(role==PieceRole::Queen)assert(g.z>origin.y+.2f&&u.vx<0);
  }
  assert(rolePace(PieceRole::Bishop,{1,1})>rolePace(PieceRole::Bishop,{1,0}));

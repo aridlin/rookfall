@@ -1,9 +1,11 @@
 #pragma once
 static void achievementLog(float x,float y,float w){
- for(int row=0;row<awardsPerPage&&awardPage*awardsPerPage+row<AwardCount;++row){
-  int i=awardPage*awardsPerPage+row;
+ int skip=awardPage*awardsPerPage,row=0;
+ for(int i=0;i<AwardCount&&row<awardsPerPage;++i){
+  if(!awardVisible(i))continue;
+  if(skip){--skip;continue;}
   auto& a=awards[i];bool earned=unlockedAward(i);
-  float top=y+42+24*row;
+  float top=y+42+24*row++;
   rect(x+10,top,w-20,22,earned?black:paper);
   rect(x+10,top+21.5f,w-20,.5f,black);
   if(earned)upgradeIcon(a.icon,x+13,top+4,.82f,paper);
@@ -13,15 +15,20 @@ static void achievementLog(float x,float y,float w){
  }
  float half=(w-24)*.5f;
  button(0,x+10,y+216,half,"BACK");
- char next[24];snprintf(next,sizeof next,"%s %d",translated("PAGE"),1+(awardPage+1)%((AwardCount+awardsPerPage-1)/awardsPerPage));
+ char next[24];snprintf(next,sizeof next,"%s %d",translated("PAGE"),1+(awardPage+1)%awardPages());
  button(1,x+14+half,y+216,half,next);
 }
 static void achievementToast(){
  if(awardRead==awardWrite)return;
  const auto& a=awards[awardQueue[awardRead%AwardCount]];
  float bottom=uh-uh*bottomInsetPx/fh, width=121.f,height=34.f;
+ if(screen==Screen::WhiteOffer&&uw<395.f)bottom=uh-145.f;
  float appear=smooth(0.f,.28f,awardAge)*(1.f-smooth(awardDuration-.30f,awardDuration,awardAge));
  float x=uw-width-8,y=bottom+2-(height+10)*appear;
+ if(screen==Screen::WhiteOffer&&uw<395.f){
+  y=bottom-height-5;
+  x=uw-(width+9)*appear;
+ }
  rect(x+2,y+2,width,height,red);
  rect(x,y,width,height,black);
  rect(x+1,y+1,width-2,1,red);

@@ -225,7 +225,7 @@ static void platformGameKey(int k,int down,int repeat){
   if(k==4){
    if(down&&!repeat){
     bool ready=onlineSeat==1?guestBuild.ranks[Bomb]&&guestBuild.bomb.cooldown<=0:ranks[Bomb]&&bomb.cooldown<=0;
-    const auto action=bombDashTap.press(ready);
+    const auto action=bombDashTap.press(ready&&!hopQueueOpen(onlineSeat==1));
     if(action==DashTap::Throw)invoke(75);
     else if(action==DashTap::Dash)requestRoomCastle();
    }

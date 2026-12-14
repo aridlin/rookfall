@@ -62,11 +62,12 @@ encounters = [
     section("landmarks.hpp", "landmarkNames[]={", "};"),
     section("court.hpp", "bossName()const{", "};"),
     read("dungeon_map.hpp"),
+    read("black_dialogue.hpp"),
 ]
 for source in encounters:
     assert source
     labels = set(re.findall(r'"([A-Z0-9+][A-Z .?!/0-9&+,%Ł\'-]+)"', source))
-    missing = labels - words.keys() - {"EL LIL KWIETEK","BUNT WHITE","E / BUNT WHITE"}
+    missing = labels - words.keys() - {"EL LIL KWIETEK","BUNT BLACK","E / BUNT BLACK"}
     assert not missing, missing
 print("Encounter labels, landmarks, map and floor names verified")
 print(f"{len(words)} unique keys, three translations each, all glyphs available")

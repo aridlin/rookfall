@@ -32,7 +32,7 @@ struct AtlasLayout {
  int width=tileSize,height=tileSize,anchorX=56,anchorY=83,channels=3;
  float depthOffset=32.f,depthSpan=128.f,edgeDepth=4.f;
 };
-static constexpr AtlasLayout whiteLayout{80,176,40,165,2,16.f,192.f,6.f};
+static constexpr AtlasLayout whiteLayout{80,248,40,220,2,16.f,240.f,8.f};
 static std::array<SpriteBounds,spriteTiles> spriteBounds{};
 // Chess pieces only use three scales. Store the scale selector next to the
 // atlas coordinates so regular vertices don't carry another float.
@@ -273,7 +273,7 @@ void main(){
   unit=scales[int(spriteInfo.w)];kind=ink;cellId=value;pos=world;
   const vec2 corners[6]=vec2[](vec2(0,1),vec2(1,1),vec2(1,0),vec2(0,1),vec2(1,0),vec2(0,0));
   surfaceCrack=ink<14?int(spriteInfo.w):0;
-  uv=ink==63?spriteInfo.yz/64.:ink==62?spriteInfo.yz/vec2(112.,128.):ink==58?spriteInfo.yz/vec2(80.,176.):
+  uv=ink==63?spriteInfo.yz/64.:ink==62?spriteInfo.yz/vec2(112.,128.):ink==58?spriteInfo.yz/vec2(80.,248.):
       (ink==14||(ink>=16&&ink!=38)||surfaceCrack>0)?spriteInfo.yz/112.:corners[gl_VertexID%6];
   float tone;
   if (ink==8) tone=value;
@@ -666,13 +666,25 @@ void main(){
   }
 #ifdef DUNGEON_ONLY
   if(kind==12){
-    float light=texture(lightField,pos.xz*invWorldSpan+.5).r;
+    // The counter can load directly from a save without a dungeon light bake.
+    // Its floor has a fixed pair of pendant lamps and a smaller tile grid.
+    bool shop=cellId<0.;
+    float light=shop?.82:texture(lightField,pos.xz*invWorldSpan+.5).r;
     if(craft||stained||theme2011){
       vec3 finish=craft?craftFloor(pos):stained?stainedHall(pos):eraHall(pos);
       outColor=vec4(finish*(.48+.65*light),1.);return;
     }
-    float tile=texture(paving,pos.xz/2.70+.25).r;
-    float value=light*tile*1.285;
+    float value;
+    if(shop){
+      vec2 uv=pos.xz*.78+vec2(.5,.32);
+      vec2 tile=abs(fract(uv)-.5);
+      float inset=.5-max(tile.x,tile.y);
+      float lamp=length(vec2(abs(pos.x+.665)-1.735,pos.z+1.14));
+      float checker=mod(floor(uv.x)+floor(uv.y),2.);
+      value=.96-.08*checker-.19*smoothstep(.5,4.6,lamp);
+      if(inset<.007)value=.44;
+      else if(inset<.027)value-=.14;
+    }else value=light*texture(paving,pos.xz/2.70+.25).r*1.285;
     if(accessibleDungeon){
       float bit=inkBit(value*.62);
       outColor=vec4(vec3(darkPalette?mix(.30,.18,bit):mix(.47,.68,bit)),1.);return;
@@ -872,11 +884,14 @@ void main(){
     if(texel.r<.5/255.)discard;
     float tone=kind!=45?texel.r:fractured(texel.r,texel.b,int(cellId)>>9);
     float depth=kind==62?(texel.g*128.-32.)*.019:
-      white?(texel.g*192.-16.)*.011:(texel.g*128.-32.)*.034;
+      white?(texel.g*240.-16.)*.0082:(texel.g*128.-32.)*.034;
     vec3 surface=pos+normalize(eye-pos)*depth;
     vec4 projected=vp*vec4(surface,1.);
     gl_FragDepth=.5+.5*projected.z/projected.w-.00006;
     applySelfieDepth(gl_FragDepth);
+    // Keep Black's suit dark on inverted paper. The one-pixel silhouette
+    // remains light there so the coat separates from unlit walls.
+    if(white&&darkPalette&&tone>1.5/255.&&tone<253.5/255.)tone=1.-tone;
     outColor=vec4(tone>253.5/255.&&tone<254.5/255.?accent:grayInk(tone),1);
     return;
   }

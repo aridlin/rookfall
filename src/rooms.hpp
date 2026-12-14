@@ -33,6 +33,7 @@ extern "C" void joinRoom(int code);
 extern "C" void closeRoom();
 extern "C" void sendRoomInput(int operation,int code,int value);
 static bool roomPartnerVisualReady=false;
+static KnightHop roomLocalHop;
 static float roomLocalHeading=0;
 static vec2 roomLocalVelocity{};
 static bool roomRemoteVisualReady=false;

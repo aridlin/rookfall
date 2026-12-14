@@ -8,7 +8,7 @@ static int debugHelp=0;
 static constexpr const char* debugHelpPages[][3]={
  {"SANDBOX   HEAL   GOD   ZLOTY   EXIT", "HELP RUN     /     HELP SCENES", "UNLOCKS DEFEAT   /   UNLOCKS WIN"},
  {"FLOOR <1-10>   MINT   HURT <1-20>", "ENEMY <NAME>   /   HELP ENEMIES", "GIVE <WEAPON>   SPAWN   CLEAR   REFILL"},
- {"TRAILER <SHOT>   KWIETEK   PAPAJ", "BOSS   NEXT   DRAFT   SEALS", "UNLOCKS DEFEAT   /   UNLOCKS WIN"},
+ {"TRAILER <SHOT>   KWIETEK   PAPAJ", "BOSS   NEXT   DRAFT   SEALS   SURF", "UNLOCKS DEFEAT   /   UNLOCKS WIN"},
  {"ENEMY PAWN   /   ENEMY BISHOP", "ENEMY SENTRY   /   ENEMY HOPPER", "ENEMY SWEEPER   /   MORTAR   /   BELLMAN"}
 };
 static constexpr int trailerTakeCount=3;
@@ -254,6 +254,13 @@ static void runDebugCommand(){
   return;
  }
  if(command=="trailer"||command.substr(0,8)=="trailer "){runTrailerCommand();return;}
+ if(command=="surf"){
+  if(onlineMatch()||coopActive||trailerTake||irisDuration>0||brassPartyAge>=0||
+     (screen!=Screen::Title&&screen!=Screen::Play)){
+   debugStatus="USE SURF FROM TITLE OR SOLO PLAY";return;
+  }
+  debugConsoleOpen=false;audioWake();enterSurf();return;
+ }
  if(command=="kwietek"||command=="papaj"){
   if(onlineMatch()||coopActive||competitive(screen)||trailerTake||irisDuration>0||brassPartyAge>=0){
    debugStatus="PREVIEW REQUIRES SOLO PLAY / WAIT FOR SCENE END";return;

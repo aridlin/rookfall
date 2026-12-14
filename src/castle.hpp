@@ -1,5 +1,6 @@
 #pragma once
 #include "playable.hpp"
+#include "knight.hpp"
 static constexpr float rookFootprint=.35f;
 static constexpr float castleRecharge=3.4f,castleDuration=.18f;
 static float castleCooldown=0,castleTime=0;
@@ -83,16 +84,54 @@ static void walkRook(float& x,float& z,vec2& velocity,vec2 input,int boots,float
  if(distance.x!=0&&x==before.x)velocity.x=0;
  if(distance.y!=0&&z==before.y)velocity.y=0;
 }
+// A short skid covers the gap between taps. Releasing in flight coasts,
+// steering redirects momentum, and a deliberate reversal still brakes.
+static void travelFighter(float& x,float& z,vec2& velocity,vec2 input,int boots,float dt,
+                          PieceRole role,const KnightHop& hop){
+ const float pace=rolePace(role,input);
+ if(role!=PieceRole::Knight||!hop.sliding()){
+  walkRook(x,z,velocity,input,boots,dt,move,pace);
+  return;
+ }
+ const float limit=3.1f*pace*(1+.12f*boots)*hop.pace();
+ const float speed=glm::length(velocity),amount=glm::length(input);
+ vec2 next=velocity;
+ if(amount>.05f){
+  const vec2 steer=input/amount;
+  const float along=glm::dot(velocity,steer);
+  if(along<-.6f*speed){
+   next+=steer*std::min(limit*std::min(amount,1.f)-along,limit*dt*24.f);
+  }else{
+   const vec2 direction=velocity*(1.f-std::min(dt*15.f,1.f))+steer*(std::max(.1f,speed)*std::min(dt*15.f,1.f));
+   const float target=std::max(speed,limit*std::min(amount,1.f));
+   next=glm::normalize(direction)*std::min(speed+limit*dt*13.f,target);
+  }
+ }else next*=std::max(0.f,1.f-dt*(hop.air>0?.83f:13.f));
+ const vec2 delta=(velocity+next)*(.5f*dt),before(x,z);
+ move(x,z,delta.x,delta.y,rookFootprint);
+ velocity=next;
+ if(x==before.x&&delta.x!=0)velocity.x=0;
+ if(z==before.y&&delta.y!=0)velocity.y=0;
+}
 static void walkRook(float& x,float& z,vec2& velocity,vec2 input,int boots,float dt){
  walkRook(x,z,velocity,input,boots,dt,move,rolePace(activeRole(),input));
 }
-static void resetCastle(){miracles.leaveFloor();passes={};castleChain={};walkVelocity={};castleTime=castleCooldown=0;castleCanCheck=false;castleChecks=0;travelDirection={0,-1};}
+static void resetCastle(){knightHop={};hammerWave={};miracles.leaveFloor();passes={};castleChain={};walkVelocity={};castleTime=castleCooldown=0;castleCanCheck=false;castleChecks=0;travelDirection={0,-1};}
 static float castlePeriod(){
  const float bearing=hasRelic(CounterBearing)&&!ridingScooter()?1.15f:1.f;
  return (challengeRules&HeavyCastle?2.f:1.f)*castleRecharge*roleData(activeRole()).recharge*castleRankFactor(ranks[QuickCastle])*(ranks[Overclock]?1.30f:1.f)/bearing;
 }
 static bool launchCastle(vec2 direction){
- if(ridingScooter()||g.mode!=1||g.hp<=0||castleTime>0||castleCooldown>0||whiteCastlePending)return false;
+ if(ridingScooter()||g.mode!=1||g.hp<=0)return false;
+ const bool jump=activeRole()==PieceRole::Knight;
+ const bool charged=castleTime<=0&&castleCooldown<=0&&!whiteCastlePending;
+ if(jump){
+  if(!knightHop.request())return false;
+  knightHop.takeOff(charged);
+  emitBurst(BurstKind::Dust,g.x,.05f,g.z,-travelDirection);
+  g.freeze=0;
+  if(!charged)return true;
+ }else if(!charged)return false;
  g.freeze=0; // A ready castle breaks melee hit-stop.
  float length=glm::length(direction);
  castleDirection=length>.05f?direction/length:travelDirection;

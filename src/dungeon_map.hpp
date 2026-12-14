@@ -17,11 +17,12 @@ static void mapStroke(vec2 a,vec2 b,float width,int ink){
 
 static void whiteMapMark(vec2 p,float size){
  rect(p.x-4*size,p.y-2*size,8*size,6*size,black);
- rect(p.x-3*size,p.y-size,6*size,4*size,paper);
+ rect(p.x-3*size,p.y-size,2.7f*size,4*size,paper);
  for(float side:{-1.f,1.f})
   tri(ui,vec3(p.x+side*4*size,p.y-size,0),vec3(p.x+side*size,p.y-size,0),
          vec3(p.x+side*4*size,p.y-5*size,0),1,black);
- rect(p.x-size,p.y,2*size,2*size,red);
+ rect(p.x-3*size,p.y,2.7f*size,size,black);
+ rect(p.x-.80f*size,p.y+2*size,1.6f*size,2*size,red);
 }
 
 static void waypointMapMark(vec2 p,float size){
@@ -99,7 +100,7 @@ template<class Visit> static void visitFloorMapMarks(Visit visit){
  const auto& boss=units[kingSlot];
  if((court.summoned||debt.active)&&!court.defeated&&boss.hp>0)
   visit(FloorMapMark{MapMark::Boss,{boss.x,boss.z},debt.active?"EL LIL KWIETEK":court.bossName()});
- if(whitePresent())visit(FloorMapMark{MapMark::White,whiteCenter,"BUNT WHITE"});
+ if(whitePresent())visit(FloorMapMark{MapMark::White,whiteCenter,"BUNT BLACK"});
 }
 
 static void drawMapEnemy(vec2 at,float radius){
@@ -283,9 +284,9 @@ static void renderDungeonMap(){
  rect(11,footer+8,5,5,red);label(20,footer+7,"YOU",.75f,black);
  if(hasWaypoint()){waypointMapMark({60,footer+10},.75f);label(67,footer+7,"WAYPOINT",.75f,black);}
  if(whitePresent()){
-  const float x=uw-13-labelWidth("BUNT WHITE",.75f);
+  const float x=uw-13-labelWidth("BUNT BLACK",.75f);
   whiteMapMark({x-8,footer+10},.75f);
-  label(x,footer+7,"BUNT WHITE",.75f,black);
+  label(x,footer+7,"BUNT BLACK",.75f,black);
  }
  const float infoX=hasWaypoint()?109.f:9.f;
  if(hasWaypoint())button(1,8,footer+18,93,"CLEAR PIN");

@@ -473,7 +473,7 @@ EMSCRIPTEN_KEEPALIVE void gamePageExit(){
 }
 EMSCRIPTEN_KEEPALIVE void gamePageReturn(){
  balance::applyConsent(readBalanceConsent());
- const bool resumeView=screen==Screen::Play||screen==Screen::Paused||draftScreen()||
+ const bool resumeView=screen==Screen::Play||(screen==Screen::Surf&&(surfParent==Screen::Play||surfParent==Screen::Counter))||screen==Screen::Paused||draftScreen()||
   screen==Screen::Puzzle||screen==Screen::Counter||screen==Screen::Selfie||
   screen==Screen::Loadout||screen==Screen::DungeonMap||screen==Screen::WhiteOffer||(screen==Screen::Settings&&settingsParent==Screen::Paused)||
   (screen==Screen::Index&&indexParent==Screen::Paused);

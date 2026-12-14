@@ -164,11 +164,27 @@ static void counterItemSign(const CounterRoomCamera& camera,int display){
  });
 }
 
+static void spillwaySign(const CounterRoomCamera& camera){
+ constexpr float width=99,height=33;
+ const auto sign=counterSign(camera,{surfModel.x,1.75f,surfModel.y},width,height);
+ const auto a=sign.project(0,0),b=sign.project(width,height);
+ buttons.push_back({a.x,a.y,b.x-a.x,b.y-a.y,surfAction});
+ sign.draw([&]{
+  const bool active=hovered==surfAction||pointerPress==surfAction;
+  tri(ui,{43,height,0},{56,height,0},{49,height+7,0},1,black);
+  rect(0,0,width,height,black);rect(4,4,2,7,red);
+  fitLabel(10,4,width-14,"SPILLWAY",.96f,paper);
+  rect(1,14,width-2,18,active?black:paper);
+  fitLabel(6,19,width-12,touch?"SURF":"SPACE / SURF",.87f,active?paper:black);
+ });
+}
+
 static void counterRoom(){
  const auto camera=counterRoomView(float(fw)/fh);
  const int selected=nearbyCounterDisplay();
  drawCounterRoom(camera,selected);
  if(selected>=0)counterItemSign(camera,selected);
+ else if(nearSurf())spillwaySign(camera);
  else if(counterTalkNear)
   counterTalk(camera);
 

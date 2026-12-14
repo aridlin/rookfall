@@ -198,11 +198,38 @@ static void shadeCounterSurfaces(Mesh& mesh){
  }
 }
 
+// A desk souvenir of the Spillway. The enamel sun, banked spans and
+// support towers are static furniture, even when the Knight is in the room.
+static void spillwayMiniature(Mesh& m){
+ const vec3 base(surfModel.x,.91f,surfModel.y);
+ box(m,base+vec3(0,.036f,0),{1.18f,.072f,.56f},.19f,8);
+ box(m,base+vec3(0,.082f,0),{1.12f,.033f,.51f},.68f,8);
+ for(int i=0;i<3;i++){
+  const float x=-.36f+i*.36f,y=.434f-.105f*i;
+  const float s=i==1?-1.f:1.f;
+  const vec3 pier=base+vec3(x,0,-.045f*s);
+  box(m,pier+vec3(0,y*.5f,0),{.072f,y,.074f},.25f,8);
+  auto at=[&](float u,float v){return pier+vec3(u,y-.27f*u+.69f*s*v,v);};
+  quad(m,at(-.16f,-.14f),at(.16f,-.14f),at(.16f,.14f),at(-.16f,.14f),i==1?.44f:.82f,8);
+  for(float sign:{-1.f,1.f}){
+   const float z=.14f*sign;
+   tube(m,at(-.16f,z),at(.16f,z),.023f,.023f,6,1,sign==s?6:7);
+  }
+ }
+ for(int i=0;i<3;i++){
+  const float h=.18f+.105f*(i%2);
+  box(m,base+vec3(.20f+.12f*i,.095f+h*.5f,-.189f),{.08f,h,.084f},.34f+.2f*i,8);
+ }
+ const vec3 sun=base+vec3(.22f,.47f,-.21f);
+ tube(m,sun,sun+vec3(0,0,.041f),.117f,.117f,16,1,6);
+ tube(m,sun,base+vec3(.22f,.2f,-.21f),.012f,.012f,5,1,7);
+}
+
 static void drawCounterRoom(const CounterRoomCamera& camera,int selected){
  static const Mesh room=[]{
   Mesh m;
   const float left=counterRoomMin.x,back=counterRoomMin.y,right=counterRoomMax.x,front=counterRoomMax.y;
-  quad(m,{left,0,back},{left,0,front},{right,0,front},{right,0,back},1,12);
+  quad(m,{left,0,back},{left,0,front},{right,0,front},{right,0,back},-1,12);
   const auto wall=[&](vec2 from,vec2 to){
    quad(m,{from.x,0,from.y},{from.x,4.2f,from.y},{to.x,4.2f,to.y},{to.x,0,to.y},
         2.f+2.f*floorThemeIndex(4)+float(from.x!=to.x),11);
@@ -293,6 +320,7 @@ static void drawCounterRoom(const CounterRoomCamera& camera,int selected){
    if(side<0)for(float z:{1.95f,2.93f})
     box(m,{side*4.465f,1.48f,z},{.022f,.046f,.76f},1,6);
   }
+  spillwayMiniature(m);
   shadeCounterSurfaces(m);
   return m;
  }();
@@ -329,7 +357,9 @@ static void drawCounterRoom(const CounterRoomCamera& camera,int selected){
   }
  }
  const float step=accessibilityMode?0.f:.035f*std::abs(sinf(screenAge*17.f))*std::min(1.f,glm::length(counterWalkVelocity));
- piece(sprites,{counterWalker.x,step,counterWalker.y},camera.eye,counterWalkerHeading,
+ const float heading=nearSurf()&&glm::length(counterWalkVelocity)<.1f?
+                     Pi+.64f:counterWalkerHeading;
+ piece(sprites,{counterWalker.x,step,counterWalker.y},camera.eye,heading,
        playerActor(roles[onlineSeat==1],rookActor(equippedRook())),PieceSize::Rook,0,rookMaterial(equippedRook()));
  glEnable(GL_DEPTH_TEST);
  glUseProgram(dungeonProgram);glUniformMatrix4fv(dungeonVP,1,GL_FALSE,glm::value_ptr(camera.vp));

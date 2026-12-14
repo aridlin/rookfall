@@ -1,0 +1,70 @@
+#pragma once
+
+// Pages advance while the board is frozen. Browsing the deals never spends
+// a turn or requires the player to listen through the entire exchange.
+namespace blackDialogue {
+enum Mention {None,White,Albino};
+struct Page {const char* top;const char* bottom;float seconds;bool stress=false;Mention mention=None;};
+constexpr Page greeting[]={
+ {"YOU ROOKS REMIND ME OF THOSE PUPPETS","MY 'OLD FRIEND' USED TO PLAY WITH...",3.9f},
+ {"ALL DAY LONG...","",1.55f},
+ {"BUT UNLIKE THEM...","YOU'RE ACTUALLY SURVIVING...",2.9f},
+ {"SOMEHOW.","TCH... LUCKY...",5.6f,true}
+};
+constexpr Page business[]={
+ {"PLEASURE DOING BUSINESS...","BUT NOT SEEING YOU, ROOKS...",3.25f,true}
+};
+constexpr Page joke[]={
+ {"VERY WELL...","",1.25f},
+ {"DON'T LET THE 'ROOK' FALL","FROM GRACE SO SOON...",2.8f},
+ {"HAH! GET IT?","IT'S PURE COMEDY!",3.5f,true}
+};
+constexpr Page lore[]={
+ {"YOU'RE STILL HERE?","DANG...",2.2f},
+ {"LOOKING FOR SOME HIDDEN LORE","OR SOMETHIN'?",2.7f},
+ {". . .","",1.3f},
+ {"THEN TELL THAT 'LACK OF COLOUR DEVIL',","WHITE, THAT I SAID 'HI'...",3.85f,false,White},
+ {". . .","",1.55f},
+ {"N... N-NEVER MIND...","GET LOST!",6.2f,true}
+};
+constexpr Page albino[]={
+ {"HEY...","WANT TO HEAR A USELESS FACT?",2.55f},
+ {"I USED TO GO BY 'ALBINO'","BACK IN THE DAY...",3.0f,false,Albino},
+ {". . .","",1.35f},
+ {"I KNOW. CONFUSING.","AND NO ONE ASKED.",2.4f,true},
+ {"WELL, TOO BAD.","YOU KNOW NOW.",2.2f},
+ {". . .","",1.5f},
+ {"NOW GET LOST!","",0,true}
+};
+struct Exchange {
+ size_t line=0,aside=0;
+ bool toldJoke=false,closing=false;
+ float elapsed=0;
+ const Page& page()const{
+  if(closing)return business[0];
+  if(aside)return joke[aside-1];
+  if(line<std::size(greeting))return greeting[line];
+  const size_t n=line-std::size(greeting);
+  if(n<std::size(lore))return lore[n];
+  return albino[n-std::size(lore)];
+ }
+ void browse(){
+  if(!toldJoke){aside=1;toldJoke=true;elapsed=0;}
+ }
+ void sign(){closing=true;elapsed=0;}
+ bool more()const{return page().seconds>0;}
+ void advance(){
+  elapsed=0;
+  if(!more()||closing)return;
+  if(aside){if(++aside>std::size(joke))aside=0;}
+  else ++line;
+ }
+ bool tick(float dt){
+  if(!more())return false;
+  elapsed+=dt;
+  if(elapsed<page().seconds)return false;
+  advance();return true;
+ }
+};
+static Exchange exchange;
+}

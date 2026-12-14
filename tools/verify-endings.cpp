@@ -66,7 +66,12 @@ int main(){
    decodeProfile(encodeProfile(profile,captureRun()),copy,restored);
    assert((copy.awards&(1u<<endingAward()))&&unpack(restored,true));
    assert(endingEvidence==(level>=4?3:first));
-   screen=Screen::Victory;screenAge=victoryCelebrationTime;
+   screen=Screen::Victory;screenAge=endingDuration()+.2f;
+   unlockCards.clear();unlockCard=0;unlockCards.push_back({nullptr,AscensionUnlock,1,false});
+   assert(crowning()&&!unlockReviewVisible());
+   invoke(0);
+   assert(screen==Screen::Victory&&!crowning()&&unlockReviewVisible()&&unlockCard==0);
+   screenAge=victoryCelebrationTime;
    unlockCards.clear();unlockCard=0;unlockCards.push_back({nullptr,AscensionUnlock,1,false});
    assert(!unlockReviewVisible());
    screenAge+=endingDuration();assert(unlockReviewVisible());

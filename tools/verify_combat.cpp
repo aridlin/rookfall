@@ -411,16 +411,21 @@ static void fortuneChecks(){
  start(Hammer,117);
  const unsigned initial=rng;
  assert(critMultiplier(0)==1&&critMultiplier(4)==2&&critMultiplier(8)==3&&initial==rng);
- int triple=0,base=0,lucky=0,royal[2]={},bonus=0;
+ int triple=0,scheduled[3]={},royal[2]={},bonus=0;
  constexpr int samples=20000;
  for(int i=0;i<samples;++i)triple+=critMultiplier(5)==3;
  assert(triple>4750&&triple<5250);
  g.level=9;
  for(int i=0;i<samples;i++){
   const unsigned seed=unsigned(i)*2654435761u;
-  int original=whiteEncounterFloor(seed,4),extra=whiteEncounterFloor(seed,4,4);
-  assert(!original||original==extra);
-  base+=original!=0;lucky+=extra!=0;
+  int date=whiteEncounterFloor(seed,4);
+  assert(date>=4&&date<=6);
+  scheduled[date-4]++;
+  uint32_t next=seed;
+  for(int floor=4;floor<=15;floor++){
+   assert((whiteEncounterFloor(next,floor)==floor)==(date==floor));
+   next=1664525u*next+1013904223u;
+  }
   for(int j=0;j<2;j++){
    ranks[LuckyPenny]=4*j;
    rng=seed;
@@ -429,7 +434,8 @@ static void fortuneChecks(){
    royal[j]+=catalog[offers[2]].rarity==Rarity::Royal;
   }
  }
- assert(lucky>base+4000&&royal[1]>royal[0]+3000);
+ for(int count:scheduled)assert(count>6000&&count<7300);
+ assert(royal[1]>royal[0]+3000);
  start(Hammer,119);ranks[LuckyPenny]=4;
  for(int i=0;i<samples;++i){
   drops.clear();
@@ -437,7 +443,7 @@ static void fortuneChecks(){
   for(auto& d:drops)bonus+=d.type==Loot::Shard&&d.value==2;
  }
  assert(bonus>4550&&bonus<5050);
- printf("Per %d samples: 125%% triples %d, bonus shards %d, White %d -> %d, Royal wildcards %d -> %d.\n",samples,triple,bonus,base,lucky,royal[0],royal[1]);
+ printf("Per %d samples: 125%% triples %d, bonus shards %d, Black %d/%d/%d, Royal wildcards %d -> %d.\n",samples,triple,bonus,scheduled[0],scheduled[1],scheduled[2],royal[0],royal[1]);
  start(Hammer,117);ranks[LoadedDice]=8;ranks[CompoundInterest]=1;
  auto& victim=piece(0,0,0,100);
  for(int cash:{99,100,199,200}){

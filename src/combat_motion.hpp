@@ -59,7 +59,7 @@ static Pose fighter(bool second,vec2 velocity){
   pose.weight(front,-.095f-.041f*pulse);
   pose.press+=.04f*(1.f+pulse);
  }
- if(castleTime>0){
+ if(castleTime>0&&activeRole()!=PieceRole::Knight){
   float t=1-castleTime/castleDuration;
   pose.weight({castleDirection.x,0,castleDirection.y},.26f*sinf(t*Pi));
   pose.press+=.118f*(1-t)-.055f*sinf(t*Pi);

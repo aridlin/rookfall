@@ -316,7 +316,7 @@ static bool unpack(const Bytes& data,bool apply,RunProgress* progress=nullptr){
  else dungeon.generate(s.courtState.seed);
  banishedUpgrades=savedBans;
  banishedUpgrades.reset(Kukirin);banishedUpgrades.reset(Pomeranian);
- miracles=savedMiracles;passes=savedPasses;castleChain={};castleCanCheck=false;walkVelocity={};lastMinorUpgrade=-1;minorGrantSerial=0;driven=savedDriven;
+ knightHop={};hammerWave={};miracles=savedMiracles;passes=savedPasses;castleChain={};castleCanCheck=false;walkVelocity={};lastMinorUpgrade=-1;minorGrantSerial=0;driven=savedDriven;
  g=s.run;
  if(s.version<24)g.goal=levelGoal(int(g.level));
  disabledLoadout=savedLoadout;marks=s.version>=12?int(savedMarks):int(std::min(float(markLimit),g.kills+4.f*(s.courtState.floor-1)));callPomeranian();resetBursts();scooter={savedScooter.yaw,0,0};scooterContact=false;rivetShot={};runDifficulty=int(campaign[0]);runWon=campaign[1]!=0;runFinalFloor=int(campaign[2]);static_cast<CourtState&>(court)=s.courtState;mint=savedMint;carriedRelics=savedRelics;trial=savedTrial;discoveries=savedDiscoveries;placeMint();placeTrial();placeDiscoveries();placeLandmarks(savedLandmarks);placeChest();

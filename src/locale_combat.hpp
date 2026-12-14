@@ -243,7 +243,7 @@
   {"LOADED DICE",{"FAŁSZYWE KOŚCI","КРАПЛЁНЫЕ КОСТИ","ZARURI MĂSLUITE"}},
   {"+25% CRIT / EACH 100% ADDS A FULL HIT",{"+25% NA KRYTYK / KAŻDE 100% TO DODATKOWY CIOS","+25% КРИТА / КАЖДЫЕ 100% ДАЮТ ЕЩЁ ОДИН УДАР","+25% CRITIC / FIECARE 100% ADAUGĂ O LOVITURĂ"}},
   {"LUCKY PENNY",{"SZCZĘŚLIWY GROSZ","СЧАСТЛИВАЯ МОНЕТА","BAN NOROCOS"}},
-  {"BETTER DROPS, ROYAL DRAFTS AND RARE ENCOUNTERS",{"LEPSZY ŁUP, KRÓLEWSKIE KARTY I RZADKIE SPOTKANIA","ЛУЧШЕ ДОБЫЧА, БОЛЬШЕ КОРОЛЕВСКИХ КАРТ И РЕДКИХ ВСТРЕЧ","PRADĂ MAI BUNĂ, CĂRȚI REGALE ȘI ÎNTÂLNIRI RARE"}},
+  {"BETTER DROPS, CHESTS AND ROYAL DRAFTS",{"LEPSZY ŁUP, SKRZYNIE I KRÓLEWSKIE KARTY","ЛУЧШЕ ДОБЫЧА И СУНДУКИ, БОЛЬШЕ КОРОЛЕВСКИХ КАРТ","PRADĂ ȘI CUFERE MAI BUNE, MAI MULTE CĂRȚI REGALE"}},
   {"COMPOUND INTEREST",{"PROCENT SKŁADANY","СЛОЖНЫЙ ПРОЦЕНТ","DOBÂNDĂ COMPUSĂ"}},
   {"+1 WEAPON DAMAGE PER 100 ZŁ HELD",{"+1 DO OBRAŻEŃ BRONI ZA KAŻDE 100 ZŁ W KIESZENI","+1 К УРОНУ ОРУЖИЯ ЗА КАЖДЫЕ 100 ZŁ В КАРМАНЕ","+1 LA DAUNELE ARMEI PENTRU FIECARE 100 ZŁ PĂSTRAȚI"}},
   {"EN PASSANT",{"BICIE W PRZELOCIE","ВЗЯТИЕ НА ПРОХОДЕ","EN PASSANT"}},

@@ -189,7 +189,6 @@ static bool overlapsChest(vec2 spot);
 // grant use exactly the same rank layout as workshop and checkpoint data.
 static void raiseRank(int id){
  if(id<3)++g.levels[id];else ++ranks[id];
- if(id==LuckyPenny&&!featuredKind)placeWhite();
 }
 static void applyLevelReward(int id){
  if(id==Recovery){
@@ -783,7 +782,28 @@ static void stepCards(float dt){
 }
 #include "passant.hpp"
 #include "miracles.hpp"
+static void advanceHammerWave(float dt){
+ auto& wave=hammerWave;
+ if(wave.age>=HammerWave::duration)return;
+ const float previous=wave.radius();
+ wave.age=std::min(HammerWave::duration,wave.age+dt);
+ const float front=wave.radius();
+ for(int i=0;i<N;++i){
+  auto& u=units[i];
+  const uint64_t bit=uint64_t(1)<<i;
+  if(u.hp<=0||(wave.touched&bit))continue;
+  const vec2 gap=vec2(u.x,u.z)-wave.center;
+  const float distance=glm::length(gap);
+  if(distance>front||distance+.35f<previous||
+     !dungeon.clear(wave.center.x,wave.center.y,u.x,u.z,.04f))continue;
+  wave.touched|=bit;
+  const vec2 out=distance>.001f?gap/distance:vec2(g.dirX,g.dirZ);
+  const float force=1.f-distance/HammerWave::reach;
+  damage(u,1,out.x,out.y,3.8f+3.1f*force,1.45f+1.3f*force,false,false,Hammer);
+ }
+}
 static void prepareFighter(float dt){
+ advanceHammerWave(dt);
  stepCuts(dt);stepMiracles(dt);
  if(recoil>.02f){move(g.x,g.z,-g.dirX*recoil*dt,-g.dirZ*recoil*dt,.35f);recoil*=1.f/(1+dt*13.f);}
  guardTimer=std::max(0.f,guardTimer-dt);
@@ -808,10 +828,21 @@ static void fireDeadbolt(){
 static void moveFighter(float dt,float mx,float mz){
  if(ridingScooter())stepScooter(dt,mx);
  else{
+  const bool knight=activeRole()==PieceRole::Knight;
+  if(knight&&knightHop.queued&&knightHop.air==0)launchCastle({mx,mz});
   vec2 beforeCastle(g.x,g.z);bool castling=castleTime>0;
   bool crossed=castleChain.crossed;
   stepCastle(dt,mx,mz);
-  walkRook(g.x,g.z,walkVelocity,{mx,mz},ranks[Boots],dt);
+  travelFighter(g.x,g.z,walkVelocity,{mx,mz},ranks[Boots],dt,activeRole(),knightHop);
+  if(knight&&knightHop.step(dt,vec2(g.x,g.z)-beforeCastle,{mx,mz})){
+   emitBurst(BurstKind::Dust,g.x,.04f,g.z);
+   if(knightHop.charged){
+    for(auto& u:units){
+     if(u.hp<=0||u.kind==4||glm::distance(vec2(u.x,u.z),vec2(g.x,g.z))>1.32f)continue;
+     if(dungeon.clear(g.x,g.z,u.x,u.z,.06f))u.stun=std::max(u.stun,.62f);
+    }
+   }
+  }
   if(castling){
    if(!crossed&&castleChain.crossed){
     breachImpact(beforeCastle);
@@ -819,19 +850,15 @@ static void moveFighter(float dt,float mx,float mz){
    }
    if(ranks[EnPassant])markPass(beforeCastle);
    checkCharge(beforeCastle,{mx,mz});
-   if(castleTime<=0&&(activeRole()==PieceRole::Knight||activeRole()==PieceRole::Queen)){
-    const bool leap=activeRole()==PieceRole::Knight;
-    emitBurst(leap?BurstKind::Heavy:BurstKind::Royal,g.x,.13f,g.z);
+   if(castleTime<=0&&activeRole()==PieceRole::Queen){
+    emitBurst(BurstKind::Royal,g.x,.13f,g.z);
     for(auto& u:units){
      if(u.hp<=0||u.kind==4)continue;
      vec2 offset(u.x-g.x,u.z-g.z);
      float distance=glm::length(offset);
-     if(distance>(leap?1.32f:2.08f)||!dungeon.clear(g.x,g.z,u.x,u.z,.06f))continue;
-     if(leap)u.stun=std::max(u.stun,.62f);
-     else{
-      vec2 push=distance>.001f?offset/distance:castleDirection;
-      u.vx+=push.x*8;u.vz+=push.y*8;
-     }
+     if(distance>2.08f||!dungeon.clear(g.x,g.z,u.x,u.z,.06f))continue;
+     vec2 push=distance>.001f?offset/distance:castleDirection;
+     u.vx+=push.x*8;u.vz+=push.y*8;
     }
    }
    if(castleTime<=0&&hasRelic(CounterDeadbolt))fireDeadbolt();
@@ -839,7 +866,8 @@ static void moveFighter(float dt,float mx,float mz){
    settleWhiteCastle();
    if(g.hp<=0)return;
   }
-  if(g.phase>.6f&&(mx!=0||mz!=0))g.heading=atan2f(mx,mz);
+  const vec2 facing=knight&&knightHop.sliding()?walkVelocity:vec2(mx,mz);
+  if(g.phase>.6f&&facing!=vec2(0))g.heading=atan2f(facing.x,facing.y);
  }
 }
 static float arcReach(){return 4.55f+.35f*ranks[ArcLance];}
@@ -959,9 +987,11 @@ static bool strikeMelee(float nearest){
  bool hit=false;
  int captures=0;
  const Unit* struck=nullptr;
+ uint64_t hammerHits=0;
  float focusDistance=reach;
  auto noteHammer=[&](const Unit& unit,float before,float distance){
   if(unit.hp>=before)return;
+  hammerHits|=uint64_t(1)<<(&unit-units);
   if(unit.hp<=0){
    if(++captures==3)performFeat(HammerTriple);
    if(unit.kind==4&&!debt.active)performFeat(RoyalGavel);
@@ -1007,6 +1037,8 @@ static bool strikeMelee(float nearest){
   hit=true;
  }
  if(struck){
+  if(activeRole()==PieceRole::Knight&&knightHop.air>0)
+   hammerWave={{struck->x,struck->z},0,hammerHits};
   hitScenery({struck->x,struck->z},1.42f,false);
   const vec3 point(struck->x,struck->y+(struck->kind==4?.90f:.62f),struck->z);
   const bool finish=captures>=2||(struck->hp<=0&&(elite(*struck)||struck->kind==4));
@@ -1053,7 +1085,7 @@ static void stepFighterWeapons(float dt,float nearest,float ax,float az){
    echoAt=.38f;echoX=g.x+g.dirX*1.65f;echoZ=g.z+g.dirZ*1.65f;
    if(!dungeon.fits(echoX,echoZ,.04f)){echoX=g.x;echoZ=g.z;}
   }
-  recoil=hammer?2.9f:.85f;g.swing++;g.freeze=castleTime>0?0.f:hammer?.085f:.035f;
+  recoil=hammer?2.9f:.85f;g.swing++;g.freeze=castleTime>0||knightHop.air>0?0.f:hammer?.085f:.035f;
  }
  if(g.weapon==RivetSlot&&g.serial>0&&previous<rivetFireTime&&g.phase>=rivetFireTime)fireRivet();
  stepCards(dt);

@@ -5,22 +5,20 @@ static constexpr int whiteFloor=4;
 static bool whitePlaced=false;
 static vec2 whiteCenter{};
 
-// A single roll per campaign, with at most one scheduled appearance.
-static int whiteEncounterFloor(uint32_t seed,int floor,int luck=0){
+// One appointment per campaign, including the first cycle of Endless.
+static int whiteEncounterFloor(uint32_t seed,int floor){
  if(floor<whiteFloor||floor>whiteFloor+2)return 0;
  // Recover the floor-four seed from later floors without changing save data.
  for(int i=whiteFloor;i<floor;++i)seed=(seed-1013904223u)*4276115653u;
  seed^=seed>>16;seed*=0x7feb352du;seed^=seed>>15;seed*=0x846ca68bu;seed^=seed>>16;
- // Keep the original appointments. Extra invitations use the same day so
- // earning luck later cannot schedule a second meeting.
- const bool invited=seed%5<2||int((seed/15)%10)<luck;
- return invited?whiteFloor+int((seed/5)%3):0;
+ // Keep the date of existing appointments across the update.
+ return whiteFloor+int((seed/5)%3);
 }
 static_assert(uint32_t(1664525u*4276115653u)==1);
 
 static void placeWhite(){
  whitePlaced=false;
- if(coopActive||debt.active||whiteEncounterFloor(court.seed,court.floor,ranks[LuckyPenny])!=court.floor||whiteDeal!=WhiteDeal::None)return;
+ if(coopActive||debt.active||whiteEncounterFloor(court.seed,court.floor)!=court.floor||whiteDeal!=WhiteDeal::None)return;
  const auto& rooms=dungeon.rooms;
  size_t first=court.seed%rooms.size();
  for(size_t offset=0;offset<rooms.size();++offset){

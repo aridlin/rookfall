@@ -45,7 +45,8 @@ static bool trailerActionAllowed(int id);
 static bool debugTouchInput(int phase,vec2 point);
 static void debugConsolePointer(int phase,vec2 point);
 static constexpr int tauntAction=76,tauntKey=23,whiteAction=83,chestAction=73,curseAction=72,overtimeAction=71;
-static constexpr int whiteLeave=3,whiteNext=4;
+#include "black_dialogue.hpp"
+static constexpr int whiteLeave=3,whiteNext=4,blackSpeech=5;
 static int whitePage=0;
 struct WhiteOption {WhiteDeal deal;const char* name;const char* boon;const char* cost;};
 constexpr WhiteOption whiteOptions[][3]={
@@ -66,7 +67,7 @@ static std::chrono::steady_clock::time_point lastTauntTap;
 static void nativeCloudChanged();
 #endif
 extern "C" unsigned runSeed();
-enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty,Intro,Counter,Index,Skins,Sandbox,Multiplayer,Duel,CheckerBattle,Rooms,Cloud,Accessibility,BalanceData,SaveProfiles,WhiteOffer,DungeonMap,Downloads,Social};
+enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty,Intro,Counter,Index,Skins,Sandbox,Multiplayer,Duel,CheckerBattle,Rooms,Cloud,Accessibility,BalanceData,SaveProfiles,WhiteOffer,DungeonMap,Downloads,Social,Surf};
 namespace balance {static void transition(Screen next);}
 #ifdef __EMSCRIPTEN__
 static constexpr int titleButtons=4;
@@ -268,7 +269,7 @@ static constexpr float evolutionHold=2.15f;
 static int pickedIcon=0;
 static float cardCueWait=0,captureCueWait=0,brassPartyAge=-1;
 static unsigned brassPartySerial=0;
-static constexpr float victoryLanding=.40f,victoryResultsAt=.95f,victoryCelebrationTime=3.1f;
+static constexpr float victoryLanding=1.04f,victoryResultsAt=2.60f,victoryCelebrationTime=3.16f;
 static bool victoryFanfarePending=false;
 static constexpr uint32_t brassPartySeen=1u<<31,introSeen=1u<<30;
 static int runLogTab=0;
@@ -382,6 +383,11 @@ struct BombDashTap {
  void advance(float dt){remaining=std::max(0.f,remaining-dt);}
 };
 static BombDashTap bombDashTap,partnerBombDashTap;
+// The end of the double-tap window overlaps the first buffered jump frames.
+static bool hopQueueOpen(bool guest){
+ const auto& hop=networkCoop&&roomPartnerVisualReady?roomLocalHop:guest?guestBuild.hop:knightHop;
+ return roles[guest]==PieceRole::Knight&&hop.air>0&&hop.air<=KnightHop::early;
+}
 static float lastBombTap=-10;
 static vec2 lastBombTapAt{};
 static float touchBombWindow=0,touchTauntWait=0;
@@ -465,7 +471,7 @@ static void show(Screen next,int focus=0){
  balance::transition(next);
  if((next==Screen::Over||next==Screen::Victory)&&screen!=Screen::Index)prepareUnlockReview();
  if(next==Screen::Promotion){coopDraftSeat=0;onlineRoyalPicked=0;openTeamTrade();}
- if(next==Screen::Counter&&screen!=Screen::Counter){
+ if(next==Screen::Counter&&screen!=Screen::Counter&&screen!=Screen::Surf){
   counterWalker=counterEntrance;counterTalkVisits=0;counterTalkNear=false;
   counterWalkVelocity={};counterWalkerHeading=Pi;focus=-1;
   counterRig={};counterRig.body=counterWalker+vec2(0,2.38f);
@@ -602,11 +608,19 @@ static void checkpoint(bool immediate=false){
  if(sandboxRun||coopActive||g.hp<=0||!(screen==Screen::Play||screen==Screen::Paused||screen==Screen::Loadout||screen==Screen::Selfie||screen==Screen::DungeonMap||screen==Screen::Promotion||screen==Screen::Victory||screen==Screen::Upgrade||screen==Screen::Puzzle||screen==Screen::Counter||screen==Screen::WhiteOffer||(screen==Screen::Index&&indexParent==Screen::Paused)||(screen==Screen::Settings&&settingsParent==Screen::Paused)))return;
  saveProgress(captureRun(),immediate);saveClock=0;
 }
+static void checkBlackMention(){
+ const auto mention=blackDialogue::exchange.page().mention;
+ if(mention!=blackDialogue::None&&unlockAward(mention==blackDialogue::White?ComplexFeelings:PainfulMemories))
+  checkpoint(true);
+}
 static void irisCut(void (*cut)(),float duration);
 static void leaveCoop();
 static void leaveSandbox();
 #include "arbiter.hpp"
 #include "ending.hpp"
+static bool crowning(){
+ return screen==Screen::Victory&&!accessibilityMode&&victoryClock()>=0&&victoryClock()<victoryResultsAt;
+}
 #include "unlock_review.hpp"
 static void resumeRun(){
  if(!unpack(savedRun,true))return;
@@ -723,8 +737,10 @@ static void castle(vec2 direction){
  if(debt.active&&units[kingSlot].wait>0)return;
  if(!launchCastle(direction))return;
  worldUploadNeeded=true;
- emitBurst(BurstKind::Dust,g.x,.08f,g.z,-castleDirection);
- if(sound)playClip(CastleCue,.75f);
+ if(activeRole()!=PieceRole::Knight){
+  emitBurst(BurstKind::Dust,g.x,.08f,g.z,-castleDirection);
+  if(sound)playClip(CastleCue,.75f);
+ }
  if(unlockAward(FirstCastle))checkpoint();
 }
 static int settingsChoices(int id){
@@ -855,8 +871,32 @@ static void departCounter(Route destination){
  if(runWon&&court.floor>=15)unlockAward(EndlessWatch);
  castleReadyPulse=0;rig.reset();flashAge=10;runIris=false;show(Screen::Play);checkpoint(true);
 }
+#include "surf.hpp"
+static spillway::Run surfRun;
+static Screen surfParent=Screen::Title;
+// A scale model lives on the free end of the shop counter. Its action
+// must stay outside the stock range, including the second row.
+static constexpr int surfAction=counterBuyAction+counterDisplayCount;
+static constexpr vec2 surfModel(-2.41f,-.89f);
+static bool nearSurf(){
+ return screen==Screen::Counter&&!coopActive&&activeRole()==PieceRole::Knight&&
+        nearbyCounterDisplay()<0&&glm::distance(counterWalker,surfModel)<1.12f;
+}
+static void enterSurf(){
+ surfParent=screen;
+ if(screen==Screen::Play||screen==Screen::Counter)checkpoint(true);
+ counterWalkVelocity={};
+ surfRun.reset();show(Screen::Surf,-1);
+ if(sound)playClip(DoorLift,.46f);
+}
 static void invoke(int id,bool dance=false){
+ if(screen==Screen::Surf){
+  if(id==0){show(surfParent);if(sound)playClip(MenuOpenCue,.43f);}
+  if(id==1){surfRun.reset();clearInput();focused=-1;}
+  return;
+ }
  if(screen==Screen::Counter){
+  if(id==surfAction){if(nearSurf())enterSurf();return;}
   if(id>=counterBuyAction&&id<counterBuyAction+counterDisplayCount&&
      id-counterBuyAction!=nearbyCounterDisplay())return;
   if(id==counterExitAction||id==counterExitAction+1){if(!byShopExit())return;id=counterWalker.x<0?(id==counterExitAction?13:14):(id==counterExitAction?6:8);}
@@ -912,12 +952,18 @@ static void invoke(int id,bool dance=false){
  }
  audioWake();
  if(saveError&&(screen==Screen::Over||screen==Screen::Title))storeProfile(profile,savedRun);
+ if(crowning()){
+  screenAge=endingDuration()+victoryCelebrationTime;
+  renderRequested=worldUploadNeeded=true;
+  return;
+ }
  if(unlockReviewPending()){
   if(id==0||id==1)acknowledgeUnlocks(id==1);
   return;
  }
  if(sound&&!draftScreen()&&screen!=Screen::Play&&screen!=Screen::Workshop&&screen!=Screen::Selfie)playClip(DraftCardCue,.34f);
  switch(screen){
+ case Screen::Surf:break; // Handled before the dungeon actions.
  case Screen::Intro:
   if(id==0&&introPage==0){++introPage;screenAge=0;if(sound)playClip(Reel,.46f);break;}
   profile.awards|=introSeen;
@@ -960,7 +1006,7 @@ static void invoke(int id,bool dance=false){
  case Screen::Workshop:
   if(id==shopSkinsButton){skinCategory=0;skinPreview=equippedRook();show(Screen::Skins,3);break;}
   if(id==shopBackButton){show(Screen::Title,3);break;}
-  if(id==shopAwardsButton){show(Screen::Awards);break;}
+  if(id==shopAwardsButton){awardPage=0;show(Screen::Awards);break;}
   if(id==shopLogButton){runLogTab=0;show(Screen::RunLog);break;}
   if(id==shopPageButton){
    workshopPage=(workshopPage+1)%shopPageCount;
@@ -982,7 +1028,7 @@ static void invoke(int id,bool dance=false){
    }else if(sound)playClip(Wood,.24f);
   }
   break;
- case Screen::Awards:if(id==1)awardPage=(awardPage+1)%((AwardCount+awardsPerPage-1)/awardsPerPage);else show(Screen::Workshop,shopAwardsButton);break;
+ case Screen::Awards:if(id==1)awardPage=(awardPage+1)%awardPages();else show(Screen::Workshop,shopAwardsButton);break;
  case Screen::Multiplayer:
   if(id==0){coopActive=true;beginRun();}
   if(id==1)startDuel();
@@ -1334,15 +1380,25 @@ static void invoke(int id,bool dance=false){
   else show(Screen::Title,1);
   break;
  case Screen::WhiteOffer:
+  if(blackDialogue::exchange.closing){
+   if(id==whiteLeave||id==blackSpeech)show(Screen::Play);
+   break;
+  }
+  if(id==blackSpeech){
+   blackDialogue::exchange.advance();checkBlackMention();renderRequested=true;break;
+  }
   if(id==whiteLeave){show(Screen::Play);if(sound)playClip(Brush,.40f);break;}
   if(id==whiteNext){
+   blackDialogue::exchange.browse();
    whitePage=1-whitePage;focused=0;hovered=pointerPress=keyPress=-1;renderRequested=true;break;
   }
   if(id<0||id>=3)break;
   if(acceptWhiteDeal(whiteOptions[whitePage][id].deal)){
    if(sound)playClip(GlassCut,.59f);
-   show(Screen::Play);
-   checkpoint(true);
+   // Commit immediately. The farewell is cosmetic and cannot be used to
+   // buy a second deal, even with a shortcut on the very next frame.
+   blackDialogue::exchange.sign();focused=whiteLeave;
+   buttons.clear();clearInput();checkpoint(true);
   }
   break;
  case Screen::Play:
@@ -1350,6 +1406,7 @@ static void invoke(int id,bool dance=false){
   else if(id==0)pauseRun();
   else if(id==1)castle(stick);
   else if(id==whiteAction&&nearWhite()){
+   blackDialogue::exchange={};
    whitePage=0;freezeMusic=sound&&soundtrack&&!lineMusicActive&&danceTime[0]<=0&&danceTime[1]<=0;show(Screen::WhiteOffer);
    if(sound)playClip(WhiteFreezeCue,.98f);
   }
@@ -1485,6 +1542,14 @@ static void inputKey(int k,bool down,bool repeat){
   return;
  }
  if(!repeat)renderRequested=true;
+ if(screen==Screen::Surf){
+  if(k>=0&&k<4)keys[k]=down;
+  if(down&&!repeat){
+   if(k==5)invoke(0);
+   if(k==4)invoke(surfRun.won?0:1);
+  }
+  return;
+ }
  if(screen==Screen::Social){
   if(k==5&&down&&!repeat){socialInvoke(0);return;}
   if(buttons.empty())return;
@@ -1499,6 +1564,13 @@ static void inputKey(int k,bool down,bool repeat){
    hovered=keyPress=-1;
   }
   return;
+ }
+ if(screen==Screen::WhiteOffer){
+  if(k==12){if(down&&!repeat)invoke(blackSpeech);return;}
+  if(blackDialogue::exchange.closing){
+   if(down&&!repeat&&(k==4||k==5))invoke(whiteLeave);
+   return;
+  }
  }
  if(screen==Screen::DungeonMap){if(down)dungeonMapKey(k,repeat);return;}
  if(k==mapKey&&down&&!repeat){openDungeonMap();return;}
@@ -1533,14 +1605,14 @@ static void inputKey(int k,bool down,bool repeat){
   if(coopActive&&k>=13&&k<=16)partnerKeys[k-13]=down;
   if(k==25&&down&&!repeat){bombDashTap={};castle(playMovement());return;}
   if(coopActive&&k==17&&down&&!repeat){
-   const auto action=networkCoop?DashTap::Dash:partnerBombDashTap.press(guestBuild.ranks[Bomb]&&guestBuild.bomb.cooldown<=0);
+   const auto action=networkCoop?DashTap::Dash:partnerBombDashTap.press(!hopQueueOpen(true)&&guestBuild.ranks[Bomb]&&guestBuild.bomb.cooldown<=0);
    if(action==DashTap::Throw){
     GuestFighter fighter;
     if(throwBomb(partnerMove)&&sound)playClip(BombThrow,.55f);
    }else if(action==DashTap::Dash)partnerDash=true;
   }
   if(k==4&&down&&!repeat){
-   const auto action=networkCoop?DashTap::Dash:bombDashTap.press(ranks[Bomb]&&bomb.cooldown<=0);
+   const auto action=networkCoop?DashTap::Dash:bombDashTap.press(!hopQueueOpen(false)&&ranks[Bomb]&&bomb.cooldown<=0);
    if(action==DashTap::Throw)invoke(75);
    else if(action==DashTap::Dash)castle(playMovement());
   }
@@ -1555,6 +1627,7 @@ static void inputKey(int k,bool down,bool repeat){
   if(down&&!repeat&&(k==4||k==12)){
    const int display=nearbyCounterDisplay();
    if(focused==7&&k==4)invoke(7);
+   else if(nearSurf())invoke(surfAction);
    else if(k==4&&display>=0)invoke(counterBuyAction+display);
    else if(byShopExit())invoke(counterExitAction+int(k==4));
   }
@@ -1767,7 +1840,7 @@ static void pointer(int phase,float nx,float ny,bool finger){
     else if(dragging&&glm::length(stick)>.05f){
      const bool bombReady=onlineSeat==1?guestBuild.ranks[Bomb]&&guestBuild.bomb.cooldown<=0:
                                       ranks[Bomb]&&bomb.cooldown<=0;
-     if(bombReady&&touchBombWindow>0){
+     if(bombReady&&touchBombWindow>0&&!hopQueueOpen(onlineSeat==1)){
       touchBombWindow=0;invoke(75);
      }else{
       touchBombWindow=bombReady?.30f:0.f;
@@ -1795,6 +1868,16 @@ static void pointer(int phase,float nx,float ny,bool finger){
  int target=-1;
  for(const auto& b:buttons){
   if(p.x>=b.x&&p.x<b.x+b.w&&p.y>=b.y&&p.y<b.y+b.h){target=b.id;break;}
+ }
+ if(screen==Screen::Surf){
+  if(phase==0){audioWake();pointerPress=target;dragging=target<0;}
+  if(phase<=1&&dragging)stick={p.x<uw*.5f?-1.f:1.f,0};
+  if(phase>=2){
+   const bool activate=phase==2&&pointerPress==target&&target>=0;
+   pointerPress=-1;dragging=false;stick={};
+   if(activate)invoke(target);
+  }
+  return;
  }
  if(target<0&&screen==Screen::CheckerBattle&&checkerBattle.winner<0)target=checkerTileAt(p);
  if(screen==Screen::Settings&&settingsList<0&&(volumeRow(pointerPress)||phase==0&&volumeRow(target))){
@@ -1970,6 +2053,11 @@ static void tickFrame(float elapsed){
  if(screen==Screen::Index&&indexTab==6)tapePlayer.advance(dt);
  updateScore(dt);
  menuTime+=dt;screenAge+=dt;shutterAge+=dt;checkAge+=dt;redrawPulse=std::max(0.f,redrawPulse-dt);shopPulse=std::max(0.f,shopPulse-dt);brassPulse=std::max(0.f,brassPulse-dt);
+ if(screen==Screen::WhiteOffer&&blackDialogue::exchange.tick(dt)){
+  checkBlackMention();
+  renderRequested=true;
+  if(blackDialogue::exchange.closing){show(Screen::Play);return;}
+ }
  if(screen==Screen::Victory&&sound&&!accessibilityMode&&endingDuration()>0){
   if(screenAge-dt<.22f&&screenAge>=.22f)playClip(Reel,.49f);
   if(screenAge-dt<1.46f&&screenAge>=1.46f)playClip((endingEvidence&ReservePower)?DoorLift:Stamp,.55f);
@@ -2011,6 +2099,20 @@ static void tickFrame(float elapsed){
     else if(sound&&checkerBattle.lane[0].lives+checkerBattle.lane[1].lives<lives)playClip(RookDamageCue,.36f);
    }
    for(auto& input:matchInputs)input.pressed=0;
+  }
+  return;
+ }
+ if(screen==Screen::Surf){
+  int checkpoint=surfRun.checkpoint,falls=surfRun.falls;
+  bool won=surfRun.won;
+  float spin=surfRun.spin;
+  surfRun.advance(dt,playMovement());
+  if(sound&&!won){
+   if(surfRun.won)playClip(AwardCue,.61f);
+   else if(surfRun.falls!=falls)playClip(Brush,.48f);
+   else if(surfRun.checkpoint!=checkpoint)playClip(SpringCatchCue,.44f);
+   else if(surfRun.started&&int(spin/trickBeat)!=int(surfRun.spin/trickBeat))
+    playClip(trickPunch(surfRun.spin)?SweepCut:Chink,trickPunch(surfRun.spin)?.33f:.15f);
   }
   return;
  }
@@ -2109,7 +2211,24 @@ static void tickFrame(float elapsed){
   const unsigned beforeReserve=reserveStep;
   const unsigned previousTeamEvent=teamPlay.serial;
   float beforeChest=treasure.age;
+  const KnightHop beforeHop[]={knightHop,guestBuild.hop};
+  const float beforeWave[]={hammerWave.age,guestBuild.wave.age};
   tick(step,intent.x,intent.y);
+  for(int seat=0;sound&&seat<(coopActive?2:1);++seat){
+   if(roles[seat]!=PieceRole::Knight)continue;
+   const auto& hop=seat?guestBuild.hop:knightHop;
+   const auto& old=beforeHop[seat];
+   const float gain=seat==(onlineSeat==1)?1.f:.50f;
+   if(old.air>0&&hop.air==0&&hop.grace>0){
+    playClip(Landing,.26f*gain);
+    if(hop.charged||hop.streak>0)playClip(HoofLand,(.18f+.036f*std::min(hop.streak,4))*gain);
+   }
+   if(hop.air>old.air&&hop.streak>0)playClip(Brush,.22f*gain);
+   if(old.streak<3&&hop.streak>=3)playClip(SpringCatchCue,.52f*gain);
+   else if(int(hop.spin/trickBeat)>int(old.spin/trickBeat))
+    playClip(trickPunch(hop.spin)?SweepCut:Chink,(trickPunch(hop.spin)?.34f:.17f)*gain);
+   if((seat?guestBuild.wave:hammerWave).age<beforeWave[seat])playClip(EchoHit,.68f*gain);
+  }
   if(beforeChest<chestFlash&&treasure.age>=chestFlash&&treasure.reward>=0){
    if(sound){
     playClip(MintCashCue,.60f);
@@ -2690,6 +2809,8 @@ static void drawDungeonMap(const mat4& vp,vec3 eye,bool inside){
  if(inside)glDisable(GL_CULL_FACE);
 }
 #include "combat_motion.hpp"
+#include "knight_art.hpp"
+#include "coronation.hpp"
 #include "royal_entrance.hpp"
 #include "court_art.hpp"
 #include "detour_art.hpp"
@@ -2955,8 +3076,11 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
    piece(actorSprites,target+vec3(0,2.8f*(1-f*f),0),eye,0,rookAtlasActor,PieceSize::Rook,0,14,0,miracles.landed,1.71f);
   }
  }
+ drawHammerWave(m);
  if(!view.containsSphere(p+vec3(0,.8f,0),3.7f)&&!local)return;
- contact(m,p+vec3(0,.01,0),.55f);
+ const auto& hop=predicted?roomLocalHop:knightHop;
+ const bool jumping=g.hp>0&&activeRole()==PieceRole::Knight;
+ contact(m,p+vec3(0,.01,0),.55f-(jumping?.126f*hop.lift():0.f));
  if(coopActive)ring(m,p+vec3(0,.026f,0),.49f,.035f,0,2*Pi,1,second?6:7);
  if(coopActive&&g.hp<=0&&!(teamPlay.rescued&(second?2u:1u))){
   ring(m,p+vec3(0,.034f,0),rescueRadius,.034f,0,2*Pi,1,7);
@@ -2970,7 +3094,8 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
    tri(m,tip-side*.045f,tip+side*.045f,tip-dir*(.25f+tail*(i==0?1.1f:.68f)),1,i==0?6:7);
   }
  }
- vec3 rider=p;
+ const float jump=jumping?hop.lift()*(accessibilityMode?.54f:1.04f):0.f;
+ vec3 rider=p+vec3(0,jump,0);
  if(ridingScooter()){
   drawScooter(m,p);
   vec2 heading=scooterDirection(scooter.yaw);
@@ -2979,7 +3104,9 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
  const int rookLook=coopActive?coopSkins[second]:equippedRook();
  const float heading=predicted?roomLocalHeading:ridingScooter()?scooter.yaw:g.heading;
  const vec2 travel=predicted?roomLocalVelocity:walkVelocity;
- const auto pose=combatMotion::fighter(second,travel);
+ const bool spring=jumping&&!accessibilityMode&&(hop.air>0||hop.grace>KnightHop::late-.17f);
+ auto pose=combatMotion::fighter(second,spring?vec2(0):travel);
+ if(spring)hopPose(m,pose,rider,hop,travel);
  if(g.hp>0&&danceTime[second]>0){
   danceBillboard(actorSprites,rider,eye,heading,danceTime[second]);
   if(local)rookOutline.clear();
@@ -2987,8 +3114,7 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
   rider+=pose.shift;
   const float tilt=g.hp>0?drawTaunt(m,rider,eye,tauntTime[second])+pose.lean:0;
   if(castleChain.hop>0&&!accessibilityMode)rider.y+=.36f*sinf(Pi*castleChain.hop/.16f);
-  if(activeRole()==PieceRole::Knight&&castleTime>0&&!accessibilityMode)
-   rider.y+=.62f*sinf(Pi*castleTime/castleDuration);
+  if(g.hp>0&&activeRole()==PieceRole::Knight)drawFlourish(m,rider,eye,hop);
   if(g.hp>0)combatMotion::shadow(m,{p.x,rider.y-pose.shift.y,p.z},1.42f,.44f,pose);
   piece(actorSprites,rider,eye,heading+pose.turn,playerActor(activeRole(),rookActor(rookLook)),PieceSize::Rook,g.hp<=0?1.12f:tilt,
         !accessibilityMode&&court.hurt>.48f?21:rookMaterial(rookLook),fractureStage(g.hp,float(court.maxHP())),pose.press);
@@ -3013,7 +3139,7 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
   if(ranks[Bomb]&&bomb.cooldown<=0&&screen==Screen::Play)drawBombReady(m,p,screenAge);
  }
  if(echoAt>=0)ring(m,{echoX,.026f,echoZ},echoRadius(ranks[Aftershock])*(1.f-.86f*std::clamp(echoAt/.38f,0.f,1.f)),.045f,0,2*Pi,1,6);
- drawRunWeapons(m,p+pose.shift*.56f,eye,view,second);
+ drawRunWeapons(m,p+pose.shift*.56f+vec3(0,jump,0),eye,view,second);
  float age=second?guestFlashAge:flashAge;
  if(local&&age<.32f){float r=.52f+age*6.4f;
   float a=atan2f(g.dirZ,g.dirX)-.87f;
@@ -3022,6 +3148,10 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
 #include "capture_art.hpp"
 static void worldActors(const mat4& vp,vec3 eye){
  auto &m=actorsMesh;m.clear();actorSprites.clear();bombSmoke.clear();
+ if(coronation::visible()){
+  activeCards[0]=activeCards[1]=0;rookOutline.clear();
+  coronation::draw(m,eye);return;
+ }
  const ViewVolume view(vp);
  if(debt.active){
   activeCards[0]=activeCards[1]=0;rookOutline.clear();
@@ -3097,11 +3227,18 @@ static void worldActors(const mat4& vp,vec3 eye){
  if(!inPractice()&&view.containsSphere({mintCenter.x,.4f,mintCenter.y},2.4f))drawMint(m);
  drawTrial(m,view,eye);
  activeCards[0]=activeCards[1]=0;rookOutline.clear();
- drawRunRook(m,eye,view,false);
+ if(screen!=Screen::WhiteOffer)drawRunRook(m,eye,view,false);
  if(coopActive){GuestFighter fighter;drawRunRook(m,eye,view,true);}
  for(int i=0;i<N;i++){
   auto &e=units[i];if(e.hp<=0&&e.dead<=0)continue;
   vec3 base(e.x,.008f,e.z);
+  // A frozen piece between the conversation lens and Black mustn't mask him.
+  if(screen==Screen::WhiteOffer){
+   const vec2 gap=whiteCenter-vec2(eye.x,eye.z);
+   const vec2 along=vec2(e.x-eye.x,e.z-eye.z);
+   const float t=std::clamp(glm::dot(gap,along)/glm::dot(gap,gap),0.f,1.f);
+   if(glm::length(along-gap*t)<(e.kind==4?1.8f:.97f))continue;
+  }
   float limit=e.wind>0||e.burst>0?8.f:3.5f+e.y;
   if(!view.containsSphere(base+vec3(0,1,0),limit)){
    if(e.hp>0&&e.kind==MortarKind&&(e.wind>0||e.burst>0)&&view.containsSphere({e.ax,0,e.az},mortarRadius))
@@ -3642,21 +3779,31 @@ static void whiteDialog(const mat4& vp){
  const float h=154.f;
  const float y=wide?(uh-h)*.5f:uh-h-9.f;
  const vec2 subject=whiteScreenPoint(vp,1.78f);
- const float speechW=std::min(170.f,uw-18.f);
+ const auto& exchange=blackDialogue::exchange;
+ const auto& line=exchange.page();
+ const float speechW=std::min(202.f,wide?uw-x-w-21.f:uw-18.f);
  const float sx=std::clamp(subject.x-speechW*.44f,wide?x+w+12.f:9.f,uw-speechW-9.f);
  const float sy=std::clamp(subject.y-57.f,17.f,wide?uh-43.f:y-38.f);
- // Her lines sit apart from the offers, at the edge of her silhouette.
+ // Keep the speech clear of the offers and close to Black.
  rect(sx,sy-12,65,13,black);
- label(sx+6,sy-10,"BUNT WHITE",.83f,paper);
+ label(sx+6,sy-10,"BUNT BLACK",.83f,paper);
  rect(sx,sy,speechW,31,black);
  rect(sx+1,sy+1,speechW-2,29,paper);
- fitLabel(sx+7,sy+5,speechW-14,"I USED TO WRITE THE COURT'S ORDERS.",.84f,black);
- fitLabel(sx+7,sy+17,speechW-14,"TAKE YOUR TIME. YOU USUALLY DO.",.84f,black);
+ const bool single=!*line.bottom;
+ const int punch=line.stress?red:black;
+ fitLabel(sx+7,sy+(single?11:5),speechW-21,line.top,.90f,single?punch:black);
+ if(!single)fitLabel(sx+7,sy+17,speechW-21,line.bottom,.90f,punch);
+ if(exchange.more()){
+  buttons.push_back({sx,sy,speechW,31,blackSpeech});
+  const float tip=sx+speechW-6;
+  tri(ui,{tip-4,sy+21,0},{tip+1,sy+21,0},{tip-1.5f,sy+25,0},1,hovered==blackSpeech?red:black);
+ }
  if(subject.y>sy+31.f){
   const float tail=std::clamp(subject.x,sx+8.f,sx+speechW-8.f);
   tri(ui,{tail-3,sy+31,0},{tail+4,sy+31,0},{tail,sy+36,0},1,black);
  }
 
+ if(exchange.closing)return;
  const int count=whitePage?3:2;
  for(int index=0;index<count;++index){
   const auto& option=whiteOptions[whitePage][index];
@@ -4475,7 +4622,7 @@ static void hud(){
   rect(x+2,y+12,86,2,paper);rect(x+2,y+12,86*mint.charge/mintHold,2,red);
  }
  const bool whitePrompt=screen==Screen::Play&&nearWhite();
- if(whitePrompt)button(whiteAction,uw*.5f-54,bottom-55,108,touch?"BUNT WHITE":"E / BUNT WHITE");
+ if(whitePrompt)button(whiteAction,uw*.5f-54,bottom-55,108,touch?"BUNT BLACK":"E / BUNT BLACK");
  if(!whitePrompt&&screen==Screen::Play&&(nearTrial()||trial.phase==TrialPhase::Running)){
   float x=uw*.5f-54,y=bottom-60;
   if(trial.phase==TrialPhase::Running){
@@ -4697,14 +4844,23 @@ static void hud(){
   if(ridingScooter()){
    rect(cx,cy,48,17,black);label(cx+4,cy+4,"KUKIRIN",.86f,paper);rect(cx,cy+14,48,3,red);
   }else{
-  if(!reserveOpen()&&castleCooldown<=0&&!castleChecks&&!debt.active&&!coopActive&&!court.summoned&&court.arrival<=0&&g.clock<30&&
+  if(!reserveOpen()&&knightHop.streak<3&&castleCooldown<=0&&!castleChecks&&!debt.active&&!coopActive&&!court.summoned&&court.arrival<=0&&g.clock<30&&
      !whitePrompt&&!nearTrial()&&!nearChest()&&!nearContract()&&!nearOvertime()&&nearDiscovery()<0&&landmarkAt(2.92f)<0&&landmarkNoticeTime<=0){
-   const char* tip=touch?"DASH INTO A PIECE TO CHECK":"LEFT SHIFT   /   DASH INTO A PIECE TO CHECK";
+   const char* tip=activeRole()==PieceRole::Knight?
+    (touch?"TAP JUMP NEAR LANDING TO CHAIN":"SPACE   /   JUMP AGAIN NEAR LANDING"):
+    (touch?"DASH INTO A PIECE TO CHECK":"LEFT SHIFT   /   DASH INTO A PIECE TO CHECK");
    const float w=labelWidth(tip,.75f)+8,left=touch?cx+45-w:cx;
    rect(left,cy-16,w,13,black);label(left+4,cy-13,tip,.75f,paper);
   }
-  rect(cx,cy,45,17,black);fitLabel(cx+4,cy+4,37,roleData(activeRole()).ability,.86f,paper);
-  rect(cx,cy+14,45*cooldownFill(castleCooldown,castlePeriod()),3,red);
+  const bool knight=activeRole()==PieceRole::Knight;
+  const auto& hop=networkCoop&&roomPartnerVisualReady?roomLocalHop:knightHop;
+  char jump[16];
+  if(knight&&hop.streak)snprintf(jump,sizeof jump,"HOP X%d",hop.streak);
+  rect(cx,cy,45,17,black);
+  fitLabel(cx+4,cy+4,37,knight&&hop.streak?jump:roleData(activeRole()).ability,.86f,paper);
+  const float fill=knight?1.f-hop.air/KnightHop::flight:cooldownFill(castleCooldown,castlePeriod());
+  rect(cx,cy+14,45*fill,3,red);
+  if(knight&&castleCooldown<=0)rect(cx+40,cy+2,3,3,red);
   if(castleReadyPulse>0){
    float ring=(1.f-castleReadyPulse/.47f)*11.f;
    rect(cx-ring,cy-2,2.1f,21,red);rect(cx+45+ring,cy-2,2.1f,21,red);
@@ -4801,19 +4957,18 @@ static void campaignVictory(){
  const float reveal=smooth(victoryResultsAt,victoryResultsAt+.33f,age);
  const float y=(uh-218.f)*.5f+31.f*(1.f-reveal);
  rect(0,0,uw,uh*.12f,blackout);rect(0,uh*.88f,uw,uh*.12f,blackout);
- if(age<victoryResultsAt){
-  rect(0,uh*.23f,uw,uh*.39f,blackout);
-  inkMask(0,uh*.23f,uw,uh*.39f,.33f,39);
- }
  if(age>=victoryLanding&&age<victoryCelebrationTime)
-  drawConfetti({uw*.5f,uh*.44f},age-victoryLanding,60,0);
+  drawConfetti({uw*.5f,uh*.31f},age-victoryLanding,68,0);
  if(age<victoryResultsAt){
-  const float drop=smooth(0.f,victoryLanding,age);
-  const float landing=age<victoryLanding?0.f:sinf((age-victoryLanding)*18.f)*expf(-(age-victoryLanding)*10.f)*5.f;
-  const float crownY=uh*.44f-38.f-uh*.43f*(1.f-drop)+landing;
-  upgradeIcon(UpgradeCount+KingBrand,uw*.5f-42.f,crownY,5.25f,paper);
+  buttons.push_back({0,0,uw,uh,0});
   if(age>=victoryLanding){
-   rect(x,uh*.65f,w,28,black);fitLabel(x+12,uh*.65f+5,w-24,endingTitle(),2.5f,paper);
+   const char* title=translated(endingTitle());
+   const float scale=std::min(2.31f,(uw-28)/literalWidth(title,1));
+   const float left=(uw-literalWidth(title,scale))*.5f;
+   const float top=uh*.81f+13.f*(1.f-smooth(victoryLanding,victoryLanding+.21f,age));
+   rect(left-8,top-5,uw-2*left+16,scale*8+9,black);
+   rect(left-8,top-5,3,scale*8+9,red);
+   literalLabel(left,top,title,scale,paper);
   }
   return;
  }
@@ -4892,10 +5047,11 @@ static void collectionOverlay(){
   fitLabel(x+5,y+19,55,"RELOADING",.78f,paper);
  }
 }
+#include "surf_art.hpp"
 static void render(){
  perf.calls=perf.triangles=0;
  const bool showUnlocks=unlockReviewVisible();
- const bool inDungeon=!showUnlocks&&screen!=Screen::DungeonMap&&screen!=Screen::Downloads&&screen!=Screen::SaveProfiles&&screen!=Screen::BalanceData&&screen!=Screen::Cloud&&screen!=Screen::Social&&screen!=Screen::Rooms&&screen!=Screen::Multiplayer&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&((screen!=Screen::Settings&&screen!=Screen::Accessibility)||settingsParent==Screen::Paused);
+ const bool inDungeon=!showUnlocks&&screen!=Screen::Surf&&screen!=Screen::DungeonMap&&screen!=Screen::Downloads&&screen!=Screen::SaveProfiles&&screen!=Screen::BalanceData&&screen!=Screen::Cloud&&screen!=Screen::Social&&screen!=Screen::Rooms&&screen!=Screen::Multiplayer&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&((screen!=Screen::Settings&&screen!=Screen::Accessibility)||settingsParent==Screen::Paused);
  const int theme=equippedTheme();
  const bool downscaled=theme==Theme2011&&inDungeon&&
   screen!=Screen::Puzzle&&screen!=Screen::Duel&&screen!=Screen::CheckerBattle&&
@@ -4919,6 +5075,8 @@ static void render(){
  buttons.clear();clearUi();
  if(showUnlocks){
   unlockReviewHud();
+ }else if(screen==Screen::Surf){
+  spillway::scene(surfRun);
  }else if(screen==Screen::Puzzle){
   if(checkerThrow.active)checkerThrowScene();else arbiterScene();
  }else if(screen==Screen::Duel){
@@ -4952,8 +5110,11 @@ static void render(){
   mat4 vp=rig.matrix(aspect);
   if(!debt.active&&screen==Screen::Play)vp=royalEntrance::frame(vp,units[kingSlot]);
   vec3 eye=rig.lens();
-  if(screen==Screen::WhiteOffer)
-   vp=glm::translate(mat4(1),uw>=395.f?vec3(.17f,0,0):vec3(0,.46f,0))*vp;
+  if(coronation::visible()){
+   if(crowning())worldUploadNeeded=true;
+   vp=coronation::camera(aspect,eye);
+  }else if(screen==Screen::WhiteOffer)
+   vp=blackConversation(aspect,eye);
   if(debt.active){
    loadKwietekAtlas();
    const auto& boss=units[kingSlot];
@@ -4991,7 +5152,7 @@ static void render(){
     glDisable(GL_BLEND);
    }
    glDepthMask(GL_TRUE);
-   worldUploadNeeded=false;
+   worldUploadNeeded=crowning();
   }
   if(useHitFrame)impact(vp,worldWidth,worldHeight,worldFramebuffer);
   if(downscaled){
@@ -5008,7 +5169,7 @@ static void render(){
   }
  }else if(screen==Screen::Title)title();else if(screen==Screen::Intro)openingTape();else if(screen!=Screen::Workshop)mast();
  if(!showUnlocks&&screen==Screen::Victory)campaignVictory();
- else if(!showUnlocks&&screen!=Screen::DungeonMap&&screen!=Screen::Downloads&&screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Selfie&&screen!=Screen::Puzzle&&screen!=Screen::Counter&&screen!=Screen::Index&&screen!=Screen::Skins&&screen!=Screen::WhiteOffer&&!competitive(screen)){
+ else if(!showUnlocks&&screen!=Screen::Surf&&screen!=Screen::DungeonMap&&screen!=Screen::Downloads&&screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Selfie&&screen!=Screen::Puzzle&&screen!=Screen::Counter&&screen!=Screen::Index&&screen!=Screen::Skins&&screen!=Screen::WhiteOffer&&!competitive(screen)){
   GuestFighter fighter(coopActive&&screen==Screen::Upgrade&&coopDraftSeat==1);
   panel();
   if(coopChoiceScreen()){
@@ -5108,7 +5269,7 @@ static bool runFrame(float elapsed){
   counterRig.gait=accessibilityMode?0.f:counterRig.legPresence*sinf(counterRig.legDistance*6.f);
   if(counterWalker!=previous||travel>.0005f)renderRequested=true;
  }
- const bool live=brassPartyAge>=0||screen==Screen::Play||screen==Screen::Intro||screen==Screen::Selfie||screen==Screen::Skins||(screen==Screen::Index&&(indexTab==3||indexTab==6))||competitive(screen)||(screen==Screen::Counter&&!accessibilityMode)||awardRead<awardWrite
+ const bool live=brassPartyAge>=0||screen==Screen::Surf||screen==Screen::Play||screen==Screen::Intro||screen==Screen::Selfie||screen==Screen::Skins||(screen==Screen::Index&&(indexTab==3||indexTab==6))||competitive(screen)||(screen==Screen::Counter&&!accessibilityMode)||awardRead<awardWrite
   ||(screen==Screen::Puzzle&&(checkerThrow.active||arbiter.turn!=ArbiterTurn::White||arbiter.markAge>0||arbiter.hintNotice>0||arbiter.moveAge<.21f||arbiter.boardAge<.42f))
   ||(onTitle&&(oldView!=coverView()||oldScan!=coverScan()));
  const bool contactTransition=menuContact.advance(std::clamp(elapsed,0.f,.1f));

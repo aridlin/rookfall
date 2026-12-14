@@ -5,6 +5,25 @@
 int main(){
  sound=false;
  start(Hammer,117);
+ assert(!awardVisible(ComplexFeelings)&&!awardVisible(PainfulMemories));
+ show(Screen::WhiteOffer);blackDialogue::exchange={};
+ const float clock=g.clock;
+ for(int i=0;i<6;i++)invoke(blackSpeech);
+ assert(!unlockedAward(ComplexFeelings));
+ invoke(blackSpeech);
+ assert(unlockedAward(ComplexFeelings)&&!awardVisible(PainfulMemories));
+ assert(awardVisible(ComplexFeelings)&&awardWrite==1);
+ for(int i=0;i<3;i++)invoke(blackSpeech);
+ assert(!unlockedAward(PainfulMemories));
+ for(int i=0;i<54;i++)tickFrame(.05f);
+ assert(g.clock==clock&&unlockedAward(PainfulMemories)&&awardVisible(PainfulMemories));
+ assert(awardWrite==2);
+ checkBlackMention();assert(awardWrite==2);
+ Profile copy;Bytes stored;
+ decodeProfile(encodeProfile(profile,captureRun()),copy,stored);
+ profile=copy;
+ assert(unpack(stored,true)&&unlockedAward(PainfulMemories)&&unlockedAward(ComplexFeelings));
+ awardRead=awardWrite=0;awardAge=0;
  show(Screen::Awards);
  for(int first=0;first<AwardCount;first+=awardsPerPage){
   assert(awardPage*awardsPerPage==first);
