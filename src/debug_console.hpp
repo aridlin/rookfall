@@ -9,7 +9,8 @@ static constexpr const char* debugHelpPages[][3]={
  {"SANDBOX   HEAL   GOD   ZLOTY   EXIT", "HELP RUN     /     HELP SCENES", "UNLOCKS DEFEAT   /   UNLOCKS WIN"},
  {"FLOOR <1-10>   MINT   HURT <1-20>", "ENEMY <NAME>   /   HELP ENEMIES", "GIVE <WEAPON>   SPAWN   CLEAR   REFILL"},
  {"TRAILER <SHOT>   KWIETEK   PAPAJ", "BOSS   NEXT   DRAFT   SEALS   SURF", "UNLOCKS DEFEAT   /   UNLOCKS WIN"},
- {"ENEMY PAWN   /   ENEMY BISHOP", "ENEMY SENTRY   /   ENEMY HOPPER", "ENEMY SWEEPER   /   MORTAR   /   BELLMAN"}
+ {"ENEMY PAWN   /   ENEMY BISHOP", "ENEMY SENTRY   /   ENEMY HOPPER", "ENEMY SWEEPER   /   MORTAR   /   BELLMAN"},
+ {"BLACK   /   RECORDING   /   REWIND","BLACKOUT   /   LOCKDOWN   /   FLOOD","CIVIL WAR   /   CAMERA FAILURE"}
 };
 static constexpr int trailerTakeCount=3;
 static constexpr float trailerTakeDuration=8.f;
@@ -238,6 +239,7 @@ static void runDebugCommand(){
  debugHelp=0;
  const std::string_view command(debugInput);
  if(command.empty())return;
+ if(command=="help night"){debugHelp=5;debugStatus="NIGHT SHIFT / SOLO PREVIEWS";return;}
  if(command=="help enemies"){debugHelp=4;debugStatus="SPAWN A PIECE IN SANDBOX";return;}
  if(command=="help"||command=="help run"||command=="help scenes"){
   debugHelp=command=="help run"?2:command=="help scenes"?3:1;
@@ -254,6 +256,41 @@ static void runDebugCommand(){
   return;
  }
  if(command=="trailer"||command.substr(0,8)=="trailer "){runTrailerCommand();return;}
+ constexpr std::string_view events[]={"blackout","lockdown","civil war","flood","camera failure"};
+ const auto event=std::find(std::begin(events),std::end(events),command);
+ if(event!=std::end(events)||command=="black"||command=="recording"||command=="rewind"){
+  if(screen!=Screen::Title||onlineMatch()||coopActive||trailerTake||irisDuration>0||brassPartyAge>=0){
+   debugStatus="START THIS PREVIEW FROM THE MAIN MENU";return;
+  }
+  debugConsoleOpen=false;audioWake();
+  // Sandbox scenes use the campaign simulation, never the active checkpoint.
+  sandboxRun=true;sandboxInvincible=false;beginRun();
+  runIris=false;bossIntro=0;
+  if(event!=std::end(events)){
+   night.event=Disturbance(1+(event-std::begin(events)));night.age=1.6f;
+  }else if(command=="recording"){
+   night.tape=profile.black.lost;
+   if(!night.tape.floor){
+    auto& lost=night.tape;lost.floor=6;lost.role=uint8_t(PieceRole::Knight);
+    lost.level=16;lost.skin=1;lost.primary=Cards;
+    lost.rank[Cards]=2;lost.rank[Hammer]=1;lost.rank[Boots]=2;lost.rank[SplitDeck]=1;
+   }
+   night.campaign=1;advanceFloor();night.campaign=0;night.event=Disturbance::Quiet;
+   for(auto& site:landmarks)if(site.kind==LostRecording){
+    g.x=site.center.x+.45f;g.z=site.center.y+1.12f;
+   }
+  }else{
+   while(!whitePresent()&&court.floor<whiteFloor+2)advanceFloor();
+   if(command=="rewind"){
+    whiteDeal=WhiteDeal::BorrowedTime;whitePlaced=false;
+   }else{
+    g.x=whiteCenter.x+.66f;g.z=whiteCenter.y+.42f;
+    night.refused=1;speakToBlack();
+   }
+  }
+  dungeon.updateFlow(g.x,g.z);rig.reset();resetHit();
+  renderRequested=worldUploadNeeded=true;return;
+ }
  if(command=="surf"){
   if(onlineMatch()||coopActive||trailerTake||irisDuration>0||brassPartyAge>=0||
      (screen!=Screen::Title&&screen!=Screen::Play)){
@@ -341,7 +378,8 @@ static void runDebugCommand(){
   g.inv=0;
   hurtRook(g.x,g.z,amount);
   if(sound&&court.blocked!=blocks)playClip(RookGuardCue,.82f);
-  if(g.mode==3){show(Screen::Over);debugConsoleOpen=false;}
+  if(g.mode==3&&!borrowedTime::rescue()){show(Screen::Over);debugConsoleOpen=false;}
+  if(borrowedTime::flash>0){rig.reset();debugConsoleOpen=false;}
   debugStatus=g.hp<before?"DAMAGE APPLIED":"GUARD BLOCKED THE HIT";
  }else if(command=="mint"){
   if(debt.active){debugStatus="THE COLLECTION ROOM HAS NO MINT";return;}
@@ -360,7 +398,7 @@ static void runDebugCommand(){
   queueEnemyWave(3);debugStatus="REINFORCEMENTS QUEUED";
  }else if(command=="clear"){
   for(int i=0;i<kingSlot;++i)units[i]={};
-  resetEnemyDoors();debugStatus="ORDINARY PIECES CLEARED";
+  night.echoSlot=0;resetEnemyDoors();debugStatus="ORDINARY PIECES CLEARED";
  }else if(command=="refill"){
   std::fill(std::begin(cool),std::end(cool),0.f);
   castleCooldown=guardTimer=bomb.cooldown=0;debugStatus="COOLDOWNS READY";

@@ -18,6 +18,9 @@ struct Hand {
 enum EnemyStat { PawnEnemy, BishopEnemy, SentryEnemy, HopperEnemy, PinBishopEnemy,
  EliteBishopEnemy, EliteSentryEnemy, IronKingEnemy, RegentEnemy, ArbiterEnemy, GatekeeperEnemy,
  HollowKnightEnemy, KwietekEnemy, SweeperEnemy, MortarEnemy, BellEnemy, EnemyStatCount };
+// Keep the 16-entry field journal layout fixed. The recording is a bonus
+// opponent with no bestiary page and only appears in the extended wire row.
+constexpr int RecordingEnemy=EnemyStatCount;
 struct Floor {
  double active=0,paused=0,menu=0,boss=0;
  int xp=0,castles=0,checks=0,healed=0,minHp=2147483647;
@@ -26,7 +29,7 @@ struct Floor {
  std::array<int,5> enemies{};
  std::array<int,7> received{};
  // Per variant, HP lost by the enemy, HP lost by the party, and defeats.
- std::array<std::array<int,3>,EnemyStatCount> enemyCombat{};
+ std::array<std::array<int,3>,EnemyStatCount+1> enemyCombat{};
  std::vector<std::array<int,3>> levels;
  std::vector<Hand> hands;
 };

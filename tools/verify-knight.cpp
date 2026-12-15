@@ -247,13 +247,14 @@ static void surfReward(){
 }
 
 static void deals(){
- bool seen[5][5]={};
+ constexpr int count=std::size(whiteOptions);
+ bool seen[count][count]={};
  for(int seed=1;seed<512;++seed){
   auto pair=blackDeals(seed);
   assert(pair[0]!=pair[1]&&pair==blackDeals(seed));
   seen[pair[0]][pair[1]]=true;
  }
- for(int i=0;i<5;++i)for(int j=0;j<5;++j)assert(seen[i][j]==(i!=j));
+ for(int i=0;i<count;++i)for(int j=0;j<count;++j)assert(seen[i][j]==(i!=j));
  for(int slot:{0,1}){
   arena();whitePlaced=true;whiteCenter={g.x,g.z};
   auto pair=blackDeals(court.seed);auto before=rng;

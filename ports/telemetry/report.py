@@ -15,7 +15,7 @@ TERMINAL = ("victory", "defeat", "leave")
 ENEMY_VARIANTS = (
     "Pawn", "Bishop", "Sentry", "Hopper", "Pin Bishop", "Elite Bishop", "Elite Sentry",
     "Iron King", "Glass Regent", "Arbiter", "Gatekeeper", "Hollow Knight", "Kwietek",
-    "Sweeper", "Mortar", "Bellman",
+    "Sweeper", "Mortar", "Bellman", "Last Recording",
 )
 
 

@@ -112,5 +112,17 @@ int main(int argc,char** argv){
  assert(target.hp==0);
  balance::observedStep(.25f);balance::close("leave");
  if(argc==2){std::ofstream out(std::string(argv[1])+".miracle.json");out<<balance::pending.back();}
+ start(Hammer,721);balance::startRun(false);
+ night.tape.floor=6;night.tape.rank[Hammer]=1;
+ assert(startRecordingFight({0,0}));
+ auto& rival=units[night.echoSlot-1];
+ const int hp=int(rival.hp);
+ rival.wind=.01f;rival.ax=g.x;rival.az=g.z;
+ stepRecordingFight(rival,.02f,{g.x,g.z},{g.x,g.z},1,true);
+ damage(rival,500,0,1,0,0,false,false,Hammer);
+ assert(balance::floor.enemyCombat[balance::RecordingEnemy]==(std::array<int,3>{hp,1,1}));
+ assert(!balance::floor.enemyCombat[balance::SentryEnemy][0]);
+ balance::observedStep(.25f);balance::close("leave");
+ if(argc==2){std::ofstream out(std::string(argv[1])+".echo.json");out<<balance::pending.back();}
  puts("Consent, guest privacy, couch offers, host ownership, damage, draft context, focus, bounds, retries and withdrawal passed.");
 }

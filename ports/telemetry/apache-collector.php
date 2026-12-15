@@ -70,7 +70,7 @@ function balanceDecode(string $raw): array {
     if (array_key_exists('enemy_combat',$batch)) {
         balanceRequire($scope === 'party');
         $combat=$batch['enemy_combat'];
-        balanceList($combat,16,16);
+        balanceList($combat,16,17);
         foreach ($combat as $row) {
             balanceList($row,3,3);
             foreach ($row as $value) balanceInt($value,0,4294967295);

@@ -130,7 +130,8 @@ static void submit(const char* outcome){
  series("kills",floor.kills);series("enemies",floor.enemies);series("received",floor.received);
  if(!guestOnly){
   key("enemy_combat");out+='[';
-  for(size_t i=0;i<floor.enemyCombat.size();++i){if(i)out+=',';array(out,floor.enemyCombat[i]);}
+  const size_t count=EnemyStatCount+int(floor.enemyCombat[RecordingEnemy]!=std::array<int,3>{});
+  for(size_t i=0;i<count;++i){if(i)out+=',';array(out,floor.enemyCombat[i]);}
   out+=']';
  }
  key("levels");out+='[';

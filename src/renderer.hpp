@@ -792,6 +792,22 @@ void main(){
    return;
   }
 #ifndef DUNGEON_ONLY
+  if(kind==71){
+    // Leave most pixels clear so checks, drops and blast paint show through.
+    float crest=sin(pos.x*4.+pos.z*1.6+cellId);
+    float chop=sin(pos.x*8.-pos.z*4.-cellId*.69);
+    float band=fract(pos.z*3.2+crest*.17+chop*.064+cellId*.075);
+    float density=.18+.06*chop+pos.y*.62;
+    if(band<.14&&chop>-.38)density=.79;
+    else if(band<.25&&chop>-.48){outColor=vec4(letteringInk(5),1.);return;}
+    if(ditherThreshold()>density)discard;
+    outColor=vec4(letteringInk(7),1.);return;
+  }
+  if(kind==70){
+    float shade=smoothstep(.22,.91,length(uv*2.-1.))*cellId;
+    if(ditherThreshold()>shade)discard;
+    outColor=vec4(vec3(.015),1.);return;
+  }
   if(kind==69){
     if(ditherThreshold()>cellId)discard;
     outColor=vec4(letteringInk(7),1.);return;

@@ -105,7 +105,7 @@ struct Tape {
    const int type=royal&&debt.active?balance::KwietekEnemy:enemyStat(u);
    vec2 mark(u.x,u.z);
    if(warning&&!royal){
-    if(u.kind==MortarKind)mark={u.ax,u.az};
+    if(u.kind==MortarKind||isEcho(int(&u-units)))mark={u.ax,u.az};
     else if(u.kind==SweeperKind)mark+=vec2(u.ax,u.az)*sweeperReach;
     else if(u.kind==1||u.kind==2||u.kind==3){
      const bool pin=u.kind==1&&u.phase<0;

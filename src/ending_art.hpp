@@ -12,7 +12,43 @@ static void drawEndingStrip(float x,float y,float w,float h,float age){
   fitLabel(cx+a*scale,y+(h-78*scale)*.5f+b*scale,width*scale,text,size*scale,ink);
  };
  rect(x,y,w,h,paper);inkMask(x,y,w,h,.28f,39);
- if(endingEvidence==ShiftRegister){
+ if(lastOperator()){
+  // The missing operator's empty station. Two badges and one last shift.
+  box(-96,61,192,3,black);
+  box(-39,3,78,61,black);box(-35,14,70,47,paper);
+  type(-25,5,50,"EXIT   00",.83f,paper);
+  const float gap=34*smooth(.42f,1.52f,age);
+  for(int sign:{-1,1}){
+   const float left=sign<0?-35:gap;
+   box(left,14,35-gap,47,black);
+   box(left+1,15,33-gap,45,paper);
+   if(gap<23)box(left+4,18,26-gap,10,black);
+  }
+  // White waits at the right jamb. Black crosses behind the empty desk.
+  if(age>1.41f){
+   const float exit=smooth(2.42f,3.54f,age);
+   for(int sign:{1,-1}){
+    float px=sign>0?21-11*exit:-63+53*smooth(1.43f,2.77f,age);
+    float h=1-.96f*exit;
+    auto coat=[&](float a,float b,float w,float t,int ink){box(px+a*h,61+(b-61)*h,w*h,t*h,ink);};
+    for(float side:{-5.f,3.f}){
+     coat(side,24,2,6,black);coat(side,49,3,12,black);
+    }
+    coat(-7,28,14,10,black);coat(-6,39,12,13,black);
+    if(sign>0){coat(-6,29,12,8,paper);coat(-5,31,3,3,black);}
+    else {coat(-6,30,6,6,paper);coat(-1,40,2,8,red);}
+   }
+  }
+  box(-94,33,23,18,black);box(-92,35,19,12,paper);
+  box(-87,50,8,6,black);box(-96,55,33,3,black);box(-94,58,3,16,black);
+  box(-70,58,3,16,black);box(-91,37,3,3,age<3.36f?red:black);
+  type(-86,38,12,"00",.66f,black);
+  for(int i=0;i<12;++i){
+   const int a=51+i%6*7,b=16+i/6*16;
+   box(a,b,5,12,black);box(a+1,b+2,3,8,i==11&&age<3.36f?red:paper);
+  }
+  if(age>=3.36f){box(-32,30,64,16,black);type(-26,34,52,"06:13",1.01f,paper);}
+ }else if(endingEvidence==ShiftRegister){
   // A newspaper rolls out over the original night shift time cards.
   for(int i=0;i<4;i++){
    float left=-97+i*52,top=6+8*(i%2);
@@ -69,9 +105,9 @@ static void drawEndingFeed(float age){
  float w=std::min(300.f,uw-24),x=(uw-w)*.5f,h=w*.39f,y=(uh-h)*.5f-4;
  rect(0,0,uw,uh,blackout);
  rect(x,y-20,w,18,black);rect(x+5,y-15,7,7,red);
- fitLabel(x+17,y-15,w-22,endingEvidence==ShiftRegister?"CAM / PRINT ROOM":"CAM / SERVICE GATE",.97f,paper);
+ fitLabel(x+17,y-15,w-22,lastOperator()?"CAM 00 / CONTROL ROOM":endingEvidence==ShiftRegister?"CAM / PRINT ROOM":"CAM / SERVICE GATE",.97f,paper);
  drawEndingStrip(x,y,w,h,age);
  registrationCorners(x+3,y+3,w-6,h-6,9,black);
  rect(x,y+h+2,w,22,black);
- fitLabel(x+7,y+h+9,w-14,age<1.46f?"NIGHT SHIFT / 11 IN":endingCaption(),.94f,paper);
+ fitLabel(x+7,y+h+9,w-14,age<1.46f?(lastOperator()?"11 OUT / 1 STILL ON DUTY":"NIGHT SHIFT / 11 IN"):endingCaption(),.94f,paper);
 }

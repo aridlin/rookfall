@@ -5,6 +5,7 @@
 #include "rooms.hpp"
 #include "camera.hpp"
 #include "save.hpp"
+#include "borrowed_time.hpp"
 #include "performance.hpp"
 #include "font.hpp"
 #include "language.hpp"
@@ -44,16 +45,17 @@ static void restoreRoomWorkshop();
 static bool trailerActionAllowed(int id);
 static bool debugTouchInput(int phase,vec2 point);
 static void debugConsolePointer(int phase,vec2 point);
-static constexpr int tauntAction=76,tauntKey=23,whiteAction=83,chestAction=73,curseAction=72,overtimeAction=71;
+static constexpr int tauntAction=76,tauntKey=23,whiteAction=83,boothAction=85,chestAction=73,curseAction=72,overtimeAction=71;
 #include "black_dialogue.hpp"
-static constexpr int blackTalk=2,whiteLeave=3,blackSpeech=5;
+static constexpr int blackTalk=2,whiteLeave=3,blackIdentity=4,blackSpeech=5;
 struct WhiteOption {WhiteDeal deal;const char* name;const char* boon;const char* cost;};
 constexpr WhiteOption whiteOptions[]={
   {WhiteDeal::ThreeHearts,"THREE HEARTS","TRIPLE WEAPON DAMAGE","3 MAX HP"},
   {WhiteDeal::BloodCastle,"BLOOD CASTLE","CAPTURES RECHARGE CASTLE","EMPTY CASTLE COSTS 1 HP"},
   {WhiteDeal::FirstClaim,"FIRST CLAIM","DOUBLE DAMAGE ON UNTOUCHED FOES","HALF DAMAGE AFTER THE FIRST HIT"},
   {WhiteDeal::OpenSeason,"OPEN SEASON","MELEE, CARDS, YO-YO, RIVET RECHARGE +50%","GUARD DISABLED"},
-  {WhiteDeal::RedLedger,"RED LEDGER","+1 HP PER 12 CAPTURES","REPAIR PACKS STOP DROPPING"}
+  {WhiteDeal::RedLedger,"RED LEDGER","+1 HP PER 12 CAPTURES","REPAIR PACKS STOP DROPPING"},
+  {WhiteDeal::BorrowedTime,"BORROWED TIME","LETHAL HIT REWINDS 5 S / ONCE PER FLOOR","-1 MAX HP PER REWIND / STOPS AT 1"}
 };
 // Keep the same pair on re-entry and resume without consuming combat RNG.
 static std::array<int,2> blackDeals(uint32_t floorSeed){
@@ -630,8 +632,70 @@ static void checkpoint(bool immediate=false){
 }
 static void checkBlackMention(){
  const auto mention=blackDialogue::exchange.page().mention;
- if(mention!=blackDialogue::None&&unlockAward(mention==blackDialogue::White?ComplexFeelings:PainfulMemories))
-  checkpoint(true);
+ bool changed=false;
+ if(mention==blackDialogue::White||mention==blackDialogue::Albino)
+  changed=unlockAward(mention==blackDialogue::White?ComplexFeelings:PainfulMemories);
+ if(night.campaign){
+  auto& clues=profile.black.clues;
+  const auto before=clues;
+  if(mention==blackDialogue::White)clues|=Witness;
+  if(mention==blackDialogue::Identity)clues|=Named;
+  if(mention==blackDialogue::Message)clues|=Transmission;
+  changed|=before!=clues;
+ }
+ if(changed)checkpoint(true);
+}
+static void restoreStoryMilestones(){
+ auto& clues=profile.black.clues;
+ if(unlockedAward(ComplexFeelings))clues|=Witness;
+ if(unlockedAward(PuzzleMate))clues|=Judgement;
+ if(unlockedAward(RegisterEnding)||unlockedAward(ShiftEnding))clues|=RegisterFound;
+ if(unlockedAward(LiftEnding)||unlockedAward(ShiftEnding))clues|=PowerFound;
+ if(whiteDeal!=WhiteDeal::None)clues|=Proved|Signed;
+}
+// White answers through a cell intercom. The reply is carried back to Black
+// on a later visit. Missing pieces appear as faults on the camera readout.
+static constexpr unsigned operatorKeys=Named|Signed|Judgement|RegisterFound|PowerFound|Transmission;
+static const char* cellMessage(){
+ const auto clues=profile.black.clues;
+ if(!night.campaign||!(clues&Witness))return "IT FOLLOWS THE LENS";
+ if(night.transmitted)return "CAM 00 / RECORDING";
+ if(boothOpen())return "CAM 00 / SERVICE DOOR OPEN";
+ if(!(clues&Transmission))return "WHITE / TELL BLACK I SAID HI.";
+ if(!(clues&Named))return "VOICE ID / ASK HIM WHO HE IS";
+ if(!(clues&Signed))return "CONTRACT / SIGNATURE MISSING";
+ if(!(clues&Judgement))return "ARBITER / CHECKMATE REQUIRED";
+ if(!(clues&RegisterFound))return "ARCHIVE / REGISTER INCOMPLETE";
+ if(!(clues&PowerFound))return "SUBBASEMENT / NO RESERVE POWER";
+ return "CAM 00 / SIGNAL LOST";
+}
+static void speakToBlack(){
+ auto& talk=blackDialogue::exchange;
+ talk={};
+ if(sandboxRun&&night.refused&&!court.defeated){
+  talk.locked=true;talk.say(blackDialogue::refusal);
+ }else if(night.campaign){
+  auto& record=profile.black;
+  if(court.defeated)record.clues|=Proved;
+  talk.locked=!(record.clues&Proved);
+  if(talk.locked){
+   talk.say(blackDialogue::refusal);
+   night.refused=1;
+  }else if(night.refused){
+   talk.welcome={"ALL RIGHT. YOU'VE GOT MY TIME.","PICK ONE.",3.15f};
+   night.refused=0;
+  }else if((record.clues&WhiteHeard)&&!(record.clues&Transmission))talk.say(blackDialogue::reply);
+  else if(record.lastDeal&&record.result){
+   talk.welcome={whiteOptions[record.lastDeal-1].name,
+    record.result==2?"YOU WON. I REMEMBER.":"THAT DIDN'T END WELL, DID IT?",3.2f};
+  }
+  if(!night.met&&record.visits<255)++record.visits;
+  night.met=1;
+ }
+ freezeMusic=sound&&soundtrack&&!lineMusicActive&&danceTime[0]<=0&&danceTime[1]<=0;
+ show(Screen::WhiteOffer,talk.locked?whiteLeave:0);
+ if(sound)playClip(WhiteFreezeCue,.98f);
+ if(night.campaign)checkpoint(true);
 }
 static void irisCut(void (*cut)(),float duration);
 static void leaveCoop();
@@ -644,6 +708,7 @@ static bool crowning(){
 #include "unlock_review.hpp"
 static void resumeRun(){
  if(!unpack(savedRun,true))return;
+ if(night.campaign)restoreStoryMilestones();
  checkAge=5;
  resetFieldNotes();
  if(g.mode!=7)balance::startRun(true,runWon);
@@ -691,6 +756,9 @@ static void beginRun(){
  if(coopActive&&!onlineMatch())coopSkins={equippedRook(),1};
  if(!sandboxRun&&!coopActive){
   runUnlocks={};
+  restoreStoryMilestones();
+  night.campaign=1;night.tape=profile.black.lost;
+  if(profile.black.clues&Witness){night.cellFlags=Signal;placeLandmarks();}
   Profile next=profile;next.claimed=0;
   startLifetimeRun(next.lifetime);
   recordProgress(next,captureRun());
@@ -1420,6 +1488,8 @@ static void invoke(int id,bool dance=false){
    blackDialogue::exchange.advance();checkBlackMention();renderRequested=true;break;
   }
   if(id==whiteLeave){show(Screen::Play);if(sound)playClip(Brush,.40f);break;}
+  if(id==blackIdentity){blackDialogue::exchange.say(blackDialogue::identity);renderRequested=true;break;}
+  if(blackDialogue::exchange.locked)break;
   if(id==blackTalk){
    auto& dialogue=blackDialogue::exchange;
    if(!dialogue.toldJoke)dialogue.browse();
@@ -1431,6 +1501,10 @@ static void invoke(int id,bool dance=false){
    if(sound)playClip(GlassCut,.59f);
    // Commit immediately. The farewell is cosmetic and cannot be used to
    // buy a second deal, even with a shortcut on the very next frame.
+   if(night.campaign){
+    profile.black.clues|=Signed;
+    profile.black.lastDeal=uint8_t(whiteDeal);profile.black.result=0;
+   }
    blackDialogue::exchange.sign();focused=whiteLeave;
    buttons.clear();clearInput();checkpoint(true);
   }
@@ -1439,10 +1513,14 @@ static void invoke(int id,bool dance=false){
   if(id==mapAction)openDungeonMap();
   else if(id==0)pauseRun();
   else if(id==1)castle(stick);
+  else if(id==boothAction&&nearBooth()){
+   night.transmitted=1;
+   if(sound){playClip(Reel,.62f);playClip(Stamp,.42f);}
+   emitBurst(BurstKind::Check,boothCenter.x,1.f,boothCenter.y);
+   worldUploadNeeded=true;checkpoint(true);
+  }
   else if(id==whiteAction&&nearWhite()){
-   blackDialogue::exchange={};
-   freezeMusic=sound&&soundtrack&&!lineMusicActive&&danceTime[0]<=0&&danceTime[1]<=0;show(Screen::WhiteOffer);
-   if(sound)playClip(WhiteFreezeCue,.98f);
+   speakToBlack();
   }
   else if(id==tauntAction)startTaunt(guestFighterActive?1:0,g.hp>0,dance);
   else if(id==75){
@@ -1456,6 +1534,14 @@ static void invoke(int id,bool dance=false){
    if(room<0)break;
    finishLesson(FindLesson);
    auto kind=landmarks[room].kind;
+   if(night.campaign){
+    auto& clues=profile.black.clues;
+    if(kind==ArchiveReader&&usedLandmarks==landmarkMask)clues|=RegisterFound;
+    if(kind==ObservationCell&&(clues&Witness)){
+     clues|=WhiteHeard;
+     if(!night.transmitted&&(clues&operatorKeys)==operatorKeys&&openBooth()&&sound)playClip(DoorLift,.76f);
+    }
+   }
    if(g.hp>health){hpGain=int(g.hp)-health;hpPulse=.68f;}
    if(g.xp>xp){xpGain=int(g.xp)-xp;xpPulse=.32f;}
    if(sound){
@@ -1653,7 +1739,7 @@ static void inputKey(int k,bool down,bool repeat){
   if(k==5&&down&&!repeat)pauseRun();
   if(k==18&&down&&!repeat){if(!networkCoop)bombDashTap={};invoke(75);}
   if(k==tauntKey)tauntKeyInput(down,repeat);
-  if(k==12&&down&&!repeat&&g.hp>0)invoke(nearWhite()?whiteAction:nearTrial()?2:nearChest()?chestAction:nearDiscovery()>=0?4:nearContract()?curseAction:nearOvertime()?overtimeAction:3);
+  if(k==12&&down&&!repeat&&g.hp>0)invoke(nearWhite()?whiteAction:nearBooth()?boothAction:nearTrial()?2:nearChest()?chestAction:nearDiscovery()>=0?4:nearContract()?curseAction:nearOvertime()?overtimeAction:3);
   return;
  }
  if(screen==Screen::Counter){
@@ -1765,7 +1851,10 @@ static void inputKey(int k,bool down,bool repeat){
   count=5;
  }
  if(screen==Screen::WhiteOffer){
-  count=4;
+  if(blackDialogue::exchange.locked&&k>=0&&k<=3){
+   focused=focused==whiteLeave?blackIdentity:whiteLeave;renderRequested=true;return;
+  }
+  count=5;
   if(k==0||k==1)k=k==0?2:3;
  }
  if(screen==Screen::Paused)count=6+int(sandboxRun&&!inIncident()&&!inPractice());
@@ -2252,7 +2341,19 @@ static void tickFrame(float elapsed){
   float beforeChest=treasure.age;
   const KnightHop beforeHop[]={knightHop,guestBuild.hop};
   const float beforeWave[]={hammerWave.age,guestBuild.wave.age};
+  const float eventAge=night.age;
+  borrowedTime::sample(step);
   tick(step,intent.x,intent.y);
+  if(sound&&night.event!=Disturbance::Quiet&&night.age<34){
+   if(eventAge<3&&night.age>=3)playClip(night.event==Disturbance::Lockdown?GateSlam:Reel,.62f);
+   else if(eventAge<33&&night.age>=33)playClip(DoorLift,.44f);
+   else if(activeEvent(Disturbance::Lockdown)&&shutterPhase()<step)playClip(GateSlam,.4f);
+  }
+  if(borrowedTime::rescue()){
+   rig.reset();flashAge=10;effectMix.flush();
+   if(sound){playClip(Reel,.62f);playClip(WhiteFreezeCue,.60f);}
+   checkpoint(true);continue;
+  }
   for(int seat=0;sound&&seat<(coopActive?2:1);++seat){
    if(roles[seat]!=PieceRole::Knight)continue;
    const auto& hop=seat?guestBuild.hop:knightHop;
@@ -2278,6 +2379,7 @@ static void tickFrame(float elapsed){
   if(coopActive&&sound&&teamPlay.serial!=previousTeamEvent&&teamPlay.notice>0&&teamPlay.event!=TeamPlay::Revived)
    playClip(teamPlay.event==TeamPlay::Tandem?CastleCheckCue:FirstNote+7,.48f);
   if(beforeReserve<reserveStep&&screen==Screen::Play){
+   if(night.campaign&&reserveStep==3)profile.black.clues|=PowerFound;
    if(sound)playClip(reserveStep==3?MintCashCue:FirstNote+reserveStep*3,.54f);
    checkpoint(true);
   }
@@ -2431,6 +2533,17 @@ static void tickFrame(float elapsed){
    emitBurst(BurstKind::Royal,g.x,.33f,g.z);
    award|=unlockAward(TrialVictory);
   }
+  if(night.refused&&court.defeated&&whitePresent()&&g.mode==1&&g.hp>0){
+   // The crown can land under the player. Freeze before it becomes collectible.
+   if(night.campaign)profile.black.clues|=Proved;
+   else night.refused=0;
+   whiteCenter={g.x,g.z};
+   for(const vec2 offset:{vec2(.85f,0),vec2(-.85f,0),vec2(0,-.85f),vec2(0,.85f)}){
+    const vec2 p=vec2(g.x,g.z)+offset;
+    if(dungeon.clear(g.x,g.z,p.x,p.y,.3f)){whiteCenter=p;break;}
+   }
+   speakToBlack();
+  }
   if(award)checkpoint();
   if(runBrass()>earned){brassGained=runBrass()-earned;brassPulse=.85f;}
   if(sound&&(spoolStrikes!=reelHits||(coopActive&&guestReelHits!=guestBuild.spoolStrikes)))playClip(SpoolImpactCue,.54f);
@@ -2481,9 +2594,11 @@ static void tickFrame(float elapsed){
   if(g.mode==7){
    if(inIncident())finishIncident(true);
    if(!sandboxRun&&!coopActive){
+    if(whiteDeal!=WhiteDeal::None)profile.black.result=2;
     recordRunResult(RunResult::Victory);
     unlockAward(FinalCrown);
-    if(secretEnding())unlockAward(endingAward());
+    if(endingEvidence)unlockAward(endingEvidence==ShiftRegister?RegisterEnding:endingEvidence==ReservePower?LiftEnding:ShiftEnding);
+    if(lastOperator()){profile.black.clues|=Released;unlockAward(LastOperator);}
     if(runFinalFloor==9)unlockAward(NinthCrown);
     if(runFinalFloor==10)unlockAward(TenthCrown);
     if(runDifficulty>0)unlockAward(Ascendant);
@@ -2504,6 +2619,26 @@ static void tickFrame(float elapsed){
   if(g.mode==3){
    if(inIncident())finishIncident(false);
    if(!sandboxRun&&!coopActive){
+    if(whiteDeal!=WhiteDeal::None&&!runWon)profile.black.result=1;
+    auto& lost=profile.black.lost;
+    lost={};lost.floor=std::min(255,court.floor);lost.skin=equippedRook();
+    lost.role=uint8_t(activeRole());lost.primary=uint8_t(g.weapon);lost.relics=balance::relicBits();
+    lost.level=std::min(255,int(g.level));
+    for(int id=0;id<UpgradeCount;id++)lost.rank[id]=std::min(255,rankOf(id));
+    for(int i=0;i<weaponKinds;i++)lost.finish[i]=equippedWeapon(i);
+    if(tape.available()){
+     lost.frames=std::min(32,tape.count);
+     for(int i=0;i<lost.frames;i++){
+      const auto& f=tape.at(tape.count-lost.frames+i);
+      vec2 enemy=f.rook;float distance=1000;
+      for(int j=0;j<f.count;j++){
+       float d=glm::distance(f.pieces[j].at,f.rook);
+       if(d<distance){enemy=f.pieces[j].at;distance=d;}
+      }
+      auto quantize=[](float v){return int8_t(std::clamp(std::round(v*12.f),-127.f,127.f));};
+      lost.trace[i]={quantize(f.rook.x-g.x),quantize(f.rook.y-g.z),quantize(enemy.x-g.x),quantize(enemy.y-g.z)};
+     }
+    }
     recordRunResult(runWon?RunResult::Endless:RunResult::Defeat);
     saveProgress({});best=std::max(best,int(g.score));savePrefs();
    }
@@ -3087,6 +3222,8 @@ static void drawRunWeapons(Mesh& m,vec3 p,vec3 eye,const ViewVolume& view,bool s
   cardOffsets[kind][activeCards[kind]++]={shot.x,shot.z,cosf(angle),sinf(angle)};
  }
 }
+#include "lost_art.hpp"
+#include "disturbance_art.hpp"
 static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,bool second){
  const bool local=!coopActive||second==(onlineSeat==1);
  const bool predicted=local&&networkCoop&&roomPartnerVisualReady&&screen==Screen::Play;
@@ -3206,6 +3343,7 @@ static void worldActors(const mat4& vp,vec3 eye){
   drawLootGuide(m,view);
   drawLessonCues(m,view);
  }
+ drawDisturbance(m,view);
  architecture::animate(m,view,eye);
  if(architecture::glassSound&&sound&&screen==Screen::Play)playClip(GlassCut,.40f);
  floorSections::ripples(m,view);
@@ -3250,6 +3388,7 @@ static void worldActors(const mat4& vp,vec3 eye){
    ring(m,{a.x,.047f,a.z},chainRadius*(.24f+.76f*smooth(0,.8f,phase)),.075f*(1.f-phase),0,2*Pi,1,6);
   }else if(trace.age<.16f)arcRibbon(m,a,b,eye,trace.age,.036f*(1.f-trace.age/.16f));
  }
+ if(night.tape.floor||boothOpen())drawLostTape(m,view);
  drawEnemyDoors(m,actorSprites,view,eye);royalBoard(m);drawLoot(m,view);if(!inPractice())drawDiscoveries(m,view);drawWhite(m,actorSprites,view,eye);drawWorldBursts(m,view,eye);
  if(!inPractice())for(const auto& site:landmarks)if(site.kind==ObservationCell&&view.containsSphere({site.center.x,.5f,site.center.y-1.45f},1.6f)){
   unsigned index=unsigned(&site-landmarks.data());
@@ -3291,6 +3430,12 @@ static void worldActors(const mat4& vp,vec3 eye){
    }
    royalPiece(m,e);continue;
   }
+  if(activeEvent(Disturbance::Mutiny)&&factionMember(i)){
+   const auto at=base+vec3(0,.039f,0);
+   ring(m,at,.445f,.066f,0,2*Pi,1,i%2?7:6);
+   if(i%2)ring(m,at,.54f,.032f,0,2*Pi,1,7);
+  }
+  if(isEcho(i)){drawLostFighter(m,e,base,eye);continue;}
   if(i==driven.slot||(coopActive&&i==guestBuild.driven.slot))drivenTrail(m,e,base,accessibilityMode);
   if(e.hp<=0){
    captureFragments(actorSprites,e,i,base,eye,accessibilityMode);
@@ -3815,7 +3960,7 @@ static void whiteDialog(const mat4& vp){
  const bool wide=uw>=395.f;
  const float w=wide?176.f:std::min(228.f,uw-24.f);
  const float x=wide?14.f:(uw-w)*.5f;
- const float h=119.f;
+ const float h=143.f;
  const float y=wide?(uh-h)*.5f:uh-h-9.f;
  const vec2 subject=whiteScreenPoint(vp,1.78f);
  const auto& exchange=blackDialogue::exchange;
@@ -3843,6 +3988,14 @@ static void whiteDialog(const mat4& vp){
  }
 
  if(exchange.closing)return;
+ button(blackIdentity,x,y+119,w,"WHO ARE YOU?");
+ if(exchange.locked){
+  rect(x,y+47,w,37,black);
+  fitLabel(x+7,y+53,w-14,"PROVE YOURSELF",.97f,paper);
+  fitLabel(x+7,y+68,w-14,"DEFEAT THIS FLOOR'S BOSS",.81f,red);
+  button(whiteLeave,x,y+92,w,"LEAVE");
+  return;
+ }
  const auto deals=blackDeals(court.seed);
  for(int index=0;index<int(deals.size());++index){
   const auto& option=whiteOptions[deals[index]];
@@ -4660,8 +4813,22 @@ static void hud(){
   fitLabel(x+4,y+3,82,status,.86f,paper);
   rect(x+2,y+12,86,2,paper);rect(x+2,y+12,86*mint.charge/mintHold,2,red);
  }
- const bool whitePrompt=screen==Screen::Play&&nearWhite();
- if(whitePrompt)button(whiteAction,uw*.5f-54,bottom-55,108,touch?"BUNT BLACK":"E / BUNT BLACK");
+ if(borrowedTime::flash>0&&screen==Screen::Play){
+  float x=uw*.5f-72,y=uh*.31f;
+  if(!accessibilityMode)for(int i=0;i<5;i++){
+   float offset=fmodf(i*19+borrowedTime::flash*130,uh);
+   rect(0,offset,uw,1,red);
+  }
+  rect(x,y,144,16,black);fitLabel(x+6,y+4,132,"<< BORROWED TIME / -1 MAX HP",.83f,paper);
+ }
+ const bool atConsole=screen==Screen::Play&&!nearWhite()&&boothOpen()&&glm::distance(vec2(g.x,g.z),boothCenter)<2.6f;
+ const bool whitePrompt=screen==Screen::Play&&(nearWhite()||atConsole);
+ if(atConsole){
+  const float x=uw*.5f-72;
+  rect(x,bottom-72,144,14,black);
+  fitLabel(x+6,bottom-69,132,night.transmitted?"CAM 00 / RECORDING":"CAM 00 / OPERATOR ABSENT",.84f,paper);
+  if(nearBooth())button(boothAction,x,bottom-55,144,touch?"START RECORDING":"E / START RECORDING");
+ }else if(whitePrompt)button(whiteAction,uw*.5f-54,bottom-55,108,touch?"BUNT BLACK":"E / BUNT BLACK");
  if(!whitePrompt&&screen==Screen::Play&&(nearTrial()||trial.phase==TrialPhase::Running)){
   float x=uw*.5f-54,y=bottom-60;
   if(trial.phase==TrialPhase::Running){
@@ -4703,6 +4870,16 @@ static void hud(){
     fitLabel(x+6,y+15,w-12,risk,.69f,paper);
     fitLabel(x+6,y+25,w-12,reward,.69f,paper);
     if(ready&&landmarkAt(1.48f)==index)button(3,x,y+40,w,touch?"ACCEPT / THIS FLOOR":"E / ACCEPT FOR THIS FLOOR");
+   }else if(kind==LostRecording){
+    if(!landmarkUsed(index)){
+     const float y=bottom-79;
+     rect(x,y,w,28,black);
+     char line[80];snprintf(line,sizeof line,"%s / %02d",translated("LAST RECORDING"),int(night.tape.floor));
+     fitLabel(x+6,y+4,w-12,line,.84f,paper);
+     const int prize=recordingPrize();
+     fitLabel(x+6,y+16,w-12,prize<0?"25 ZŁ":catalog[prize].title,.8f,paper);
+     if(landmarkAt(1.48f)==index)button(3,x,y+30,w,touch?"FIGHT RECORDING":"E / FIGHT RECORDING");
+    }
    }else if(notice>=0){
     float age=3.25f-landmarkNoticeTime;
     float rise=smooth(0.f,.19f,age)*smooth(0.f,.25f,landmarkNoticeTime);
@@ -4711,7 +4888,7 @@ static void hud(){
     const char* lines[]={"SPARE PLATING FITTED","LETTERS NEVER SENT","IT FOLLOWS THE LENS","THREE KNOCKS FURTHER DOWN","FACTORY SECOND. STILL WAITING.",records[index],reserveOpen()?"RESERVE LOCK / ENTRANCE":"RAIL DISCONNECTED"};
     rect(x+2,y+2,w,25,red);rect(x,y,w,25,black);rect(x+4,y+4,3,17,red);
     fitLabel(x+11,y+3,w-15,kind==ArchiveReader&&usedLandmarks==landmarkMask?"REGISTER COMPLETE":landmarkNames[kind],.84f,paper);
-    fitLabel(x+11,y+14,w-15,kind==RejectedRook&&mirrorPiece()?"YOU MOVED FIRST.":lines[kind],.70f,paper);
+    fitLabel(x+11,y+14,w-15,kind==ObservationCell?cellMessage():kind==DeadLetters&&night.campaign&&(profile.black.clues&Witness)?"WHITE / OBSERVATION CELL":kind==RejectedRook&&mirrorPiece()?"YOU MOVED FIRST.":lines[kind],.70f,paper);
     rect(x+11,y+23,(w-15)*landmarkNoticeTime/3.25f,1,red);
    }else{
     float y=bottom-60;
@@ -4792,6 +4969,17 @@ static void hud(){
   if(court.summoned&&!court.defeated&&!inPractice()){
    rect((uw-ow)/2,bottom-8,ow,3,paper);rect((uw-ow)/2,bottom-8,ow*units[kingSlot].hp/court.kingHealth,3,red);
   }
+ }
+ if(night.event!=Disturbance::Quiet&&night.age>=1.55f&&night.age<33&&screen==Screen::Play){
+  const char* names[]={"","BLACKOUT","LOCKDOWN","CIVIL WAR","FLOOD","CAMERA FAILURE"};
+  const char* hints[]={"","EMERGENCY LIGHTS ONLY","SHUTTERS CYCLE EVERY 6 S","OPPOSING RANKS FIGHT EACH OTHER","DRY TILES KEEP YOUR SPEED","BACKUP FEED ONLINE"};
+  const int index=int(night.event);
+  char title[68];snprintf(title,sizeof title,"%s / %02d",translated(names[index]),int(std::ceil(33-night.age)));
+  float w=std::min(uw-36,night.age<6?164.f:104.f),x=(uw-w)*.5f;
+  const float y=uw<300.f?61.f:33.f;
+  rect(x,y,w,night.age<6?25:14,black);rect(x,y,3,14,red);
+  fitLabel(x+7,y+3,w-12,title,.85f,paper);
+  if(night.age<6)fitLabel(x+7,y+14,w-12,hints[index],.72f,paper);
  }
  if(court.arrival>0&&bossIntro<=0){
   char floor[112];
@@ -5197,6 +5385,15 @@ static void render(){
   if(downscaled){
    themeWorld.present(fw,fh);
    glViewport(0,0,fw,fh);
+  }
+  if(screen==Screen::Play&&activeEvent(Disturbance::Blackout)){
+   const float power=accessibilityMode?.30f:.54f+.36f*smooth(.0f,1.f,sinf(night.age*2.35f));
+   const auto p=vp*glm::vec4(g.x,.56f,g.z,1);
+   const float x=uw*(.5f+.5f*p.x/p.w),y=uh*(.5f-.5f*p.y/p.w);
+   float w=std::max(x,uw-x)+1,h=std::max(y,uh-y)+1;
+   inkMask(x-w,y-h,w*2,h*2,power,70);
+   const vec2 uv[]={{0,0},{1,0},{1,1},{0,0},{1,1},{0,1}};
+   for(int i=0;i<6;i++)ui[ui.size()-6+i].setSpriteCorner(uv[i]);
   }
   if(screen==Screen::Play)drawHammerContacts(vp,useHitFrame,lead);
   if(screen==Screen::WhiteOffer){whiteFreeze(vp);whiteDialog(vp);}

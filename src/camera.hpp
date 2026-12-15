@@ -100,7 +100,13 @@ struct CeilingRig {
   aim.z=glm::clamp(aim.z,rook.y-(room?.66f:.40f),rook.y+(room?.17f:-.13f));
  }
  unsigned footfalls()const{return unsigned((legDistance+.44f)/legSpacing);}
- vec3 lens()const{return {body.x,3.8f+.008f*gait,body.y};}
+ float drop()const{
+  if(!activeEvent(Disturbance::Fallen))return 0;
+  // Lift back up near walls so the close camera never buries the rook.
+  float ramp=std::min({1.f,(night.age-3.f)*1.6f,33.f-night.age});
+  return ramp*std::clamp((glm::distance(cameraRook(),body)-1.2f)*.65f,0.f,1.f);
+ }
+ vec3 lens()const{return {body.x,3.8f+.008f*gait-drop()*2.94f,body.y};}
  static float fieldOfView(float aspect){return glm::radians(aspect<1?79.f:65.f);}
  vec3 lookTarget(float aspect,vec2 pull)const{
   vec3 eye=lens(),target=aim;
@@ -131,6 +137,11 @@ struct CeilingRig {
    }
    if(halfAngle<=glm::radians(47.f))
     return glm::perspective(2*halfAngle,aspect,.055f,70.f)*view;
+  }
+  if(drop()>0){
+   const vec2 p=cameraRook();
+   const vec3 focus=glm::mix(target,vec3(p.x,.78f,p.y),drop());
+   return glm::perspective(fieldOfView(aspect),aspect,.055f,70.f)*glm::lookAt(eye,focus,glm::mix(up,vec3(0,1,0),drop()));
   }
   return glm::perspective(fieldOfView(aspect),aspect,.055f,70.f)*glm::lookAt(eye,target,up);
  }

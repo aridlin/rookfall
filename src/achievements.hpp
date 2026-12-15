@@ -1,7 +1,7 @@
 #pragma once
 
 enum Award { FirstCapture, FirstCastle, FirstMint, RoyalCapture, PuzzleMate, DeepCourt,
-             WorkshopFit, FullWorkshop, GateBroken, KnightFallen, FinalCrown, Ascendant, FlawlessCourt, MasterMinter, FullArsenal, TrialVictory, NinthCrown, TenthCrown, EliteCapture, BlackStandard, Unbroken, LoneBastion, EndlessWatch, RegisterEnding, LiftEnding, ShiftEnding, ComplexFeelings, PainfulMemories, FirstWeaponAward, AwardCount=FirstWeaponAward+WeaponFeatCount };
+             WorkshopFit, FullWorkshop, GateBroken, KnightFallen, FinalCrown, Ascendant, FlawlessCourt, MasterMinter, FullArsenal, TrialVictory, NinthCrown, TenthCrown, EliteCapture, BlackStandard, Unbroken, LoneBastion, EndlessWatch, RegisterEnding, LiftEnding, ShiftEnding, ComplexFeelings, PainfulMemories, LastOperator, FirstWeaponAward, AwardCount=FirstWeaponAward+WeaponFeatCount };
 struct AwardInfo { const char* name; const char* goal; int icon; };
 static constexpr AwardInfo awards[]={
  {"FIRST CAPTURE","TAKE YOUR FIRST PIECE",Hammer},
@@ -32,6 +32,7 @@ static constexpr AwardInfo awards[]={
  {"SHIFT ENDED","WIN WITH BOTH SEALED FLOORS RESTORED",CrownBreaker},
  {"COMPLEX FEELINGS OF A DEMON","HEAR BUNT BLACK MENTION WHITE",LastDeal},
  {"PAINFUL MEMORIES- GET LOST!","HEAR BUNT BLACK'S OLD NAME",LoadedDice},
+ {"LAST OPERATOR","LEAVE CAMERA ZERO RUNNING",Grounding},
  {"HAT TRICK","CAPTURE 3 PIECES IN ONE HAMMER SWING",Hammer},
  {"WRONG BALL","DRIVE A PIECE INTO ANOTHER WITH PILE DRIVER",PileDriver},
  {"COURT ADJOURNED","FINISH A DUNGEON BOSS WITH A HAMMER SWING",CrownBreaker},
@@ -64,10 +65,10 @@ static bool hasAward(uint32_t classic,uint32_t feats,int id){
 }
 static bool unlockedAward(int id){return hasAward(profile.awards,profile.feats,id);}
 static bool awardVisible(int id){
- return (id!=ComplexFeelings&&id!=PainfulMemories)||unlockedAward(id);
+ return (id!=ComplexFeelings&&id!=PainfulMemories&&id!=LastOperator)||unlockedAward(id);
 }
 static int awardPages(){
- const int count=AwardCount-!unlockedAward(ComplexFeelings)-!unlockedAward(PainfulMemories);
+ const int count=AwardCount-!unlockedAward(ComplexFeelings)-!unlockedAward(PainfulMemories)-!unlockedAward(LastOperator);
  return (count+awardsPerPage-1)/awardsPerPage;
 }
 static bool unlockAward(Award id){

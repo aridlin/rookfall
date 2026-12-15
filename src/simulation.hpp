@@ -76,7 +76,8 @@ static float random01(){rng=rng*1664525u+1013904223u;return (rng>>8)/16777216.f;
 #include "upgrades.hpp"
 
 static float cool[weaponKinds]{};
-enum class WhiteDeal : uint8_t { None, ThreeHearts, BloodCastle, FirstClaim, OpenSeason, RedLedger };
+enum class WhiteDeal : uint8_t { None, ThreeHearts, BloodCastle, FirstClaim, OpenSeason, RedLedger, BorrowedTime };
+#include "night_shift.hpp"
 static WhiteDeal whiteDeal=WhiteDeal::None;
 static bool whiteCastlePending=false;
 #include "relics.hpp"
@@ -88,8 +89,8 @@ static float guardTimer,echoAt,echoX,echoZ;
 static unsigned spawnCount;
 static int featuredKind=0,featuredBoss=0;
 static void move(float &x,float &z,float dx,float dz,float radius){
- if(dx!=0&&dungeon.fits(x+dx,z,radius))x+=dx;
- if(dz!=0&&dungeon.fits(x,z+dz,radius))z+=dz;
+ if(dx!=0&&!crossesShutter(x,z,x+dx,z)&&dungeon.fits(x+dx,z,radius))x+=dx;
+ if(dz!=0&&!crossesShutter(x,z,x,z+dz)&&dungeon.fits(x,z+dz,radius))z+=dz;
 }
 #include "coop.hpp"
 #include "bursts.hpp"
@@ -210,6 +211,8 @@ static void applyRoyalRelic(int id){
 }
 
 #include "treasure.hpp"
+#include "lost_recording.hpp"
+#include "disturbances.hpp"
 static void finishLevel(int automatic){
  g.xp-=g.goal;
  ++g.level;
@@ -257,7 +260,7 @@ static bool advanceEarnedLevels(){
  return false;
 }
 extern "C" {
-void start(int weapon,unsigned seed,int difficulty=0){pendingFeats=0;miracles={};challengeRules=0;roles={};featuredKind=0;runWon=false;debt={};whiteDeal=WhiteDeal::None;whiteCastlePending=false;whitePlaced=false;marks=0;disabledLoadout=0;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};scooterContact=false;dog={};g={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
+void start(int weapon,unsigned seed,int difficulty=0){night={};pendingFeats=0;miracles={};challengeRules=0;roles={};featuredKind=0;runWon=false;debt={};whiteDeal=WhiteDeal::None;whiteCastlePending=false;whitePlaced=false;marks=0;disabledLoadout=0;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};scooterContact=false;dog={};g={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
  teamPlay={};endingEvidence=0;battleDamage={};route=Route::Regular;court=Court{};court.seed=seed;court.arrival=1.5f;drops.clear();dungeon.generateDistrict(seed,court.floor);mint={};trial={};discoveries={};placeMint();placeTrial();placeDiscoveries();placeLandmarks();placeChest();spawnCount=0;guardTimer=0;echoAt=-1;
  std::fill(ranks,ranks+UpgradeCount,0);std::fill(previousOffers,previousOffers+3,-1);std::fill(offers,offers+3,-1);
  lastMinorUpgrade=-1;minorGrantSerial=0;
@@ -277,16 +280,19 @@ void pick(int slot){
  g.mode=1;
 }
 static void advanceFloor(Route choice=Route::Regular){
+ night.cellFlags&=Signal;
+ night.echoSlot=0;night.won=0;night.played=0;night.event=Disturbance::Quiet;
  discoveries.opened&=~spillwayPaid;
  if(!debt.active)route=choice;
  if(balance::active)balance::flush(debt.active?"partial":"floor");
  if(!debt.active&&debt.due==court.floor+1){discoveries.opened&=~(curseMask|guestContract|overtimeMask);treasure={};startCollection();return;}
  if(debt.active)debt={};
+ night.spent=night.met=night.refused=0;
  resetCastle();resetBursts();scooterContact=false;++court.floor;court.captures=court.seals=court.issued=court.beat=0;
  court.summoned=court.defeated=false;court.warning=court.strike=court.hurt=court.block=0;
  teamPlay={};battleDamage={};court.arrival=1.5f;court.target.clear();drops.clear();
  court.seed=court.seed*1664525u+1013904223u;dungeon.generateDistrict(court.seed,districtDepth(court.floor));
- int mintBrass=mint.brass;mint={};mint.brass=mintBrass;trial={};discoveries.opened=0;placeMint();placeTrial();placeDiscoveries();placeLandmarks();placeChest();placeWhite();
+ int mintBrass=mint.brass;mint={};mint.brass=mintBrass;trial={};discoveries.opened=0;placeMint();placeTrial();placeDiscoveries();placeLandmarks();placeChest();placeWhite();scheduleDisturbance();
  for(auto &u:units)u={};for(auto &s:shots)s={};
  driven={};spool={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};g.x=g.z=0;if(coopActive){
   resetPartnerPosition();
@@ -409,9 +415,17 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
  }
  auto spark=u.hp<=0?BurstKind::Shatter:checked?BurstKind::Check:push>=4.f?BurstKind::Heavy:BurstKind::Steel;
  if(!continuous||u.hp<=0)emitBurst(spark,u.x,.68f+u.y,u.z,{dx,dz});
- const bool braced=elite(u)&&u.kind==2&&(u.wind>0||u.burst>0)&&!checked&&u.hp>0;
+ const bool recording=night.echoSlot && &u==&units[night.echoSlot-1];
+ const bool braced=(recording||(elite(u)&&u.kind==2&&(u.wind>0||u.burst>0)))&&!checked&&u.hp>0;
  if(!continuous&&!braced){u.wind=u.burst=0;u.vx=dx*push;u.vz=dz*push;u.stun=std::max(u.stun,.38f+.035f*push);u.vy=lift;u.y=lift>0?.015f:0;}
  if(u.hp<=0){u.wind=u.burst=0;u.dead=unitDeathHold;recordCapture();g.score+=u.kind?150:100;++court.captures;
+  if(recording){
+   night.echoSlot=0;night.won=1;
+   int id=recordingPrize();
+   if(id>=0){applyLevelReward(id);lastMinorUpgrade=id;++minorGrantSerial;}
+   else earnMarks(25);
+   emitBurst(BurstKind::Royal,u.x,.8f,u.z);
+  }
   if(elite(u))++eliteCaptures;
   // Spread fractional rewards across captures without consuming simulation RNG.
   const int bonus=int(overtime())+greedTier*court.captures/4-greedTier*(court.captures-1)/4;
@@ -1293,6 +1307,10 @@ extern "C" void tick(float dt,float mx,float mz){
  court.arrival=std::max(0.f,court.arrival-dt);
  if(debt.active){tickCollection(dt,mx,mz);return;}
  if(!coopActive&&g.freeze>0){g.freeze-=dt;stepBomb(dt);if(ranks[ArcLance])stepArc(dt);stepTrial(dt);return;}
+ if(night.event!=Disturbance::Quiet){
+  night.age=std::min(34.f,night.age+dt);
+  if(court.summoned)night.age=34.f;
+ }
  const bool playerReady=g.hp>0&&g.freeze<=0;
  if(playerReady)prepareFighter(dt);
  const float previousClock=g.clock;
@@ -1370,6 +1388,12 @@ extern "C" void tick(float dt,float mx,float mz){
      guestFlow.distance[cell]>=0&&guestFlow.distance[cell]<dungeon.distance[cell]);
   target=towardGuest?Dungeon::next(u.x,u.z,guestFlow.distance):dungeon.next(u.x,u.z);
  }
+ if(isEcho(i)){
+  stepRecordingFight(u,dt,player,target,d,sight);
+  if(g.mode==3)return;
+  continue;
+ }
+ if(fightRival(i,dt,d))continue;
  if(variantKind(u.kind)){
   stepVariant(u,dt,player,target,d,sight);
   if(g.mode==3)return;

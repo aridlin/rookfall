@@ -3,7 +3,7 @@
 // Pages advance while the board is frozen. Browsing the deals never spends
 // a turn or requires the player to listen through the entire exchange.
 namespace blackDialogue {
-enum Mention {None,White,Albino};
+enum Mention {None,White,Albino,Identity,Message};
 struct Page {const char* top;const char* bottom;float seconds;bool stress=false;Mention mention=None;};
 constexpr Page greeting[]={
  {"YOU ROOKS REMIND ME OF THOSE PUPPETS","MY 'OLD FRIEND' USED TO PLAY WITH...",3.9f},
@@ -36,13 +36,45 @@ constexpr Page albino[]={
  {". . .","",1.5f},
  {"NOW GET LOST!","",0,true}
 };
+constexpr Page refusal[]={
+ {"UHH...","YOU'RE IN MY WAY, ROOK.",2.2f},
+ {"I DON'T MAKE DEALS WITH AMATEURS.","I'M A PROFESSIONAL.",3.1f},
+ {"I KNOW THE REAL VALUE OF TIME.","SO YOU BETTER NOT WASTE MINE.",3.25f,true},
+ {"PROVE YOURSELF FIRST.","TAKE CARE OF THIS FLOOR'S BOSS.",3.5f},
+ {"THEN MAYBE... JUST MAYBE...","WE'LL MEET AGAIN.",2.9f},
+ {"NOW GET LOST.","",0,true}
+};
+constexpr Page identity[]={
+ {"LET'S SAY YOU'D RATHER HAVE ME","ON YOUR SIDE THAN THEIRS.",3.35f},
+ {"I OFFER DEALS. YOU PAY FOR THEM.","THAT'S ALL YOU NEED TO KNOW.",3.35f},
+ {"AND A WORD OF ADVICE...","MIND YOUR OWN DAMN BUSINESS, ROOK.",3.8f,true},
+ {". . .","",1.25f},
+ {"AROUND HERE I GO BY BLACK.","CALL ME WHATEVER YOU WANT.",3.1f,false,Identity},
+ {"JUST DON'T FUCK ME OVER.","I NEED THE CASH FOR SOMETHING.",3.25f},
+ {"GOT WHAT YOU WANTED? GOOD.","NOW GET LOST.",2.7f,true}
+};
+constexpr Page reply[]={
+ {"YOU ACTUALLY TOLD HER?","",2.0f},
+ {". . .","",1.4f},
+ {"THE CAMERA IN THE OBSERVATION CELL.","LEAVE IT RUNNING THIS TIME.",3.8f,false,Message}
+};
 struct Exchange {
+ const Page* branch=nullptr;
+ size_t position=0,length=0;
+ bool locked=false;
+ Page welcome{};
+ template<size_t N> void say(const Page (&pages)[N]){
+  branch=pages;length=N;position=0;elapsed=0;
+ }
+
  size_t line=0,aside=0;
  bool toldJoke=false,closing=false;
  float elapsed=0;
  const Page& page()const{
   if(closing)return business[0];
+  if(branch)return branch[position];
   if(aside)return joke[aside-1];
+  if(!line&&welcome.top)return welcome;
   if(line<std::size(greeting))return greeting[line];
   const size_t n=line-std::size(greeting);
   if(n<std::size(lore))return lore[n];
@@ -56,7 +88,9 @@ struct Exchange {
  void advance(){
   elapsed=0;
   if(!more()||closing)return;
+  if(branch){if(++position==length){branch=nullptr;position=0;if(locked)say(refusal);}return;}
   if(aside){if(++aside>std::size(joke))aside=0;}
+  else if(!line&&welcome.top)line=std::size(greeting);
   else ++line;
  }
  bool tick(float dt){

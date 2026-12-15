@@ -36,6 +36,7 @@ struct Profile {
  LifetimeStats lifetime{};
  Journal journal{};
  uint32_t feats=0;
+ BlackHistory black{};
 };
 static Profile profile;
 static constexpr uint32_t sandboxEarned=1u<<29;
@@ -59,14 +60,15 @@ static constexpr StockItem stockItems[]={
  {"KIKO™","BRING KIKO™ ON EVERY NEW RUN",70,Pomeranian},
  {"BRASS RATING","SHOWS UPGRADE FIT IN DRAFTS",36,MintDies}
 };
-static constexpr uint32_t legacyProfileMagic=0x31504652, profileWithLifetime=0x35504652, profileWithJournal=0x36504652, profileMagic=0x37504652;
+static constexpr uint32_t legacyProfileMagic=0x31504652, profileWithLifetime=0x35504652, profileWithJournal=0x36504652, profileWithFeats=0x37504652, profileMagic=0x38504652;
 static constexpr uint32_t profileWithAwards=0x32504652, profileWithDifficulty=0x33504652;
 static constexpr uint32_t profileWithHistory=0x34504652;
 static constexpr size_t historyHeaderSize=36+sizeof(RunHistory);
 static constexpr size_t lifetimeHeaderSize=historyHeaderSize+sizeof(LifetimeStats);
 static constexpr size_t journalHeaderSize=lifetimeHeaderSize+sizeof(Journal);
-static constexpr size_t profileHeaderSize=journalHeaderSize+sizeof(uint32_t);
-static_assert(profileHeaderSize==500);
+static constexpr size_t featsHeaderSize=journalHeaderSize+sizeof(uint32_t);
+static constexpr size_t profileHeaderSize=featsHeaderSize+sizeof(BlackHistory);
+static_assert(profileHeaderSize==720);
 static constexpr int finalFloorBrass=40,redrawBrass=4;
 static constexpr int shopPageSize=4,shopPageCount=(StockCount+shopPageSize-1)/shopPageSize,shopPageButton=4,shopAwardsButton=5,shopLogButton=6,shopBackButton=7;
 static_assert(sizeof stockItems/sizeof stockItems[0]==StockCount);
@@ -160,6 +162,7 @@ static Bytes encodeProfile(const Profile& p,const Bytes& run){
  std::memcpy(data.data()+historyHeaderSize,&p.lifetime,sizeof p.lifetime);
  std::memcpy(data.data()+lifetimeHeaderSize,&p.journal,sizeof p.journal);
  std::memcpy(data.data()+journalHeaderSize,&p.feats,sizeof p.feats);
+ std::memcpy(data.data()+featsHeaderSize,&p.black,sizeof p.black);
  std::copy(run.begin(),run.end(),data.begin()+profileHeaderSize);
  header[2]=digest(data);std::memcpy(data.data()+8,&header[2],4);
  return data;
@@ -171,7 +174,8 @@ static void decodeProfile(const Bytes& data,Profile& p,Bytes& run){
  const bool legacy=h[0]==legacyProfileMagic;
  const bool previous=h[0]==profileWithAwards;
  const bool hasDifficulty=h[0]==profileWithDifficulty;
- const bool hasFeats=h[0]==profileMagic;
+ const bool hasBlack=h[0]==profileMagic;
+ const bool hasFeats=hasBlack||h[0]==profileWithFeats;
  const bool hasJournal=hasFeats||h[0]==profileWithJournal;
  const bool hasLifetime=hasJournal||h[0]==profileWithLifetime;
  const bool hasHistory=hasLifetime||h[0]==profileWithHistory;
@@ -181,7 +185,7 @@ static void decodeProfile(const Bytes& data,Profile& p,Bytes& run){
   return;
  }
  if(h[1]!=data.size()||h[2]!=digest(data)||h[3]>brassLimit||h[4]>=(1u<<StockCount)||h[5]>brassLimit)return;
-  const size_t headerSize=legacy?24:previous?28:hasDifficulty?36:hasFeats?profileHeaderSize:hasJournal?journalHeaderSize:hasLifetime?lifetimeHeaderSize:historyHeaderSize;
+  const size_t headerSize=legacy?24:previous?28:hasDifficulty?36:hasBlack?profileHeaderSize:hasFeats?featsHeaderSize:hasJournal?journalHeaderSize:hasLifetime?lifetimeHeaderSize:historyHeaderSize;
  if(data.size()<headerSize)return;
  p={int(h[3]),int(h[4]),int(h[5])};
  if(!legacy)std::memcpy(&p.awards,data.data()+24,sizeof p.awards);
@@ -201,6 +205,11 @@ static void decodeProfile(const Bytes& data,Profile& p,Bytes& run){
  RunProgress active;
  run.assign(data.begin()+headerSize,data.end());
  if(!run.empty()&&!unpack(run,false,&active)){run.clear();p.claimed=0;}
+ if(hasBlack){
+  std::memcpy(&p.black,data.data()+featsHeaderSize,sizeof p.black);
+  if(!validLostBuild(p.black.lost))p.black.lost={};
+  if(p.black.lastDeal>uint8_t(WhiteDeal::BorrowedTime)||p.black.result>2)p.black.lastDeal=p.black.result=0;
+ }
  if(hasFeats){
   std::memcpy(&p.feats,data.data()+journalHeaderSize,sizeof p.feats);
   p.feats&=weaponFeatMask;

@@ -22,7 +22,23 @@ static void bakeLandmarks(Mesh& mesh){
    tube(mesh,center+vec3(x,low,z),center+vec3(x,high,z),root,tip,8,landmarkTone(ink),landmarkMaterial(ink));
   };
   // Each room has a distinct floor print and a black plate at its center.
-  if(site.kind==ArchiveReader||site.kind==CircuitBreaker){
+  if(site.kind==LostRecording){
+   // A wheeled CRT with the VCR on the lower shelf.
+   for(float side:{-1.f,1.f}){
+    block(.69f*side,.11f,-1.23f,.22f,.19f,.32f,7);
+    block(.69f*side,.46f,-1.23f,.08f,.75f,.5f,8);
+   }
+   block(0,.27f,-1.23f,1.58f,.09f,.64f,7);
+   block(0,.46f,-1.21f,1.16f,.31f,.62f,5);
+   block(-.12f,.46f,-.89f,.68f,.09f,.05f,7);
+   block(.42f,.46f,-.89f,.12f,.08f,.05f,6);
+   block(0,.81f,-1.23f,1.74f,.11f,.86f,7);
+   block(0,1.39f,-1.25f,1.68f,1.1f,.77f,8);
+   block(-.11f,1.4f,-.84f,1.36f,.93f,.08f,7);
+   for(int i=0;i<6;++i)block(.69f,1.12f+i*.056f,-.837f,.16f,.023f,.06f,7);
+   for(int i=0;i<2;++i)block(.69f,1.61f+i*.16f,-.83f,.1f,.1f,.08f,i?5:6);
+   for(float side:{-1.f,1.f})turned(side*.6f,.027f,.15f,1.05f,.012f,.06f,6,-side*.54f);
+  }else if(site.kind==ArchiveReader||site.kind==CircuitBreaker){
    bool reader=site.kind==ArchiveReader;
    block(0,.032f,-1.16f,3.38f,.06f,1.04f,8);
    block(0,.80f,-1.23f,1.16f,1.54f,.62f,7);

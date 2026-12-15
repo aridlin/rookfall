@@ -103,9 +103,12 @@ static void winArbiter(){
  court.warning=court.strike=0;court.target.clear();
  if(sound)playClip(RoyalShearCue,.64f);
  court.defeated=true;
- if(balance::recording){++balance::floor.kills[7];++balance::floor.enemies[4];}
+ balance::hit(7,4,0,0,balance::ArbiterEnemy);
  recordCapture();g.score+=1500*court.floor;
- if(!checkerThrow.active)unlockAward(PuzzleMate);
+ if(!checkerThrow.active){
+  if(night.campaign)profile.black.clues|=Judgement;
+  unlockAward(PuzzleMate);
+ }
  checkerThrow={};unlockAward(RoyalCapture);
  leaveDrop(Loot::Crown,g.x,g.z);
  g.inv=std::max(g.inv,1.5f);g.mode=1;

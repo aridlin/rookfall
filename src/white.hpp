@@ -51,7 +51,7 @@ static bool nearWhite(){
   dungeon.clear(g.x,g.z,whiteCenter.x,whiteCenter.y,.06f);
 }
 
-static bool validWhiteDeal(WhiteDeal offer){return offer>=WhiteDeal::ThreeHearts&&offer<=WhiteDeal::RedLedger;}
+static bool validWhiteDeal(WhiteDeal offer){return offer>=WhiteDeal::ThreeHearts&&offer<=WhiteDeal::BorrowedTime;}
 
 static bool acceptWhiteDeal(WhiteDeal offer){
  if(!nearWhite()||!validWhiteDeal(offer))return false;

@@ -90,7 +90,7 @@ def validate(batch, *, synthetic=False):
     if "enemy_combat" in batch:
         require(scope == "party")
         combat = batch["enemy_combat"]
-        array(combat, 16, 16)
+        array(combat, 16, 17)
         for row in combat:
             array(row, 3, 3)
             for value in row:

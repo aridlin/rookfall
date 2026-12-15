@@ -54,7 +54,13 @@ class Contract(unittest.TestCase):
         stats, = report(self.path)["cohorts"]
         self.assertEqual(stats["combat"]["by_enemy_variant"], {
             "Elite Bishop": {"hp_lost": 3, "hp_dealt": 2, "defeats": 1}})
-        for variant in ([], combat[:-1], combat[:5] + [[3, 3, 1]] + combat[6:]):
+        recorded = [[0, 0, 0] for _ in range(16)] + [[3, 2, 1]]
+        body = dict(identified, seq=identified["seq"]+1, enemy_combat=recorded)
+        store(self.path, decode(json.dumps(body).encode()))
+        stats, = report(self.path)["cohorts"]
+        self.assertEqual(stats["combat"]["by_enemy_variant"]["Last Recording"],
+                         {"hp_lost": 3, "hp_dealt": 2, "defeats": 1})
+        for variant in ([], combat[:-1], recorded + [[0, 0, 0]], combat[:5] + [[3, 3, 1]] + combat[6:]):
             with self.assertRaises(Rejected):
                 decode(json.dumps(dict(identified, enemy_combat=variant)).encode())
 

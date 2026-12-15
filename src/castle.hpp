@@ -88,7 +88,11 @@ static void walkRook(float& x,float& z,vec2& velocity,vec2 input,int boots,float
 // steering redirects momentum, and a deliberate reversal still brakes.
 static void travelFighter(float& x,float& z,vec2& velocity,vec2 input,int boots,float dt,
                           PieceRole role,const KnightHop& hop){
- const float pace=rolePace(role,input);
+ float pace=rolePace(role,input);
+ if(activeEvent(Disturbance::Flood)&&hop.air<=0){
+  const auto tile=Dungeon::cell(x,z);
+  if(risingWater(tile.x,tile.z))pace*=1.f-.35f*floodStage();
+ }
  if(role!=PieceRole::Knight||!hop.sliding()){
   walkRook(x,z,velocity,input,boots,dt,move,pace);
   return;

@@ -62,10 +62,11 @@ struct Court : CourtState {
  }
  int quota()const{return std::min(4,1+floor);}
  int capturesPerSeal()const{return std::min(8,4+floor);}
- int maxHP()const{return challengeRules&ThinShell?2:whiteDeal==WhiteDeal::ThreeHearts?3:6+2*vitality;}
+ int maxHP()const{return challengeRules&ThinShell?2:whiteDeal==WhiteDeal::ThreeHearts?3:std::max(1,6+2*vitality-int(night.paid));}
 };
 static Court court;
 static int enemyStat(const Unit& unit){
+ if(night.echoSlot && &unit==&units[night.echoSlot-1])return balance::RecordingEnemy;
  if(variantKind(unit.kind))return balance::SweeperEnemy+int(unit.kind)-SweeperKind;
  if(unit.kind==4)return balance::IronKingEnemy+std::clamp(-court.bossPhase(),0,4);
  if(elite(unit))return unit.kind==1?balance::EliteBishopEnemy:balance::EliteSentryEnemy;
@@ -77,7 +78,9 @@ static int enemyStat(const Unit& unit){
 struct Encounter { unsigned damage=0,lost=0,captures=0; };
 static Encounter encounters[balance::EnemyStatCount];
 static void recordEncounter(const Unit& unit,int amount,int kind=-1){
- auto& entry=encounters[kind<0?enemyStat(unit):kind];
+ if(kind<0)kind=enemyStat(unit);
+ if(kind==balance::RecordingEnemy)return;
+ auto& entry=encounters[kind];
  entry.damage+=std::min(amount,int(unit.hp));entry.captures+=amount>=unit.hp;
 }
 static void leaveDrop(Loot type,float x,float z,int value=1){

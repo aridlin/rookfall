@@ -40,9 +40,10 @@ def validate_snapshot(data):
     if save:
         raw = bytes.fromhex(save)
         version = int.from_bytes(raw[:4], "little")
-        profile_versions = (0x31504652, 0x32504652, 0x33504652, 0x34504652, 0x35504652, 0x36504652, 0x37504652)
+        profile_versions = (0x31504652, 0x32504652, 0x33504652, 0x34504652, 0x35504652, 0x36504652, 0x37504652, 0x38504652)
         if (version not in profile_versions and not 1 <= version <= 99
                 or len(raw) != int.from_bytes(raw[4:8], "little")
+                or (version == 0x38504652 and len(raw) < 720)
                 or (version == 0x37504652 and len(raw) < 500)
                 or (version == 0x36504652 and len(raw) < 496)
                 or len(raw) > 64000):
@@ -57,7 +58,7 @@ def validate_snapshot(data):
 
 def required_format(snapshot):
     prefix = snapshot["save"][:8] if snapshot else ""
-    return {"52465035": 5, "52465036": 6, "52465037": 7}.get(prefix, 4)
+    return {"52465035": 5, "52465036": 6, "52465037": 7, "52465038": 8}.get(prefix, 4)
 
 
 def has_lifetime_stats(snapshot):
@@ -66,7 +67,7 @@ def has_lifetime_stats(snapshot):
 
 def compatible_record(record, data):
     version = data.get("format", 4)
-    if version not in (4, 5, 6, 7) or version < required_format(record["snapshot"]):
+    if version not in (4, 5, 6, 7, 8) or version < required_format(record["snapshot"]):
         raise CloudError(HTTPStatus.PRECONDITION_FAILED)
     return record
 
@@ -291,7 +292,7 @@ def cloud_wire(body, directory, peer="local", profile=1):
             data.update(token=fields[1], revision=int(fields[2]))
         result = cloud(data, directory, peer, profile)
         return (f"{result['token']} " if action == "C" else "") + str(result["revision"])
-    if action in ("R", "R5", "R6", "R7") and len(fields) == 2 and len(lines) == 1:
+    if action in ("R", "R5", "R6", "R7", "R8") and len(fields) == 2 and len(lines) == 1:
         result = cloud({"op": "load", "token": fields[1], "format": 4 if action == "R" else int(action[1])},
                        directory, peer, profile)
         snapshot = result["snapshot"]

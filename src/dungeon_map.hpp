@@ -88,6 +88,7 @@ template<class Visit> static void visitFloorMapMarks(Visit visit){
               FloorMapMark{MapMark::FieldCache,discoveryCenters[i],"FIELD CACHE"});
   for(unsigned i=0;i<landmarks.size();++i)if(!landmarkUsed(i))
    visit(FloorMapMark{MapMark::Landmark,landmarks[i].center,landmarkNames[landmarks[i].kind]});
+  if(boothOpen()&&!night.transmitted)visit(FloorMapMark{MapMark::Landmark,boothCenter,"CAM 00"});
   if(reserveOpen()&&reserveStep<3)visit(FloorMapMark{MapMark::Landmark,reserveContact(reserveStep),"RESERVE LOCK"});
  }
  for(const auto& drop:drops){

@@ -24,6 +24,8 @@ int main(){
  profile=copy;
  assert(unpack(stored,true)&&unlockedAward(PainfulMemories)&&unlockedAward(ComplexFeelings));
  awardRead=awardWrite=0;awardAge=0;
+ assert(!awardVisible(LastOperator));
+ assert(unlockAward(LastOperator)&&awardVisible(LastOperator));
  show(Screen::Awards);
  for(int first=0;first<AwardCount;first+=awardsPerPage){
   assert(awardPage*awardsPerPage==first);
