@@ -22,11 +22,11 @@ async function openRooms(page, knight) {
   await page.addInitScript(()=>localStorage.setItem("rookfall.setup.1","done"));
   await page.goto(url);
   await wait(page, () => typeof globalThis.Module?._gameScreen === 'function' && Module._gameScreen() === 0);
-  await page.keyboard.press("ArrowUp");
-  await page.keyboard.press("ArrowUp");
-  if(knight)await page.keyboard.press("ArrowRight");
+  // At this viewport the role rocker follows Multiplayer in visual tab order.
+  await page.keyboard.press('ArrowLeft');
+  if(knight)await page.keyboard.press('ArrowRight');
   assert.equal(await value(page,50),Number(knight));
-  for (const key of [...Array(3).fill('ArrowUp'), 'Enter', 'Enter']) await page.keyboard.press(key);
+  for (const key of ['Shift+Tab', 'Enter', 'Enter']) await page.keyboard.press(key);
   await wait(page, () => Module._gameScreen() === 24);
 }
 
