@@ -193,6 +193,14 @@ static void counterRoom(){
  rect(8,8,82,17,black);rect(12,13,5,5,red);label(22,13,"CAM / SHOP",.91f,paper);
  rect(8,27,66,14,black);zlotyNote(11,30,.72f);fitLabel(28,30,43,cash,.82f,paper);
  button(7,uw-86,8,78,"SAVE & QUIT");
+ const float nextFloorWidth=112.f;
+ if(onlineSeat!=1){
+  button(counterNextFloorAction,uw-nextFloorWidth-8,39,nextFloorWidth,
+         touch?"NEXT FLOOR":"N / NEXT FLOOR",true);
+ }else{
+  rect(uw-nextFloorWidth-8,39,nextFloorWidth,18,black);
+  fitLabel(uw-nextFloorWidth-3,44,nextFloorWidth-10,"HOST CHOOSES ROUTE",.88f,paper);
+ }
  if(byShopExit()&&onlineSeat!=1){
   const float w=std::min(134.f,(uw-24)*.5f);
   for(int i=0;i<2;++i){

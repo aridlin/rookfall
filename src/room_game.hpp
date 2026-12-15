@@ -203,6 +203,7 @@ struct RoomDraftControls {
  ~RoomDraftControls(){roomDraftControl=false;screen=Screen::Play;coopDraftSeat=previousSeat;}
 };
 static void platformGameKey(int k,int down,int repeat){
+ if(k==counterNextFloorKey&&screen!=Screen::Counter)return;
  if(k==25&&onlineMatch()){
   if(down&&!repeat&&networkCoop&&screen==Screen::Play&&!roomDraftVisible()&&!roomSettingsOpen()){
    bombDashTap={};requestRoomCastle();

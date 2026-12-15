@@ -142,6 +142,8 @@
   {"ADD ONE SEAL",{"DODAJ PIECZĘĆ","ДОБАВИТЬ ПЕЧАТЬ","ADAUGĂ UN SIGILIU"}},
   {"SPAWN A PIECE",{"DODAJ FIGURĘ","СОЗДАТЬ ФИГУРУ","CREEAZĂ O PIESĂ"}},
   {"NEXT FLOOR",{"NASTĘPNE PIĘTRO","СЛЕДУЮЩИЙ ЭТАЖ","ETAJUL URMĂTOR"}},
+  {"N / NEXT FLOOR",{"N / NASTĘPNE PIĘTRO","N / СЛЕДУЮЩИЙ ЭТАЖ","N / ETAJUL URMĂTOR"}},
+  {"HOST CHOOSES ROUTE",{"GOSPODARZ WYBIERA TRASĘ","ХОЗЯИН ВЫБИРАЕТ МАРШРУТ","GAZDA ALEGE TRASEUL"}},
   {"INVULNERABILITY",{"NIETYKALNOŚĆ","НЕУЯЗВИМОСТЬ","INVULNERABILITATE"}},
   {"APPLY",{"ZASTOSUJ","ПРИМЕНИТЬ","APLICĂ"}},
   {"APPLIED",{"ZASTOSOWANO","ПРИМЕНЕНО","APLICAT"}},

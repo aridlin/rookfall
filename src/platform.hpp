@@ -554,7 +554,7 @@ EM_JS(void,bindInput,(),{
  if(typeof ResizeObserver==='function')new ResizeObserver(reportSize).observe(c);
  else window.addEventListener('resize',reportSize);
  reportSize();
- let codes={ShiftLeft:25,KeyT:23,KeyM:24,KeyA:0,ArrowLeft:0,KeyD:1,ArrowRight:1,KeyW:2,ArrowUp:2,KeyS:3,ArrowDown:3,Enter:4,Space:4,Escape:5,KeyP:5,Digit1:6,Digit2:7,Digit3:8,F3:9,KeyC:10,KeyH:11,KeyE:12};
+ let codes={ShiftLeft:25,KeyT:23,KeyM:24,KeyN:26,KeyA:0,ArrowLeft:0,KeyD:1,ArrowRight:1,KeyW:2,ArrowUp:2,KeyS:3,ArrowDown:3,Enter:4,Space:4,Escape:5,KeyP:5,Digit1:6,Digit2:7,Digit3:8,F3:9,KeyC:10,KeyH:11,KeyE:12};
  for(let name of ['keydown','keyup'])window.addEventListener(name,e=>{
   if(name==='keydown'&&!e.repeat){
    const digit=/^(?:Digit|Numpad)([0-9])$/.exec(e.code);
@@ -1052,6 +1052,7 @@ int main(int argc,char** argv){
     switch(sym){case SDLK_LSHIFT:k=25;break;case SDLK_t:k=tauntKey;break;case SDLK_m:k=mapKey;break;case SDLK_e:k=12;break;case SDLK_q:k=18;break;case SDLK_h:k=11;break;case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
     case SDLK_w:case SDLK_UP:k=2;break;case SDLK_s:case SDLK_DOWN:k=3;break;case SDLK_SPACE:case SDLK_RETURN:k=4;break;
     case SDLK_ESCAPE:case SDLK_p:k=5;break;case SDLK_1:case SDLK_2:case SDLK_3:k=6+sym-SDLK_1;break;}
+    if(sym==SDLK_n&&screen==Screen::Counter)k=counterNextFloorKey;
     if(pairedControls()&&!onlineMatch()){
      switch(sym){
      case SDLK_LEFT:k=13;break;case SDLK_RIGHT:k=14;break;

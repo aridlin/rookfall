@@ -185,7 +185,8 @@ static float paperClear(){return darkMode?.075f:1.f;}
 static bool sandboxRun=false;
 #include "tutorial.hpp"
 static constexpr int settingsItem=32,settingsDismiss=63;
-static constexpr int counterExitAction=10,counterBuyAction=80;
+static constexpr int counterExitAction=10,counterNextFloorAction=12,counterBuyAction=80;
+static constexpr int counterNextFloorKey=26;
 static constexpr int counterDisplayCount=2*counterStockSize;
 static constexpr vec2 counterEntrance(-1.04f,4.0f);
 static constexpr vec2 counterRoomMin(-4.75f,-3.85f),counterRoomMax(4.75f,6.6f);
@@ -200,7 +201,12 @@ static vec2 counterDisplayPosition(int display){
  const int column=display%counterStockSize;
  return {(column-2)*1.58f-(column<2?.50f:0.f),display<counterStockSize?(column==0?.71f:1.05f):(column==0?3.37f:3.03f)};
 }
+static bool byShopExit(){
+ return fabsf(counterWalker.x)>3.32f&&counterWalker.y>1.3f&&counterWalker.y<3.6f;
+}
 static int nearbyCounterDisplay(){
+ // The lift controls take priority over a nearby display on the landing.
+ if(byShopExit())return -1;
  if(glm::distance(counterWalker,vec2(counterClerk.x,counterClerk.z))<1.6f)return -1;
  float nearest=.94f*.94f;
  int selected=-1;
@@ -211,7 +217,6 @@ static int nearbyCounterDisplay(){
  }
  return selected;
 }
-static bool byShopExit(){return nearbyCounterDisplay()<0&&fabsf(counterWalker.x)>3.32f&&counterWalker.y>1.3f&&counterWalker.y<3.6f;}
 static void moveInCounter(float& x,float& z,float dx,float dz,float radius){
  const auto fits=[&](vec2 p){
   if(p!=glm::clamp(p,counterRoomMin+vec2(radius),counterRoomMax-vec2(radius)))return false;
@@ -920,6 +925,7 @@ static void invoke(int id,bool dance=false){
   return;
  }
  if(screen==Screen::Counter){
+  if(irisDuration>0)return;
   if(id==surfAction){if(nearSurf())enterSurf();return;}
   if(id>=counterBuyAction&&id<counterBuyAction+counterDisplayCount&&
      id-counterBuyAction!=nearbyCounterDisplay())return;
@@ -1350,6 +1356,7 @@ static void invoke(int id,bool dance=false){
    renderRequested=true;
   }
   if(!onlineMatch()||applyingOnlineFrame){
+   if(id==counterNextFloorAction)irisCut([]{departCounter(Route::Regular);});
    if(id==6)irisCut([]{departCounter(Route::Foundry);});
    if(id==8)irisCut([]{departCounter(Route::Treasury);});
    if(id==13)irisCut([]{departCounter(Route::Archive);});
@@ -1651,6 +1658,10 @@ static void inputKey(int k,bool down,bool repeat){
  }
  if(screen==Screen::Counter){
   if(k>=0&&k<4){keys[k]=down;focused=-1;renderRequested=true;return;}
+  if(k==counterNextFloorKey){
+   if(down&&!repeat&&onlineSeat!=1)invoke(counterNextFloorAction);
+   return;
+  }
   if(down&&!repeat&&(k==4||k==12)){
    const int display=nearbyCounterDisplay();
    if(focused==7&&k==4)invoke(7);

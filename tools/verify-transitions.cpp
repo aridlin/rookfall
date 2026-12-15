@@ -4,6 +4,57 @@
 
 static int cuts=0;
 static void changeRoom(){++cuts;screen=Screen::Puzzle;}
+
+static void shopExit(){
+ sandboxRun=true;
+ auto enterShop=[]{
+  start(Hammer,717);
+  while(!counterFloor(court.floor))advanceFloor();
+  court.defeated=true;
+  g.mode=counterMode;
+  show(Screen::Counter);
+ };
+ auto finished=[](Route expected){
+  const int shopFloor=court.floor;
+  assert(irisDuration>0);
+  while(irisDuration>0)tickFrame(.1f);
+  assert(screen==Screen::Play&&court.floor==shopFloor+1&&route==expected);
+ };
+ enterShop();
+ assert(!byShopExit());
+ savedRun=captureRun();
+ show(Screen::Title);
+ resumeRun();
+ assert(screen==Screen::Counter&&counterWalker==counterEntrance);
+ platformGameKey(counterNextFloorKey,1,1);
+ assert(irisDuration==0);
+ platformGameKey(counterNextFloorKey,1,0);
+ finished(Route::Regular);
+
+ for(const auto side:{-1,1}){
+  for(const int key:{12,4}){
+   enterShop();
+   counterWalker=side<0?vec2(-4.18f,2.64f):vec2(4.04f,3.28f);
+   assert(byShopExit()&&nearbyCounterDisplay()<0);
+   platformGameKey(key,1,0);
+   const auto destination=side<0?(key==12?Route::Archive:Route::Subbasement):
+                                 (key==12?Route::Foundry:Route::Treasury);
+   finished(destination);
+  }
+ }
+
+ coopActive=networkCoop=true;
+ onlineSeat=1;
+ enterShop();
+ platformGameKey(counterNextFloorKey,1,0);
+ applyRoomAction(1,2,counterNextFloorAction,0);
+ assert(irisDuration==0);
+ applyRoomAction(0,2,counterNextFloorAction,0);
+ // A second route command already in flight cannot overwrite the first.
+ applyRoomAction(0,2,6,0);
+ finished(Route::Regular);
+}
+
 int main(){
  sound=false;
  for(bool reduced:{false,true}){
@@ -23,4 +74,6 @@ int main(){
   assert(!irisMidpoint&&arbiter.boardAge>=.34f);
  }
  puts("Shutter geometry, reduced effects, transition lock and midpoint timing passed.");
+ shopExit();
+ puts("The resumed shop exits directly, all lift routes work, and online exit follows the host.");
 }
