@@ -68,8 +68,22 @@ static void drawArcAttack(Mesh& mesh,vec3 position,vec3 eye){
  vec3 hit(target.x,.63f+target.y,target.z);
  vec3 aim=glm::normalize(vec3(hit.x-position.x,0,hit.z-position.z)+vec3(.0001f,0,0));
  vec3 side(-aim.z,0,aim.x);
- vec3 tip=drawArcTool(mesh,position+vec3(0,.63f,0)+side*.38f+aim*.06f,aim,equippedWeapon(ArcSlot));
+ const vec3 grip=position+vec3(0,.63f,0)+side*.38f+aim*.06f;
+ vec3 tip=drawArcTool(mesh,grip,aim,equippedWeapon(ArcSlot));
+ addKit(mesh,glm::rotate(glm::translate(mat4(1),grip),atan2f(-aim.z,aim.x),vec3(0,1,0)),ArcSlot,mastery.form[ArcSlot]);
  arcRibbon(mesh,tip,hit,eye,arcAge,.031f);
+ // The bolt takes a pulse to arrive. Only flare after the damage tick.
+ if(!accessibilityMode&&arcAge>=arcPulseInterval){
+  const float t=std::fmod(arcAge,arcPulseInterval)/.088f;
+  if(t<1){
+   const auto face=pieceView(hit,eye);
+   vec3 delta=eye-hit;
+   const vec3 p=hit+delta*(.47f/std::max(.6f,glm::length(delta)));
+   const vec3 a=(face.right*.13f+face.up*.29f)*(1-t);
+   const vec3 b=(face.right*.10f-face.up*.044f)*(1-t);
+   quad(mesh,p+a,p+b,p-a,p-b,1,7);
+  }
+ }
  int neighbor=arcNeighbor();
  if(neighbor>=0){
   const auto& other=units[neighbor];

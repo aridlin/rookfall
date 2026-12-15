@@ -243,6 +243,14 @@ int main(){
   assert(glm::distance(travelTrace(hz,{1,0}),reference)<.0001f);
   assert(std::abs(glm::length(travelTrace(hz,{1,1}))-glm::length(reference))<.0001f);
  }
+ // Direction changes must cross zero during the second tick at 60 Hz.
+ for(int boots:{0,1,3}){
+  vec2 p{},speed{};
+  auto step=[&](float d){walkRook(p.x,p.y,speed,{d,0},boots,1.f/60);};
+  step(1);assert(speed.x>1.f);step(1);step(1);
+  assert(std::abs(speed.x-3.1f*(1+.12f*boots))<.0001f);
+  step(-1);assert(speed.x>0);step(-1);assert(speed.x<0);
+ }
  // Measure steady-state precision separately: half-deflection reaches half speed.
  float x=0,z=0;
  vec2 v{};
@@ -250,7 +258,7 @@ int main(){
  walkRook(x,z,v,{1,0},0,.1f);
  const float before=x;
  walkRook(x,z,v,{},0,.1f);
- assert(v==vec2(0)&&x>before&&x-before<.051f);
+ assert(v==vec2(0)&&x>before&&x-before<.040f);
  printf("60 Hz and 20–240 Hz traces agree. Straight stop distance %.4f.\n",x-before);
 
  // Replay the same quantized commands through the live footwork and predictor.

@@ -168,7 +168,41 @@ static void drawWorldBursts(Mesh& mesh,const ViewVolume& view,vec3 eye){
    continue;
   }
   if(drawImpactMark(mesh,burst,time))continue;
-  const int rays=std::min(sparkBudget,accessibilityMode?std::min(style.rays,3):style.rays);
+  // Spend some of the first sparks on a directional contact mark. Shape it
+  // in the view plane so even a hit straight into the camera has a profile.
+  int raysAvailable=style.rays;
+  if(!accessibilityMode&&sparkBudget>=6&&burst.age<.112f&&
+     (burst.kind==BurstKind::Steel||burst.kind==BurstKind::Heavy||burst.kind==BurstKind::Shatter)&&
+     (burst.weapon==Cards||burst.weapon==RivetSlot||burst.weapon==Chair||burst.weapon==SpoolSlot)){
+   const auto face=pieceView(burst.point,eye);
+   const float k=burst.age/.112f;
+   const float side=glm::dot(face.right,vec3(burst.bias.x,0,burst.bias.y))<0?-1.f:1.f;
+   const vec3 right=face.right*side,up=face.up,delta=eye-burst.point;
+   const vec3 hit=burst.point+delta*(.49f/std::max(.6f,glm::length(delta)));
+   auto cut=[&](vec3 at,vec3 blade,vec3 edge){
+    blade*=1-.56f*k;edge*=(1-k)*(1-k);
+    tri(mesh,at-blade,at+edge,at+blade,1,6);
+    tri(mesh,at-blade,at-edge,at+blade,1,7);
+   };
+   if(burst.weapon==Cards){
+    vec3 along=right*.49f+up*.35f,edge=up*.064f-right*.046f;
+    cut(hit+along*k,along,edge);
+    cut(hit+along*(k-.19f)+edge*2.f,along*.64f,edge*.51f);
+   }else if(burst.weapon==RivetSlot){
+    vec3 tip=hit+right*(.16f+.64f*k);
+    cut(tip,right*.5f,up*.1f);cut(tip,up*.30f,right*.07f);
+   }else{
+    // A wide, flat clap from the chair or a small rebound from the reel.
+    float spread=burst.weapon==Chair?.42f:.27f;
+    for(float s:{-1.f,1.f}){
+     vec3 axis=right+s*up*.67f;
+     cut(hit+axis*(.12f+spread*k),axis*spread,(up-right*(.67f*s))*(spread*.23f));
+    }
+   }
+   sparkBudget-=4;
+   raysAvailable=std::max(3,style.rays-4);
+  }
+  const int rays=std::min(sparkBudget,accessibilityMode?std::min(raysAvailable,3):raysAvailable);
   if(rays<3)continue;
   sparkBudget-=rays;
   int phase=int(burst.seed%14);

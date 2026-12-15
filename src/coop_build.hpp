@@ -1,6 +1,7 @@
 #pragma once
 
 struct GuestBuild {
+ Mastery mastery{};
  std::array<Shot,P> cards{};
  RivetShot rivet{};
  SpoolState spool{};
@@ -45,7 +46,7 @@ private:
   guestFighterActive=!guestFighterActive;
   using std::swap;
   auto& player=guestBuild;
-  swap(g,guestRook);
+  swap(g,guestRook);swap(mastery,player.mastery);
   std::swap_ranges(std::begin(shots),std::end(shots),player.cards.begin());
   swap(rivetShot,player.rivet);swap(spool,player.spool);swap(arcTarget,player.arcTarget);swap(arcAge,player.arcAge);swap(bomb,player.bomb);swap(driven,player.driven);
   swap(scooter,player.scooter);swap(dog,player.dog);

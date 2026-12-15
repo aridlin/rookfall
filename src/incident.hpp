@@ -52,7 +52,7 @@ static void startIncident(){
  advanceFloor();
  whitePlaced=false; // No optional deal can replace the fixed starting rules.
  setSandboxRank(weaponUpgradeIds[entry.slot],3);
- setSandboxRank(evolutions[entry.slot].support,1);
+ setSandboxRank(evolutions[entry.slot].support,1);mastery.preset(entry.slot);
  if(entry.bonus>=0)setSandboxRank(entry.bonus,1);
  if(entry.slot==BombSlot)setSandboxRank(Chair,1);
  if(!incidentPage)switch(dailyBonus(incidentDay)){
@@ -168,9 +168,8 @@ static bool scrubReplay(int phase,vec2 point){
  renderRequested=true;
  return true;
 }
-static unsigned shownEvolutions=0;
 static void resetFieldNotes(){
- tape.clear();shownEvolutions=evolvedMask();
+ tape.clear();
  std::fill_n(encounters,balance::EnemyStatCount,Encounter{});
 }
 

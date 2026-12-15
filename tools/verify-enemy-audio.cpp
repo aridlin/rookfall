@@ -5,11 +5,16 @@
 
 int main(){
  decodeRecordings();
- for(int id=SweepDraw;id<=EchoHit;++id){
+ for(int id=SweepDraw;id<=PowerDownCue;++id){
   float peak=0;
   for(float v:clips[id]){
    assert(std::isfinite(v));
    peak=std::max(peak,std::abs(v));
+  }
+  if(id>=EvolveCue){
+   assert(peak>.4f);
+   auto onset=std::find_if(clips[id].begin(),clips[id].end(),[](float v){return std::abs(v)>.04f;});
+   assert(onset-clips[id].begin()<cueSamples(12));
   }
   assert(peak>.08f&&peak<.69f&&clips[id].back()==0);
  }

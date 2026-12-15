@@ -65,7 +65,7 @@ static void walkRook(float& x,float& z,vec2& velocity,vec2 input,int boots,float
  // Stop the old slide before starting a reversal. Split the tick at rest so
  // replay and fractional-frame previews integrate the same acceleration.
  if(glm::dot(target,velocity)<0){
-  const float stop=glm::length(velocity)/(speed*38.f);
+  const float stop=glm::length(velocity)/(speed*48.f);
   const float slice=std::min(dt,stop);
   const vec2 next=velocity*(1.f-slice/stop);
   distance+=(velocity+next)*(.5f*slice);
@@ -73,8 +73,8 @@ static void walkRook(float& x,float& z,vec2& velocity,vec2 input,int boots,float
  }
  const vec2 change=target-velocity;
  const float difference=sqrtf_(glm::dot(change,change));
- // Full speed in 62.5 ms, stop from full speed in 32 ms, at every boot rank.
- const float rate=speed*(glm::dot(change,velocity)<0?31.f:16.f);
+ // Full speed in 45 ms, stop from full speed in 26 ms, at every boot rank.
+ const float rate=speed*(glm::dot(change,velocity)<0?39.f:22.f);
  const float ramp=std::min(dt,difference/rate);
  const vec2 next=difference>rate*dt?velocity+change*(rate*dt/difference):target;
  distance+=(velocity+next)*(.5f*ramp)+next*(dt-ramp);

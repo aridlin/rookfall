@@ -258,7 +258,8 @@ static void runDebugCommand(){
  if(command=="trailer"||command.substr(0,8)=="trailer "){runTrailerCommand();return;}
  constexpr std::string_view events[]={"blackout","lockdown","civil war","flood","camera failure"};
  const auto event=std::find(std::begin(events),std::end(events),command);
- if(event!=std::end(events)||command=="black"||command=="recording"||command=="rewind"){
+ const bool evolutionPreview=command=="evolve"||(command.size()==8&&command.substr(0,7)=="evolve "&&command[7]>='1'&&command[7]<='7');
+ if(event!=std::end(events)||evolutionPreview||command=="mains"||command=="black"||command=="recording"||command=="rewind"){
   if(screen!=Screen::Title||onlineMatch()||coopActive||trailerTake||irisDuration>0||brassPartyAge>=0){
    debugStatus="START THIS PREVIEW FROM THE MAIN MENU";return;
   }
@@ -268,6 +269,16 @@ static void runDebugCommand(){
   runIris=false;bossIntro=0;
   if(event!=std::end(events)){
    night.event=Disturbance(1+(event-std::begin(events)));night.age=1.6f;
+  }else if(evolutionPreview){
+   int slot=command.size()==8?command[7]-'1':0;
+   setSandboxRank(weaponUpgradeIds[slot],1);
+   mastery.kills[slot]=evolutions[slot].quota;court.arrival=0;
+   offerEvolution();
+  }else if(command=="mains"){
+   night.campaign=1;advanceFloor(Route::Foundry);night.campaign=0;
+   for(auto& site:landmarks)if(site.kind==FoundrySwitch){
+    g.x=site.center.x+.37f;g.z=site.center.y+1.1f;
+   }
   }else if(command=="recording"){
    night.tape=profile.black.lost;
    if(!night.tape.floor){

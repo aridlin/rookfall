@@ -65,6 +65,9 @@ static void stepSpool(float previous,float phase){
   }
   touched|=bit;
   int amount=1+(ranks[SteelSpool]+1)/3+(back?ranks[RatchetReturn]+2*ranks[ShortReel]:0);
+  if(back&&alternateForm(SpoolSlot)&&(spool.outbound&bit)){
+   amount+=3;emitBurst(BurstKind::Snare,u.x,.45f,u.z,direction);
+  }
   vec2 shove=direction;
   if(back&&(ranks[RatchetReturn]||ranks[LongString])){
    const vec2 pull=direction*.65f-offset;
@@ -72,7 +75,7 @@ static void stepSpool(float previous,float phase){
    if(firstContact&&ranks[RatchetReturn])emitBurst(BurstKind::Snare,u.x,.48f,u.z,shove);
   }
   const float force=back?2.4f+2.2f*ranks[RatchetReturn]:1.55f;
-  if(back&&firstContact&&evolved(ArcSlot)){
+  if(back&&firstContact&&classicForm(ArcSlot)){
    emitBurst(BurstKind::ShortCircuit,u.x,.58f,u.z,direction);
    for(auto& other:units){
     if(&other==&u||other.hp<=0||std::hypot(other.x-u.x,other.z-u.z)>1.65f||
@@ -81,7 +84,7 @@ static void stepSpool(float previous,float phase){
     emitBurst(BurstKind::ShortCircuit,other.x,.55f,other.z);
    }
   }
-  const bool snag=back&&firstContact&&evolved(SpoolSlot)&&u.kind!=4;
+  const bool snag=back&&firstContact&&classicForm(SpoolSlot)&&u.kind!=4;
   const float before=u.hp;
   damage(u,amount,shove.x,shove.y,force,0,snag,false,SpoolSlot);
   if(back&&u.hp<before){

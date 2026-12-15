@@ -22,7 +22,20 @@ static void bakeLandmarks(Mesh& mesh){
    tube(mesh,center+vec3(x,low,z),center+vec3(x,high,z),root,tip,8,landmarkTone(ink),landmarkMaterial(ink));
   };
   // Each room has a distinct floor print and a black plate at its center.
-  if(site.kind==LostRecording){
+  if(site.kind==FoundrySwitch){
+   block(0,.17f,-1.17f,2.4f,.34f,.92f,7);
+   block(0,1.04f,-1.2f,1.12f,1.56f,.71f,5);
+   block(0,1.11f,-.83f,.92f,1.24f,.08f,7);
+   for(float s:{-1.f,1.f}){
+    lathe(s*.87f,-1.18f,.33f,1.79f,.18f,.18f,7);
+    for(int i=0;i<6;i++)lathe(s*.87f,-1.18f,.6f+i*.17f,.68f+i*.17f,.29f,.29f,i%2?8:6);
+    tube(mesh,center+vec3(s*.87f,1.75f,-1.18f),center+vec3(s*.39f,1.98f,-1.18f),.07f,.07f,7,.2f,8);
+    block(s*.34f,1.88f,-1.18f,.2f,.25f,.2f,7);
+    block(s*.23f,1.12f,-.76f,.076f,.8f,.06f,5);
+    for(int i=0;i<5;i++)turned(s*(.55f+i*.18f),.023f,-.36f,.09f,.012f,.28f,7,s*.52f);
+   }
+   for(int i=-2;i<=2;i++)block(i*.15f,.47f,-.81f,.08f,.1f,.14f,7);
+  }else if(site.kind==LostRecording){
    // A wheeled CRT with the VCR on the lower shelf.
    for(float side:{-1.f,1.f}){
     block(.69f*side,.11f,-1.23f,.22f,.19f,.32f,7);

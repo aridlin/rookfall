@@ -37,6 +37,15 @@ struct MenuContact {
  }
 };
 static MenuContact menuContact;
+// A press and release can both arrive between two draws. Sample the contact
+// on the input event too, but never carry it to a newly opened page.
+static void keyReleased(int id){
+ if(menuContact.page==screen&&id>=0&&screen!=Screen::Play){
+  menuContact.released=id;
+  menuContact.held=-1;
+  menuContact.releaseAge=0;
+ }
+}
 
 static void inkMask(float x,float y,float w,float h,float coverage,int material){
  quad(ui,{x,y,0},{x+w,y,0},{x+w,y+h,0},{x,y+h,0},coverage,material);

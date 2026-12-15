@@ -567,7 +567,7 @@ EM_JS(void,bindInput,(),{
   if(_gameChord(key,name==='keydown',e.repeat)){e.preventDefault();return;}
   const paired={ArrowLeft:13,ArrowRight:14,ArrowUp:15,ArrowDown:16,ShiftRight:17,KeyQ:18,Enter:19,KeyL:20,KeyR:21,KeyO:22};
   const soloActions={KeyQ:18,KeyR:21};
-  const action=_gamePairedControls()&&e.code in paired?paired[e.code]:
+  const action=e.code==='Tab'?(e.shiftKey?28:27):_gamePairedControls()&&e.code in paired?paired[e.code]:
    e.code in soloActions?soloActions[e.code]:codes[e.code];
   if(action!==undefined){e.preventDefault();_gameKey(action,name==='keydown',e.repeat);}
  });
@@ -1049,7 +1049,7 @@ int main(int argc,char** argv){
      sym>=SDLK_0&&sym<=SDLK_9?char(sym):sym==SDLK_KP_0?'0':sym>=SDLK_KP_1&&sym<=SDLK_KP_9?char('1'+sym-SDLK_KP_1):0;
     if(sandboxChordKey(chord,e.type==SDL_KEYDOWN,e.key.repeat))continue;
     if(sym==SDLK_F11&&e.type==SDL_KEYDOWN&&!e.key.repeat){borderless=!borderless;renderRequested=true;}
-    switch(sym){case SDLK_LSHIFT:k=25;break;case SDLK_t:k=tauntKey;break;case SDLK_m:k=mapKey;break;case SDLK_e:k=12;break;case SDLK_q:k=18;break;case SDLK_h:k=11;break;case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
+    switch(sym){case SDLK_TAB:k=e.key.keysym.mod&KMOD_SHIFT?tabReverse:tabForward;break;case SDLK_LSHIFT:k=25;break;case SDLK_t:k=tauntKey;break;case SDLK_m:k=mapKey;break;case SDLK_e:k=12;break;case SDLK_q:k=18;break;case SDLK_h:k=11;break;case SDLK_c:k=10;break;case SDLK_F3:k=9;break;case SDLK_a:case SDLK_LEFT:k=0;break;case SDLK_d:case SDLK_RIGHT:k=1;break;
     case SDLK_w:case SDLK_UP:k=2;break;case SDLK_s:case SDLK_DOWN:k=3;break;case SDLK_SPACE:case SDLK_RETURN:k=4;break;
     case SDLK_ESCAPE:case SDLK_p:k=5;break;case SDLK_1:case SDLK_2:case SDLK_3:k=6+sym-SDLK_1;break;}
     if(sym==SDLK_n&&screen==Screen::Counter)k=counterNextFloorKey;

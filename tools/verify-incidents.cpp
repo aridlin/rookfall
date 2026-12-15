@@ -53,7 +53,12 @@ int main(int argc,char** argv){
   start(slot,321);
   const int id=weaponUpgradeIds[slot],support=evolutions[slot].support;
   setSandboxRank(id,3);assert(!evolved(slot));
-  setSandboxRank(support,1);assert(evolvedMask()==(1u<<slot));
+  setSandboxRank(support,1);assert(!evolvedMask());
+  for(int n=0;n<evolutions[slot].quota;n++)creditWeaponKill(slot);
+  court.arrival=0;show(Screen::Play);assert(offerEvolution());
+  assert(screen==Screen::Evolution&&evolutionSlot==slot);
+  invoke(0);assert(!evolved(slot));
+  screenAge=.5f;invoke(0);assert(evolvedMask()==(1u<<slot));
   Unit& enemy=units[0];enemy.hp=enemy.maxHp=15;enemy.z=.6f;enemy.wind=.5f;
   switch(slot){
    case Hammer:castleCanCheck=true;checkCharge({0,-.4f});assert(echoAt>0);break;
@@ -67,14 +72,14 @@ int main(int argc,char** argv){
  }
  start(Hammer,44);
  g.levels[Hammer]=3;ranks[Bomb]=3;
- assert(finishesRecipes(QuickCastle)==((1u<<Hammer)|(1u<<BombSlot)));
- assert(majorEligible(QuickCastle));
+ assert(!evolvedMask());
+ assert(!majorEligible(QuickCastle)&&rankAvailable(QuickCastle));
  banishedUpgrades.set(QuickCastle);assert(!majorEligible(QuickCastle));
  banishedUpgrades.reset();
  applyLevelReward(QuickCastle);
- assert(evolved(Hammer)&&evolved(BombSlot)&&!finishesRecipes(QuickCastle));
+ assert(!evolvedMask());
  start(Chair,51);g.levels[Chair]=2;ranks[Boots]=1;
- assert(majorEligible(Chair)&&finishesRecipes(Chair));
+ assert(!majorEligible(Chair)&&rankAvailable(Chair)&&!evolved(Chair));
  savedRun=captureRun();const auto original=savedRun;
  profile.brass=127;profile.lifetime.started=11;
  // Simulate a real v5 header followed by the same campaign payload.

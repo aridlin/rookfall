@@ -86,12 +86,12 @@ int main(){
  auto old=captureV27();old.resize(old.size()-sizeof(BattleDamage)-2);RunSave s;std::memcpy(&s,old.data(),sizeof s);
  s.version=23;s.bytes=old.size();s.checksum=digest(old);std::memcpy(old.data(),&s,sizeof s);
  assert(unpack(old,true)&&route==Route::Regular&&g.goal==64);
- start(Hammer,1);g.levels[Hammer]=3;ranks[QuickCastle]=1;ranks[Bomb]=1;
+ start(Hammer,1);g.levels[Hammer]=3;ranks[QuickCastle]=1;ranks[Bomb]=1;mastery.preset(Hammer);
  bomb={{0,0},{1,0},.47f,1};stepBomb(.02f);assert(echoAt>0&&echoX==1);
- start(Chair,2);g.levels[Chair]=3;ranks[Boots]=1;g.levels[Cards]=1;g.dirX=1;g.dirZ=0;
+ start(Chair,2);g.levels[Chair]=3;ranks[Boots]=1;g.levels[Cards]=1;mastery.preset(Chair);g.dirX=1;g.dirZ=0;
  for(int i=0;i<2;++i){units[i].x=1;units[i].z=i*.3f;units[i].hp=8;}
  assert(strikeMelee(1));assert(std::count_if(shots,shots+P,[](const Shot& s){return s.life>0;})==4);
- start(ArcSlot,3);ranks[ArcLance]=3;ranks[FieldCoil]=1;ranks[SteelSpool]=1;
+ start(ArcSlot,3);ranks[ArcLance]=3;ranks[FieldCoil]=1;ranks[SteelSpool]=1;mastery.preset(ArcSlot);
  spool.x=1;units[0].x=1;units[1].x=1;units[1].z=1;units[0].hp=units[1].hp=8;
  stepSpool(.39f,.42f);assert(units[1].hp==7);
  // A resumed trial must preserve the ticking clock, captures and paid HP.

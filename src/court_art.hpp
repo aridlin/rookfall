@@ -398,7 +398,7 @@ static void drawHotPlates(Mesh& m,const ViewVolume& view){
   const vec3 p(plate.center.x,0,plate.center.y);
   if(!view.containsSphere(p,1.5f))continue;
   float t=platePhase(plate);
-  bool running=!court.defeated&&court.arrival<=0;
+  bool running=consequences.power!=PowerMode::Cut&&!court.defeated&&court.arrival<=0;
   float charge=running?clamp((t-2.7f)/1.3f,0,1):0;
   float jet=running&&t<.35f?sinf(Pi*t/.35f):0;
   auto strip=[&](float x,float y,float z,float w,float h,float d,float tone,int mat){

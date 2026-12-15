@@ -85,7 +85,10 @@ static void applyRoomAction(int seat,int operation,int code,int value){
   if(seat==0&&code!=9&&code!=10)inputKey(code,value&1,value&2);
   if(seat==1&&code>=13&&code<=22&&code!=18&&code!=21&&pairedControls())inputKey(code,value&1,value&2);
  }else if(operation==2){
-  if(code==78&&screen==Screen::Play){
+  if(screen==Screen::Evolution){
+   const int choice=code-evolutionAction-2*evolutionSlot;
+   if(seat==evolutionSeat&&(choice==0||choice==1))selectForm(1+choice);
+  }else if(code==78&&screen==Screen::Play){
    danceTime[seat]=0;worldUploadNeeded=renderRequested=true;refreshSoundtrack();
   }else if(code==77&&screen==Screen::Play){
    if(seat==1&&coopActive){GuestFighter fighter;invoke(tauntAction,true);}
@@ -236,6 +239,7 @@ static void platformGameKey(int k,int down,int repeat){
   if(k==18){if(down&&!repeat){bombDashTap={};invoke(75);}return;}
   if(k==tauntKey){tauntKeyInput(down,repeat);return;}
  }
+ if(screen==Screen::Evolution){if(onlineSeat==evolutionSeat)inputKey(k,down,repeat);return;}
  if(coopChoiceScreen()&&k!=5&&k!=9){
   if(onlineRoyalReady())inputKey(k,down,repeat);
   return;
@@ -277,6 +281,7 @@ static void platformPointer(int event,float x,float y,int finger){
   RoomDraftControls draftControls;
   pointer(event,x,y,finger);return;
  }
+ if(screen==Screen::Evolution){if(onlineSeat==evolutionSeat)pointer(event,x,y,finger);return;}
  if(coopChoiceScreen()){if(onlineRoyalReady())pointer(event,x,y,finger);return;}
  if(coopActive&&screen==Screen::Counter){pointer(event,x,y,finger);return;}
  if(onlineSeat==1&&screen!=Screen::Play&&screen!=Screen::Duel&&screen!=Screen::CheckerBattle)return;

@@ -54,6 +54,16 @@ struct NightShift {
 static_assert(sizeof(NightShift)==228);
 struct NightState : NightShift { BlackTalkState talks{}; };
 static NightState night;
+// The foundry switch can affect the next playable floor, even across a debt interlude.
+enum class PowerMode : uint8_t { Normal, Cut, Overdrive };
+struct Consequences {
+ PowerMode power{};
+ uint8_t ally=0;
+ vec2 at{};
+ float cooldown=0,flash=0,heading=0,changedAt=0;
+ vec2 hit{};
+};
+static Consequences consequences;
 static bool isEcho(int slot){return night.echoSlot&&night.echoSlot==slot+1;}
 static bool validLostBuild(const LostBuild& b){
  for(int i=0;i<UpgradeCount;i++)if(!stackingRank(i)&&b.rank[i]>catalog[i].cap)return false;

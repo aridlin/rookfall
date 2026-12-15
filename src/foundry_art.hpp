@@ -87,10 +87,10 @@ static void bakeCastingRuns(Mesh& m){
  }
 }
 static void soundFoundry(float previous){
- if(!foundryWorks()||accessibilityMode||previous>=g.clock||drawnGeneration!=dungeon.generation)return;
+ if(!foundryWorks()||consequences.power==PowerMode::Cut||accessibilityMode||previous>=g.clock||drawnGeneration!=dungeon.generation)return;
  float nearest=5.5f;
  for(auto& machine:forgeBays){
-  if(floorf(previous*.5f+machine.phase)==floorf(g.clock*.5f+machine.phase))continue;
+  if(floorf(factoryTime(previous)*.5f+machine.phase)==floorf(factoryTime(g.clock)*.5f+machine.phase))continue;
   vec2 gap=cameraRook()-machine.wall.center;
   if(glm::dot(gap,machine.wall.inward)>0)nearest=std::min(nearest,glm::length(gap));
  }
@@ -98,7 +98,7 @@ static void soundFoundry(float previous){
 }
 static void drawFoundry(Mesh& m,const ViewVolume& view,vec3 eye){
  if(!foundryWorks()||debt.active||inPractice())return;
- const float time=accessibilityMode?0.f:g.clock;
+ const float time=accessibilityMode?0.f:factoryTime(g.clock);
  if(view.containsSphere({0,0,0},2.4f))for(float side:{-1.f,1.f}){
   float turn=side*time*Pi*.5f;
   driveWheel(m,{side*1.27f,.032f,-.51f},.60f,12,turn);
@@ -139,7 +139,7 @@ static void drawFoundry(Mesh& m,const ViewVolume& view,vec3 eye){
   p.disk({0,y},.09f,5,1,.195f);
   p.plate(-.48f,y-.27f,.96f,.13f,5,1,.184f);
   p.plate(-.43f,.645f,.86f,std::min(.18f,y-.92f),6,1,.181f);
-  if(!accessibilityMode&&cycle<.21f)for(int i=0;i<8;i++){
+  if(!accessibilityMode&&consequences.power!=PowerMode::Cut&&cycle<.21f)for(int i=0;i<8;i++){
    float t=cycle/.21f,s=i%2?1.f:-1.f;
    vec2 a(s*(.29f+t*(.49f+i*.052f)),.68f+t*(.6f+(i%3)*.51f)-1.21f*t*t);
    p.stroke(a,a+vec2(.073f*s,.09f-.18f*t),.042f*(1-t),6,1,.222f);

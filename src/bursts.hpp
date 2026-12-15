@@ -21,6 +21,7 @@ struct WorldBurst {
  BurstKind kind=BurstKind::Steel;
  float age=10;
  unsigned seed=0;
+ int weapon=-1;
 };
 // A hit-stop spans simulation ticks. Keep its contact until the renderer has
 // actually shown a pose, including when a room replay advances several ticks.
@@ -55,9 +56,9 @@ static void strikeFloor(vec2 at,float reach,bool blast=false){
 static void resetBursts(){
  floorBlows={};nextBlow=0;
  critStamp={};chainTraces={};chainTraceIndex=0;chainBudget={8,8};worldBursts={};nextWorldBurst=0;hammerContact={};}
-static void emitBurst(BurstKind kind,float x,float y,float z,vec2 bias={}){
+static void emitBurst(BurstKind kind,float x,float y,float z,vec2 bias={},int weapon=-1){
  unsigned sequence=nextWorldBurst++;
- worldBursts[sequence%worldBursts.size()]={{x,y,z},bias,kind,0,sequence};
+ worldBursts[sequence%worldBursts.size()]={{x,y,z},bias,kind,0,sequence,weapon};
 }
 static void ageBursts(float step){
  for(auto& blow:floorBlows)if(blow.reach&&blow.age<2)blow.age+=step;

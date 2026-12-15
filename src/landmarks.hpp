@@ -1,6 +1,6 @@
 #pragma once
 
-enum LandmarkKind { RepairBench, DeadLetters, ObservationCell, KnockBell, RejectedRook, ArchiveReader, CircuitBreaker, GreedAltar, LostRecording, LandmarkCount };
+enum LandmarkKind { RepairBench, DeadLetters, ObservationCell, KnockBell, RejectedRook, ArchiveReader, CircuitBreaker, GreedAltar, LostRecording, FoundrySwitch, LandmarkCount };
 struct Landmark {
  LandmarkKind kind;
  vec2 center;
@@ -11,7 +11,7 @@ static constexpr uint8_t landmarkMask=(1u<<landmarks.size())-1;
 static int landmarkNotice=-1;
 static float landmarkNoticeTime=0;
 static constexpr const char* landmarkNames[]={
- "REPAIR WORKSHOP","DEAD LETTER OFFICE","OBSERVATION CELL","NIGHT BELL","REJECTED ROOK","SEALED FILE","CIRCUIT BREAKER","GREED ALTAR","LAST RECORDING"
+ "REPAIR WORKSHOP","DEAD LETTER OFFICE","OBSERVATION CELL","NIGHT BELL","REJECTED ROOK","SEALED FILE","CIRCUIT BREAKER","GREED ALTAR","LAST RECORDING","FOUNDRY MAINS"
 };
 
 // The four isolation switches release a three-contact lock in the entrance.
@@ -38,16 +38,25 @@ static void placeLandmarks(uint8_t used=0){
   std::swap(deck[i],deck[(seed>>16)%(i+1)]);
  }
  // The reel replaces just one side room. The choice is stable on resume.
- if(night.campaign&&night.tape.floor&&route==Route::Regular&&
+ if(night.campaign&&!coopActive&&night.tape.floor&&route==Route::Regular&&
     (court.floor==2||(court.floor>3&&court.seed%4==0)))
  {
   // A combat room leaves the telegraph clear of both vault pickup zones.
   unsigned slot=(seed+1)%landmarks.size();
   for(unsigned k=1;k<landmarks.size();++k){
    const unsigned candidate=(seed+k)%landmarks.size();
-   if(dungeon.rooms[rooms[candidate]].role==Dungeon::Role::Combat){slot=candidate;break;}
+   if(candidate!=seed%landmarks.size()&&dungeon.rooms[rooms[candidate]].role==Dungeon::Role::Combat){slot=candidate;break;}
   }
   deck[slot]=LostRecording;
+ }
+ if(route==Route::Foundry&&night.campaign&&!coopActive){
+  // Use the nearest side room so the decision matters before the boss.
+  int near=0;
+  for(int j=1;j<4;j++){
+   auto dist=[&](int i){auto p=dungeon.rooms[rooms[i]].center;return std::hypot(Dungeon::center(p.x),Dungeon::center(p.z));};
+   if(dist(j)<dist(near))near=j;
+  }
+  deck[near]=FoundrySwitch;
  }
  // Regular floors share the two route-specific switch bits with the altar.
  greedTier=route==Route::Regular?used>>4:0;
@@ -127,6 +136,7 @@ static int useLandmark(){
   landmarkNotice=index;landmarkNoticeTime=1.1f;
   return index;
  }
+ if(kind==FoundrySwitch)return -1;
  if(kind==LostRecording){
   if(!startRecordingFight(landmarks[index].center))return -1;
  }else if(kind==ArchiveReader&&court.issued<court.quota()){

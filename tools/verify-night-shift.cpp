@@ -111,7 +111,7 @@ static void previousRun(){
   assert(index>=0&&landmark(ObservationCell)>=0&&landmark(GreedAltar)>=0);
   auto site=landmarks[index].center;
   for(vec2 p:discoveryCenters)assert(glm::distance(p,site)>3.f);
-  stand(site);invoke(3);
+  stand(site);invoke(3);assert(screen==Screen::Decision);screenAge=1;invoke(0);
   assert(night.echoSlot&&night.played&&landmarkUsed(index));
   reload();
   assert(landmarkUsed(index)&&night.echoSlot&&landmark(LostRecording)==index);
@@ -197,7 +197,11 @@ static void migration(){
  auto prior=captureRun();
  RunSave h;std::memcpy(&h,prior.data(),sizeof h);
  night.talks.take(WhiteTopic);
- assert(h.version==36&&unpack(prior,true)&&!night.talks.heard&&night.talks.ready());
+ const size_t extra=sizeof(Mastery)+sizeof(Consequences);
+ assert(h.version==37&&unpack(prior,true));
+ prior.resize(prior.size()-extra);
+ h.version=36;h.bytes=prior.size();h.checksum=digest(prior);std::memcpy(prior.data(),&h,sizeof h);
+ assert(unpack(prior,true)&&!night.talks.heard&&night.talks.ready());
  prior.resize(prior.size()-sizeof(NightShift));
  h.version=35;h.bytes=prior.size();h.checksum=digest(prior);std::memcpy(prior.data(),&h,sizeof h);
  Profile before{};before.awards=(1u<<ShiftEnding)|(1u<<PuzzleMate)|(1u<<ComplexFeelings);before.feats=4;
@@ -211,12 +215,12 @@ static void migration(){
  assert(night.campaign&&rankOf(Boots)==1&&court.floor==2&&!profile.black.lost.floor);
  assert(profile.black.clues==(Witness|Judgement|RegisterFound|PowerFound));
  auto broken=captureRun();
- broken[broken.size()-sizeof(NightShift)+offsetof(NightShift,echoSlot)]=255;
+ broken[broken.size()-extra-sizeof(NightShift)+offsetof(NightShift,echoSlot)]=255;
  std::memcpy(&h,broken.data(),sizeof h);h.checksum=digest(broken);std::memcpy(broken.data(),&h,sizeof h);
  assert(!unpack(broken,true));
  for(std::array<uint8_t,3> invalid:{std::array<uint8_t,3>{7,0,0},{2,0,241},{0,2,0}}){
   broken=captureRun();
-  std::memcpy(broken.data()+broken.size()-3,invalid.data(),3);
+  std::memcpy(broken.data()+broken.size()-extra-3,invalid.data(),3);
   std::memcpy(&h,broken.data(),sizeof h);h.checksum=digest(broken);std::memcpy(broken.data(),&h,sizeof h);
   assert(!unpack(broken,true));
  }
@@ -228,7 +232,7 @@ static void previews(){
   assert(sandboxRun&&!night.campaign);
   if(!strcmp(scene,"recording")){
    assert(landmarkAt(1.48f)==landmark(LostRecording));
-   invoke(3);assert(night.echoSlot);
+   invoke(3);assert(screen==Screen::Decision);screenAge=1;invoke(0);assert(night.echoSlot);
   }else if(!strcmp(scene,"black"))assert(screen==Screen::WhiteOffer&&blackDialogue::exchange.locked);
   else if(!strcmp(scene,"rewind"))assert(borrowedTime::armed());
   else assert(night.event!=Disturbance::Quiet);

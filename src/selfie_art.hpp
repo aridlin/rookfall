@@ -250,7 +250,7 @@ static void drawSelfieScene(float age,int pose){
  }
 
  // Use the frozen combat state and the same weapon art as the gameplay view.
- m.clear();bombSmoke.clear();activeCards[0]=activeCards[1]=0;
+ m.clear();bombSmoke.clear();activeCards.fill(0);
  if(bomb.age>=0)drawBombAttack(m,bombSmoke,worldEye,view);
  drawHammerWave(m);
  if(activeRole()==PieceRole::Knight&&!danceLatched)drawFlourish(m,rook,worldEye,knightHop);

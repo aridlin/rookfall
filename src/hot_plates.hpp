@@ -22,11 +22,17 @@ static const std::vector<HotPlate>& hotPlates(){
  }
  return plates;
 }
-static float platePhase(const HotPlate& p){return fmodf(g.clock+p.offset,platePeriod);}
+static float factoryTime(float t){
+ const float at=consequences.changedAt;
+ if(consequences.power==PowerMode::Cut)return at;
+ if(consequences.power==PowerMode::Overdrive)return t+(t-at)*.5f;
+ return t;
+}
+static float platePhase(const HotPlate& p){return fmodf(factoryTime(g.clock)+p.offset,platePeriod);}
 static void stepHotPlates(float previousClock){
- if(route!=Route::Foundry||court.defeated||court.arrival>0)return;
+ if(route!=Route::Foundry||consequences.power==PowerMode::Cut||court.defeated||court.arrival>0)return;
  for(auto& plate:hotPlates()){
-  if(floorf((previousClock+plate.offset)/platePeriod)==floorf((g.clock+plate.offset)/platePeriod))continue;
+  if(floorf((factoryTime(previousClock)+plate.offset)/platePeriod)==floorf((factoryTime(g.clock)+plate.offset)/platePeriod))continue;
   auto p=plate.center;
   auto onPlate=[&](float x,float z){return fabsf(x-p.x)<=plateHalf&&fabsf(z-p.y)<=plateHalf;};
   if(onPlate(g.x,g.z))hurtRook(p.x,p.y,1,hotPlateSource);

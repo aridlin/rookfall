@@ -13,7 +13,7 @@ enum Clip { HammerHit, ChairHit, CardThrow, Landing, Hurt, Wood, Bass, Tine, Ree
  CastleCheckCue, RookDamageCue, RookGuardCue, BossArriveCue, BossBreakCue,
  MintCashCue, RoomFindCue, TrialWinCue, SpoolImpactCue, MenuOpenCue, CeilingTing, CeilingTingAlt, BombBlastCue, ClownHornCue, MenuDetentCue, MinorLevelCue, ArcContactCue, AirPistonCue, SpringCatchCue, BankCutCue, CaptureSnapCue, CaptureScatterCue, RoyalShearCue, KwietekDemandCue, KwietekCollectionCue, VictoryFanfareCue, WhiteFreezeCue, DanceTauntCue,
  SweepDraw, SweepCut, MortarLift, MortarDrop, BellLift, BellPeal, PinLock, PinSnap,
- IronTell, IronStrike, GlassTell, GlassCut, GateLift, GateSlam, HoofTell, HoofLand, ShardPickup, BombThrow, DoorLift, EchoHit,
+ IronTell, IronStrike, GlassTell, GlassCut, GateLift, GateSlam, HoofTell, HoofLand, ShardPickup, BombThrow, DoorLift, EchoHit, EvolveCue, PowerUpCue, PowerDownCue,
  Knock, Grit, Brush, Slab, Bronze, Hinge, Fan, Slide, Chink, Scatter, Stack, ClipCount };
 static std::vector<float> clips[ClipCount];
 static float cuePitch(int id){
@@ -274,13 +274,27 @@ static void decodeRecordings(){
  layer(HoofLand,Slab,0,143,1.f,.79f);
  layer(HoofLand,Knock,17,137,.78f,.69f);
  layer(HoofLand,Grit,27,178,.93f,.57f);
+ // One latch, then a short rising fifth and octave on the recorded tine.
+ layer(EvolveCue,Stamp,0,86,1.08f,.83f);
+ layer(EvolveCue,Knock,0,68,.89f,.45f);
+ layer(EvolveCue,FirstNote+1,7,172,1.f,1.34f);
+ layer(EvolveCue,FirstNote+5,73,170,1.f,1.02f);
+ layer(EvolveCue,FirstNote+7,138,248,1.f,1.17f);
+ // Same switch, opposite motor pitch and relay order.
+ for(int cue:{PowerUpCue,PowerDownCue}){
+  layer(cue,Knock,0,73,1.13f,.64f);
+  bool up=cue==PowerUpCue;
+  layer(cue,Reel,12,148,up?.77f:1.13f,.50f);
+  layer(cue,Reel,87,182,up?1.13f:.77f,.41f);
+  layer(cue,up?Chink:Slab,143,156,up?1.18f:.79f,.50f);
+ }
  // Bound the layered peaks and taper cuts that end inside a recording.
- for(int id=SweepDraw;id<=EchoHit;++id){
+ for(int id=SweepDraw;id<=PowerDownCue;++id){
   auto& pcm=clips[id];
   float peak=0;
   for(float v:pcm)peak=std::max(peak,std::abs(v));
   // Preserve headroom on sustained tones and bass-heavy attacks.
-  const float ceiling=id==IronTell?.39f:id==BellLift||id==GlassTell?.51f:
+  const float ceiling=id==PowerDownCue?.49f:id==IronTell?.39f:id==BellLift||id==GlassTell?.51f:
                       id==BellPeal||id==MortarDrop?.55f:.68f;
   const float trim=std::min(2.f,ceiling/std::max(.01f,peak));
   for(size_t i=0;i<pcm.size();++i)

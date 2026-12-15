@@ -53,13 +53,17 @@ From floor two onward, solo runs can experience a blackout, a lockdown, a civil 
 
 Buy **KuKirin** or **Kiko™** at the Relic Counter. KuKirin replaces Castle with a fast ride. Hold a direction to turn the scooter, and let go to keep the current heading. If a wall stops it, steer away to get moving again. Kiko™ fetches nearby XP shards, dropped seals, and repair packs when the rook is hurt. Buy Kiko™ in the Workshop for 70 Brass to start future runs with him. Toggle either owned item from **Pause → Loadout**. Switching off KuKirin returns you to walking and recharges Castle.
 
-Captures, collected seals, and crowns earn **Marks** during the run. The **Relic Counter** opens after every fourth floor if you continue. Each visit rolls six distinct relics from the full pool and puts three on each shelf. The roll stays fixed when you save and resume that visit. Stock includes Exit Stamp, which fires cards from a bomb blast, and Deadbolt, which launches nearby pieces at the end of a Castle. Unowned KuKirin and Kiko™ are also available. Marks stay with the run and Brass stays with the Workshop.
+Captures, collected seals, and crowns earn **złoty** during the run. The **Relic Counter** opens after every fourth floor if you continue. Each visit rolls six distinct relics from the full pool and puts three on each shelf. The roll stays fixed when you save and resume that visit. Stock includes Exit Stamp, which fires cards from a bomb blast, and Deadbolt, which launches nearby pieces at the end of a Castle. Unowned KuKirin and Kiko™ are also available. Złoty stays with the run and Brass stays with the Workshop.
 
 Open **Index** from the main menu or pause menu to look up upgrade effects, relics, and dungeon rules. The first seal, boss dodge, and nearby discovery get in-world hints that disappear once you complete the action.
 
 Dash into a non-boss piece to **check** it. The piece takes damage, gets stunned and slides back. As the rook, hold a direction to bounce through up to three pieces. Catch it during its attack to interrupt it. Listen for the double clack and look for **CHECK** beside the impact. A successful check halves the recharge.
 
-**Index → Evolutions** shows which support upgrade pairs with each rank-three weapon. Look for **Evolve** on draft cards that complete a pairing. The Bestiary shows enemy tells and combat totals for the run and profile. From the title screen, open **Index → Enemies**, choose one of the 16 entries and select **Practice** to face it alone without risking your save. After defeat, **Replay** shows up to the last 12 seconds on the current solo floor. Pause, step through a warning or jump to the last hit and open the attacker’s entry.
+Each weapon earns its own kills. **Pause → Loadout** tracks progress, and **Index → Evolutions** compares the two forms. Reaching the quota pauses combat for a choice that lasts for the run. Use the arrows and Enter, press 1 or 2, or tap a model. Each form changes the weapon’s appearance and attacks.
+
+In the Foundry, cut the power for a safer floor and a blackout on the next one, or speed up the presses for extra XP. At a Last Recording, recruit your previous build for the floor or fight it to reclaim an upgrade.
+
+The Bestiary shows enemy tells and combat totals for the run and profile. From the title screen, open **Index → Enemies**, choose one of the 16 entries and select **Practice** to face it alone without risking your save. After defeat, **Replay** shows up to the last 12 seconds on the current solo floor. Pause, step through a warning or jump to the last hit and open the attacker’s entry.
 
 **Incidents** opens seven standalone sealed floors, one per evolved weapon. The daily challenge rotates at midnight UTC and adds a bonus to its loadout. Attempts, clears and best clear times belong to the current profile. Retrying preserves the seed and leaves your campaign save untouched.
 
@@ -91,7 +95,7 @@ Choose lo-fi, The Rush, breakcore, jazz, or Off under Music in Settings. Breakco
 
 The browser checks for a new build while on the title screen. Standalone desktop builds check for signed updates at launch. They stage files under the Rookfall app-data directory and replace the executable for the next launch when its folder is writable. On Windows the replacement waits for the game to close. Linux updates use system curl and OpenSSL. Set `ROOKFALL_DISABLE_UPDATES=1` to skip desktop update checks. Android checks at launch and offers the APK download for installation through Android.
 
-On the title screen, tap the weapon or use Left/Right to cycle the loadout. Use Up/Down to focus a button and release Enter or Space to select it. Press F3 for frame timings, or enable the graph under Settings. Open the **Accent** or **Dither** row to choose a value. Use Up/Down and Enter or tap an option, and use Escape or tap outside to close the list. On desktop, the **Display** dropdown and F11 switch between a resizable window and a borderless window inside the desktop work area. On Wayland, the compositor maximizes the borderless window. **Frame Rate / Uncapped** requests presentation without sync.
+Use arrows or WASD to move through menus, Tab or Shift+Tab to cycle through controls, and Enter or Space to activate the selected control. Select the starting weapon to cycle it. With the piece name focused, Left and Right cycle pieces. Press F3 for frame timings, or enable the graph under Settings. Open the **Accent** or **Dither** row to choose a value. Use Up/Down and Enter or tap an option, and use Escape or tap outside to close the list. On desktop, the **Display** dropdown and F11 switch between a resizable window and a borderless window inside the desktop work area. On Wayland, the compositor maximizes the borderless window. **Frame Rate / Uncapped** requests presentation without sync.
 
 ## Appearance and Sandbox
 
@@ -113,7 +117,9 @@ Press **T**, use the Taunt button, or tap with three fingers to honk and bow dur
 
 ## Trailer capture
 
-At the title, hold the backtick key and type `papaj`. Release it, then tap it to open the debug console. Start OBS, type `trailer`, and press Enter. The sequence stages all 12 gameplay shots from the trailer, with three eight-second takes of each. Each take resets the scene and begins after a 3–2–1 countdown, with a brief on-screen marker and a shutter sound if audio is on. Let OBS run continuously for about 6 minutes and 36 seconds. Play the shots yourself and press Escape to cancel. Capture takes use a temporary sandbox run.
+At the title, hold the backtick key and type `papaj`. Release it, then tap it to open the debug console. From the title, use `evolve 1` through `evolve 7` to try the weapon forms. Use `mains` or `recording` and press E to inspect a floor decision.
+
+Start OBS, type `trailer`, and press Enter. The sequence stages all 12 gameplay shots from the trailer, with three eight-second takes of each. Each take resets the scene and begins after a 3–2–1 countdown, with a brief on-screen marker and a shutter sound if audio is on. Let OBS run continuously for about 6 minutes and 36 seconds. Play the shots yourself and press Escape to cancel. Capture takes use a temporary sandbox run.
 
 To rerun one shot, enter `trailer <shot>`. The shot names in trailer order are `opener`, `selfie`, `hammer`, `capture`, `draft`, `corridor`, `arbiter`, `checker`, `standoff`, `impact`, `relics`, and `coop`. The two co-op shots stage a local second rook, controlled with the arrow keys and right Shift or a second controller. The static end card is added during editing.
 
@@ -151,7 +157,7 @@ Both online players must ready up before play starts. Use WASD and Space for P1.
 
 ### Run rooms and cloud saves
 
-Update the room and cloud services before distributing clients using room protocol 23 and the RFP8 profile with encounter history and the last defeated build. Once a slot has migrated, older clients cannot overwrite it.
+Update the room and cloud services before distributing clients using room protocol 24 and the RFP9 profile with per-weapon kills, forms and floor decisions. Once a slot has migrated, older clients cannot overwrite it.
 
 Build the web runtime with `./build.sh web`, then run:
 

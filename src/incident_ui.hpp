@@ -139,19 +139,19 @@ static void drawTape(){
  button(4,left+w-step+2,y+205,step-2,"BACK");
 }
 static void drawEvolution(float x,float y,float width){
- const auto& entry=evolutions[indexPage];const int id=weaponUpgradeIds[indexPage];
- rect(x,y,width,32,black);upgradeIcon(id,x+6,y+5,1.3f,paper);
- fitLabel(x+36,y+10,width-40,entry.name,1.45f,paper);
- char text[160];snprintf(text,sizeof text,"%s %s 3 + %s",translated(catalog[id].title),translated("LV"),translated(catalog[entry.support].title));
- fitLabel(x,y+42,width,text,.93f,black);
- readingLine(x,y+60,width,entry.effect,.86f,black);
- const char* link=indexPage==Hammer?"BOMB / BLASTS TRIGGER A FREE ECHO":
-                  indexPage==Chair?"CARDS / SWEEP TWO TO FIRE A CROSS":
-                  indexPage==ArcSlot?"SPOOL / FIRST RETURN HIT SHOCKS NEARBY PIECES":nullptr;
- if(link)fitLabel(x,y+78,width,link,.78f,red);
- if(indexParent==Screen::Paused){
-  snprintf(text,sizeof text,"%s %d/3    %s %d/1    %s",translated("WEAPON"),std::min(rankOf(id),3),translated("SUPPORT"),std::min(rankOf(entry.support),1),evolved(indexPage)?translated("EVOLVED"):"");
-  fitLabel(x,y+89,width,text,.86f,red);
+ const int id=weaponUpgradeIds[indexPage],quota=evolutions[indexPage].quota;
+ rect(x,y,width,26,black);upgradeIcon(id,x+6,y+4,1.1f,paper);
+ fitLabel(x+29,y+7,width*.51f,catalog[id].title,1.1f,paper);
+ char text[64];
+ if(indexParent==Screen::Paused)snprintf(text,sizeof text,"%d / %d %s",mastery.kills[indexPage],quota,translated("KILLS"));
+ else snprintf(text,sizeof text,"%d %s",quota,translated("KILLS"));
+ fitLabel(x+width*.67f,y+8,width*.31f,text,.92f,paper);
+ for(int path=1;path<=2;path++){
+  const float top=y+30+(path-1)*36;
+  const bool active=indexParent==Screen::Paused&&mastery.form[indexPage]==path;
+  rect(x,top,active?5:2,30,active?red:black);
+  fitLabel(x+8,top,width-10,formName(indexPage,path),1.04f,active?red:black);
+  readingLine(x+8,top+13,width-10,formDetail(indexPage,path),.78f,black);
  }
 }
 static void drawIncident(float x,float y,float width){

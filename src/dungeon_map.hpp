@@ -238,7 +238,7 @@ static void renderDungeonMap(){
    rect(c.x-w,c.y-1,w*2,2,red);
   }
  }
- if(route==Route::Foundry&&!debt.active&&!court.defeated){
+ if(route==Route::Foundry&&consequences.power!=PowerMode::Cut&&!debt.active&&!court.defeated){
   for(const auto& plate:hotPlates()){
    vec2 c=mapLayout.project(plate.center);
    for(int row=-1;row<=1;++row)rect(c.x-step*.6f,c.y+row*step*.4f,step*1.2f,step*.23f,red);

@@ -81,27 +81,25 @@ async function capture(page, tmp) {
     for (let f = 0; f < fps * 85; f++) {
       if (f === 15) {
         await page.keyboard.press('ArrowDown');
-        await page.keyboard.press('ArrowDown');
+        await page.keyboard.press('ArrowRight');
         await page.keyboard.press('Enter');
       }
-      if (f === 33) await page.keyboard.press('ArrowRight');
+      if (f === 33) {
+        for (let i=0;i<4;i++) await page.keyboard.press('Tab');
+        await page.keyboard.press('Enter');
+      }
       if (f === 38) {
-        for (let i = 0; i < 4; i++) await page.keyboard.press('ArrowUp');
+        await page.keyboard.press('ArrowRight');
         await page.keyboard.press('Enter');
       }
       if (f === 43) await page.keyboard.press('Escape');
-      if (f === 45) {
-        await page.keyboard.press('Escape');
-        await page.keyboard.press('ArrowUp');
-      }
-      if (f === 47 || f === 57) await page.keyboard.press('Enter');
-      if (f === 76) await page.keyboard.press('ArrowDown');
-      if (f === 86) {
-        await page.keyboard.press('Escape');
-        await page.keyboard.press('ArrowRight');
-        await page.keyboard.press('ArrowDown');
-        await page.keyboard.press('Enter');
-      }
+      // Let the new title render its focus stops before moving left.
+      if (f === 45) await page.keyboard.press('Escape');
+      if (f === 46) await page.keyboard.press('ArrowLeft');
+      if (f === 47) await page.keyboard.press('Enter');
+      if (f === 76) await page.keyboard.press('ArrowRight');
+      if (f === 82) await page.keyboard.press('ArrowDown');
+      if (f === 86) await page.keyboard.press('Enter');
       if (f === 108 || f === 116) await page.keyboard.press('Escape');
       if (f === 120) await page.keyboard.press('3');
       if (f === 122) await page.keyboard.down('Enter');
@@ -131,6 +129,8 @@ async function capture(page, tmp) {
           if (Math.abs(state.x - state.lootX) > .27) next.add(state.x < state.lootX ? 'd' : 'a');
           if (Math.abs(state.z - state.lootZ) > .27) next.add(state.z < state.lootZ ? 's' : 'w');
         }
+      } else if (state.screen === 34 && ++dwell > 18) {
+        await page.keyboard.press('1');
       } else if (state.screen === 3 && ++dwell > 18) {
         // Complement the starter's ricochet volley with Arc Lance, Hammer
         // or Guard. The hand comes from the regular milestone draft.

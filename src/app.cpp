@@ -74,7 +74,7 @@ static std::chrono::steady_clock::time_point lastTauntTap;
 static void nativeCloudChanged();
 #endif
 extern "C" unsigned runSeed();
-enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty,Intro,Counter,Index,Skins,Sandbox,Multiplayer,Duel,CheckerBattle,Rooms,Cloud,Accessibility,BalanceData,SaveProfiles,WhiteOffer,DungeonMap,Downloads,Social,Surf};
+enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty,Intro,Counter,Index,Skins,Sandbox,Multiplayer,Duel,CheckerBattle,Rooms,Cloud,Accessibility,BalanceData,SaveProfiles,WhiteOffer,DungeonMap,Downloads,Social,Surf,Evolution,Decision};
 namespace balance {static void transition(Screen next);}
 #ifdef __EMSCRIPTEN__
 static constexpr int titleButtons=4;
@@ -285,7 +285,10 @@ struct MinorReceipt {
 static std::array<MinorReceipt,2> minorReceipts{};
 static constexpr float minorHold=2.75f;
 static const char* pickedName=nullptr;
-static int pickedEvolution=-1;
+static int pickedEvolution=-1,pickedPath=0;
+static int evolutionSlot=0,evolutionSeat=0,decisionIndex=-1;
+static bool choosing(){return screen==Screen::Evolution||screen==Screen::Decision;}
+static constexpr float choiceDelay=.32f;
 static constexpr float evolutionHold=2.15f;
 static int pickedIcon=0;
 static float cardCueWait=0,captureCueWait=0,brassPartyAge=-1;
@@ -377,9 +380,9 @@ static vec3 currentThemeEye(0);
 static int activeAccent=-1,activeDither=-1,activeAccessibility=-1,activeDark=-1;
 static GLint uEye,uVP,uAccent,uDither,uDark,uSelfieDepthMode,mapDark,dungeonDark;
 static GLint mapVP,mapAccent,mapDither,dungeonVP,dungeonAccent,dungeonDither,dungeonAccessibility,cardInstanced;
-static GLuint cardVao[2],cardVertices,cardData[2];
-static std::array<glm::vec4,P*2> cardOffsets[2];
-static int activeCards[2];
+static GLuint cardVao[4],cardVertices,cardData[4];
+static std::array<glm::vec4,P> cardOffsets[4];
+static std::array<int,4> activeCards{};
 static void initCards();
 static void drawCards(bool upload);
 static void toggleGraph(){
@@ -536,7 +539,7 @@ static float saveDelay=0;
 #include "skins.hpp"
 #include "sandbox.hpp"
 #include "incident.hpp"
-static int cardFirst[weaponStyleCount*2],cardCount[weaponStyleCount*2];
+static int cardFirst[weaponStyleCount*6],cardCount[weaponStyleCount*6];
 static Bytes readSlot();
 static bool writeSlot(const Bytes&,const Bytes&);
 #ifdef _WIN32
@@ -627,7 +630,7 @@ static bool buyRedraw(){
  return false;
 }
 static void checkpoint(bool immediate=false){
- if(sandboxRun||coopActive||g.hp<=0||!(screen==Screen::Play||screen==Screen::Paused||screen==Screen::Loadout||screen==Screen::Selfie||screen==Screen::DungeonMap||screen==Screen::Promotion||screen==Screen::Victory||screen==Screen::Upgrade||screen==Screen::Puzzle||screen==Screen::Counter||(screen==Screen::Surf&&g.mode==counterMode)||screen==Screen::WhiteOffer||(screen==Screen::Index&&indexParent==Screen::Paused)||(screen==Screen::Settings&&settingsParent==Screen::Paused)))return;
+ if(sandboxRun||coopActive||g.hp<=0||!(screen==Screen::Play||screen==Screen::Paused||screen==Screen::Loadout||screen==Screen::Selfie||screen==Screen::DungeonMap||screen==Screen::Promotion||screen==Screen::Victory||screen==Screen::Upgrade||screen==Screen::Puzzle||screen==Screen::Counter||(screen==Screen::Surf&&g.mode==counterMode)||screen==Screen::WhiteOffer||choosing()||(screen==Screen::Index&&indexParent==Screen::Paused)||(screen==Screen::Settings&&settingsParent==Screen::Paused)))return;
  saveProgress(captureRun(),immediate);saveClock=0;
 }
 static void checkBlackMention(){
@@ -991,7 +994,73 @@ static void paySpillway(){
  discoveries.opened|=spillwayPaid;
  checkpoint(true);
 }
+static constexpr int evolutionAction=150;
+static void selectForm(int path){
+ if(path<1||path>2)return;
+ const int slot=evolutionSlot;
+ {
+  GuestFighter fighter(evolutionSeat==1);
+  if(!mastery.ready(slot)||!rankOf(weaponUpgradeIds[slot]))return;
+  mastery.form[slot]=uint8_t(path);
+  pickedIcon=weaponUpgradeIds[slot];pickedName=formName(slot,path);
+  pickedEvolution=slot;pickedPath=path;pickedPulse=1.6f;
+  emitBurst(BurstKind::Check,g.x,.61f,g.z);
+ }
+ if(sound)playClip(EvolveCue,.72f);
+ show(Screen::Play);checkpoint(true);
+}
+static bool offerEvolution(){
+ if((g.hp<=0&&(!coopActive||guestRook.hp<=0))||g.mode!=1||trailerTake||court.arrival>0||bossIntro>0||debt.active||inIncident())return false;
+ // A local, deferred draft is not shared state. Both peers must pause on the same frame.
+ if(networkCoop&&((onlineDrafts[0].pending&&g.hp>0)||(onlineDrafts[1].pending&&guestRook.hp>0)))return false;
+ for(int seat=0;seat<=int(coopActive);seat++){
+  int slot=0;
+  {
+   GuestFighter fighter(seat==1);
+   if(g.hp<=0)continue;
+   while(slot<weaponKinds&&(!mastery.ready(slot)||!rankOf(weaponUpgradeIds[slot])))++slot;
+  }
+  if(slot==weaponKinds)continue;
+  evolutionSlot=slot;evolutionSeat=seat;
+  show(Screen::Evolution);checkpoint(true);
+  if(sound)playClip(Reel,.55f);
+  return true;
+ }
+ return false;
+}
+static void resolveDecision(int id){
+ const int i=decisionIndex;
+ if(id==2||i<0||landmarkAt(1.48f)!=i||landmarkUsed(i)||g.hp<=0){show(Screen::Play);return;}
+ if(id<0||id>1)return;
+ if(landmarks[i].kind==FoundrySwitch){
+  consequences.power=id?PowerMode::Overdrive:PowerMode::Cut;
+  consequences.changedAt=g.clock;
+ }else if(landmarks[i].kind==LostRecording&&!night.played&&night.tape.floor){
+  if(!id){
+   if(!startRecordingFight(landmarks[i].center)){show(Screen::Play);return;}
+  }else{
+   night.played=1;night.weapon=night.tape.primary;
+   consequences.ally=1;consequences.at=vec2(g.x,g.z);
+  }
+ }else return;
+ usedLandmarks|=1u<<i;finishLesson(FindLesson);
+ emitBurst(BurstKind::Check,g.x,.4f,g.z);
+ if(sound){
+  const int cue=landmarks[i].kind==FoundrySwitch?(id?PowerUpCue:PowerDownCue):(id?SealPickup:BoardMate);
+  playClip(cue,.65f);
+ }
+ show(Screen::Play);checkpoint(true);
+}
 static void invoke(int id,bool dance=false){
+ if(choosing()){
+  if(screenAge<choiceDelay)return;
+  if(screen==Screen::Decision)resolveDecision(id);
+  else if(id==0||id==1){
+   if(!onlineMatch())selectForm(1+id);
+   else if(!applyingOnlineFrame&&onlineSeat==evolutionSeat)sendRoomInput(2,evolutionAction+2*evolutionSlot+id,0);
+  }
+  return;
+ }
  if(screen==Screen::Surf){
   if(id==0){show(surfParent);if(sound)playClip(MenuOpenCue,.43f);}
   if(id==1){surfRun.retry();clearInput();focused=-1;}
@@ -1067,7 +1136,7 @@ static void invoke(int id,bool dance=false){
  }
  if(sound&&!draftScreen()&&screen!=Screen::Play&&screen!=Screen::Workshop&&screen!=Screen::Selfie)playClip(DraftCardCue,.34f);
  switch(screen){
- case Screen::Surf:break; // Handled before the dungeon actions.
+ case Screen::Evolution:case Screen::Decision:case Screen::Surf:break; // Handled above.
  case Screen::Intro:
   if(id==0&&introPage==0){++introPage;screenAge=0;if(sound)playClip(Reel,.46f);break;}
   profile.awards|=introSeen;
@@ -1541,6 +1610,13 @@ static void invoke(int id,bool dance=false){
   else if(id==2&&beginTrial()){if(sound)playClip(Bass,.55f);checkpoint();}
   else if(id==3){
    int health=int(g.hp),xp=int(g.xp);
+   const int site=landmarkAt(1.48f);
+   if(site>=0&&!landmarkUsed(site)&&!coopActive&&!debt.active&&
+      (landmarks[site].kind==LostRecording||landmarks[site].kind==FoundrySwitch)){
+    decisionIndex=site;show(Screen::Decision);
+    if(sound)playClip(MenuOpenCue,.54f);
+    return;
+   }
    int room=useLandmark();
    if(room<0)break;
    finishLesson(FindLesson);
@@ -1661,6 +1737,8 @@ static void advanceTaunt(float elapsed){
 static vec2 playMovement(){
  return stick+(networkCoop&&screen!=Screen::Counter?vec2(0):padTravel[0])+vec2(float(keys[1])-keys[0],float(keys[3])-keys[2]);
 }
+#include "menu_navigation.hpp"
+static void keyReleased(int id);
 static void inputKey(int k,bool down,bool repeat){
  if(debugConsoleOpen)return;
  if(trailerTake){
@@ -1673,6 +1751,7 @@ static void inputKey(int k,bool down,bool repeat){
   return;
  }
  if(!repeat)renderRequested=true;
+ if(down&&!repeat&&menuNavigation(k))return;
  if(screen==Screen::Surf){
   if(k>=0&&k<4)keys[k]=down;
   if(down&&!repeat){
@@ -1772,13 +1851,14 @@ static void inputKey(int k,bool down,bool repeat){
   }
   return;
  }
+ if(choosing()&&k==4&&down&&screenAge<choiceDelay){keyPress=-1;return;}
  if(k==4){
   if(repeat)return;
   hovered=-1;
   if(down){pointerPress=-1;keyPress=knightDraftLocked()?-1:focused;}
   else {
    const int id=keyPress;keyPress=-1;
-   if(id>=0&&id==focused)invoke(id);
+   if(id>=0&&id==focused){keyReleased(id);invoke(id);}
   }
   return;
  }
@@ -1800,6 +1880,13 @@ static void inputKey(int k,bool down,bool repeat){
  }
  if(!down||repeat)return;
  hovered=pointerPress=keyPress=-1;
+ if(choosing()){
+  const int count=screen==Screen::Evolution?2:3;
+  if(k>=0&&k<=3)focused=(focused+count+((k==0||k==2)?-1:1))%count;
+  else if(k==5&&count==3)invoke(2);
+  else if(k==6||k==7)invoke(k-6);
+  return;
+ }
  if(k==5&&unlockReviewPending()){acknowledgeUnlocks(true);return;}
  if(k==5){if(screen==Screen::Downloads){invoke(3);return;}if(screen==Screen::WhiteOffer){invoke(whiteLeave);return;}if(screen==Screen::SaveProfiles){invoke(saveProfileCount);return;}if(screen==Screen::Multiplayer){invoke(3);return;}if(screen==Screen::Rooms){invoke(4);return;}if(screen==Screen::BalanceData){invoke(1);return;}if(screen==Screen::Cloud){invoke(5);return;}if(screen==Screen::Accessibility){invoke(2);return;}if(screen==Screen::Sandbox){invoke(5);return;}if(screen==Screen::Skins){invoke(5);return;}if(screen==Screen::Index){invoke(4);return;}if(screen==Screen::Intro){invoke(1);return;}if(screen==Screen::Difficulty){invoke(2);return;}if(screen==Screen::Upgrade&&selectBanish){selectBanish=false;return;}if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::RunLog){invoke(2);return;}if(screen==Screen::Awards||screen==Screen::Loadout){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
  if(k>=6&&k<9){if(draftScreen()||(screen==Screen::WhiteOffer&&k<8))invoke(k-6);else if(screen==Screen::Title)starting=k-6;return;}
@@ -1952,7 +2039,7 @@ static void inputKey(int k,bool down,bool repeat){
  }
  if(screen==Screen::Title&&(k==0||k==1)){
   if(focused==titlePiece){chosenRole=PieceRole((int(chosenRole)+(k==0?roleCount-1:1))%roleCount);renderRequested=true;}
-  else cycleStarter(k==0?-1:1);
+  else if(focused==0&&savedRun.empty())cycleStarter(k==0?-1:1);
  }
 
 }
@@ -1990,6 +2077,7 @@ static void pointer(int phase,float nx,float ny,bool finger){
   }
   return;
  }
+ if(choosing()&&phase==0&&screenAge<choiceDelay){pointerPress=-1;return;}
  if(finger&&phase==0)multiTouchTap=false;
  if(screen==Screen::Play&&mouseLook){
   if(finger&&phase==0)mouseAim={};
@@ -2062,6 +2150,7 @@ static void pointer(int phase,float nx,float ny,bool finger){
    vec2 aim=p-anchor;
    if(!onlineMatch()&&glm::length(aim)>5.f)castle(aim);else if(target==id)invoke(id);
   }else if(phase==2&&id>=0&&id==target){
+   keyReleased(id);
    // The left end of the piece rocker is a reverse step, on the same focus stop.
    if(screen==Screen::Title&&id==titlePiece){
     for(const auto& b:buttons)if(b.id==id&&anchor.x<b.x+std::max(24.f,b.w*.5f-72)){chosenRole=PieceRole((int(chosenRole)+roleCount-1)%roleCount);return;}
@@ -2198,7 +2287,11 @@ static void tickFrame(float elapsed){
  }
  if(screen==Screen::Index&&indexTab==6)tapePlayer.advance(dt);
  updateScore(dt);
- menuTime+=dt;screenAge+=dt;shutterAge+=dt;checkAge+=dt;redrawPulse=std::max(0.f,redrawPulse-dt);shopPulse=std::max(0.f,shopPulse-dt);brassPulse=std::max(0.f,brassPulse-dt);
+ // A slow first render must not stretch the choice input lock. Paused
+ // previews use elapsed time, while the simulation keeps its normal cap.
+ menuTime+=dt;
+ screenAge+=choosing()?std::clamp(elapsed,0.f,.5f):dt;
+ shutterAge+=dt;checkAge+=dt;redrawPulse=std::max(0.f,redrawPulse-dt);shopPulse=std::max(0.f,shopPulse-dt);brassPulse=std::max(0.f,brassPulse-dt);
  if((screen==Screen::Play||screen==Screen::WhiteOffer)&&night.talks.wait>0&&!night.talks.full()){
   float before=night.talks.wait;
   night.talks.wait=std::max(0.f,before-dt);
@@ -2271,6 +2364,7 @@ static void tickFrame(float elapsed){
  }
  if(screen==Screen::Puzzle){if(checkerThrow.active)advanceCheckerThrow(dt);else advanceArbiter(dt);return;}
  if(screen!=Screen::Play)return;
+ if(offerEvolution())return;
  for(auto& remaining:tauntTime)remaining=std::max(0.f,remaining-dt);
  if(!onlineMatch())tickTouchActions(dt);
  if(!networkCoop){
@@ -2292,20 +2386,6 @@ static void tickFrame(float elapsed){
  }
  if(minorSound&&sound)playClip(MinorLevelCue,.44f);
  pickedPulse=std::max(0.f,pickedPulse-dt);
- unsigned activeEvolutions;
- {GuestFighter local(onlineSeat==1);activeEvolutions=evolvedMask();}
- shownEvolutions&=activeEvolutions;
- if(!pickedPulse&&court.arrival<=0&&bossIntro<=0&&activeEvolutions!=shownEvolutions){
-  for(int slot=0;slot<weaponKinds;slot++){
-   if(!((activeEvolutions^shownEvolutions)&(1u<<slot)))continue;
-   shownEvolutions|=1u<<slot;
-   pickedIcon=weaponUpgradeIds[slot];pickedName=evolutions[slot].name;pickedEvolution=slot;pickedPulse=evolutionHold;
-   const auto at=onlineSeat==1?partnerPosition():vec2(g.x,g.z);
-   emitBurst(BurstKind::Royal,at.x,.47f,at.y);
-   if(sound)playClip(DraftLockCue,.65f);
-   break;
-  }
- }
  castleReadyPulse=std::max(0.f,castleReadyPulse-dt);
  float oldLandmarkNotice=landmarkNoticeTime;
  landmarkNoticeTime=std::max(0.f,landmarkNoticeTime-dt);
@@ -3013,6 +3093,7 @@ static void drawDungeonMap(const mat4& vp,vec3 eye,bool inside){
 #include "royal_entrance.hpp"
 #include "court_art.hpp"
 #include "detour_art.hpp"
+#include "evolution_art.hpp"
 #include "arsenal_art.hpp"
 #include "mint_art.hpp"
 #include "discovery_art.hpp"
@@ -3085,17 +3166,18 @@ static Mesh makeCardModel(bool bankedCard,int style=0){
 }
 static void initCards(){
  Mesh cards;
- for(int finish=0;finish<weaponStyleCount;++finish)for(int banked=0;banked<2;++banked){
-  int variant=finish*2+banked;
-  const Mesh model=makeCardModel(banked!=0,finish);
+ for(int form=0;form<3;++form)for(int finish=0;finish<weaponStyleCount;++finish)for(int banked=0;banked<2;++banked){
+  int variant=(form*weaponStyleCount+finish)*2+banked;
+  Mesh model=makeCardModel(banked!=0,finish);
+  addKit(model,mat4(1),Cards,form);
   cardFirst[variant]=cards.size();cardCount[variant]=model.size();
   cards.insert(cards.end(),model.begin(),model.end());
  }
- glGenVertexArrays(2,cardVao);
- glGenBuffers(1,&cardVertices);glGenBuffers(2,cardData);
+ glGenVertexArrays(4,cardVao);
+ glGenBuffers(1,&cardVertices);glGenBuffers(4,cardData);
  glBindBuffer(GL_ARRAY_BUFFER,cardVertices);
  glBufferData(GL_ARRAY_BUFFER,cards.size()*sizeof(Vertex),cards.data(),GL_STATIC_DRAW);
- for(int kind=0;kind<2;kind++){
+ for(int kind=0;kind<4;kind++){
   glBindVertexArray(cardVao[kind]);glBindBuffer(GL_ARRAY_BUFFER,cardVertices);
   glVertexAttribPointer(0,3,GL_FLOAT,GL_FALSE,sizeof(Vertex),nullptr);
   glVertexAttribPointer(1,1,GL_FLOAT,GL_FALSE,sizeof(Vertex),(void*)offsetof(Vertex,tone));
@@ -3107,9 +3189,9 @@ static void initCards(){
  }
 }
 static void drawCards(bool upload){
- if(activeCards[0]+activeCards[1]==0)return;
+ if(std::none_of(activeCards.begin(),activeCards.end(),[](int count){return count>0;}))return;
  glUniform1i(cardInstanced,1);
- for(int i=0;i<2;i++){
+ for(int i=0;i<4;i++){
   int count=activeCards[i];
   if(!count)continue;
   glBindVertexArray(cardVao[i]);
@@ -3117,7 +3199,8 @@ static void drawCards(bool upload){
    glBindBuffer(GL_ARRAY_BUFFER,cardData[i]);
    glBufferData(GL_ARRAY_BUFFER,count*sizeof(glm::vec4),cardOffsets[i].data(),GL_STREAM_DRAW);
   }
-  int variant=2*equippedWeapon(Cards)+i;
+  const auto& owner=i<2?mastery:guestBuild.mastery;
+  int variant=2*(owner.form[Cards]*weaponStyleCount+equippedWeapon(Cards))+i%2;
   glDrawArraysInstanced(GL_TRIANGLES,cardFirst[variant],cardCount[variant],count);
   perf.calls++;perf.triangles+=cardCount[variant]/3*count;
  }
@@ -3189,6 +3272,7 @@ static void drawRunWeapons(Mesh& m,vec3 p,vec3 eye,const ViewVolume& view,bool s
   float lift=.15f*smooth(rivetFireTime-rivetWindup,rivetFireTime,phase);
   vec3 grip=p+vec3(0,.64f+lift,0)-direction*(.12f+kick);
   vec3 tip=drawRivetTool(m,grip,direction,equippedWeapon(RivetSlot));
+  addKit(m,glm::rotate(glm::translate(mat4(1),grip),atan2f(-direction.z,direction.x),vec3(0,1,0)),RivetSlot,mastery.form[RivetSlot]);
   if(fired&&age>=0&&age<.20f&&!accessibilityMode){
    // The spent collar springs sideways as the piston settles.
    const float t=age/.20f;
@@ -3229,6 +3313,7 @@ static void drawRunWeapons(Mesh& m,vec3 p,vec3 eye,const ViewVolume& view,bool s
   float t=pose<=.23f?4.34f+pose*(.94f/.23f):5.28f+(pose-.23f)*(.89f/.38f);
   size_t first=m.size();
   drawHammer(m,vec3(0),t,equippedWeapon(Hammer),!accessibilityMode);
+  addKit(m,hammerPose(vec3(0),t),Hammer,mastery.form[Hammer]);
   mat4 facing=glm::rotate(glm::translate(mat4(1),p),g.heading-2.61f,{0,1,0});
   for(size_t i=first;i<m.size();i++)m[i].p=worldAt(facing,m[i].p);
  }
@@ -3244,6 +3329,7 @@ static void drawRunWeapons(Mesh& m,vec3 p,vec3 eye,const ViewVolume& view,bool s
    const float length=kind?.112f:.059f;
    tri(m,center+across*.011f,center-across*.011f,center+back*length,1,kind?6:7);
   }
+  if(second)kind+=2;
   cardOffsets[kind][activeCards[kind]++]={shot.x,shot.z,cosf(angle),sinf(angle)};
  }
 }
@@ -3350,12 +3436,12 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
 static void worldActors(const mat4& vp,vec3 eye){
  auto &m=actorsMesh;m.clear();actorSprites.clear();bombSmoke.clear();
  if(coronation::visible()){
-  activeCards[0]=activeCards[1]=0;rookOutline.clear();
+  activeCards.fill(0);rookOutline.clear();
   coronation::draw(m,eye);return;
  }
  const ViewVolume view(vp);
  if(debt.active){
-  activeCards[0]=activeCards[1]=0;rookOutline.clear();
+  activeCards.fill(0);rookOutline.clear();
   if(units[kingSlot].wait<=0)drawRunRook(m,eye,view,false);
   kwietekActor(actorSprites,eye);
   collectionTelegraph(m);drawWorldBursts(m,view,eye);
@@ -3414,6 +3500,24 @@ static void worldActors(const mat4& vp,vec3 eye){
   }else if(trace.age<.16f)arcRibbon(m,a,b,eye,trace.age,.036f*(1.f-trace.age/.16f));
  }
  if(night.tape.floor||boothOpen())drawLostTape(m,view);
+ if(consequences.ally){
+  const vec3 pos(consequences.at.x,0,consequences.at.y);
+  if(view.containsSphere(pos,2.4f)){
+   Unit ally{};ally.hp=ally.maxHp=1;ally.heading=consequences.heading;
+   drawLostFighter(m,ally,pos,eye,true);
+  }
+ }
+ if(route==Route::Foundry)for(const auto& site:landmarks)if(site.kind==FoundrySwitch){
+  const vec3 hinge(site.center.x,1.10f,site.center.y-.72f);
+  if(!view.containsSphere(hinge,1.8f))continue;
+  const float sign=consequences.power==PowerMode::Cut?-1:consequences.power==PowerMode::Overdrive?1:0;
+  const vec3 knob=hinge+vec3(0,sign*.35f,.48f-.14f*std::abs(sign));
+  for(float s:{-.22f,.22f}){
+   const vec3 offset(s,0,0);
+   tube(m,hinge+offset,knob+offset,.056f,.056f,6,.22f,8);
+  }
+  tube(m,knob-vec3(.36f,0,0),knob+vec3(.36f,0,0),.13f,.13f,8,1,sign<0?7:6);
+ }
  drawEnemyDoors(m,actorSprites,view,eye);royalBoard(m);drawLoot(m,view);if(!inPractice())drawDiscoveries(m,view);drawWhite(m,actorSprites,view,eye);drawWorldBursts(m,view,eye);
  if(!inPractice())for(const auto& site:landmarks)if(site.kind==ObservationCell&&view.containsSphere({site.center.x,.5f,site.center.y-1.45f},1.6f)){
   unsigned index=unsigned(&site-landmarks.data());
@@ -3429,7 +3533,7 @@ static void worldActors(const mat4& vp,vec3 eye){
  }
  if(!inPractice()&&view.containsSphere({mintCenter.x,.4f,mintCenter.y},2.4f))drawMint(m);
  drawTrial(m,view,eye);
- activeCards[0]=activeCards[1]=0;rookOutline.clear();
+ activeCards.fill(0);rookOutline.clear();
  if(screen!=Screen::WhiteOffer)drawRunRook(m,eye,view,false);
  if(coopActive){GuestFighter fighter;drawRunRook(m,eye,view,true);}
  for(int i=0;i<N;i++){
@@ -4424,30 +4528,17 @@ static void panel(){
    }
    upgradeIcon(royal?UpgradeCount+id:id,plate+5,faceY+7,1,paper);
    if(stamped)royalSeal(cardX+8,faceY,w-18,31,cardAge-draftTravel*.77f);
-   unsigned recipes=royal?0:finishesRecipes(id);
-   const Evolution* evolution=nullptr;
-   const Evolution* second=nullptr;
-   for(int slot=0;slot<weaponKinds;slot++)if(recipes&(1u<<slot)){
-    if(!evolution)evolution=&evolutions[slot];
-    else second=&evolutions[slot];
-   }
-   const char* tierInk=evolution?"EVOLVE":rarity==Rarity::Royal?"ROYAL":rarity==Rarity::Rare?"RARE":"STANDARD";
+   const char* tierInk=rarity==Rarity::Royal?"ROYAL":rarity==Rarity::Rare?"RARE":"STANDARD";
    float stampWidth=labelWidth(tierInk,.59f)+5;
    float stampX=cardX+w-12-stampWidth;
    rect(stampX,faceY+4,stampWidth,9,stamped?paper:rarity==Rarity::Standard?black:red);
    label(stampX+2,faceY+6,tierInk,.59f,stamped?black:paper);
    if(!touch&&(royal||!ownedStock(BrassRatingStock))){char digit[]={char('1'+i),0};label(cardX+w-18,faceY+20,digit,.64f,letter);}
-   if(second)snprintf(s,sizeof s,"%s / 2 %s",translated(catalog[id].title),translated("EVOLUTIONS"));
-   else if(evolution)snprintf(s,sizeof s,"%s / %s",translated(catalog[id].title),translated(evolution->name));
    int competing=royal?-1:competingUpgrade(id);
    bool rated=!royal&&ownedStock(BrassRatingStock);
    float detailWidth=w-(rated?86:59);
    fitLabel(cardX+37,faceY+4,stampX-cardX-41,s,.91f,letter);
-   if(evolution){
-    fitLabel(cardX+37,faceY+14,detailWidth,detailOf(id),.68f,letter);
-    if(second)snprintf(s,sizeof s,"%s + %s",translated(evolution->name),translated(second->name));
-    fitLabel(cardX+37,faceY+23,detailWidth,second?s:evolution->effect,.68f,letter);
-   }else fitLabel(cardX+37,faceY+(competing<0?19:14),detailWidth,royal?relics[id].detail:detailOf(id),.74f,letter);
+   fitLabel(cardX+37,faceY+(competing<0?19:14),detailWidth,royal?relics[id].detail:detailOf(id),.74f,letter);
    if(competing>=0){
     snprintf(s,sizeof s,"%s %s",translated("LOCKS"),translated(catalog[competing].title));
     fitLabel(cardX+37,faceY+23,detailWidth,s,.60f,stamped?paper:red);
@@ -4503,20 +4594,20 @@ static void panel(){
    rect(x+10,at,w-20,step-3,black);upgradeIcon(id,x+15,at+(step-19)*.5f,.94f,paper);
    int slot=int(std::find(std::begin(weaponUpgradeIds),std::end(weaponUpgradeIds),id)-weaponUpgradeIds);
    const bool active=evolved(slot);
-   const int support=evolutions[slot].support;
    if(active)rect(x+10,at,2,step-3,red);
    const char* fork=nullptr;
    for(int perk=0;perk<UpgradeCount;++perk)if(catalog[perk].requires==id&&rankOf(perk)>0&&competingUpgrade(perk)>=0){
     fork=catalog[perk].title;break;
    }
    const bool inlineFork=fork&&capacity>3;
-   snprintf(s,sizeof s,"%s / %s %d%s%s",translated(active?evolutions[slot].name:catalog[id].title),translated("LV"),rankOf(id),inlineFork?" / ":"",inlineFork?translated(fork):"");
+   snprintf(s,sizeof s,"%s / %s %d%s%s",translated(active?formName(slot,mastery.form[slot]):catalog[id].title),translated("LV"),rankOf(id),inlineFork?" / ":"",inlineFork?translated(fork):"");
    fitLabel(x+38,at+3,w-52,s,.89f,paper);
    if(fork&&!inlineFork)fitLabel(x+38,at+12,w-52,fork,.70f,paper);
-   if(active)snprintf(s,sizeof s,"%s",evolutions[slot].effect);
-   else if(banishedUpgrades[support]||((rankOf(id)<3)&&banishedUpgrades[id]))snprintf(s,sizeof s,"EVOLUTION BANISHED");
-   else if(rankOf(support))snprintf(s,sizeof s,"%s 3 > %s",translated("LV"),translated(evolutions[slot].name));
-   else snprintf(s,sizeof s,"%s%s%s > %s",rankOf(id)<3?translated("LV"):"",rankOf(id)<3?" 3 + ":"",translated(catalog[support].title),translated(evolutions[slot].name));
+   if(active)snprintf(s,sizeof s,"%s",formDetail(slot,mastery.form[slot]));
+   else{
+    snprintf(s,sizeof s,"%d / %d %s",mastery.kills[slot],evolutions[slot].quota,translated("KILLS TO EVOLVE"));
+    rect(x+10,at+step-4,(w-20)*std::min(1.f,float(mastery.kills[slot])/evolutions[slot].quota),1.6f,red);
+   }
    fitLabel(x+38,at+step-12,w-52,s,.76f,paper);
   }
   for(;row<capacity;++row)label(x+15,y+50+step*row,"EMPTY WEAPON SLOT",.78f,black);
@@ -4834,15 +4925,17 @@ static void hud(){
     fitLabel(x+6,y+15,w-12,risk,.69f,paper);
     fitLabel(x+6,y+25,w-12,reward,.69f,paper);
     if(ready&&landmarkAt(1.48f)==index)button(3,x,y+40,w,touch?"ACCEPT / THIS FLOOR":"E / ACCEPT FOR THIS FLOOR");
-   }else if(kind==LostRecording){
-    if(!landmarkUsed(index)){
-     const float y=bottom-79;
+   }else if(kind==LostRecording||kind==FoundrySwitch){
+    const bool recording=kind==LostRecording;
+    const bool used=landmarkUsed(index);
+    if(!used||!recording){
+     float y=bottom-(used?45:79);
      rect(x,y,w,28,black);
-     char line[80];snprintf(line,sizeof line,"%s / %02d",translated("LAST RECORDING"),int(night.tape.floor));
-     fitLabel(x+6,y+4,w-12,line,.84f,paper);
-     const int prize=recordingPrize();
-     fitLabel(x+6,y+16,w-12,prize<0?"25 ZŁ":catalog[prize].title,.8f,paper);
-     if(landmarkAt(1.48f)==index)button(3,x,y+30,w,touch?"FIGHT RECORDING":"E / FIGHT RECORDING");
+     fitLabel(x+6,y+4,w-12,landmarkNames[kind],.84f,paper);
+     const char* status=recording?"FIGHT OR RECRUIT":!used?"CONTROL THE PRESSES":
+      consequences.power==PowerMode::Cut?"OFF / BLACKOUT NEXT FLOOR":"OVERDRIVE / +1 XP PER KILL";
+     fitLabel(x+6,y+16,w-12,status,.8f,paper);
+     if(!used&&landmarkAt(1.48f)==index)button(3,x,y+30,w,touch?"INSPECT":"E / INSPECT");
     }
    }else if(notice>=0){
     float age=3.25f-landmarkNoticeTime;
@@ -5019,7 +5112,7 @@ static void hud(){
   if(evolvedNow){
    snprintf(s,sizeof s,"%s / %s",translated("EVOLVED"),translated(pickedName));
    fitLabel(x+24,y+4,width-29,s,.95f,paper);
-   fitLabel(x+24,y+16,width-29,evolutions[pickedEvolution].effect,.78f,paper);
+   fitLabel(x+24,y+16,width-29,formDetail(pickedEvolution,pickedPath),.78f,paper);
   }else fitLabel(x+24,y+7,width-29,pickedName,.87f,paper);
   rect(x+24,y+height-4,(width-31)*pickedPulse/duration,1.f,red);
  }
@@ -5137,6 +5230,7 @@ static void hud(){
 #include "skins_ui.hpp"
 #include "multiplayer_ui.hpp"
 #include "index_ui.hpp"
+#include "evolution_ui.hpp"
 #include "counter_ui.hpp"
 #include "debug_console_ui.hpp"
 #include "unlock_review_ui.hpp"
@@ -5242,7 +5336,7 @@ static void collectionOverlay(){
 static void render(){
  perf.calls=perf.triangles=0;
  const bool showUnlocks=unlockReviewVisible();
- const bool inDungeon=!showUnlocks&&screen!=Screen::Surf&&screen!=Screen::DungeonMap&&screen!=Screen::Downloads&&screen!=Screen::SaveProfiles&&screen!=Screen::BalanceData&&screen!=Screen::Cloud&&screen!=Screen::Social&&screen!=Screen::Rooms&&screen!=Screen::Multiplayer&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&((screen!=Screen::Settings&&screen!=Screen::Accessibility)||settingsParent==Screen::Paused);
+ const bool inDungeon=!showUnlocks&&!choosing()&&screen!=Screen::Surf&&screen!=Screen::DungeonMap&&screen!=Screen::Downloads&&screen!=Screen::SaveProfiles&&screen!=Screen::BalanceData&&screen!=Screen::Cloud&&screen!=Screen::Social&&screen!=Screen::Rooms&&screen!=Screen::Multiplayer&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&((screen!=Screen::Settings&&screen!=Screen::Accessibility)||settingsParent==Screen::Paused);
  const int theme=equippedTheme();
  const bool downscaled=theme==Theme2011&&inDungeon&&
   screen!=Screen::Puzzle&&screen!=Screen::Duel&&screen!=Screen::CheckerBattle&&
@@ -5274,6 +5368,8 @@ static void render(){
   duelScreen();
  }else if(screen==Screen::CheckerBattle){
   checkerScreen();
+ }else if(choosing()){
+  choiceScreen();
  }else if(screen==Screen::Skins){
   skinsScreen();
  }else if(screen==Screen::Counter){
@@ -5369,7 +5465,7 @@ static void render(){
   }
  }else if(screen==Screen::Title)title();else if(screen==Screen::Intro)openingTape();else if(screen!=Screen::Workshop)mast();
  if(!showUnlocks&&screen==Screen::Victory)campaignVictory();
- else if(!showUnlocks&&screen!=Screen::Surf&&screen!=Screen::DungeonMap&&screen!=Screen::Downloads&&screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Selfie&&screen!=Screen::Puzzle&&screen!=Screen::Counter&&screen!=Screen::Index&&screen!=Screen::Skins&&screen!=Screen::WhiteOffer&&!competitive(screen)){
+ else if(!showUnlocks&&!choosing()&&screen!=Screen::Surf&&screen!=Screen::DungeonMap&&screen!=Screen::Downloads&&screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Selfie&&screen!=Screen::Puzzle&&screen!=Screen::Counter&&screen!=Screen::Index&&screen!=Screen::Skins&&screen!=Screen::WhiteOffer&&!competitive(screen)){
   GuestFighter fighter(coopActive&&screen==Screen::Upgrade&&coopDraftSeat==1);
   panel();
   if(coopChoiceScreen()){
@@ -5414,7 +5510,7 @@ static void render(){
  debugConsoleHud();
  glDisable(GL_DEPTH_TEST);
  mat4 ortho=glm::ortho(0.f,uw,uh,0.f);
- if(screen==Screen::Title||screen==Screen::Intro||(screen==Screen::Victory&&endingEvidence==(ShiftRegister|ReservePower)&&secretEnding())){
+ if(screen==Screen::Decision||screen==Screen::Title||screen==Screen::Intro||(screen==Screen::Victory&&endingEvidence==(ShiftRegister|ReservePower)&&secretEnding())){
   glUseProgram(prog);
   glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(ortho));glUniform3f(uEye,0,0,100);
  }else useFlatInk(ortho);
@@ -5469,7 +5565,7 @@ static bool runFrame(float elapsed){
   counterRig.gait=accessibilityMode?0.f:counterRig.legPresence*sinf(counterRig.legDistance*6.f);
   if(counterWalker!=previous||travel>.0005f)renderRequested=true;
  }
- const bool live=brassPartyAge>=0||screen==Screen::Surf||screen==Screen::Play||screen==Screen::Intro||screen==Screen::Selfie||screen==Screen::Skins||(screen==Screen::Index&&(indexTab==3||indexTab==6))||competitive(screen)||(screen==Screen::Counter&&!accessibilityMode)||awardRead<awardWrite
+ const bool live=choosing()||brassPartyAge>=0||screen==Screen::Surf||screen==Screen::Play||screen==Screen::Intro||screen==Screen::Selfie||screen==Screen::Skins||(screen==Screen::Index&&(indexTab==3||indexTab==6))||competitive(screen)||(screen==Screen::Counter&&!accessibilityMode)||awardRead<awardWrite
   ||(screen==Screen::Puzzle&&(checkerThrow.active||arbiter.turn!=ArbiterTurn::White||arbiter.markAge>0||arbiter.hintNotice>0||arbiter.moveAge<.21f||arbiter.boardAge<.42f))
   ||(onTitle&&(oldView!=coverView()||oldScan!=coverScan()));
  const bool contactTransition=menuContact.advance(std::clamp(elapsed,0.f,.1f));

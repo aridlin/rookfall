@@ -159,7 +159,7 @@ static void chevron(float x,float y,float side,float size,float tone){
 static void rocker(float x,float y,float w,float h){
  const auto& role=roleData(chosenRole);
  buttons.push_back({x,y,w,h,titlePiece});
- const float cx=x+w*.5f,cy=y+h*.38f+(pressed(titlePiece)?1:0);
+ const float cx=x+w*.5f,cy=y+h*.38f+(pressed(titlePiece)?1:menuContact.recoil(titlePiece));
  const bool selected=active(titlePiece);
  box(x,y,w,h,0);
  float off=std::min(86.f,w*.5f-12);
@@ -173,7 +173,7 @@ static void rocker(float x,float y,float w,float h){
  literalLabel(cx-.5f*literalWidth(name,scale),cy-scale*3.8f,name,scale,paper);
  scale=std::min(.82f,(w-10)/labelWidth(role.hint,1));
  label(cx-.5f*labelWidth(role.hint,scale),y+h*.762f-3.8f*scale,role.hint,scale,paper);
- for(int i=0;i<roleCount;i++)box(cx-29+i*12,y,10,2,i==int(chosenRole)?spot:1.2f);
+ for(int i=0;i<roleCount;i++)box(cx-29+i*12,y+4,10,1.7f,i==int(chosenRole)?spot:1.2f);
 }
 static void glyph(int id,float x,float y,float tone){
  auto bar=[&](float a,float b,float w,float h){box(x+a,y+b,w,h,tone);};

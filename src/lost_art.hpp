@@ -50,7 +50,7 @@ static void drawLostTape(Mesh& m,const ViewVolume& view){
   dot(s.x,s.z,i+1==lost.frames?.155f:.09f,.06f,6);
  }
 }
-static void drawLostFighter(Mesh& m,const Unit& u,vec3 base,vec3 eye){
+static void drawLostFighter(Mesh& m,const Unit& u,vec3 base,vec3 eye,bool ally=false){
  auto& lost=night.tape;
  auto role=PieceRole(lost.role);
  const auto center=base+vec3(0,u.y,0);
@@ -59,8 +59,12 @@ static void drawLostFighter(Mesh& m,const Unit& u,vec3 base,vec3 eye){
        PieceSize::Rook,0,rookMaterial(lost.skin),fractureStage(u.hp,u.maxHp));
  const vec3 side=pieceView(center,eye).right;
  const vec3 top=center+vec3(0,1.78f,0);
+ if(ally){
+  for(float s:{-1.f,1.f})tube(m,top+side*s*.21f,top-vec3(0,.14f,0),.052f,.052f,5,1,6);
+ }else{
  tube(m,top-side*.5f,top+side*.5f,.052f,.052f,5,1,7);
  if(u.hp>.001f)tube(m,top-side*.5f,top+side*(u.hp/u.maxHp-.5f),.059f,.059f,5,1,6);
+ }
  for(int j=0;j<3;j++){
   float a=j*2*Pi/3+(accessibilityMode?0:g.clock);
   ring(m,base+vec3(0,.026f,0),.61f,.061f,a,a+1.6f,1,6);
@@ -79,12 +83,21 @@ static void drawLostFighter(Mesh& m,const Unit& u,vec3 base,vec3 eye){
  }
  vec3 lo(1e6f),hi(-1e6f);
  for(auto& v:model){lo=glm::min(lo,v.p);hi=glm::max(hi,v.p);}
- const float swing=accessibilityMode?0:u.burst>0?-u.burst*5:std::min(.75f,u.wind*2);
+ const float swing=accessibilityMode?0:ally?-consequences.flash*5:u.burst>0?-u.burst*5:std::min(.75f,u.wind*2);
  auto pose=glm::rotate(mat4(1),swing+.28f,glm::normalize(eye-center));
  const vec3 grip=center+side*.63f+vec3(0,.67f+swing*.32f,0);
  for(auto v:model){
   v.p=grip+vec3(pose*glm::vec4(v.p-(lo+hi)*.5f,0))*(1.12f/std::max(.01f,glm::length(hi-lo)));
   m.push_back(v);
+ }
+ if(ally){
+  const auto& a=consequences;
+  if(a.flash>0){
+   const vec3 tip(a.hit.x,.51f,a.hit.y);
+   if(recordingCircle())ring(m,tip-vec3(0,.45f,0),.63f-a.flash*2,.22f*a.flash,0,2*Pi,1,6);
+   else tube(m,grip,tip,a.flash*.22f,.002f,5,1,6);
+  }
+  return;
  }
  if(u.wind<=0&&u.burst<=0)return;
  const int ink=u.wind>0?6:7;

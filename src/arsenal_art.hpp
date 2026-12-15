@@ -84,7 +84,9 @@ static mat4 chairSweepPose(vec3 position,float heading,float phase){
  return glm::scale(grip,vec3(appear));
 }
 static void drawChairSweep(Mesh& mesh,vec3 position,float heading,float phase){
- chair(mesh,chairSweepPose(position,heading,phase),equippedWeapon(Chair));
+ const auto pose=chairSweepPose(position,heading,phase);
+ chair(mesh,pose,equippedWeapon(Chair));
+ addKit(mesh,pose,Chair,mastery.form[Chair]);
  if(accessibilityMode||phase<.18f||phase>.36f)return;
  std::array<mat4,6> poses;
  for(size_t i=0;i<poses.size();++i)
@@ -206,6 +208,7 @@ static void drawSpool(Mesh& m,vec3 position){
  float spin=phase<spoolReturn?phase:2*spoolReturn-phase;
  pose=glm::rotate(pose,spin*23,vec3(0,1,0));
  appendPosedWeapon(m,model,pose);
+ addKit(m,pose,SpoolSlot,mastery.form[SpoolSlot]);
 }
 
 static Mesh makeRivetTool(int style){

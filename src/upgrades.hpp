@@ -195,7 +195,7 @@ static bool chassisUpgrade(int id){
 static bool majorEligible(int id){
  if(id==Recovery)return g.hp>0&&g.hp<=3;
  const bool stack=stackingRank(id)&&rankOf(id)>=catalog[id].cap&&g.level>=24;
- return rankAvailable(id)&&(stack||(!chassisUpgrade(id)&&rankOf(id)==0)||finishesRecipes(id));
+ return rankAvailable(id)&&(stack||(!chassisUpgrade(id)&&rankOf(id)==0));
 }
 static bool keepsWeaponCount(int id){
  return id>=0&&id!=GrandArsenal&&(!isWeaponUpgrade(id)||rankOf(id)>0);
@@ -238,11 +238,7 @@ static bool draft(int replace=-1,bool repairFallback=true){
    if(i==1)return isWeaponUpgrade(id)&&!rankOf(id);
    return (catalog[id].rarity==Rarity::Royal)==royal;
   };
-  // Keep the specialization and open-slot picks. Use the ordinary wild
-  // card for a finishing ingredient, rotating past recently declined ones.
-  auto* chosen=pool+n;
-  if(i==2&&!royal)chosen=std::find_if(pool,pool+n,[&](int id){return fresh(id)&&finishesRecipes(id);});
-  if(chosen==pool+n)chosen=std::find_if(pool,pool+n,preferred);
+  auto* chosen=std::find_if(pool,pool+n,preferred);
   // Do not let repeatable stacks crowd the last unclaimed Royal out of slot one.
   if(i==0&&chosen==pool+n&&g.level>=24)chosen=std::find_if(pool,pool+n,[](int id){return !rankOf(id);});
   if(chosen==pool+n)chosen=std::find_if(pool,pool+n,[](int id){return catalog[id].rarity!=Rarity::Royal;});

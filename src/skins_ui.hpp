@@ -1,6 +1,6 @@
 #pragma once
 
-static void skinStage(float x,float y,float width,float height,int category,int preview,float age){
+static void skinStage(float x,float y,float width,float height,int category,int preview,float age,int form=0){
  float aspect=width/height;
  constexpr float half=1.04f;
  vec3 eye(2.2f,2.1f,4.0f);
@@ -27,6 +27,7 @@ static void skinStage(float x,float y,float width,float height,int category,int 
   case BombSlot:drawBombBody(model,{0,0,0},preview);break;
   case ArcSlot:drawArcTool(model,{0,0,0},{1,0,0},preview);break;
   }
+  addKit(model,mat4(1),category-1,form);
   vec3 low(1e6f),high(-1e6f);
   for(auto& vertex:model){
    low=glm::min(low,vertex.p);high=glm::max(high,vertex.p);

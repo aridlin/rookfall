@@ -31,7 +31,7 @@ int main(){
   RunSave header;
   std::memcpy(&header,state.data(),sizeof header);
   damage.next=damage.marks.size();
-  std::memcpy(state.data()+state.size()-sizeof(NightShift)-sizeof damage,&damage,sizeof damage);
+  std::memcpy(state.data()+state.size()-sizeof(NightShift)-sizeof(Mastery)-sizeof(Consequences)-sizeof damage,&damage,sizeof damage);
   header.checksum=digest(state);std::memcpy(state.data(),&header,sizeof header);
   assert(!unpack(state,true)&&battleDamage.next==1);
   advanceFloor();

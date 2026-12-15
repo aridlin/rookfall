@@ -115,6 +115,7 @@ static void drawBombAttack(Mesh& mesh,Mesh& smoke,vec3 eye,const ViewVolume& vie
   };
   const vec3 body=flight(t);
   drawBombBody(mesh,body,equippedWeapon(BombSlot));
+  addKit(mesh,glm::translate(mat4(1),body),BombSlot,mastery.form[BombSlot]);
   if(!accessibilityMode&&t>.08f){
    const vec3 tail=flight(std::max(0.f,t-.14f));
    const vec3 middle=flight(std::max(0.f,t-.065f));

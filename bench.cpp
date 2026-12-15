@@ -77,6 +77,7 @@ static void equipStressArsenal(){
  ranks[ArcLance]=4;ranks[Bomb]=3;ranks[GrandArsenal]=1;
  ranks[Overclock]=1;ranks[PileDriver]=1;ranks[ArcBridge]=1;
  ranks[SplitDeck]=2;ranks[Piercing]=2;ranks[BellowsBomb]=1;
+ for(int slot:{int(Hammer),int(Cards),int(ArcSlot),int(BombSlot)})mastery.preset(slot);
  for(auto& unit:units)unit.maxHp=unit.hp;
  for(auto& cooldown:cool)cooldown=0;
  bomb={};
@@ -131,6 +132,7 @@ int main(int argc,char** argv){
  std::vector<double> times,cpu;
  int impacts=0,upgrades=0,highestTriangles=0,playFrames=0,crowdDeaths=0,royalDeaths=0;
  for(int i=0;i<(shortRun?600:stress?1800:2520);i++){
+  if(screen==Screen::Evolution)selectForm(1);
   if(screen==Screen::Upgrade){
    int choice=0;for(int id:{Cards,Hammer,Chair}){auto it=std::find(offers,offers+3,id);if(it!=offers+3){choice=it-offers;break;}}
    pick(choice);++upgrades;show(Screen::Play);

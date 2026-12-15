@@ -60,7 +60,7 @@ static constexpr StockItem stockItems[]={
  {"KIKO™","BRING KIKO™ ON EVERY NEW RUN",70,Pomeranian},
  {"BRASS RATING","SHOWS UPGRADE FIT IN DRAFTS",36,MintDies}
 };
-static constexpr uint32_t legacyProfileMagic=0x31504652, profileWithLifetime=0x35504652, profileWithJournal=0x36504652, profileWithFeats=0x37504652, profileMagic=0x38504652;
+static constexpr uint32_t legacyProfileMagic=0x31504652, profileWithLifetime=0x35504652, profileWithJournal=0x36504652, profileWithFeats=0x37504652, profileWithBlack=0x38504652, profileMagic=0x39504652;
 static constexpr uint32_t profileWithAwards=0x32504652, profileWithDifficulty=0x33504652;
 static constexpr uint32_t profileWithHistory=0x34504652;
 static constexpr size_t historyHeaderSize=36+sizeof(RunHistory);
@@ -174,7 +174,7 @@ static void decodeProfile(const Bytes& data,Profile& p,Bytes& run){
  const bool legacy=h[0]==legacyProfileMagic;
  const bool previous=h[0]==profileWithAwards;
  const bool hasDifficulty=h[0]==profileWithDifficulty;
- const bool hasBlack=h[0]==profileMagic;
+ const bool hasBlack=h[0]==profileMagic||h[0]==profileWithBlack;
  const bool hasFeats=hasBlack||h[0]==profileWithFeats;
  const bool hasJournal=hasFeats||h[0]==profileWithJournal;
  const bool hasLifetime=hasJournal||h[0]==profileWithLifetime;
