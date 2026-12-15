@@ -51,12 +51,12 @@ static void placeLandmarks(uint8_t used=0){
  }
  if(route==Route::Foundry&&night.campaign&&!coopActive){
   // Use the nearest side room so the decision matters before the boss.
-  int near=0;
+  int closestRoom=0;
   for(int j=1;j<4;j++){
    auto dist=[&](int i){auto p=dungeon.rooms[rooms[i]].center;return std::hypot(Dungeon::center(p.x),Dungeon::center(p.z));};
-   if(dist(j)<dist(near))near=j;
+   if(dist(j)<dist(closestRoom))closestRoom=j;
   }
-  deck[near]=FoundrySwitch;
+  deck[closestRoom]=FoundrySwitch;
  }
  // Regular floors share the two route-specific switch bits with the altar.
  greedTier=route==Route::Regular?used>>4:0;
