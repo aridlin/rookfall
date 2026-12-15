@@ -17,11 +17,13 @@ async function main() {
       args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
     for(const mobile of [false,true]){
       const page = await browser.newPage({viewport:mobile?{width:405,height:720}:{width:960,height:540},hasTouch:mobile});
+      if(process.env.ROOK_WEB_BUILD)await page.route('**/rook-runtime.*',route=>
+        route.fulfill({path:path.join(process.env.ROOK_WEB_BUILD,path.basename(new URL(route.request().url()).pathname))}));
       await page.addInitScript(()=>localStorage.setItem("rookfall.setup.1","done"));
       await page.goto('http://127.0.0.1:'+port);
       await page.waitForFunction(()=>globalThis.Module?._gameScreen?.()===0);
       await page.waitForTimeout(900);
-      if(mobile)await page.touchscreen.tap(200,280);else await page.mouse.click(250,437);
+      if(mobile)await page.touchscreen.tap(200,264);else await page.mouse.click(230,488);
       await page.waitForTimeout(500);
       assert.equal(await page.evaluate(()=>Module._gameValue(50)),1);
       if(process.env.ROOK_SHOTS)await page.screenshot({path:path.join(process.env.ROOK_SHOTS,'mobile'+mobile+'.png')});

@@ -259,7 +259,7 @@ static void deals(){
   arena();whitePlaced=true;whiteCenter={g.x,g.z};
   auto pair=blackDeals(court.seed);auto before=rng;
   invoke(whiteAction);assert(screen==Screen::WhiteOffer);
-  platformGameKey(8,true,0);assert(whiteDeal==WhiteDeal::None&&!blackDialogue::exchange.toldJoke);
+  platformGameKey(8,true,0);assert(whiteDeal==WhiteDeal::None&&!night.talks.heard);
   invoke(whiteLeave);invoke(whiteAction);
   assert(blackDeals(court.seed)==pair&&rng==before);
   platformGameKey(6+slot,true,0);

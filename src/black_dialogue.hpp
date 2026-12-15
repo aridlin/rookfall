@@ -58,46 +58,42 @@ constexpr Page reply[]={
  {". . .","",1.4f},
  {"THE CAMERA IN THE OBSERVATION CELL.","LEAVE IT RUNNING THIS TIME.",3.8f,false,Message}
 };
+// A conversation ends on its own last page. No idle or advance path can
+// roll into the next topic. Reopening the ledger is silent.
 struct Exchange {
  const Page* branch=nullptr;
  size_t position=0,length=0;
- bool locked=false;
+ bool locked=false,closing=false;
  Page welcome{};
- template<size_t N> void say(const Page (&pages)[N]){
-  branch=pages;length=N;position=0;elapsed=0;
- }
-
- size_t line=0,aside=0;
- bool toldJoke=false,closing=false;
  float elapsed=0;
+ template<size_t N> bool say(BlackTopic topic,const Page (&pages)[N]){
+  if(!night.talks.take(topic))return false;
+  branch=pages;length=N;position=0;elapsed=0;
+  return true;
+ }
  const Page& page()const{
-  if(closing)return business[0];
+  static constexpr Page silence{"","",0};
   if(branch)return branch[position];
-  if(aside)return joke[aside-1];
-  if(!line&&welcome.top)return welcome;
-  if(line<std::size(greeting))return greeting[line];
-  const size_t n=line-std::size(greeting);
-  if(n<std::size(lore))return lore[n];
-  return albino[n-std::size(lore)];
+  return welcome.top?welcome:silence;
  }
- void browse(){
-  if(!toldJoke){aside=1;toldJoke=true;elapsed=0;}
- }
- void sign(){closing=true;elapsed=0;}
- bool more()const{return page().seconds>0;}
+ bool more()const{return branch&&position+1<length;}
+ bool available()const{return !closing&&!more()&&night.talks.ready();}
  void advance(){
-  elapsed=0;
-  if(!more()||closing)return;
-  if(branch){if(++position==length){branch=nullptr;position=0;if(locked)say(refusal);}return;}
-  if(aside){if(++aside>std::size(joke))aside=0;}
-  else if(!line&&welcome.top)line=std::size(greeting);
-  else ++line;
+  if(!more())return;
+  ++position;elapsed=0;
  }
  bool tick(float dt){
-  if(!more())return false;
+  if(!closing&&!more())return false;
   elapsed+=dt;
   if(elapsed<page().seconds)return false;
   advance();return true;
+ }
+ void smallTalk(){
+  if(!unlockedAward(ComplexFeelings)&&say(WhiteTopic,lore))return;
+  if(!unlockedAward(PainfulMemories)&&say(AlbinoTopic,albino))return;
+  bool first=whiteMix(court.seed)&1;
+  if(first&&say(GreetingTopic,greeting))return;
+  if(!say(JokeTopic,joke))say(GreetingTopic,greeting);
  }
 };
 static Exchange exchange;

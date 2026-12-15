@@ -21,11 +21,15 @@
 using glm::vec2;
 using glm::vec3;
 using glm::mat4;
-static constexpr int tileSize=112,views=16,tiers=4,atlasActors=8,atlasColumns=18,atlasRows=29;
+static constexpr int tileSize=112,views=16,tiers=4,atlasActors=8,atlasColumns=18,atlasRows=34;
 static constexpr int rookAtlasActor=2,sentryAtlasActor=6,chessSpriteStride=1024;
 static int enemyAtlasActor(int kind){return kind==2?sentryAtlasActor:kind;}
-static constexpr int overheadBase=atlasActors*tiers*views,spriteTiles=overheadBase+atlasActors*views;
-static_assert(atlasColumns*atlasRows>=overheadBase&&spriteTiles<chessSpriteStride);
+// Logical cells 512..639 still refer to the overhead texture. The six playable
+// meshes use the next IDs, packed directly after cell 511 in the main texture.
+static constexpr int overheadBase=atlasActors*tiers*views,coverBase=overheadBase+atlasActors*views;
+static constexpr int coverSlot[atlasActors]={0,1,2,3,-1,4,-1,5};
+static constexpr int coverActors=6,coverAnchor=96,spriteTiles=coverBase+coverActors*views;
+static_assert(atlasColumns*atlasRows>=overheadBase+coverActors*views&&spriteTiles<chessSpriteStride);
 static constexpr float overheadElevation=86.f;
 struct SpriteBounds { unsigned char left=tileSize-1,top=tileSize-1,right=0,bottom=0; };
 struct AtlasLayout {
@@ -913,12 +917,13 @@ void main(){
   }
   if(kind==14||kind>=16){
     float sprite=mod(cellId,1024.);
-    bool overhead=sprite>=512.;
-    float index=overhead?sprite-512.:sprite;
+    bool cover=sprite>=640.;
+    bool overhead=sprite>=512.&&!cover;
+    float index=overhead?sprite-512.:cover?sprite-128.:sprite;
     float columns=overhead?16.:18.;
     vec2 tile=vec2(mod(index,columns),floor(index/columns));
     vec2 pixel=tile+clamp(uv,.001,.999);
-    vec4 texel=overhead?texture(spritesOverhead,pixel/vec2(16,8)):texture(sprites,pixel/vec2(18,29));
+    vec4 texel=overhead?texture(spritesOverhead,pixel/vec2(16,8)):texture(sprites,pixel/vec2(18,34));
     if(texel.r<.5/255.)discard;
     float tone=fractured(texel.r,texel.b,int(cellId)>>10);
     bool dyed=tone>253.5/255.&&tone<254.5/255.;
@@ -928,6 +933,10 @@ void main(){
     applySelfieDepth(gl_FragDepth);
     if((theme2011||stained||craft)&&kind!=20&&kind!=21){
      int actor=int(index)/(overhead?16:64);
+     if(cover){
+      actor=int(sprite-640.)/16;
+      actor=actor==4?5:actor==5?7:actor;
+     }
      if(actor==6)actor=2;
      bool player=kind==22||(kind>=31&&kind<=33)||(kind>=40&&kind<=43);
      if(stained){outColor=vec4(stainedPiece(uv,texel.r,tone,dyed,player,actor),1.);return;}
@@ -955,8 +964,8 @@ void main(){
     if(((kind>=31&&kind<=33)||(kind>=40&&kind<=43))&&abs(tone-texel.r)<.002&&tone>.011){
       int tier=int(floor(sprite/16.))&3;
       float angles[4]=float[4](10.,30.,50.,74.);
-      float elevation=radians(overhead?86.:angles[tier]);
-      float vertical=83.-uv.y*112.,depth=texel.g*128.-32.;
+      float elevation=radians(cover?5.:overhead?86.:angles[tier]);
+      float vertical=(cover?96.:83.)-uv.y*112.,depth=texel.g*128.-32.;
       float h=cos(elevation)*vertical+sin(elevation)*depth;
       float lateral=uv.x*112.-56.,front=cos(elevation)*depth-sin(elevation)*vertical;
       if(kind==31){
@@ -1017,6 +1026,9 @@ void main(){
   }
   if((theme2011||stained)&&!eraHud()&&(kind<9||kind==10||kind==15)){
    outColor=vec4(stained?stainedTool(pos):eraTool(pos),1.);return;
+  }
+  if((craft||stained||theme2011)&&eraHud()&&kind==15){
+   outColor=vec4(mix(letteringInk(7),letteringInk(5),inkBit(cellId*.5)),1.);return;
   }
   if((craft||stained||theme2011)&&eraHud()&&(kind==5||kind==7||kind==6||kind==1||kind==4)){
    outColor=vec4(letteringInk(kind==5||kind==7?kind:6),1.);return;

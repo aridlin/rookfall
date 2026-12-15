@@ -199,13 +199,17 @@ static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned c
     for(int type=0;type<(actor?1:atlasActors);type++){
       AtlasMesh mesh=actor?*actor:pieceMesh(type);
       std::vector<vec2> projected(mesh.points.size());
-      for(int tier=firstTier;tier<lastTier;tier++)for(int view=firstView;view<lastView;view++){
-        float az=view*2*Pi/views,el=glm::radians(overhead?overheadElevation:tier==3?74.f:10.f+20*tier);
+      // One almost level rotation for the menu. Leave custom actor sheets,
+      // all four dungeon elevations and the overhead pass byte-for-byte intact.
+      const bool addCover=!actor&&!overhead&&coverSlot[type]>=0;
+      for(int tier=firstTier;tier<lastTier+int(addCover);tier++)for(int view=firstView;view<lastView;view++){
+        const bool menu=addCover&&tier==tiers;
+        float az=view*2*Pi/views,el=glm::radians(menu?5.f:overhead?overheadElevation:tier==3?74.f:10.f+20*tier);
         vec3 right(cosf(az),0,-sinf(az)),front(sinf(az)*cosf(el),sinf(el),cosf(az)*cosf(el)),up=glm::cross(front,right);
         std::fill(depth.begin(),depth.end(),-1000);
         for(size_t i=0;i<mesh.points.size();i++){
           vec3 point=mesh.points[i];
-          projected[i]={cell.anchorX+glm::dot(point,right),cell.anchorY-glm::dot(point,up)};
+          projected[i]={cell.anchorX+glm::dot(point,right),(menu?coverAnchor:cell.anchorY)-glm::dot(point,up)};
         }
         for(size_t i=0;i<mesh.triangles.size();i+=3){
           unsigned first=mesh.triangles[i],second=mesh.triangles[i+1],third=mesh.triangles[i+2];
@@ -248,7 +252,8 @@ static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned c
             }else tone[id]=accent?254:ink;
           }
         }
-        const int tile=singleView?0:overhead?type*views+view:(type*tiers+tier)*views+view;
+        const int tile=singleView?0:overhead?type*views+view:
+         menu?overheadBase+coverSlot[type]*views+view:(type*tiers+tier)*views+view;
         const int origin=(tile/columns)*cell.height*width+(tile%columns)*cell.width;
         SpriteBounds bounds{static_cast<uint8_t>(cell.width-1),static_cast<uint8_t>(cell.height-1),0,0};
         for(int y=1;y<cell.height-1;y++){
@@ -267,7 +272,7 @@ static std::vector<unsigned char> generateChessAtlas(const std::array<unsigned c
           }
         }
         if(actorBounds)actorBounds[tile]=bounds;
-        else if(!actor)spriteBounds[(overhead?overheadBase:0)+tile]=bounds;
+        else if(!actor)spriteBounds[(overhead?overheadBase:menu?coverBase-overheadBase:0)+tile]=bounds;
       }
     }
     return result;

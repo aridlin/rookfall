@@ -8,17 +8,26 @@ int main(){
  assert(!awardVisible(ComplexFeelings)&&!awardVisible(PainfulMemories));
  show(Screen::WhiteOffer);blackDialogue::exchange={};
  const float clock=g.clock;
- for(int i=0;i<6;i++)invoke(blackSpeech);
+ invoke(blackTalk);
+ for(int i=0;i<2;i++)invoke(blackSpeech);
  assert(!unlockedAward(ComplexFeelings));
  invoke(blackSpeech);
  assert(unlockedAward(ComplexFeelings)&&!awardVisible(PainfulMemories));
  assert(awardVisible(ComplexFeelings)&&awardWrite==1);
- for(int i=0;i<3;i++)invoke(blackSpeech);
- assert(!unlockedAward(PainfulMemories));
+ // Even advancing the last page or waiting cannot disclose the next topic.
+ for(int i=0;i<20;i++){invoke(blackSpeech);invoke(blackIdentity);invoke(blackTalk);}
+ assert(night.talks.heard==WhiteTopic);
+ for(int i=0;i<250;i++)tickFrame(.05f);
+ assert(!unlockedAward(PainfulMemories)&&blackCanAsk(blackTalk));
+ invoke(blackTalk);
  for(int i=0;i<54;i++)tickFrame(.05f);
  assert(g.clock==clock&&unlockedAward(PainfulMemories)&&awardVisible(PainfulMemories));
- assert(awardWrite==2);
- checkBlackMention();assert(awardWrite==2);
+ // The first notification expired during the cooldown.
+ assert(awardWrite-awardRead==1&&awardQueue[awardRead]==PainfulMemories&&night.talks.full());
+ checkBlackMention();assert(awardWrite-awardRead==1);
+ for(int i=0;i<350;i++)tickFrame(.05f);
+ assert(!blackCanAsk(blackIdentity)&&!blackCanAsk(blackTalk));
+ assert(awardRead==awardWrite);
  Profile copy;Bytes stored;
  decodeProfile(encodeProfile(profile,captureRun()),copy,stored);
  profile=copy;

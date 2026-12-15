@@ -46,7 +46,6 @@ static bool trailerActionAllowed(int id);
 static bool debugTouchInput(int phase,vec2 point);
 static void debugConsolePointer(int phase,vec2 point);
 static constexpr int tauntAction=76,tauntKey=23,whiteAction=83,boothAction=85,chestAction=73,curseAction=72,overtimeAction=71;
-#include "black_dialogue.hpp"
 static constexpr int blackTalk=2,whiteLeave=3,blackIdentity=4,blackSpeech=5;
 struct WhiteOption {WhiteDeal deal;const char* name;const char* boon;const char* cost;};
 constexpr WhiteOption whiteOptions[]={
@@ -533,6 +532,7 @@ static float saveDelay=0;
 #include "profile.hpp"
 #include "balance_client.hpp"
 #include "achievements.hpp"
+#include "black_dialogue.hpp"
 #include "skins.hpp"
 #include "sandbox.hpp"
 #include "incident.hpp"
@@ -669,23 +669,28 @@ static const char* cellMessage(){
  if(!(clues&PowerFound))return "SUBBASEMENT / NO RESERVE POWER";
  return "CAM 00 / SIGNAL LOST";
 }
+static bool blackCanAsk(int id){
+ auto& talk=blackDialogue::exchange;
+ if(!talk.available())return false;
+ if(id==blackIdentity)return !(night.talks.heard&IdentityTopic);
+ return id==blackTalk&&!talk.locked;
+}
 static void speakToBlack(){
  auto& talk=blackDialogue::exchange;
  talk={};
  if(sandboxRun&&night.refused&&!court.defeated){
-  talk.locked=true;talk.say(blackDialogue::refusal);
+  talk.locked=true;talk.say(RefusalTopic,blackDialogue::refusal);
  }else if(night.campaign){
   auto& record=profile.black;
   if(court.defeated)record.clues|=Proved;
   talk.locked=!(record.clues&Proved);
   if(talk.locked){
-   talk.say(blackDialogue::refusal);
+   talk.say(RefusalTopic,blackDialogue::refusal);
    night.refused=1;
   }else if(night.refused){
-   talk.welcome={"ALL RIGHT. YOU'VE GOT MY TIME.","PICK ONE.",3.15f};
    night.refused=0;
-  }else if((record.clues&WhiteHeard)&&!(record.clues&Transmission))talk.say(blackDialogue::reply);
-  else if(record.lastDeal&&record.result){
+  }else if((record.clues&WhiteHeard)&&!(record.clues&Transmission))talk.say(ReplyTopic,blackDialogue::reply);
+  else if(!night.met&&record.lastDeal&&record.result&&night.talks.take(HistoryTopic)){
    talk.welcome={whiteOptions[record.lastDeal-1].name,
     record.result==2?"YOU WON. I REMEMBER.":"THAT DIDN'T END WELL, DID IT?",3.2f};
   }
@@ -1485,17 +1490,20 @@ static void invoke(int id,bool dance=false){
    break;
   }
   if(id==blackSpeech){
-   blackDialogue::exchange.advance();checkBlackMention();renderRequested=true;break;
+   auto& dialogue=blackDialogue::exchange;
+   if(dialogue.more()){dialogue.advance();checkBlackMention();renderRequested=true;}
+   if(!dialogue.more()&&focused==blackSpeech)focused=whiteLeave;
+   break;
   }
   if(id==whiteLeave){show(Screen::Play);if(sound)playClip(Brush,.40f);break;}
-  if(id==blackIdentity){blackDialogue::exchange.say(blackDialogue::identity);renderRequested=true;break;}
-  if(blackDialogue::exchange.locked)break;
-  if(id==blackTalk){
+  if(id==blackIdentity||id==blackTalk){
+   if(!blackCanAsk(id))break;
    auto& dialogue=blackDialogue::exchange;
-   if(!dialogue.toldJoke)dialogue.browse();
-   else {dialogue.advance();checkBlackMention();}
-   renderRequested=true;break;
+   if(id==blackIdentity)dialogue.say(IdentityTopic,blackDialogue::identity);
+   else dialogue.smallTalk();
+   focused=blackSpeech;renderRequested=true;checkpoint(true);break;
   }
+  if(blackDialogue::exchange.locked)break;
   if(id<0||id>=2)break;
   if(acceptWhiteDeal(whiteOptions[blackDeals(court.seed)[id]].deal)){
    if(sound)playClip(GlassCut,.59f);
@@ -1505,8 +1513,11 @@ static void invoke(int id,bool dance=false){
     profile.black.clues|=Signed;
     profile.black.lastDeal=uint8_t(whiteDeal);profile.black.result=0;
    }
-   blackDialogue::exchange.sign();focused=whiteLeave;
-   buttons.clear();clearInput();checkpoint(true);
+   auto& talk=blackDialogue::exchange;
+   talk.closing=talk.available()&&talk.say(BusinessTopic,blackDialogue::business);
+   if(talk.closing){focused=whiteLeave;buttons.clear();clearInput();}
+   else show(Screen::Play);
+   checkpoint(true);
   }
   break;
  case Screen::Play:
@@ -1852,8 +1863,9 @@ static void inputKey(int k,bool down,bool repeat){
  }
  if(screen==Screen::WhiteOffer){
   if(blackDialogue::exchange.locked&&k>=0&&k<=3){
-   focused=focused==whiteLeave?blackIdentity:whiteLeave;renderRequested=true;return;
+   focused=focused==whiteLeave&&blackCanAsk(blackIdentity)?blackIdentity:whiteLeave;renderRequested=true;return;
   }
+  if(focused==blackSpeech)focused=whiteLeave;
   count=5;
   if(k==0||k==1)k=k==0?2:3;
  }
@@ -1927,7 +1939,8 @@ static void inputKey(int k,bool down,bool repeat){
  if(k==2||k==3){
   int direction=k==2?-1:1;
   do {focused=(focused+count+direction)%count;}
-  while((screen==Screen::Index&&indexTab==6&&!tape.available()&&(focused==2||focused==3))||
+  while((screen==Screen::WhiteOffer&&(focused==blackIdentity||focused==blackTalk)&&!blackCanAsk(focused))||
+        (screen==Screen::Index&&indexTab==6&&!tape.available()&&(focused==2||focused==3))||
         (screen==Screen::Upgrade&&((focused<3&&(inputOffers[focused]<0||(selectBanish&&inputOffers[focused]==Recovery)))||(focused==3&&(selectBanish||inIncident()))))||
         (screen==Screen::Cloud&&(focused==2||(!cloudBackup&&focused==7)||
          (!cloudLinked&&focused>=3&&focused<=4)||(!cloudLinked&&focused==6)||
@@ -2048,7 +2061,13 @@ static void pointer(int phase,float nx,float ny,bool finger){
   }else if(phase==2&&screen==Screen::Play&&id==1){
    vec2 aim=p-anchor;
    if(!onlineMatch()&&glm::length(aim)>5.f)castle(aim);else if(target==id)invoke(id);
-  }else if(phase==2&&id>=0&&id==target)invoke(id);
+  }else if(phase==2&&id>=0&&id==target){
+   // The left end of the piece rocker is a reverse step, on the same focus stop.
+   if(screen==Screen::Title&&id==titlePiece){
+    for(const auto& b:buttons)if(b.id==id&&anchor.x<b.x+std::max(24.f,b.w*.5f-72)){chosenRole=PieceRole((int(chosenRole)+roleCount-1)%roleCount);return;}
+   }
+   invoke(id);
+  }
  }
  if(screen==Screen::Duel&&!onlineMatch()&&finger)matchInputs[0].stick=stick;
 }
@@ -2180,7 +2199,13 @@ static void tickFrame(float elapsed){
  if(screen==Screen::Index&&indexTab==6)tapePlayer.advance(dt);
  updateScore(dt);
  menuTime+=dt;screenAge+=dt;shutterAge+=dt;checkAge+=dt;redrawPulse=std::max(0.f,redrawPulse-dt);shopPulse=std::max(0.f,shopPulse-dt);brassPulse=std::max(0.f,brassPulse-dt);
+ if((screen==Screen::Play||screen==Screen::WhiteOffer)&&night.talks.wait>0&&!night.talks.full()){
+  float before=night.talks.wait;
+  night.talks.wait=std::max(0.f,before-dt);
+  if(screen==Screen::WhiteOffer&&std::ceil(before)!=std::ceil(night.talks.wait))renderRequested=true;
+ }
  if(screen==Screen::WhiteOffer&&blackDialogue::exchange.tick(dt)){
+  if(focused==blackSpeech&&!blackDialogue::exchange.more())focused=whiteLeave;
   checkBlackMention();
   renderRequested=true;
   if(blackDialogue::exchange.closing){show(Screen::Play);return;}
@@ -3719,56 +3744,23 @@ static float coverScan(){
  return phase<1.f?phase:-1.f;
 }
 static void coverRook(float cx,float cy,float size){
- // Reuse the game's azimuth/elevation atlas as a printed cover illustration.
+ const int actor=playerActor(chosenRole,rookActor(equippedRook()));
+ const int cell=screen==Screen::Title?coverBase+coverSlot[actor]*views:(actor*tiers+1)*views;
  float x=cx-size/2,y=cy-size/2;
- quad(ui,{x,y,0},{x+size,y,0},{x+size,y+size,0},{x,y+size,0},(playerActor(chosenRole,rookActor(equippedRook()))*tiers+1)*16+coverView(),rookMaterial(equippedRook()));
+ quad(ui,{x,y,0},{x+size,y,0},{x+size,y+size,0},{x,y+size,0},cell+coverView(),rookMaterial(equippedRook()));
  vec2 uv[6]={{0,0},{1,0},{1,1},{0,0},{1,1},{0,1}};
  for(int j=0;j<6;j++)ui[ui.size()-6+j].setSpriteCorner(uv[j]);
-}
-static void coverFeed(float x,float y,float w,float h){
- rect(x,y,w,h,black);rect(x+1,y+1,w-2,h-2,paper);
- // Angled hatching sits outside the subject like a printed camera mask.
- for(float dx=1;dx+6<w;dx+=5){
-  auto stripe=[&](float top,float slope){
-   float base=x+dx;
-   quad(ui,{base,top,0},{base+1,top,0},{base+1+slope,top+5,0},{base+slope,top+5,0},1,black);
-  };
-  stripe(y+1,4);stripe(y+h-6,4);
- }
- float inset=18;
- for(float sign:{-1.f,1.f})for(float edge:{-1.f,1.f}){
-  float cx=x+w*.5f+sign*(w*.5f-inset),cy=y+h*.5f+edge*(h*.5f-inset);
-  rect(sign<0?cx:cx-10,cy,10,1.5f,black);
-  rect(cx,edge<0?cy:cy-10,1.5f,11,black);
- }
- float span=std::min({w-16,h-20,(h-61)*1.24f});
- titleRookCenter={x+w*.5f,y+(h-39)*.5f};
- titleRookRadius={span*.49f,std::min(span*.53f,(h-57)*.5f)};
- coverRook(titleRookCenter.x,titleRookCenter.y,span*.98f);
- const auto& role=roleData(chosenRole);
- float controlW=std::min(w-16,122.f);
- char caption[48];snprintf(caption,sizeof caption,"%s / %s",role.name,role.ability);
- button(titlePiece,x+(w-controlW)*.5f,y+h-47,controlW,caption);
- float hintScale=std::min(.78f,(w-18)/labelWidth(role.hint,1));
- label(x+(w-labelWidth(role.hint,hintScale))*.5f,y+h-16,role.hint,hintScale,black);
- rect(x+10,y+11,5,5,red);
- float phase=coverScan();
- if(phase>=0.f){
-  float scan=y+9+(h-18)*phase;
-  rect(x+2,scan,12,1,red);rect(x+w-14,scan,12,1,red);
- }
 }
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(ROOK_BENCH)
 static std::string desktopUpdateNotice;
 #endif
 static void mast(){
- rect(10,9,3,7,red);label(17,9,"ROOKFALL",1,black);
+ if(screen!=Screen::Title){rect(10,9,3,7,red);label(17,9,"ROOKFALL",1,black);}
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__) && !defined(ROOK_BENCH)
  if(screen==Screen::Title&&!desktopUpdateNotice.empty()){
   const float width=std::min(uw-76.f,labelWidth(desktopUpdateNotice.c_str(),.9f)+14.f);
   rect(uw-10-width,4,width,15,red);
   fitLabel(uw-3-width,8,width-14,desktopUpdateNotice.c_str(),.9f,paper);
-  rect(10,20,uw-20,1,black);
   return;
  }
 #endif
@@ -3778,15 +3770,15 @@ static void mast(){
 #ifdef __EMSCRIPTEN__
   if(screen==Screen::Title){
    const float width=labelWidth("DOWNLOADS",.78f)+12.f;
-   const bool selected=focused==titleDownloads||hovered==titleDownloads;
+   const bool selected=(hovered>=0?hovered:focused)==titleDownloads;
    rect(x-width-7,4,width,14,selected?red:black);
    label(x-width-1,8,"DOWNLOADS",.78f,paper);
    buttons.push_back({x-width-7,1,width,19,titleDownloads});
   }
 #endif
-  label(x,9,version,.86f,black);
+  label(x,8,version,.86f,black);
  }else label(uw-57,9,"CAM / 01",1,black);
- rect(10,20,uw-20,1,black);
+ if(screen!=Screen::Title)rect(10,20,uw-20,1,black);
 }
 static void openingTape(){
  rect(0,0,uw,uh,blackout);
@@ -3834,44 +3826,7 @@ static void openingTape(){
  button(0,x+10,y+180,half,introPage?"ENTER DUNGEON":"NEXT",true);
  button(1,x+16+half,y+180,half,"SKIP");
 }
-static void title(){
- rect(0,0,uw,uh,paper);mast();
- bool wide=uw>340;float w=wide?std::min(209.f,uw*.48f):uw-32;
- constexpr float quitSpace=titleButtons>4?31.f:0.f;
- float x=wide?uw-w-16:16;
- bool sandbox=sandboxAvailable();
- float extra=titleButtons>4?0.f:31.f;
- float y=wide?(uh-169-quitSpace-extra)*.5f+6:std::min(uh*.47f,uh-181.f-quitSpace-extra);
- if(wide){
-  const float frameW=x-30,frameH=uh-44;
-  coverFeed(12,28,frameW,frameH);
- }else coverFeed(16,28,uw-32,y-34);
- float titleScale=std::min(4.0f,(w-5)/48);
- label(x,y,"ROOKFALL",titleScale,black);
- rect(x,y+titleScale*7+5,w,2,red);float row=y+titleScale*7+15;
- label(x,row,savedRun.empty()?"STARTING WEAPON":"SAVED RUN",1,black);
- bool tierPicker=savedRun.empty();
- button(0,x,row+12,w-(tierPicker?68:0),savedRun.empty()?names[starting]:"NEW RUN");
- if(tierPicker){
-  char tier[24];snprintf(tier,sizeof tier,"+%d / %dF",selectedDifficulty,campaignLength(selectedDifficulty));
-  button(titleDifficulty,x+w-64,row+12,64,tier);
- }
- const float incidentsWidth=std::min(69.f,w*.36f);
- button(titleIncidents,x+w-incidentsWidth,row+44,incidentsWidth,"INCIDENTS");
- button(1,x,row+44,w-incidentsWidth-4,cloudPlayUntil!=std::chrono::steady_clock::time_point{}?"CHECKING CLOUD SAVE":
-  savedRun.empty()?"ENTER DUNGEON":"CONTINUE",true);
- float third=(w-8)/3;
- button(2,x,row+75,third,"SETTINGS");
- button(3,x+third+4,row+75,third,"WORKSHOP");
- button(titleIndex,x+2*third+8,row+75,third,"INDEX");
- float menuWidth=sandbox?third:(w-4)*.5f;
- button(titleMultiplayer,x,row+107,titleButtons>4||sandbox?menuWidth:w,"MULTIPLAYER");
- if(sandbox)button(titleSandbox,x+menuWidth+4,row+107,titleButtons>4?third:w-menuWidth-4,"SANDBOX");
- if(titleButtons>4)button(4,x+(sandbox?2:1)*(menuWidth+4),row+107,menuWidth,"QUIT");
- label(x,row+111+quitSpace+(titleButtons>4?0:extra),touch?"DRAG TO MOVE":"WASD / ARROWS TO MOVE",1,black);
- label(x,row+122+quitSpace+(titleButtons>4?0:extra),touch?"TAP OR DRAG ABILITY":"LEFT SHIFT FOR ABILITY",1,black);
- if(saveError)label(x,row+134+quitSpace+(titleButtons>4?0:extra),"SAVE UNAVAILABLE",.86f,red);
-}
+#include "title_menu.hpp"
 #include "viewfinder.hpp"
 #include "workshop.hpp"
 #include "achievement_ui.hpp"
@@ -3969,26 +3924,35 @@ static void whiteDialog(const mat4& vp){
  const float sx=std::clamp(subject.x-speechW*.44f,wide?x+w+12.f:9.f,uw-speechW-9.f);
  const float sy=std::clamp(subject.y-57.f,17.f,wide?uh-43.f:y-38.f);
  // Keep the speech clear of the offers and close to Black.
- rect(sx,sy-12,65,13,black);
- label(sx+6,sy-10,"BUNT BLACK",.83f,paper);
- rect(sx,sy,speechW,31,black);
- rect(sx+1,sy+1,speechW-2,29,paper);
- const bool single=!*line.bottom;
- const int punch=line.stress?red:black;
- fitLabel(sx+7,sy+(single?11:5),speechW-21,line.top,.90f,single?punch:black);
- if(!single)fitLabel(sx+7,sy+17,speechW-21,line.bottom,.90f,punch);
- if(exchange.more()){
-  buttons.push_back({sx,sy,speechW,31,blackSpeech});
-  const float tip=sx+speechW-6;
-  tri(ui,{tip-4,sy+21,0},{tip+1,sy+21,0},{tip-1.5f,sy+25,0},1,hovered==blackSpeech?red:black);
+ if(*line.top){
+  rect(sx,sy-12,65,13,black);
+  label(sx+6,sy-10,"BUNT BLACK",.83f,paper);
+  rect(sx,sy,speechW,31,black);
+  rect(sx+1,sy+1,speechW-2,29,paper);
+  const bool single=!*line.bottom;
+  const int punch=line.stress?red:black;
+  fitLabel(sx+7,sy+(single?11:5),speechW-21,line.top,.90f,single?punch:black);
+  if(!single)fitLabel(sx+7,sy+17,speechW-21,line.bottom,.90f,punch);
+  if(exchange.more()){
+   buttons.push_back({sx,sy,speechW,31,blackSpeech});
+   const float tip=sx+speechW-6;
+   tri(ui,{tip-4,sy+21,0},{tip+1,sy+21,0},{tip-1.5f,sy+25,0},1,hovered==blackSpeech?red:black);
+  }
+  if(subject.y>sy+31.f){
+   const float tail=std::clamp(subject.x,sx+8.f,sx+speechW-8.f);
+   tri(ui,{tail-3,sy+31,0},{tail+4,sy+31,0},{tail,sy+36,0},1,black);
+  }
  }
- if(subject.y>sy+31.f){
-  const float tail=std::clamp(subject.x,sx+8.f,sx+speechW-8.f);
-  tri(ui,{tail-3,sy+31,0},{tail+4,sy+31,0},{tail,sy+36,0},1,black);
- }
-
  if(exchange.closing)return;
- button(blackIdentity,x,y+119,w,"WHO ARE YOU?");
+ if(blackCanAsk(blackIdentity))button(blackIdentity,x,y+119,w,"WHO ARE YOU?");
+ if(!night.talks.full()&&night.talks.wait>0&&!exchange.more()){
+  char delay[32];
+  snprintf(delay,sizeof delay,"%s / %d S",translated(exchange.locked?"WHO ARE YOU?":"TALK"),int(std::ceil(night.talks.wait)));
+  float cx=x,cy=y+(exchange.locked?120:93),width=exchange.locked?w:w*.47f;
+  rect(cx,cy,width,22,black);
+  fitLiteral(cx+7,cy+7,width-12,delay,.9f,paper);
+  rect(cx,cy+20,width*(1-night.talks.wait/BlackTalkState::interval),2,red);
+ }
  if(exchange.locked){
   rect(x,y+47,w,37,black);
   fitLabel(x+7,y+53,w-14,"PROVE YOURSELF",.97f,paper);
@@ -4010,7 +3974,7 @@ static void whiteDialog(const mat4& vp){
   fitLabel(x+9,top+13,w-16,option.boon,.72f,paper);
   fitLabel(x+9,top+22,w-16,option.cost,.72f,paper);
  }
- button(blackTalk,x,y+92,w*.47f,"TALK");
+ if(blackCanAsk(blackTalk))button(blackTalk,x,y+92,w*.47f,"TALK");
  button(whiteLeave,x+w*.50f,y+92,w*.50f,"LEAVE");
 }
 static void whiteFreeze(const mat4& vp){
@@ -5537,6 +5501,9 @@ static int eventWait(bool presented){
   float untilTurn=(std::floor(turn)+1-turn)/coverTurnRate;
   return std::clamp(int(std::ceil(1000.f*std::min(coverScanPeriod-scan,untilTurn))),1,96);
  }
+ // The board is frozen, but Black's lines and answer timer still run.
+ if(screen==Screen::WhiteOffer&&(blackDialogue::exchange.more()||blackDialogue::exchange.closing||
+    (!night.talks.full()&&night.talks.wait>0)))return 80;
  // A settled menu wakes on input. A status message only needs a timer
  // until it expires, and tickFrame accepts up to 100 ms at a time.
  if(shopPulse>0||redrawPulse>0)

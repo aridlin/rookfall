@@ -23,6 +23,26 @@ struct BlackHistory {
 static_assert(sizeof(BlackHistory)==220);
 enum class Disturbance:uint8_t { Quiet,Blackout,Lockdown,Mutiny,Flood,Fallen };
 enum CellFlags:uint8_t { Signal=1, BoothOpen=2 };
+// Starts are charged when the first line appears, never when paging or trading.
+enum BlackTopic : uint32_t {
+ RefusalTopic=1, ReplyTopic=2, IdentityTopic=4, WhiteTopic=8,
+ AlbinoTopic=16, GreetingTopic=32, JokeTopic=64, HistoryTopic=128, BusinessTopic=256
+};
+struct BlackTalkState {
+ static constexpr float interval=12.f;
+ uint32_t heard=0;
+ float wait=0;
+ bool full()const{return (heard&(heard-1))!=0;}
+ bool ready()const{return !full()&&wait<=0;}
+ bool take(BlackTopic topic){
+  if(!ready()||(heard&topic))return false;
+  heard|=topic;wait=full()?0:interval;return true;
+ }
+ bool valid()const{
+  uint32_t rest=heard&(heard-1);
+  return heard<512&&!(rest&(rest-1))&&wait>=0&&wait<=interval&&(heard||wait==0);
+ }
+};
 struct NightShift {
  uint8_t campaign=0,refused=0,met=0,paid=0;
  uint8_t spent=0,transmitted=0,played=0,cellFlags=0;
@@ -32,7 +52,8 @@ struct NightShift {
  LostBuild tape{};
 };
 static_assert(sizeof(NightShift)==228);
-static NightShift night;
+struct NightState : NightShift { BlackTalkState talks{}; };
+static NightState night;
 static bool isEcho(int slot){return night.echoSlot&&night.echoSlot==slot+1;}
 static bool validLostBuild(const LostBuild& b){
  for(int i=0;i<UpgradeCount;i++)if(!stackingRank(i)&&b.rank[i]>catalog[i].cap)return false;

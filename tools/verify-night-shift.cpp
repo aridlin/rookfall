@@ -25,17 +25,31 @@ static void talk(){
  assert(whitePresent());stand(whiteCenter);
  invoke(whiteAction);assert(screen==Screen::WhiteOffer&&blackDialogue::exchange.locked);
  invoke(0);invoke(1);assert(whiteDeal==WhiteDeal::None&&night.refused);
- invoke(blackIdentity);
- for(int i=0;i<4;i++)invoke(blackSpeech);
- assert(profile.black.clues&Named);
+ assert(night.talks.heard==RefusalTopic);
+ for(int i=0;i<10;i++){invoke(blackSpeech);invoke(blackIdentity);invoke(blackTalk);}
+ assert(!(profile.black.clues&Named)&&!blackCanAsk(blackIdentity));
  invoke(whiteLeave);reload();
  assert(night.refused&&whitePresent()&&profile.black.visits==1);
+ assert(night.talks.wait>11&&night.talks.heard==RefusalTopic);
+ stand(whiteCenter);invoke(whiteAction);
+ assert(!blackDialogue::exchange.branch&&!blackCanAsk(blackIdentity));
+ invoke(whiteLeave);
  court.defeated=true;court.summoned=true;court.arrival=0;
  tickFrame(1.f/60);
  assert(screen==Screen::WhiteOffer&&!blackDialogue::exchange.locked);
  assert(!night.refused&&profile.black.clues&Proved);
+ for(int i=0;i<200;i++)tickFrame(.05f);
+ assert(!blackCanAsk(blackTalk));
+ for(int i=0;i<50;i++)tickFrame(.05f);
+ assert(blackCanAsk(blackTalk));
+ invoke(blackTalk);
  for(int i=0;i<4;i++)invoke(blackSpeech);
  assert(profile.black.clues&Witness);
+ assert(night.talks.full());
+ invoke(whiteLeave);reload();stand(whiteCenter);invoke(whiteAction);
+ for(int i=0;i<300;i++)tickFrame(.05f);
+ invoke(blackIdentity);invoke(blackTalk);
+ assert(!blackDialogue::exchange.branch&&!blackCanAsk(blackTalk));
  const auto offer=whiteOptions[blackDeals(court.seed)[0]].deal;
  invoke(0);invoke(1);
  assert(whiteDeal==offer&&profile.black.lastDeal==unsigned(offer)&&profile.black.clues&Signed);
@@ -49,6 +63,13 @@ static void talk(){
  while(!whitePresent()&&court.floor<7)advanceFloor();
  stand(whiteCenter);invoke(whiteAction);
  assert(blackDialogue::exchange.welcome.top&&profile.black.visits==2);
+ assert(night.talks.heard==HistoryTopic);
+ for(int i=0;i<250;i++)tickFrame(.05f);
+ invoke(blackIdentity);
+ for(int i=0;i<4;i++)invoke(blackSpeech);
+ assert(profile.black.clues&Named);
+ assert(night.talks.full());
+ advanceFloor();assert(night.talks.full());
  invoke(whiteLeave);
 }
 static void rewind(){
@@ -173,8 +194,11 @@ static void operatorStory(){
 }
 static void migration(){
  campaign(155);advanceFloor();applyLevelReward(Boots);
- auto prior=captureRun();prior.resize(prior.size()-sizeof(NightShift));
+ auto prior=captureRun();
  RunSave h;std::memcpy(&h,prior.data(),sizeof h);
+ night.talks.take(WhiteTopic);
+ assert(h.version==36&&unpack(prior,true)&&!night.talks.heard&&night.talks.ready());
+ prior.resize(prior.size()-sizeof(NightShift));
  h.version=35;h.bytes=prior.size();h.checksum=digest(prior);std::memcpy(prior.data(),&h,sizeof h);
  Profile before{};before.awards=(1u<<ShiftEnding)|(1u<<PuzzleMate)|(1u<<ComplexFeelings);before.feats=4;
  auto data=encodeProfile(before,prior);
@@ -190,6 +214,12 @@ static void migration(){
  broken[broken.size()-sizeof(NightShift)+offsetof(NightShift,echoSlot)]=255;
  std::memcpy(&h,broken.data(),sizeof h);h.checksum=digest(broken);std::memcpy(broken.data(),&h,sizeof h);
  assert(!unpack(broken,true));
+ for(std::array<uint8_t,3> invalid:{std::array<uint8_t,3>{7,0,0},{2,0,241},{0,2,0}}){
+  broken=captureRun();
+  std::memcpy(broken.data()+broken.size()-3,invalid.data(),3);
+  std::memcpy(&h,broken.data(),sizeof h);h.checksum=digest(broken);std::memcpy(broken.data(),&h,sizeof h);
+  assert(!unpack(broken,true));
+ }
 }
 static void previews(){
  auto saved=encodeProfile(profile,savedRun);

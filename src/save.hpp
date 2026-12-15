@@ -95,7 +95,13 @@ static Bytes captureRun(){
  std::memcpy(extension,&runUnlocks,sizeof runUnlocks);extension+=sizeof runUnlocks;
  extension[1]=uint8_t(route);extension[2]=uint8_t(roles[0]);
  std::memcpy(extension+3,&battleDamage,sizeof battleDamage);
- std::memcpy(extension+3+sizeof battleDamage,&night,sizeof night);
+ // v36 readers preserve the three reserved tape bytes. Keep the profile
+ // recording independent and round the remaining cooldown up to 50 ms.
+ NightShift savedNight=night;
+ auto& slot=savedNight.tape.padding;
+ slot[0]=uint8_t(night.talks.heard);slot[1]=uint8_t(night.talks.heard>>8);
+ slot[2]=uint8_t(std::ceil(night.talks.wait*20));
+ std::memcpy(extension+3+sizeof battleDamage,&savedNight,sizeof savedNight);
  *extension=uint8_t(whiteDeal)|(whiteCastlePending?whitePendingMask:0);
  s.checksum=digest(data);std::memcpy(data.data(),&s,sizeof s);return data;
 }
@@ -165,10 +171,14 @@ static bool unpack(const Bytes& data,bool apply,RunProgress* progress=nullptr){
  float savedArcAge=s.version==15&&s.run.weapon==ArcSlot?std::clamp(s.run.phase,0.f,1.5f):0.f;
  BombState savedBomb;
  const auto* payloadEnd=data.data()+data.size();
- NightShift next{};
+ NightState next{};
  if(s.version>=36){
-  payloadEnd-=sizeof next;
-  std::memcpy(&next,payloadEnd,sizeof next);
+  payloadEnd-=sizeof(NightShift);
+  std::memcpy(static_cast<NightShift*>(&next),payloadEnd,sizeof(NightShift));
+  auto& slot=next.tape.padding;
+  next.talks={unsigned(slot[0])|(unsigned(slot[1])<<8),slot[2]*.05f};
+  if(!next.talks.valid())return false;
+  std::fill_n(slot,3,uint8_t{});
   if(next.event>Disturbance::Fallen||!(next.age>=0&&next.age<=34)||next.echoSlot>kingSlot||
      next.weapon>=weaponKinds||!validLostBuild(next.tape)||next.campaign>1||next.spent>1||
      next.played>1||next.won>next.played||next.refused>1||next.met>1||next.transmitted>1||next.cellFlags>3||
