@@ -10,9 +10,9 @@ struct RoleInfo {
 static constexpr RoleInfo roleInfo[]={
  {"ROOK","CASTLE","CHECK TO STUN AND HALVE RECHARGE",2,1,1,1},
  {"KNIGHT","JUMP","CHAIN HOPS / AIR HAMMER SHOCKWAVE",3,.98f,.38f,1.15f},
- {"BISHOP","SLIDE","FASTER DIAGONALS / CHECK RESETS SLIDE",1,.97f,1.22f,1.12f},
- {"PAWN","STEP","SHORT STEP / TRIPLE CHECK DAMAGE",0,1.09f,.64f,.58f},
- {"QUEEN","SWEEP","STEER THE DASH / PUSH ENEMIES BACK",7,1.02f,1.36f,1.35f},
+ {"BISHOP","BLINK","BLINK / TAP AGAIN TO CUT BACK",1,.97f,1,1.22f},
+ {"PAWN","PARRY","BLOCK A HIT TO BECOME A QUEEN",0,1.09f,1,.85f},
+ {"QUEEN","ORBIT","ORBIT THREE PIECES / TAP TO RECALL",7,1.02f,1,1.6f},
 };
 static constexpr int roleCount=int(PieceRole::Count);
 static_assert(std::size(roleInfo)==roleCount);
@@ -28,18 +28,4 @@ static float rolePace(PieceRole role,vec2 input){
   if(length2>.001f)speed+=.25f*std::abs(2*input.x*input.y)/length2;
  }
  return speed;
-}
-// Integrate the same displacement on the authoritative and predicted paths.
-template<class Slide> static void strideAbility(PieceRole role,vec2& direction,vec2 input,float remaining,float duration,float slice,float scale,Slide slide){
- float speed=(4.f+8.f*remaining/duration)*scale*roleData(role).reach;
- if(role==PieceRole::Knight){
-  // The charged takeoff follows the stick, including jumping straight up.
-  if(glm::dot(input,input)>.01f)slide(glm::normalize(input)*(speed*slice));
- }else{
-  if(role==PieceRole::Queen&&glm::dot(input,input)>.04f){
-   vec2 steer=direction+glm::normalize(input)*(slice*14);
-   if(glm::dot(steer,steer)>.001f)direction=glm::normalize(steer);
-  }
-  slide(direction*(speed*slice));
- }
 }

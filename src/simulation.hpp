@@ -333,6 +333,7 @@ static int critMultiplier(int rank){
 static int weaponDamage(int amount,int source,const Unit& target){
  if(source<0||source>=weaponKinds)return amount;
  if(ranks[CompoundInterest])amount+=marks/100;
+ if(pieceMove.promoted>0)amount*=2;
  const int multiplier=critMultiplier(ranks[LoadedDice]);
  if(multiplier>1){
   if(critStamp.age>=.16f||multiplier>critStamp.multiplier)
@@ -616,6 +617,43 @@ static void stepBomb(float dt){
   emitBurst(BurstKind::Dust,point.x,.12f,point.y,direction);
  }
 }
+// A single check runs the same upgrade, cooldown and telemetry hooks for
+// every fighter. A multi-target skill spends it on the first normal piece.
+static void finishCheck(Unit* first,vec2 dir,bool interrupt,vec2 input,int power,float push){
+ castleCanCheck=false;++castleChecks;
+ castleChain.slots[castleChain.count++]=int(first-units);
+ castleImpact={{first->x,first->z},interrupt,castleChain.count};
+ if(activeRole()==PieceRole::Rook&&glm::dot(input,input)>.30f){
+  // Redirect on impact, leaving room for a second and third distinct contact.
+  castleDirection=glm::normalize(input);
+  castleCanCheck=castleChain.count<int(castleChain.slots.size());
+  castleTime=std::min(castleDuration,castleTime+.085f);
+  castleChain.hop=.16f;
+ }
+ g.inv=std::max(g.inv,castleTime+.10f);
+ if(balance::recording)++balance::floor.checks;
+ if(hasRelic(RedThread)){g.xp+=2;balance::gainedXp(2);}
+ damage(*first,power,dir.x,dir.y,push,1.35f,true);
+ if(first->hp>0)first->stun=std::max(first->stun,.82f);
+ castleCooldown=std::min(castleCooldown,castlePeriod()*.5f);
+ if(castleChain.count>1)castleCooldown=std::min(castleCooldown,castlePeriod()*(castleChain.count==2?.33f:.2f));
+ if(classicForm(Hammer)){echoX=first->x;echoZ=first->z;echoAt=.24f;}
+ if(ranks[ChargeDie])cool[Hammer]=std::min(cool[Hammer],0.f);
+ if(ranks[Counterplay]){
+  for(float& wait:cool)wait=std::min(wait,0.f);
+  guardTimer=0;bomb.cooldown=0;
+ }
+ if(hasRelic(CounterBridgeCoil)){
+  emitBurst(BurstKind::Royal,first->x,.68f,first->z);
+  for(auto& unit:units){
+   if(&unit==first||unit.hp<=0||unit.kind==4)continue;
+   vec2 spread(unit.x-first->x,unit.z-first->z);float range=glm::length(spread);
+   if(range<=.01f||range>2.05f||!dungeon.clear(first->x,first->z,unit.x,unit.z,.03f))continue;
+   damage(unit,2,spread.x/range,spread.y/range,3.8f,.55f);
+  }
+ }
+}
+#include "piece_combat.hpp"
 // One contact per tick. Prefer a live threat when contact circles overlap.
 static void checkCharge(vec2 before,vec2 input={}){
  vec2 after(g.x,g.z),path=after-before;float distance=glm::length(path);
@@ -638,40 +676,7 @@ static void checkCharge(vec2 before,vec2 input={}){
    first=&u;closest=along;interrupt=threat;
   }
  }
- if(first){
-  castleCanCheck=false;++castleChecks;
-  castleChain.slots[castleChain.count++]=int(first-units);
-  castleImpact={{first->x,first->z},interrupt,castleChain.count};
-  if(activeRole()==PieceRole::Rook&&glm::dot(input,input)>.30f){
-   // Redirect on impact, leaving room for a second and third distinct contact.
-   castleDirection=glm::normalize(input);
-   castleCanCheck=castleChain.count<int(castleChain.slots.size());
-   castleTime=std::min(castleDuration,castleTime+.085f);
-   castleChain.hop=.16f;
-  }
-  g.inv=std::max(g.inv,castleTime+.10f);
-  if(balance::recording)++balance::floor.checks;
-  if(hasRelic(RedThread)){g.xp+=2;balance::gainedXp(2);}
-  damage(*first,activeRole()==PieceRole::Pawn?3:1,dir.x,dir.y,8.4f,1.35f,true);
-  if(first->hp>0)first->stun=std::max(first->stun,.82f);
-  castleCooldown=activeRole()==PieceRole::Bishop?0.f:std::min(castleCooldown,castlePeriod()*.5f);
-  if(castleChain.count>1)castleCooldown=std::min(castleCooldown,castlePeriod()*(castleChain.count==2?.33f:.2f));
-  if(classicForm(Hammer)){echoX=first->x;echoZ=first->z;echoAt=.24f;}
-  if(ranks[ChargeDie])cool[Hammer]=std::min(cool[Hammer],0.f);
-  if(ranks[Counterplay]){
-   for(float& wait:cool)wait=std::min(wait,0.f);
-   guardTimer=0;bomb.cooldown=0;
-  }
-  if(hasRelic(CounterBridgeCoil)){
-   emitBurst(BurstKind::Royal,first->x,.68f,first->z);
-   for(auto& unit:units){
-    if(&unit==first||unit.hp<=0||unit.kind==4)continue;
-    vec2 spread(unit.x-first->x,unit.z-first->z);float range=glm::length(spread);
-    if(range<=.01f||range>2.05f||!dungeon.clear(first->x,first->z,unit.x,unit.z,.03f))continue;
-    damage(unit,2,spread.x/range,spread.y/range,3.8f,.55f);
-   }
-  }
- }
+ if(first)finishCheck(first,dir,interrupt,input,1,8.4f);
 }
 #include "arsenal.hpp"
 static void attack(int w,float ax,float az){
@@ -905,8 +910,9 @@ static void moveFighter(float dt,float mx,float mz){
   if(knight&&knightHop.queued&&knightHop.air==0)launchCastle({mx,mz});
   vec2 beforeCastle(g.x,g.z);bool castling=castleTime>0;
   bool crossed=castleChain.crossed;
+  const bool blinking=pieceMove.blink,orbiting=pieceMove.orbitLeft>0;
   stepCastle(dt,mx,mz);
-  travelFighter(g.x,g.z,walkVelocity,{mx,mz},ranks[Boots],dt,activeRole(),knightHop);
+  travelFighter(g.x,g.z,walkVelocity,{mx,mz},ranks[Boots],dt,activeRole(),knightHop,pieceMove,castleTime,ranks[IllegalMove]!=0,castleChain.crossed);
   if(knight&&knightHop.step(dt,vec2(g.x,g.z)-beforeCastle,{mx,mz})){
    emitBurst(BurstKind::Dust,g.x,.04f,g.z);
    if(knightHop.charged){
@@ -922,20 +928,16 @@ static void moveFighter(float dt,float mx,float mz){
     beforeCastle={g.x,g.z};
    }
    if(ranks[EnPassant])markPass(beforeCastle);
-   checkCharge(beforeCastle,{mx,mz});
-   if(castleTime<=0&&activeRole()==PieceRole::Queen){
-    emitBurst(BurstKind::Royal,g.x,.13f,g.z);
-    for(auto& u:units){
-     if(u.hp<=0||u.kind==4)continue;
-     vec2 offset(u.x-g.x,u.z-g.z);
-     float distance=glm::length(offset);
-     if(distance>2.08f||!dungeon.clear(g.x,g.z,u.x,u.z,.06f))continue;
-     vec2 push=distance>.001f?offset/distance:castleDirection;
-     u.vx+=push.x*8;u.vz+=push.y*8;
-    }
-   }
-   if(castleTime<=0&&hasRelic(CounterDeadbolt))fireDeadbolt();
-   if(castleTime<=0)castleCanCheck=false;
+   if(activeRole()==PieceRole::Pawn){
+    if(castleTime<=0)releaseParry();
+   }else if(activeRole()==PieceRole::Bishop){
+    if(blinking)cutBlink(beforeCastle);
+   }else if(activeRole()!=PieceRole::Queen)checkCharge(beforeCastle,{mx,mz});
+  }
+  if(activeRole()==PieceRole::Queen&&pieceMove.orbitLeft>0)strikeOrbit();
+  if(castling&&castleTime<=0&&hasRelic(CounterDeadbolt))fireDeadbolt();
+  if((castling||orbiting)&&castleTime<=0&&pieceMove.orbitLeft<=0){
+   castleCanCheck=false;
    settleWhiteCastle();
    if(g.hp<=0)return;
   }

@@ -125,6 +125,9 @@ static constexpr FieldNote fieldNotes[]={
  {"CROWNS","DEFEAT THE BOSS, TAKE ITS CROWN AND CHOOSE A ROYAL RELIC."},
  {"CASTLE","AIM WITH MOVEMENT. LEFT SHIFT OR THE CASTLE BUTTON DASHES IMMEDIATELY."},
  {"CHECK","DASH INTO A NON-BOSS TO STUN IT AND HALVE RECHARGE. HOLD A DIRECTION AS ROOK TO BOUNCE THROUGH THREE."},
+ {"BISHOP","BLINK FARTHER DIAGONALLY. PRESS AGAIN WITHIN 2.6 S TO CUT BACK TO THE MARK."},
+ {"PAWN","PARRY A HIT TO STRIKE BACK AND BECOME A QUEEN WITH DOUBLE WEAPON DAMAGE FOR 5 S."},
+ {"QUEEN","MOVE TO WIDEN YOUR ORBIT. STOP TO PULL IT IN. PRESS AGAIN TO RECALL ALL THREE PIECES."},
  {"ASCENSION","WIN AT YOUR HIGHEST TIER TO UNLOCK THE NEXT DIFFICULTY."},
  {"LEVELS","MINOR LEVELS TUNE YOUR EQUIPMENT AS YOU PLAY. THE HUD SHOWS YOUR NEXT MAJOR DRAFT."},
  {"MAJOR DRAFT","TAKE A NEW WEAPON OR SPECIALIZE AT A MILESTONE. A LOCKED FORK CLOSES THE OTHER PATH."},
@@ -850,7 +853,7 @@ static void castle(vec2 direction){
  if(debt.active&&units[kingSlot].wait>0)return;
  if(!launchCastle(direction))return;
  worldUploadNeeded=true;
- if(activeRole()!=PieceRole::Knight){
+ if(activeRole()==PieceRole::Rook){
   emitBurst(BurstKind::Dust,g.x,.08f,g.z,-castleDirection);
   if(sound)playClip(CastleCue,.75f);
  }
@@ -2486,6 +2489,7 @@ static void tickFrame(float elapsed){
   const unsigned previousTeamEvent=teamPlay.serial;
   float beforeChest=treasure.age;
   const KnightHop beforeHop[]={knightHop,guestBuild.hop};
+  const PieceMove beforeMove[]={pieceMove,guestBuild.skill};
   const float beforeWave[]={hammerWave.age,guestBuild.wave.age};
   const float eventAge=night.age;
   borrowedTime::sample(step);
@@ -2501,10 +2505,26 @@ static void tickFrame(float elapsed){
    checkpoint(true);continue;
   }
   for(int seat=0;sound&&seat<(coopActive?2:1);++seat){
+   const float gain=seat==(onlineSeat==1)?1.f:.50f;
+   const auto& skill=seat?guestBuild.skill:pieceMove;
+   const auto& oldSkill=beforeMove[seat];
+   if(roles[seat]==PieceRole::Bishop&&skill.trail>oldSkill.trail)
+    playClip(skill.rewind?SweepCut:IrisSlide,.61f*gain);
+   if(roles[seat]==PieceRole::Pawn){
+    if(skill.pulse>oldSkill.pulse)playClip(skill.blocked?PowerUpCue:Slab,.58f*gain);
+    if(skill.promoted==0&&oldSkill.promoted>0)playClip(PowerDownCue,.35f*gain);
+   }
+   if(roles[seat]==PieceRole::Queen){
+    // The local press happens before tick(), the partner's inside tick().
+    const bool advanced=skill.orbitLeft<oldSkill.orbitLeft;
+    if(skill.orbitLeft>0&&(oldSkill.orbitLeft==0||(advanced&&oldSkill.orbitLeft==PieceMove::courtTime)))
+     playClip(SweepDraw,.54f*gain);
+    if(skill.returning()&&(!oldSkill.returning()||(advanced&&oldSkill.orbitLeft==PieceMove::returnTime)))
+     playClip(SweepCut,.58f*gain);
+   }
    if(roles[seat]!=PieceRole::Knight)continue;
    const auto& hop=seat?guestBuild.hop:knightHop;
    const auto& old=beforeHop[seat];
-   const float gain=seat==(onlineSeat==1)?1.f:.50f;
    if(old.air>0&&hop.air==0&&hop.grace>0){
     playClip(Landing,.26f*gain);
     if(hop.charged||hop.streak>0)playClip(HoofLand,(.18f+.036f*std::min(hop.streak,4))*gain);
@@ -3388,6 +3408,7 @@ static void drawRunWeapons(Mesh& m,vec3 p,vec3 eye,const ViewVolume& view,bool s
 #include "lost_art.hpp"
 #include "disturbance_art.hpp"
 #include "tactics_art.hpp"
+#include "piece_art.hpp"
 static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,bool second){
  const bool local=!coopActive||second==(onlineSeat==1);
  const bool predicted=local&&networkCoop&&roomPartnerVisualReady&&screen==Screen::Play;
@@ -3426,7 +3447,8 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
   ring(m,p+vec3(0,.034f,0),rescueRadius,.034f,0,2*Pi,1,7);
   if(teamPlay.rescue>0)ring(m,p+vec3(0,.04f,0),rescueRadius,.075f,0,2*Pi*teamPlay.rescue/rescueDuration,1,6);
  }
- if(castleTime>0&&!accessibilityMode){
+ drawPieceMove(m,p,eye);
+ if(castleTime>0&&!accessibilityMode&&(activeRole()==PieceRole::Rook||jumping)){
   vec3 dir(castleDirection.x,0,castleDirection.y),side(dir.z,0,-dir.x);
   float tail=1.f-castleTime/castleDuration;
   for(int i=-1;i<=1;i++){
@@ -3456,7 +3478,7 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
   if(castleChain.hop>0&&!accessibilityMode)rider.y+=.36f*sinf(Pi*castleChain.hop/.16f);
   if(g.hp>0&&activeRole()==PieceRole::Knight)drawFlourish(m,rider,eye,hop);
   if(g.hp>0)combatMotion::shadow(m,{p.x,rider.y-pose.shift.y,p.z},1.42f,.44f,pose);
-  piece(actorSprites,rider,eye,heading+pose.turn,playerActor(activeRole(),rookActor(rookLook)),PieceSize::Rook,g.hp<=0?1.12f:tilt,
+  piece(actorSprites,rider,eye,heading+pose.turn,playerActor(displayedRole(),rookActor(rookLook)),PieceSize::Rook,g.hp<=0?1.12f:tilt,
         !accessibilityMode&&court.hurt>.48f?21:rookMaterial(rookLook),fractureStage(g.hp,float(court.maxHP())),pose.press);
   if(local){rookOutline.assign(actorSprites.end()-6,actorSprites.end());for(auto &v:rookOutline)v.kind=20;}
  }
@@ -5223,22 +5245,39 @@ static void hud(){
   if(ridingScooter()){
    rect(cx,cy,48,17,black);label(cx+4,cy+4,"KUKIRIN",.86f,paper);rect(cx,cy+14,48,3,red);
   }else{
-  if(!reserveOpen()&&knightHop.streak<3&&castleCooldown<=0&&!castleChecks&&!debt.active&&!coopActive&&!court.summoned&&court.arrival<=0&&g.clock<30&&
+  const auto role=activeRole();
+  const bool blink=role==PieceRole::Bishop&&pieceMove.anchorLeft>0;
+  const bool orbit=role==PieceRole::Queen&&pieceMove.orbitLeft>0;
+  const bool brace=role==PieceRole::Pawn&&castleTime>0;
+  const bool again=pieceMove.secondPress(role)&&castleTime<=0;
+  if(pieceMove.promoted>0){
+   const float bannerX=touch?cx+45-68:cx;
+   rect(bannerX,cy-16,68,14,black);
+   fitLabel(bannerX+3,cy-14,62,"QUEEN / 2X DAMAGE",.75f,paper);
+   rect(bannerX,cy-5,68*pieceMove.promoted/PieceMove::promotionTime,2,red);
+  }else if(!blink&&!orbit&&!brace&&!reserveOpen()&&knightHop.streak<3&&castleCooldown<=0&&!castleChecks&&!debt.active&&!coopActive&&!court.summoned&&court.arrival<=0&&g.clock<30&&
      !whitePrompt&&!nearTrial()&&!nearChest()&&!nearContract()&&!nearOvertime()&&nearDiscovery()<0&&landmarkAt(2.92f)<0&&landmarkNoticeTime<=0){
    const char* tip=activeRole()==PieceRole::Knight?
     (touch?"TAP JUMP NEAR LANDING TO CHAIN":"SPACE   /   JUMP AGAIN NEAR LANDING"):
     (touch?"DASH INTO A PIECE TO CHECK":"LEFT SHIFT   /   DASH INTO A PIECE TO CHECK");
-   const float w=labelWidth(tip,.75f)+8,left=touch?cx+45-w:cx;
-   rect(left,cy-16,w,13,black);label(left+4,cy-13,tip,.75f,paper);
+   if(role==PieceRole::Bishop)tip="BLINK AGAIN TO CUT BACK";
+   if(role==PieceRole::Pawn)tip="PARRY JUST BEFORE A HIT";
+   if(role==PieceRole::Queen)tip="MOVE TO WIDEN THE ORBIT";
+   const float w=std::min(uw-19,labelWidth(tip,.75f)+8),left=touch?cx+45-w:cx;
+   rect(left,cy-16,w,13,black);fitLabel(left+4,cy-13,w-8,tip,.75f,paper);
   }
   const bool knight=activeRole()==PieceRole::Knight;
   const auto& hop=networkCoop&&roomPartnerVisualReady?roomLocalHop:knightHop;
   char jump[16];
   if(knight&&hop.streak)snprintf(jump,sizeof jump,"HOP X%d",hop.streak);
-  rect(cx,cy,45,17,black);
-  fitLabel(cx+4,cy+4,37,knight&&hop.streak?jump:roleData(activeRole()).ability,.86f,paper);
-  const float fill=knight?1.f-hop.air/KnightHop::flight:cooldownFill(castleCooldown,castlePeriod());
-  rect(cx,cy+14,45*fill,3,red);
+  const char* action=knight&&hop.streak?jump:again?(blink?"REWIND":"RECALL"):roleData(role).ability;
+  rect(cx,cy,45,17,again?red:black);
+  fitLabel(cx+4,cy+4,37,action,.86f,paper);
+  const float fill=knight?1.f-hop.air/KnightHop::flight:
+    blink?pieceMove.anchorLeft/PieceMove::anchorTime:
+    orbit?pieceMove.orbitLeft/PieceMove::courtTime:
+    brace?castleTime/PieceMove::braceTime:cooldownFill(castleCooldown,castlePeriod());
+  rect(cx,cy+14,45*fill,3,again?paper:red);
   if(knight&&castleCooldown<=0)rect(cx+40,cy+2,3,3,red);
   if(castleReadyPulse>0){
    float ring=(1.f-castleReadyPulse/.47f)*11.f;

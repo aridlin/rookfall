@@ -7,6 +7,7 @@ struct Frame {
  Bytes state;
  std::vector<EnemyDoor> doors;
  unsigned waves;
+ PieceMove skill;
  KnightHop hop;
  HammerWave wave;
  CastleChain chain;
@@ -29,7 +30,7 @@ static void sample(float dt){
  if(generation!=dungeon.generation)reset();
  flash=std::max(0.f,flash-dt);
  if(!armed()||g.mode!=1||g.hp<=0||steps++%6!=0)return;
- history[next]={captureRun(),enemyDoors,postedWaves,knightHop,hammerWave,castleChain,walkVelocity,
+ history[next]={captureRun(),enemyDoors,postedWaves,pieceMove,knightHop,hammerWave,castleChain,walkVelocity,
                 castleDirection,travelDirection,castleTime,castleCanCheck,treasure};
  count=std::min(count+1,int(history.size()));
  next=(next+1)%history.size();
@@ -46,7 +47,7 @@ static bool rescue(){
  runUnlocks=earned;
  court.hits=hits; // Being saved from a lethal hit still counts as a hit.
  enemyDoors=frame.doors;postedWaves=frame.waves;
- knightHop=frame.hop;hammerWave=frame.wave;castleChain=frame.chain;
+ pieceMove=frame.skill;knightHop=frame.hop;hammerWave=frame.wave;castleChain=frame.chain;
  walkVelocity=frame.velocity;castleDirection=frame.direction;travelDirection=frame.travel;
  castleTime=frame.dash;castleCanCheck=frame.check;treasure=frame.chest;
  ++night.paid;night.spent=1;

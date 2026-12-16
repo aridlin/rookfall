@@ -26,7 +26,7 @@ async function openRooms(page, knight) {
       if (!['/room-input', '/room-relay'].includes(channel)) return fetch(url, options);
       const body = options.body;
       if (retry.has(channel) && retry.get(channel) !== body) test.failures.push('batch changed during retry');
-      if (guest && channel === '/room-relay' && body.startsWith('25 P ') &&
+      if (guest && channel === '/room-relay' && body.startsWith('26 P ') &&
           body.split(' ').length === 6 && test.unavailable < 3) {
         test.unavailable++;
         return new Response('', {status:503});

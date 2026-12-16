@@ -56,7 +56,7 @@ static void stepTeam(float dt){
  GuestFighter fighter(guestDown);
  balance::heal(g.hp,std::min(3.f,float(court.maxHP())));
  g.inv=1.5f;g.freeze=0;
- knightHop={};hammerWave={};castleTime=0;castleCanCheck=false;castleChain={};walkVelocity={};recoil=0;
+ pieceMove={};knightHop={};hammerWave={};castleTime=0;castleCanCheck=false;castleChain={};walkVelocity={};recoil=0;
  emitBurst(BurstKind::Repair,g.x,.55f,g.z);
  t.signal(TeamPlay::Revived);
 }

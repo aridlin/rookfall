@@ -18,7 +18,7 @@ static vec2 scooterDirection(float yaw){
  return heading;
 }
 static void mountScooter(){
- knightHop={};
+ pieceMove={};knightHop={};
  walkVelocity={};
  scooter={atan2f(travelDirection.x,travelDirection.y),0,0};scooterContact=false;
  castleTime=castleCooldown=0;castleCanCheck=false;castleChain={};

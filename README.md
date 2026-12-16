@@ -41,11 +41,15 @@ Adjust the camera under **Settings → Video → Field of View**. Drag the slide
 
 Enable **Accessibility** in Settings for a softer gray dither on the dungeon floor and walls. The mode still uses your chosen dither size, removes the full-screen hammer flash, and steadies the camera. Draft cards appear in place, the targeting marks remain visible, and combat uses fewer particles.
 
-Press **Left Shift** or **Space** to Castle immediately in your movement direction. On touch, tap Castle to use your last movement direction or drag from it to aim. The meter refills in 3.4 seconds. Tower sentries lock onto a straight lane one floor down. Move aside during the wind-up, then attack while they recover. Cracks deepen as a piece loses health. Elite pieces have accent diamonds at their feet. Elite towers hold their line through ordinary hits. Castle into their wind-up to break their stance.
+Use **Left Shift**, **Space** or the on-screen ability button for your piece. The **Rook** castles immediately in your movement direction. On touch, tap Castle to use your last movement direction or drag from it to aim. The meter refills in 3.4 seconds. Tower sentries lock onto a straight lane one floor down. Move aside during the wind-up, then attack while they recover. Cracks deepen as a piece loses health. Elite pieces have accent diamonds at their feet. Elite towers hold their line through ordinary hits. Castle into their wind-up to break their stance.
 
 A seal or crown that has been on the floor for 30 seconds gains a direction arrow. After 60 seconds the Adventure Line paints the route across floors and walls. In incidents those delays are 6 and 12 seconds. To start a route immediately, press **M**, select a reachable tile with the arrow keys, press **Enter**, then close the map with **M**. Press **E** on the map to clear the pin. The paint stays put as you walk or double back. It redraws if you stray about a tile and a half away or lose a clear path back to the stripe. Taking a crown offers three rotating **Royal Relics**. Choose one to carry through the rest of the run.
 
 As the **Knight**, press **Space**, **Left Shift** or **Jump** to hop. Tap again just before landing or shortly afterwards to carry speed into the next jump. Three moving landings start a flourish. Each spin deals 1 base damage to nearby enemies. The poke strikes the nearest visible enemy for 8. When a draft opens, wait 0.4 seconds and press again to confirm your choice. The jump is always available, but only a charged jump checks enemies and stuns them on landing. A midair Hammer hit sends a shockwave across the floor. In solo play, approach the miniature at the Relic Counter to ride the **Spillway**. Your first clear at each shop pays 50 zł.
+
+- **Bishop — Blink.** Jump through a line of enemies. Diagonals take you farther. Move to line up a second cut and press again within 2.6 seconds to rewind to the floor mark. The return cut deals 4 base damage. Walls shorten the line.
+- **Pawn — Parry.** Brace just before a hit. A miss still shoves nearby enemies. A block unleashes a larger counterattack and promotes you to a faster queen with double weapon damage for five seconds. The parry leaves automatic Guard ready.
+- **Queen — Orbit.** A rook, knight and bishop circle you for 2.65 seconds. Move to swing them out wide, stop to protect your flanks or press again to recall them early. Their inward spiral hits harder.
 
 In a solo campaign, look for **Bunt Black** on one of floors 4–6. On your first visit, defeat the floor boss to earn his trust. Time stops while you choose between two random deals. **Borrowed Time** rewinds up to five seconds on a lethal hit once per floor. Each rescue costs one maximum HP for the rest of the run and stops working at one maximum HP. Leaving and coming back keeps the same offers. Press **E** or tap the speech bubble to advance the conversation.
 
@@ -165,7 +169,7 @@ Both online players must ready up before play starts. Use WASD and Space for P1.
 
 ### Run rooms and cloud saves
 
-Update the room and cloud services before distributing clients using room protocol 25 and the RFP9 profile with per-weapon kills, forms and floor decisions. Both players need the same room protocol. Once a slot has migrated, older clients cannot overwrite it.
+Update the room and cloud services before distributing clients using room protocol 26 and the RFP9 profile with per-weapon kills, forms and floor decisions. Both players need the same room protocol. Once a slot has migrated, older clients cannot overwrite it.
 
 Build the web runtime with `./build.sh web`, then run:
 

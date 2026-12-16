@@ -44,6 +44,7 @@ static bool phaseStep(float& x,float& z,vec2 v,bool enabled,bool& crossed){
  if(!dungeon.fits(tx,tz,rookFootprint))return false;
  x=tx;z=tz;crossed=true;return true;
 }
+#include "piece_moves.hpp"
 // Carry a fraction of a forward dash into the first strides. Braking and
 // reversal still use ordinary walk physics. Never carry through a wall.
 static void carryCastle(PieceRole role,vec2 direction,vec2 input,vec2 displacement,vec2& velocity){
@@ -87,14 +88,20 @@ static void walkRook(float& x,float& z,vec2& velocity,vec2 input,int boots,float
 // A short skid covers the gap between taps. Releasing in flight coasts,
 // steering redirects momentum, and a deliberate reversal still brakes.
 static void travelFighter(float& x,float& z,vec2& velocity,vec2 input,int boots,float dt,
-                          PieceRole role,const KnightHop& hop){
- float pace=rolePace(role,input);
+                          PieceRole role,const KnightHop& hop,const PieceMove& skill,float dash,bool phase,bool& crossed){
+ float pace=rolePace(role,input)*skill.pace(role,dash);
  if(activeEvent(Disturbance::Flood)&&hop.air<=0){
   const auto tile=Dungeon::cell(x,z);
   if(risingWater(tile.x,tile.z))pace*=1.f-.35f*floodStage();
  }
  if(role!=PieceRole::Knight||!hop.sliding()){
-  walkRook(x,z,velocity,input,boots,dt,move,pace);
+  // A brace and the opening of Orbit let the player walk. Illegal Move
+  // applies to that travel instead of granting a separate dash.
+  if(phase&&dash>0&&(role==PieceRole::Pawn||role==PieceRole::Queen)){
+   walkRook(x,z,velocity,input,boots,dt,[&](float& px,float& pz,float dx,float dz,float){
+    phaseStep(px,pz,{dx,dz},true,crossed);
+   },pace);
+  }else walkRook(x,z,velocity,input,boots,dt,move,pace);
   return;
  }
  const float limit=3.1f*pace*(1+.12f*boots)*hop.pace();
@@ -120,7 +127,7 @@ static void travelFighter(float& x,float& z,vec2& velocity,vec2 input,int boots,
 static void walkRook(float& x,float& z,vec2& velocity,vec2 input,int boots,float dt){
  walkRook(x,z,velocity,input,boots,dt,move,rolePace(activeRole(),input));
 }
-static void resetCastle(){knightHop={};hammerWave={};miracles.leaveFloor();passes={};castleChain={};walkVelocity={};castleTime=castleCooldown=0;castleCanCheck=false;castleChecks=0;travelDirection={0,-1};}
+static void resetCastle(){pieceMove={};knightHop={};hammerWave={};miracles.leaveFloor();passes={};castleChain={};walkVelocity={};castleTime=castleCooldown=0;castleCanCheck=false;castleChecks=0;travelDirection={0,-1};}
 static float castlePeriod(){
  const float bearing=hasRelic(CounterBearing)&&!ridingScooter()?1.15f:1.f;
  return (challengeRules&HeavyCastle?2.f:1.f)*castleRecharge*roleData(activeRole()).recharge*castleRankFactor(ranks[QuickCastle])*(ranks[Overclock]?1.30f:1.f)/bearing;
@@ -128,7 +135,8 @@ static float castlePeriod(){
 static bool launchCastle(vec2 direction){
  if(ridingScooter()||g.mode!=1||g.hp<=0)return false;
  const bool jump=activeRole()==PieceRole::Knight;
- const bool charged=castleTime<=0&&castleCooldown<=0&&!whiteCastlePending;
+ const bool again=pieceMove.secondPress(activeRole());
+ const bool charged=abilityReady(activeRole(),pieceMove,castleTime,castleCooldown)&&(!whiteCastlePending||again);
  if(jump){
   if(!knightHop.request())return false;
   knightHop.takeOff(charged);
@@ -139,24 +147,42 @@ static bool launchCastle(vec2 direction){
  g.freeze=0; // A ready castle breaks melee hit-stop.
  float length=glm::length(direction);
  castleDirection=length>.05f?direction/length:travelDirection;
+ pieceMove.begin(activeRole(),{g.x,g.z},castleDirection,again);
+ if(again&&activeRole()==PieceRole::Queen)return true;
  if(balance::recording)++balance::floor.castles;
  if(coopActive)teamPlay.dashWindow[guestFighterActive?1:0]=.24f;
  castleChain={};
- castleTime=castleDuration;castleCooldown=castlePeriod();castleCanCheck=true;
- whiteCastlePending=whiteDeal==WhiteDeal::BloodCastle;
- g.inv=std::max(g.inv,castleDuration+.04f);
+ castleTime=abilityDuration(activeRole());castleCanCheck=true;
+ if(!again)castleCooldown=castlePeriod();
+ whiteCastlePending=!again&&whiteDeal==WhiteDeal::BloodCastle;
+ if(activeRole()!=PieceRole::Pawn)g.inv=std::max(g.inv,castleDuration+.04f);
  return true;
+}
+static void advanceAbility(PieceRole role,PieceMove& skill,float& x,float& z,vec2& velocity,
+                           vec2 direction,vec2 input,float& dash,float dt,float reach,bool phase,bool& crossed){
+ skill.advance(dt,input);
+ if(dash<=0)return;
+ const vec2 start(x,z);
+ const float slice=std::min(dt,dash);
+ if(role==PieceRole::Bishop&&skill.blink){
+  blinkStep(skill,x,z,direction,reach,phase,crossed);
+  velocity={};
+ }else if(role==PieceRole::Rook||role==PieceRole::Knight){
+  const float speed=(4.f+8.f*dash/castleDuration)*reach*roleData(role).reach;
+  if(role==PieceRole::Rook||glm::dot(input,input)>.01f){
+   const vec2 travel=(role==PieceRole::Knight?glm::normalize(input):direction)*(speed*slice);
+   phaseStep(x,z,travel,phase,crossed);
+  }
+ }
+ dash-=slice;
+ if(role==PieceRole::Pawn&&skill.blocked)dash=0;
+ if(dash<=0)carryCastle(role,direction,input,vec2(x,z)-start,velocity);
 }
 static void stepCastle(float dt,float mx,float mz){
  castleChain.hop=std::max(0.f,castleChain.hop-dt);
  castleCooldown=std::max(0.f,castleCooldown-dt);
  vec2 movement(mx,mz);float len=glm::length(movement);
  if(len>.1f)travelDirection=movement/len;
- if(castleTime<=0)return;
- const vec2 start(g.x,g.z);
- float slice=std::min(dt,castleTime);
- strideAbility(activeRole(),castleDirection,movement,castleTime,castleDuration,slice,hasRelic(LongStep)?1.33f:1.f,
-  [](vec2 travel){phaseStep(g.x,g.z,travel,ranks[IllegalMove]!=0,castleChain.crossed);});
- castleTime-=slice;
- if(castleTime<=0)carryCastle(activeRole(),castleDirection,movement,vec2(g.x,g.z)-start,walkVelocity);
+ advanceAbility(activeRole(),pieceMove,g.x,g.z,walkVelocity,castleDirection,movement,castleTime,dt,
+                hasRelic(LongStep)?1.33f:1.f,ranks[IllegalMove]!=0,castleChain.crossed);
 }

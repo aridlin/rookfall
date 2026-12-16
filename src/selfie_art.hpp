@@ -194,6 +194,7 @@ static void drawSelfieScene(float age,int pose){
  combatMotion::shadow(m,rook,1.42f,.44f);
 
  auto& enemies=actorSprites;enemies.clear();
+ drawPieceMove(m,rook,worldEye);
  for(const Unit& u:units){
   if(u.hp<=0||std::hypot(u.x-g.x,u.z-g.z)>12.f||!view.containsSphere({u.x,1.f,u.z},3.5f+u.y))continue;
   vec3 at(u.x,.01f,u.z);
@@ -217,7 +218,7 @@ static void drawSelfieScene(float age,int pose){
  if(danceLatched&&danceTime[0]>0&&g.hp>0)
   danceBillboard(m,rook,worldEye,selfieBearing()-.30f,danceTime[0]);
  else
-  piece(m,rook,worldEye,selfieBearing()-.30f,playerActor(activeRole(),rookActor(equippedRook())),PieceSize::Rook,
+  piece(m,rook,worldEye,selfieBearing()-.30f,playerActor(displayedRole(),rookActor(equippedRook())),PieceSize::Rook,
         pose==1?-.065f:.032f,rookMaterial(equippedRook()),fractureStage(g.hp,float(court.maxHP())));
  size_t local=m.size();
  if(unfolding){

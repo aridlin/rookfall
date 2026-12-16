@@ -10,6 +10,7 @@ struct GuestBuild {
  float cool[weaponKinds]{},recoil=0,guard=0,echoAt=-1,echoX=0,echoZ=0;
  float castleCooldown=0,castleTime=0;
  KnightHop hop;
+ PieceMove skill;
  HammerWave wave;
  CastleImpact castleImpact;
  CastleChain castleChain;
@@ -58,6 +59,7 @@ private:
   swap(miracles,player.miracles);
   swap(castleChain,player.castleChain);
   swap(castleImpact,player.castleImpact);
+  swap(pieceMove,player.skill);
   swap(knightHop,player.hop);swap(hammerWave,player.wave);
   swap(castleCanCheck,player.castleCanCheck);swap(castleChecks,player.castleChecks);
   swap(cardStrikes,player.cardStrikes);swap(spoolStrikes,player.spoolStrikes);

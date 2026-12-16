@@ -59,10 +59,29 @@ static Pose fighter(bool second,vec2 velocity){
   pose.weight(front,-.095f-.041f*pulse);
   pose.press+=.04f*(1.f+pulse);
  }
- if(castleTime>0&&activeRole()!=PieceRole::Knight){
+ if(castleTime>0&&activeRole()==PieceRole::Rook){
   float t=1-castleTime/castleDuration;
   pose.weight({castleDirection.x,0,castleDirection.y},.26f*sinf(t*Pi));
   pose.press+=.118f*(1-t)-.055f*sinf(t*Pi);
+ }
+ if(activeRole()==PieceRole::Bishop&&pieceMove.trail>0){
+  const float t=1.f-pieceMove.trail/.30f;
+  pose.shift.y+=.23f*sinf(t*Pi);
+  pose.press-=.12f*(1.f-t);
+  pose.turn+=.66f*(1.f-t);
+ }
+ if(activeRole()==PieceRole::Pawn){
+  if(castleTime>0)pose.press+=.17f*smooth(0,.08f,PieceMove::braceTime-castleTime);
+  if(pieceMove.pulse>0){
+   const float jump=beat(.36f-pieceMove.pulse,0,.12f,.36f);
+   pose.shift.y+=(pieceMove.blocked?.40f:.17f)*jump;
+   pose.press-=.1f*jump;
+  }
+ }
+ if(activeRole()==PieceRole::Queen&&pieceMove.orbitLeft>0){
+  const float t=PieceMove::courtTime-pieceMove.orbitLeft;
+  pose.shift.y+=(.18f+.036f*sinf(9*t))*smooth(0,.22f,t)*smooth(0,.23f,pieceMove.orbitLeft);
+  pose.turn+=2.f*Pi*smooth(0,.44f,t);
  }
  if(bomb.age>=0&&bomb.age<.32f){
   vec2 aim=bomb.target-bomb.origin;

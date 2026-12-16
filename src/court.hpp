@@ -116,6 +116,14 @@ static void hurtRook(float x,float z,int amount,int source=4,bool toll=false,int
  if(!toll)g.inv=1.1f;
  const int attacker=enemy>=0?enemy:source==4?enemyStat(units[kingSlot]):-1;
  lastContact={{x,z},attacker,source,0,false};
+ // A timed parry takes priority over automatic Guard. Tolls always get through.
+ if(!toll&&activeRole()==PieceRole::Pawn&&castleTime>0&&!pieceMove.blocked){
+  lastContact.guarded=true;court.block=guardFeedbackTime;++court.blocked;
+  pieceMove.blocked=true;pieceMove.promoted=PieceMove::promotionTime;
+  whiteCastlePending=false;g.freeze=0;
+  emitBurst(BurstKind::Guard,g.x,.73f,g.z);
+  return;
+ }
  if(!toll&&guardEquipped()&&guardTimer<=0){
   lastContact.guarded=true;
   guardTimer=guardPeriod();court.block=guardFeedbackTime;++court.blocked;
@@ -155,7 +163,7 @@ static void hurtRook(float x,float z,int amount,int source=4,bool toll=false,int
  if(g.hp<=0&&!coopActive)g.mode=3;
 }
 static void settleWhiteCastle(){
- if(!whiteCastlePending||castleTime>0)return;
+ if(!whiteCastlePending||castleTime>0||pieceMove.orbitLeft>0)return;
  whiteCastlePending=false;
  hurtRook(g.x,g.z,1,6,true);
 }
