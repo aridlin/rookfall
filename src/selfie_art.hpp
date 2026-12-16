@@ -189,7 +189,7 @@ static void drawSelfieScene(float age,int pose){
  const ViewVolume view(vp);
  vec3 rook(g.x,0,g.z);
  architecture::animate(m,view,worldEye);floorSections::ripples(m,view);
- drawTrial(m,view,worldEye);drawFoundry(m,view,worldEye);drawHotPlates(m,view);drawDetours(m,view);drawLoot(m,view);drawWorldBursts(m,view,worldEye);
+ drawTrial(m,view,worldEye);drawFoundry(m,view,worldEye);drawHotPlates(m,view);drawField(m,view);drawDetours(m,view);drawLoot(m,view);drawWorldBursts(m,view,worldEye);
  contact(m,rook+vec3(0,.012f,0),.52f);
  combatMotion::shadow(m,rook,1.42f,.44f);
 
@@ -205,6 +205,7 @@ static void drawSelfieScene(float age,int pose){
    }else royalPiece(enemies,u);
    continue;
   }
+  drawScreen(m,int(&u-units));
   enemyTell(m,u,at);
   at.y+=u.y;
   combatMotion::enemy(enemies,m,u,int(&u-units),at,worldEye);

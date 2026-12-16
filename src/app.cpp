@@ -2421,6 +2421,9 @@ static void tickFrame(float elapsed){
   bool castleWasCharging=(onlineSeat==1?guestBuild.castleCooldown:castleCooldown)>0.f;
   float guestSwing=guestRook.swing,guestSerial=guestRook.serial;
   int guestHits=guestBuild.hits,guestBlocks=guestBuild.blocked,doorCue=enemyDoorSound;
+  const auto wasCut=field.cut;
+  const float beforeCart=field.travelled,priorBrake=field.braked,priorArrival=court.arrival;
+  const auto priorDelivery=field.delivery;
   const auto priorBreaks=battleDamage.broken;
   const int guestHealth=int(guestRook.hp),guestKills=int(guestRook.kills);
   auto localBankShot=[]{
@@ -2556,6 +2559,17 @@ static void tickFrame(float elapsed){
    captureCueWait=crowd?.17f:.09f;
   }
   soundImpactMarks(burstStart,step);
+  if(sound&&priorDelivery==Delivery::Moving&&fieldEnabled()){
+   if(!delivering())playClip(field.delivery==Delivery::Intercepted?MintCashCue:GateSlam,.62f);
+   else if(!wasCut&&field.cut)playClip(Hinge,.61f);
+   else if(!priorBrake&&field.braked>0)playClip(SpringCatchCue,.68f);
+   else if(court.arrival<=0){
+    float range=glm::distance(cameraRook(),convoyRoad().at(field.travelled));
+    if(priorArrival>0||int(beforeCart/6)!=int(field.travelled/6))playClip(ConvoyBell,.58f/(1+.075f*range));
+    if(range<9&&int(beforeCart*2.7f)!=int(field.travelled*2.7f))
+     playClip(int(field.travelled*2.7f)%2?Knock:Chink,.30f/(1+.22f*range));
+   }
+  }
   if(sound&&(battleDamage.broken&~priorBreaks)&&glm::distance(lastFixtureBreak,cameraRook())<8.f)playClip(CaptureScatterCue,.46f);
   if(sound&&enemyDoorSound>doorCue&&std::any_of(enemyDoors.begin(),enemyDoors.end(),[](const EnemyDoor& door){
    return door.queued>0&&glm::distance(door.wall,cameraRook())<8.f;
@@ -3335,6 +3349,7 @@ static void drawRunWeapons(Mesh& m,vec3 p,vec3 eye,const ViewVolume& view,bool s
 }
 #include "lost_art.hpp"
 #include "disturbance_art.hpp"
+#include "tactics_art.hpp"
 static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,bool second){
  const bool local=!coopActive||second==(onlineSeat==1);
  const bool predicted=local&&networkCoop&&roomPartnerVisualReady&&screen==Screen::Play;
@@ -3518,6 +3533,7 @@ static void worldActors(const mat4& vp,vec3 eye){
   }
   tube(m,knob-vec3(.36f,0,0),knob+vec3(.36f,0,0),.13f,.13f,8,1,sign<0?7:6);
  }
+ drawField(m,view);
  drawEnemyDoors(m,actorSprites,view,eye);royalBoard(m);drawLoot(m,view);if(!inPractice())drawDiscoveries(m,view);drawWhite(m,actorSprites,view,eye);drawWorldBursts(m,view,eye);
  if(!inPractice())for(const auto& site:landmarks)if(site.kind==ObservationCell&&view.containsSphere({site.center.x,.5f,site.center.y-1.45f},1.6f)){
   unsigned index=unsigned(&site-landmarks.data());
@@ -3571,6 +3587,7 @@ static void worldActors(const mat4& vp,vec3 eye){
    continue;
   }
   contact(m,base,.36f);
+  drawScreen(m,i);
   enemyTell(m,e,base);
   if(e.dust>0&&e.y<.03f&&!accessibilityMode){
    float age=1-glm::clamp(e.dust/.52f,0.f,1.f),r=.18f+.53f*age;
@@ -4994,8 +5011,13 @@ static void hud(){
    snprintf(objective,sizeof objective,"%s / %s",translated(court.bossName()),translated("DEFEATED"));
   else if(overtime())snprintf(objective,sizeof objective,"OVERTIME %d / CROWN TO EXIT",overtimeTier());
   else if(court.defeated)snprintf(objective,sizeof objective,"TAKE THE CROWN");
+  else if(plated())snprintf(objective,sizeof objective,"%s / ARMOURED",court.bossName());
   else if(court.summoned)snprintf(objective,sizeof objective,"%s%s",bossCursed()?(armoredCourt()?"IRON / ":"HASTE / "):"",court.bossName());
-  else if(bossCursed())snprintf(objective,sizeof objective,"%s / SEALS %d/%d",armoredCourt()?"IRON CROWN":"HASTE",court.seals,court.quota());
+  else if(delivering()){
+   const int remaining=int(bool(field.escorts&1))+int(bool(field.escorts&2));
+   if(field.braked>0)snprintf(objective,sizeof objective,"BRAKED %.1f / TAKE ONE ROOK",field.braked);
+   else snprintf(objective,sizeof objective,"MINT CONVOY / %d %s",remaining,remaining==1?"ROOK":"ROOKS");
+  }else if(bossCursed())snprintf(objective,sizeof objective,"%s / SEALS %d/%d",armoredCourt()?"IRON CROWN":"HASTE",court.seals,court.quota());
   else if(inIncident())snprintf(objective,sizeof objective,"%.1f S   %s %d/%d",incidentTicks/60.,translated("SEALS"),court.seals,court.quota());
   else if(court.floor>runFinalFloor)snprintf(objective,sizeof objective,"%s F%d  %s %d/%d",translated("ENDLESS"),court.floor,translated("SEALS"),court.seals,court.quota());
   else snprintf(objective,sizeof objective,"F%d/%d  %s %d/%d",court.floor,runFinalFloor,translated("SEALS"),court.seals,court.quota());
@@ -5014,6 +5036,13 @@ static void hud(){
   }
   rect(left,y,ow,14+10*open,black);
   fitLabel(left+5+8*open,y+3+2*open,ow-10-16*open,objective,size,paper);
+  if(delivering()){
+   const auto& road=convoyRoad();
+   rect(left,bottom-7,ow,2,black);
+   float p=field.braked>0?field.braked/5.f:field.travelled/road.length;
+   rect(left,bottom-7,ow*clamp(p,0,1),2,red);
+   if(field.travelled<road.crossing)rect(left+ow*road.crossing/road.length,bottom-9,1.3f,5,paper);
+  }
   if(sealPulse>0&&!court.summoned){
    float lift=6*(1-sealPulse/.62f);
    float x=(uw-ow)/2,y=bottom-22-lift;
@@ -5025,7 +5054,24 @@ static void hud(){
   }
   if(court.summoned&&!court.defeated&&!inPractice()){
    rect((uw-ow)/2,bottom-8,ow,3,paper);rect((uw-ow)/2,bottom-8,ow*units[kingSlot].hp/court.kingHealth,3,red);
+   if(plated()){
+    float split=ow*(1-field.plate/float(court.kingHealth));
+    rect(left+split,bottom-8,ow*units[kingSlot].hp/court.kingHealth-split,3,black);
+    rect(left+split-1,bottom-9,1,5,paper);
+   }
   }
+ }
+ if(field.notice>0&&fieldEnabled()&&screen==Screen::Play&&court.arrival<=0&&bossIntro<=0){
+  const char* text=field.delivery==Delivery::Escaped?"CONVOY ESCAPED / BOSS ARMOURED":
+    field.delivery==Delivery::Intercepted?"CONVOY STOPPED / +48 ZŁ":
+    field.cut?"BRAKE SET / TAKE ONE ROOK":"TAKE BOTH ROOKS FOR 48 ZŁ";
+  float w=std::min(uw-36.f,labelWidth(text,.82f)+14.f),x=(uw-w)*.5f,y=uw<300.f?61.f:33.f;
+  if(canCut()){
+   w=std::min(uw-36.f,174.f);x=(uw-w)*.5f;
+   rect(x,y+14,w,12,black);
+   fitLabel(x+7,y+14,w-12,"TRIP THE BRAKE / TAKE JUST ONE",.68f,paper);
+  }
+  rect(x,y,w,14,black);rect(x,y,3,14,red);fitLabel(x+7,y+3,w-12,text,.82f,paper);
  }
  if(night.event!=Disturbance::Quiet&&night.age>=1.55f&&night.age<33&&screen==Screen::Play){
   const char* names[]={"","BLACKOUT","LOCKDOWN","CIVIL WAR","FLOOD","CAMERA FAILURE"};
@@ -5181,6 +5227,7 @@ static void hud(){
   const int dx=cell.x-c.x,dz=cell.z-c.z,range=std::max({7,std::abs(dx),std::abs(dz)});
   drawMapMark(kind,{mapX+14+std::round(14.f*dx/range),mapY+14+std::round(14.f*dz/range)},1);
  };
+ if(delivering()){roomMarker(convoyRoad().at(field.travelled),MapMark::Cart);if(canCut())roomMarker(convoyRoad().lever,MapMark::Brake);}
  if(mapMintAvailable())roomMarker(mintCenter,MapMark::Mint);
  if(mapTrialAvailable())roomMarker(trialCenter,MapMark::Trial);
  for(const auto& d:drops)if(d.type==Loot::Seal||d.type==Loot::Crown){

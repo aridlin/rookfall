@@ -32,7 +32,7 @@ static void waypointMapMark(vec2 p,float size){
  rect(p.x-1.5f*size,p.y-2*size,3*size,3*size,red);
 }
 
-enum class MapMark { Mint, Trial, BrassStash, FieldCache, Landmark, Repair, Seal, Crown, Boss, White, Chest };
+enum class MapMark { Mint, Trial, BrassStash, FieldCache, Landmark, Repair, Seal, Crown, Boss, White, Chest, Cart, Brake };
 
 static bool mapMintAvailable(){return !debt.active&&!mint.cleared;}
 static bool mapTrialAvailable(){return !debt.active&&court.floor>=2&&!court.summoned&&trial.phase==TrialPhase::Ready;}
@@ -42,6 +42,10 @@ static void drawMapMark(MapMark kind,vec2 p,float scale){
   rect(p.x+x*scale,p.y+y*scale,width*scale,height*scale,ink);
  };
  switch(kind){
+ case MapMark::Cart:
+  block(-3,-2,7,4,black);block(-2,-1,5,2,red);block(-2,2,1,1,black);block(2,2,1,1,black);break;
+ case MapMark::Brake:
+  block(-2,1,5,1,black);block(0,-2,1,4,black);block(-1,-3,3,2,red);break;
  case MapMark::Mint:
   block(-2.5f,-2.5f,5,5,red);block(-1.5f,-1.5f,3,3,paper);block(-.5f,-.5f,1,1,black);
   break;
@@ -258,6 +262,13 @@ static void renderDungeonMap(){
    mapStroke(from,to,2.7f,black);mapStroke(from,to,1.55f,red);
   }
   waypointMapMark(mapLayout.point(waypointCell),1);
+ }
+ if(delivering()){
+  const auto& road=convoyRoad();
+  for(size_t j=1;j<road.points.size();j++)if(j*Dungeon::tile>field.travelled)
+   mapStroke(mapLayout.project(road.points[j-1]),mapLayout.project(road.points[j]),.95f,red);
+  drawMapMark(MapMark::Cart,mapLayout.project(road.at(field.travelled)),1.6f);
+  if(canCut())drawMapMark(MapMark::Brake,mapLayout.project(road.lever),1.6f);
  }
  const char* selectedMark=nullptr;
  int selectedPriority=-1;

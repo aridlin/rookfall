@@ -100,6 +100,7 @@ static unsigned challengeRules=0;
 static bool bossCursed();
 static bool armoredCourt();
 static int overtimeTier();
+static void convoyArmour();
 #include "court.hpp"
 #include "scooter.hpp"
 #include "pomeranian.hpp"
@@ -260,8 +261,8 @@ static bool advanceEarnedLevels(){
  return false;
 }
 extern "C" {
-void start(int weapon,unsigned seed,int difficulty=0){night={};mastery={};consequences={};pendingFeats=0;miracles={};challengeRules=0;roles={};featuredKind=0;runWon=false;debt={};whiteDeal=WhiteDeal::None;whiteCastlePending=false;whitePlaced=false;marks=0;disabledLoadout=0;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};scooterContact=false;dog={};g={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
- teamPlay={};endingEvidence=0;battleDamage={};route=Route::Regular;court=Court{};court.seed=seed;court.arrival=1.5f;drops.clear();dungeon.generateDistrict(seed,court.floor);mint={};trial={};discoveries={};placeMint();placeTrial();placeDiscoveries();placeLandmarks();placeChest();spawnCount=0;guardTimer=0;echoAt=-1;
+void start(int weapon,unsigned seed,int difficulty=0){fieldPreview=false;night={};mastery={};consequences={};pendingFeats=0;miracles={};challengeRules=0;roles={};featuredKind=0;runWon=false;debt={};whiteDeal=WhiteDeal::None;whiteCastlePending=false;whitePlaced=false;marks=0;disabledLoadout=0;runDifficulty=difficulty;runFinalFloor=campaignLength(difficulty);carriedRelics=0;banishedUpgrades.reset();resetCastle();resetBursts();scooter={};scooterContact=false;dog={};g={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};rng=seed|1;for(auto &u:units)u={};for(auto &s:shots)s={};for(float &v:cool)v=0;
+ resetField();teamPlay={};endingEvidence=0;battleDamage={};route=Route::Regular;court=Court{};court.seed=seed;court.arrival=1.5f;drops.clear();dungeon.generateDistrict(seed,court.floor);mint={};trial={};discoveries={};placeMint();placeTrial();placeDiscoveries();placeLandmarks();placeChest();spawnCount=0;guardTimer=0;echoAt=-1;
  std::fill(ranks,ranks+UpgradeCount,0);std::fill(previousOffers,previousOffers+3,-1);std::fill(offers,offers+3,-1);
  lastMinorUpgrade=-1;minorGrantSerial=0;
  recoil=0;g.hp=6;g.z=0;g.goal=levelGoal(1);g.level=1;g.mode=1;g.phase=5;
@@ -280,6 +281,7 @@ void pick(int slot){
  g.mode=1;
 }
 static void advanceFloor(Route choice=Route::Regular){
+ resetField();
  const bool trip=consequences.power==PowerMode::Cut;
  consequences.ally=0;
  night.cellFlags&=Signal;
@@ -311,7 +313,7 @@ static void advanceFloor(Route choice=Route::Regular){
  balance::heal(g.hp,std::min(float(court.maxHP()),g.hp>0?g.hp+(hasRelic(AmberVial)?3:1):court.maxHP()*.5f));guardTimer=recoil=0;echoAt=-1;spawn=.9f;
  for(float &v:cool)v=0;
  if(coopActive)guestFlow.update();
- queueEnemyWave(4);
+ if(trip||!startConvoy())queueEnemyWave(4);
 }
 static void leaveRoyalDraft(){
  if(counterFloor(court.floor)){g.mode=counterMode;guestRook.mode=counterMode;}
@@ -355,9 +357,13 @@ static void recordCapture(){
  }
 }
 #include "team_play.hpp"
+static void breakScreen(Unit&);
+static Unit& interception(Unit&,int,float,float);
+static bool frontPlate(const Unit&);
 static void captureMiracle(const Unit&,bool);
 static void captureChain(vec2 start,int source);
-static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bool checked=false,bool continuous=false,int source=7,bool allowChain=true){
+static void damage(Unit &recipient,int amount,float dx,float dz,float push,float lift,bool checked=false,bool continuous=false,int source=7,bool allowChain=true){
+ Unit& u=interception(recipient,source,dx,dz);
  if(u.hp<=0||(u.kind==4&&u.wait>0))return;
  amount+=court.temper;
  if(u.y>.4f&&alternateForm(Chair)&&source>=0&&source<weaponKinds)amount+=3;
@@ -391,6 +397,8 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
   balance::hit(source,legacyEnemyKind(u.kind),amount,int(u.hp),enemyStat(u));
   const float before=u.hp;
   u.hp-=amount;u.dust=.18f;
+  if(field.plate&&before>court.kingHealth-field.plate&&u.hp<=court.kingHealth-field.plate)
+   emitBurst(BurstKind::CrownBreak,u.x,.80f+u.y,u.z);
   if(ranks[CrownBreaker]&&u.hp>0){
    const int bands=ranks[CrownBreaker]>=2?3:2;
    const float full=std::max(u.maxHp,float(court.kingHealth));
@@ -410,6 +418,10 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
  }
  if(u.maxHp<=0)u.maxHp=u.hp;
  amount=teamDamage(u,weaponDamage(amount,source,u));
+ if(u.kind==2&&!checked&&source!=BombSlot&&frontPlate(u)){
+  amount=std::max(1,amount/3);push*=.25f;lift=0;
+  if(!continuous)emitBurst(BurstKind::Guard,u.x,.62f,u.z,{dx,dz});
+ }
  recordEncounter(u,amount);
  balance::hit(source,legacyEnemyKind(u.kind),amount,int(u.hp),enemyStat(u));
   u.hp-=amount;u.dust=.37f;
@@ -423,6 +435,7 @@ static void damage(Unit &u,int amount,float dx,float dz,float push,float lift,bo
  const bool recording=night.echoSlot && &u==&units[night.echoSlot-1];
  const bool braced=(recording||(elite(u)&&u.kind==2&&(u.wind>0||u.burst>0)))&&!checked&&u.hp>0;
  if(!continuous&&!braced){u.wind=u.burst=0;u.vx=dx*push;u.vz=dz*push;u.stun=std::max(u.stun,.38f+.035f*push);u.vy=lift;u.y=lift>0?.015f:0;}
+ breakScreen(u);
  if(u.hp<=0){u.wind=u.burst=0;u.dead=unitDeathHold;creditWeaponKill(source);recordCapture();g.score+=u.kind?150:100;++court.captures;
   if(recording){
    night.echoSlot=0;night.won=1;
@@ -1306,6 +1319,7 @@ static void stepLeap(Unit& u,float dt){
 }
 
 #include "formation.hpp"
+#include "tactics.hpp"
 // Keep the replay within a room of its owner. A recording takes credit as
 // a companion, so it cannot unlock a form for a weapon the player didn't fire.
 static void stepRecordingAlly(float dt){
@@ -1351,6 +1365,8 @@ static void stepRecordingAlly(float dt){
   move(a.at.x,a.at.y,step.x,step.y,.24f);
  }
 }
+#include "convoy.hpp"
+#include "cascades.hpp"
 #include "hot_plates.hpp"
 extern "C" void tick(float dt,float mx,float mz){
  chainBudget={8,8};
@@ -1405,6 +1421,9 @@ extern "C" void tick(float dt,float mx,float mz){
  dungeon.updateFlow(lead.x,lead.y);
  if(coopActive)guestFlow.update();
  stepEnemyDoors(dt);
+ stepConvoy(dt);
+ planScreens();
+ stepFalls(dt);
  stepHotPlates(previousClock);if(g.mode!=1)return;
  stepRails(previousClock);if(g.mode!=1)return;
  stepReserve(dt);
@@ -1458,14 +1477,19 @@ extern "C" void tick(float dt,float mx,float mz){
   move(u.x,u.z,u.vx*dt,u.vz*dt,.28f);
   continue;
  }
- if(sight)target=formationTarget(i,player,targetPartner?guestBuild.walkVelocity:walkVelocity,target,d);
+ Approach plan{target,{dx,dz}};
+ bool escort=followCart(i,plan.target,sight,d);
+ if(escort)plan.ready=false;
+ else if(sight)plan=approach(i,player,targetPartner?guestBuild.walkVelocity:walkVelocity,target,d);
+ target=plan.target;
  float sx=target.x-u.x,sz=target.y-u.z,dist=sqrtf_(sx*sx+sz*sz)+.001f;
  float speed=u.kind==0?1.32f:u.kind==1?.99f:u.kind==2?.82f:1.04f;
  speed*=1.f+.045f*std::min(6,court.floor-1);
+ if(escort)speed=std::min(3.9f,dist*7.f);
  float vx=sx/dist*speed,vz=sz/dist*speed;
  u.wait-=dt;
  bool pin=u.kind==1&&u.phase<0;
- if(pin&&u.wait<=0&&u.wind<=0&&u.burst<=0&&sight&&d>1.3f&&d<pinRange(u)){
+ if(!escort&&pin&&u.wait<=0&&u.wind<=0&&u.burst<=0&&sight&&d>1.3f&&d<pinRange(u)){
   // Stagger crossing rails before showing the mark. Once visible a shot
   // always releases on the advertised beat.
   const float tell=enemyWind(1,true,elite(u));
@@ -1474,9 +1498,9 @@ extern "C" void tick(float dt,float mx,float mz){
   }
   // The bishop sights a fixed point, then holds that line for its release.
   if(u.wait<=0){u.ax=dx/d;u.az=dz/d;u.wind=tell;u.wait=elite(u)?2.7f:3.1f;}
- }else if(!pin&&u.kind!=0&&u.wait<=0&&u.wind<=0&&u.burst<=0&&sight&&d>1.0f&&d<4.4f){
+ }else if(plan.ready&&!pin&&u.kind!=0&&u.wait<=0&&u.wind<=0&&u.burst<=0&&sight&&d>1.0f&&d<4.4f){
   // Commit the direction at wind-up. A hit can interrupt any charge.
-  vec2 heading=enemyChargeDirection(int(u.kind),{dx,dz});
+  vec2 heading=enemyChargeDirection(int(u.kind),plan.aim);
   u.ax=heading.x;u.az=heading.y;
   float reach=chargeRange(u);
   if(dungeon.clear(u.x,u.z,u.x+u.ax*reach,u.z+u.az*reach,.3f)){
@@ -1522,6 +1546,9 @@ extern "C" void tick(float dt,float mx,float mz){
   if(g.mode==3)return;
  }
  }}
+ if(fieldEnabled()&&u.stun>0&&u.vx*u.vx+u.vz*u.vz>3.5f&&
+    !dungeon.fits(u.x+u.vx*.085f,u.z+u.vz*.085f,.31f))
+  hitScenery({u.x,u.z},.94f,false);
  move(u.x,u.z,u.vx*dt,u.vz*dt,.28f);
  if(u.stun>0||u.hp<=0){float drag=1/(1+dt*4.4f);u.vx*=drag;u.vz*=drag;}
  }

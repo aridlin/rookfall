@@ -34,7 +34,7 @@ static void talk(){
  stand(whiteCenter);invoke(whiteAction);
  assert(!blackDialogue::exchange.branch&&!blackCanAsk(blackIdentity));
  invoke(whiteLeave);
- court.defeated=true;court.summoned=true;court.arrival=0;
+ summonKing();court.defeated=true;units[kingSlot].hp=0;court.arrival=0;
  tickFrame(1.f/60);
  assert(screen==Screen::WhiteOffer&&!blackDialogue::exchange.locked);
  assert(!night.refused&&profile.black.clues&Proved);
@@ -198,7 +198,10 @@ static void migration(){
  RunSave h;std::memcpy(&h,prior.data(),sizeof h);
  night.talks.take(WhiteTopic);
  const size_t extra=sizeof(Mastery)+sizeof(Consequences);
- assert(h.version==37&&unpack(prior,true));
+ assert(h.version==38&&unpack(prior,true));
+ prior.resize(prior.size()-sizeof(FieldState));
+ h.version=37;h.bytes=prior.size();h.checksum=digest(prior);std::memcpy(prior.data(),&h,sizeof h);
+ assert(unpack(prior,true));
  prior.resize(prior.size()-extra);
  h.version=36;h.bytes=prior.size();h.checksum=digest(prior);std::memcpy(prior.data(),&h,sizeof h);
  assert(unpack(prior,true)&&!night.talks.heard&&night.talks.ready());
@@ -215,12 +218,12 @@ static void migration(){
  assert(night.campaign&&rankOf(Boots)==1&&court.floor==2&&!profile.black.lost.floor);
  assert(profile.black.clues==(Witness|Judgement|RegisterFound|PowerFound));
  auto broken=captureRun();
- broken[broken.size()-extra-sizeof(NightShift)+offsetof(NightShift,echoSlot)]=255;
+ broken[broken.size()-sizeof(FieldState)-extra-sizeof(NightShift)+offsetof(NightShift,echoSlot)]=255;
  std::memcpy(&h,broken.data(),sizeof h);h.checksum=digest(broken);std::memcpy(broken.data(),&h,sizeof h);
  assert(!unpack(broken,true));
  for(std::array<uint8_t,3> invalid:{std::array<uint8_t,3>{7,0,0},{2,0,241},{0,2,0}}){
   broken=captureRun();
-  std::memcpy(broken.data()+broken.size()-extra-3,invalid.data(),3);
+  std::memcpy(broken.data()+broken.size()-sizeof(FieldState)-extra-3,invalid.data(),3);
   std::memcpy(&h,broken.data(),sizeof h);h.checksum=digest(broken);std::memcpy(broken.data(),&h,sizeof h);
   assert(!unpack(broken,true));
  }

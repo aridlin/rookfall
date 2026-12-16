@@ -39,6 +39,7 @@ static void stepHotPlates(float previousClock){
   if(coopActive&&onPlate(guestRook.x,guestRook.z))hurtPartner(p.x,p.y,1,hotPlateSource);
   for(auto& u:units){
    if(u.hp<=0||u.kind==4||u.y>.4f||!onPlate(u.x,u.z))continue;
+   if(fieldEnabled())conduct(u,p,false);
    damage(u,4,0,0,0,1.8f,true);
   }
   emitBurst(BurstKind::Bellows,p.x,.06f,p.y);
@@ -58,7 +59,10 @@ static void stepRails(float previousClock){
   auto onRail=[&](float x,float z){return fabsf(x-p.x)<=railHalfWidth&&fabsf(z-p.y)<=railHalfDepth;};
   if(onRail(g.x,g.z))hurtRook(p.x,p.y,1,circuitSource);
   if(coopActive&&onRail(guestRook.x,guestRook.z))hurtPartner(p.x,p.y,1,circuitSource);
-  for(auto& u:units)if(u.hp>0&&u.kind!=4&&u.y<=.4f&&onRail(u.x,u.z))damage(u,4,0,0,0,1.8f,true);
+  for(auto& u:units)if(u.hp>0&&u.kind!=4&&u.y<=.4f&&onRail(u.x,u.z)){
+   if(fieldEnabled())conduct(u,p,true);
+   damage(u,4,0,0,0,1.8f,true);
+  }
   emitBurst(BurstKind::Check,p.x,.14f,p.y);
  }
 }

@@ -306,6 +306,15 @@ static void royalPiece(Mesh& m,const Unit& king){
  const float recoil=accessibilityMode?0:combatMotion::beat(.18f-king.dust,-.01f,.03f,.16f);
  const float press=.16f*charge-.10f*snap+lift.squat+.086f*recoil;
  t=glm::scale(t,vec3(1+.58f*press,1-press,1+.58f*press));
+ if(plated()){
+  for(int j=0;j<8;j++){
+   mat4 plate=glm::rotate(t,j*Pi/4,vec3(0,1,0));
+   box(m,{0,.83f,.52f},{.42f,.61f,.088f},.23f,8,plate);
+   box(m,{0,1.10f,.58f},{.45f,.085f,.06f},1,6,plate);
+   box(m,{0,.69f,.57f},{.41f,.08f,.041f},.82f,8,plate);
+   box(m,{0,.88f,.59f},{.096f,.11f,.05f},1,5,plate);
+  }
+ }
  int fracture=fractureStage(king.hp,float(court.kingHealth));
  const float sine=sinf(lift.scales),cosine=cosf(lift.scales);
  for(size_t i=0;i<model.size();++i){

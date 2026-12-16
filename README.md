@@ -75,6 +75,8 @@ A rook normally carries three weapons. **Grand Arsenal** opens a fourth slot and
 
 Counterplay rearms weapons, Bomb and Guard on a successful Castle check. Overclock repeats attacks and lengthens the Castle recharge. Crown Breaker interrupts the monarch at health thresholds. Boss crowns still offer Royal Relics from a separate pool. Quiet Bell adds a silence around the rook when its Guard blocks a hit. [Level timing, balance controls and checkpoint compatibility](docs/progression.md)
 
+Listen for the **Mint Convoy** bell on floor four of the solo campaign. Follow the route on your map and take down both escort rooks to collect **48 zł**. For a shortcut, step on the brake lever before the cart reaches it. Take down either escort during the five-second stop. If the convoy gets through, the Gatekeeper arrives with breakable armour.
+
 Each floor has a **Brass Mint**, marked on the minimap. Hold the pressure plate for five seconds to mint four base Brass. When one half is marked, move to the other before the die falls. Leaving the plate winds it back.
 
 The first new run opens with a skippable CCTV tape. Explore the outer chambers to find a repair workshop, a dead letter office, and other oddities. Press E or tap the on-screen prompt to inspect or use a find.

@@ -2,7 +2,7 @@
 // The v34 unlock record had only the two classic fields.
 static Bytes captureV34(){
  auto bytes=captureRun();
- bytes.resize(bytes.size()-sizeof(NightShift)-sizeof(Mastery)-sizeof(Consequences));
+ bytes.resize(bytes.size()-sizeof(NightShift)-sizeof(Mastery)-sizeof(Consequences)-sizeof(FieldState));
  const auto end=bytes.end()-sizeof(BattleDamage)-3;
  bytes.erase(end-sizeof(uint32_t),end);
  RunSave header;std::memcpy(&header,bytes.data(),sizeof header);

@@ -13,7 +13,7 @@ enum Clip { HammerHit, ChairHit, CardThrow, Landing, Hurt, Wood, Bass, Tine, Ree
  CastleCheckCue, RookDamageCue, RookGuardCue, BossArriveCue, BossBreakCue,
  MintCashCue, RoomFindCue, TrialWinCue, SpoolImpactCue, MenuOpenCue, CeilingTing, CeilingTingAlt, BombBlastCue, ClownHornCue, MenuDetentCue, MinorLevelCue, ArcContactCue, AirPistonCue, SpringCatchCue, BankCutCue, CaptureSnapCue, CaptureScatterCue, RoyalShearCue, KwietekDemandCue, KwietekCollectionCue, VictoryFanfareCue, WhiteFreezeCue, DanceTauntCue,
  SweepDraw, SweepCut, MortarLift, MortarDrop, BellLift, BellPeal, PinLock, PinSnap,
- IronTell, IronStrike, GlassTell, GlassCut, GateLift, GateSlam, HoofTell, HoofLand, ShardPickup, BombThrow, DoorLift, EchoHit, EvolveCue, PowerUpCue, PowerDownCue,
+ IronTell, IronStrike, GlassTell, GlassCut, GateLift, GateSlam, HoofTell, HoofLand, ShardPickup, BombThrow, DoorLift, EchoHit, EvolveCue, PowerUpCue, PowerDownCue, ConvoyBell,
  Knock, Grit, Brush, Slab, Bronze, Hinge, Fan, Slide, Chink, Scatter, Stack, ClipCount };
 static std::vector<float> clips[ClipCount];
 static float cuePitch(int id){
@@ -288,8 +288,12 @@ static void decodeRecordings(){
   layer(cue,Reel,87,182,up?1.13f:.77f,.41f);
   layer(cue,up?Chink:Slab,143,156,up?1.18f:.79f,.50f);
  }
+ // Brighter double toll than the Bellman's attack, with a clapper tick.
+ layer(ConvoyBell,Bronze,0,410,1.14f,.86f);
+ layer(ConvoyBell,Chink,4,93,1.31f,.55f);
+ layer(ConvoyBell,Bronze,195,460,1.36f,.61f);
  // Bound the layered peaks and taper cuts that end inside a recording.
- for(int id=SweepDraw;id<=PowerDownCue;++id){
+ for(int id=SweepDraw;id<=ConvoyBell;++id){
   auto& pcm=clips[id];
   float peak=0;
   for(float v:pcm)peak=std::max(peak,std::abs(v));

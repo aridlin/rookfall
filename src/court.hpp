@@ -182,6 +182,7 @@ static void summonKing(){
  court.kingHealth=12+8*depth+2*std::max(0,depth-1)*std::max(0,depth-1);
  court.kingHealth+=court.kingHealth*runDifficulty/10;
  if(bossCursed()&&armoredCourt())court.kingHealth+=(court.kingHealth+1)/2;
+ convoyArmour();
  king.phase=float(court.bossPhase());
  king.hp=king.maxHp=court.kingHealth;king.wait=royalEntryTime;
  court.summoned=true;court.timer=.68f;

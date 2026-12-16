@@ -6,11 +6,12 @@ static char debugInput[32]{};
 static const char* debugStatus="TYPE HELP FOR COMMANDS";
 static int debugHelp=0;
 static constexpr const char* debugHelpPages[][3]={
- {"SANDBOX   HEAL   GOD   ZLOTY   EXIT", "HELP RUN     /     HELP SCENES", "UNLOCKS DEFEAT   /   UNLOCKS WIN"},
+ {"SANDBOX   HEAL   GOD   ZLOTY   EXIT", "HELP RUN / HELP SCENES / HELP TACTICS", "UNLOCKS DEFEAT   /   UNLOCKS WIN"},
  {"FLOOR <1-10>   MINT   HURT <1-20>", "ENEMY <NAME>   /   HELP ENEMIES", "GIVE <WEAPON>   SPAWN   CLEAR   REFILL"},
  {"TRAILER <SHOT>   KWIETEK   PAPAJ", "BOSS   NEXT   DRAFT   SEALS   SURF", "UNLOCKS DEFEAT   /   UNLOCKS WIN"},
  {"ENEMY PAWN   /   ENEMY BISHOP", "ENEMY SENTRY   /   ENEMY HOPPER", "ENEMY SWEEPER   /   MORTAR   /   BELLMAN"},
- {"BLACK   /   RECORDING   /   REWIND","BLACKOUT   /   LOCKDOWN   /   FLOOD","CIVIL WAR   /   CAMERA FAILURE"}
+ {"BLACK   /   RECORDING   /   REWIND","BLACKOUT   /   LOCKDOWN   /   FLOOD","CIVIL WAR   /   CAMERA FAILURE"},
+ {"FORMATION   /   CASCADE","CONVOY   /   ARMOUR","EXIT   /   RETURN TO MENU"}
 };
 static constexpr int trailerTakeCount=3;
 static constexpr float trailerTakeDuration=8.f;
@@ -239,6 +240,7 @@ static void runDebugCommand(){
  debugHelp=0;
  const std::string_view command(debugInput);
  if(command.empty())return;
+ if(command=="help tactics"){debugHelp=6;debugStatus="TACTICS / SOLO PREVIEWS";return;}
  if(command=="help night"){debugHelp=5;debugStatus="NIGHT SHIFT / SOLO PREVIEWS";return;}
  if(command=="help enemies"){debugHelp=4;debugStatus="SPAWN A PIECE IN SANDBOX";return;}
  if(command=="help"||command=="help run"||command=="help scenes"){
@@ -259,7 +261,8 @@ static void runDebugCommand(){
  constexpr std::string_view events[]={"blackout","lockdown","civil war","flood","camera failure"};
  const auto event=std::find(std::begin(events),std::end(events),command);
  const bool evolutionPreview=command=="evolve"||(command.size()==8&&command.substr(0,7)=="evolve "&&command[7]>='1'&&command[7]<='7');
- if(event!=std::end(events)||evolutionPreview||command=="mains"||command=="black"||command=="recording"||command=="rewind"){
+ const bool fieldDemo=command=="formation"||command=="cascade"||command=="convoy"||command=="armour";
+ if(fieldDemo||event!=std::end(events)||evolutionPreview||command=="mains"||command=="black"||command=="recording"||command=="rewind"){
   if(screen!=Screen::Title||onlineMatch()||coopActive||trailerTake||irisDuration>0||brassPartyAge>=0){
    debugStatus="START THIS PREVIEW FROM THE MAIN MENU";return;
   }
@@ -267,7 +270,46 @@ static void runDebugCommand(){
   // Sandbox scenes use the campaign simulation, never the active checkpoint.
   sandboxRun=true;sandboxInvincible=false;beginRun();
   runIris=false;bossIntro=0;
-  if(event!=std::end(events)){
+  if(fieldDemo){
+   fieldPreview=true;
+   court.seed=417;court.floor=(command=="convoy"||command=="armour")?convoyFloor-1:1;
+   advanceFloor(command=="cascade"?Route::Foundry:Route::Regular);
+   g.clock=36;
+   resetEnemyDoors();court.arrival=0;spawn=10;g.phase=.5f;
+   auto place=[](int i,int kind,vec2 p){
+    auto& u=units[i];u={};u.kind=kind;u.x=p.x;u.z=p.y;
+    u.hp=u.maxHp=pieceHealth(u,court.floor,g.clock,runDifficulty);
+    u.wait=.71f;if(kind==1)u.phase=-1;
+   };
+   if(command=="formation"){
+    g.z=1.40f;
+    place(0,1,{1.27f,-2.1f});place(1,0,{.92f,-1.13f});
+    place(2,2,{-2.82f,.42f});place(3,3,{2.62f,-.21f});
+    planScreens();
+   }else if(command=="cascade"){
+    for(auto& bay:wallFixtures()){
+     if(bay.score==-1000||absf(bay.inward.x)<.9f||bay.widthScale<1)continue;
+     vec2 start=bay.center+bay.inward*3.56f+vec2(0,.35f);
+     vec2 target=bay.center+bay.inward*1.20f;
+     if(!dungeon.clear(start.x,start.y,target.x,target.y,.33f))continue;
+     g.x=start.x;g.z=start.y;
+     place(0,2,target);
+     place(1,0,bay.center+bay.inward*.68f+vec2(0,.88f));
+     place(2,1,bay.center+bay.inward*.66f-vec2(0,.92f));
+     cool[Hammer]=1.15f;
+     for(int slot=0;slot<3;slot++)units[slot].stun=1.6f;
+     break;
+    }
+    setSandboxRank(Hammer,1);
+   }else if(command=="armour"){
+    resolveConvoy(false);for(auto& u:units)u={};
+    summonKing();units[kingSlot].x=.6f;units[kingSlot].z=-2.83f;
+   }else{
+    field.travelled=convoyRoad().crossing-5.8f;g.z=1.15f;
+    for(int i=0;i<5;i++){auto at=crewStation(i);units[i].x=at.x;units[i].z=at.y;}
+    setSandboxRank(weaponUpgradeIds[starting],3);
+   }
+  }else if(event!=std::end(events)){
    night.event=Disturbance(1+(event-std::begin(events)));night.age=1.6f;
   }else if(evolutionPreview){
    int slot=command.size()==8?command[7]-'1':0;

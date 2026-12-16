@@ -122,7 +122,7 @@ struct CeilingRig {
  mat4 cameraMatrix(float aspect,vec2 pull)const{
   const vec3 eye=lens(),up(0,0,-1),target=lookTarget(aspect,pull);
   const auto& boss=units[kingSlot];
-  if(debt.active&&boss.wait<=0&&(boss.hp>0||boss.dead>0)){
+  if((debt.active||field.plate)&&boss.wait<=0&&(boss.hp>0||boss.dead>0)){
    const vec2 rook=cameraRook();
    const vec3 rookCenter(rook.x,.71f,rook.y),bossCenter(boss.x,1.05f,boss.z);
    const vec3 forward=normalize(normalize(rookCenter-eye)+normalize(bossCenter-eye));
@@ -137,6 +137,14 @@ struct CeilingRig {
    }
    if(halfAngle<=glm::radians(47.f))
     return glm::perspective(2*halfAngle,aspect,.055f,70.f)*view;
+  }
+  if(aspect<1.1f&&(delivering()||(field.delivery==Delivery::Intercepted&&field.notice>2.65f))){
+   // Widen the existing ceiling lens as the wagon crosses the entrance.
+   // Preserve the north-up controls and the player's look direction.
+   float gap=glm::distance(cameraRook(),convoyRoad().at(field.travelled));
+   float proximity=clamp((8-gap)*.25f,0,1)*clamp((1.1f-aspect)*1.8f,0,1);
+   if(!delivering())proximity*=clamp((field.notice-2.65f)/.55f,0,1);
+   if(proximity>0)return glm::perspective(fieldOfView(aspect)+glm::radians(22.f)*proximity,aspect,.055f,70.f)*glm::lookAt(eye,target,up);
   }
   if(drop()>0){
    const vec2 p=cameraRook();

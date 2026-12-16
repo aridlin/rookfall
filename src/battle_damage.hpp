@@ -72,12 +72,14 @@ struct BattleDamage {
  }
 };
 static BattleDamage battleDamage;
+#include "field_state.hpp"
 static unsigned damageRevision=0;
 static vec2 lastFixtureBreak{};
 static vec2 blastCenter(uint32_t m){return vec2(m>>16,m&65535)/32.f-vec2(35);}
 static void hitScenery(vec2 origin,float radius,bool blast){
  if(debt.active||dungeon.generation==0)return;
  strikeFloor(origin,radius,blast);
+ if(blast&&fieldEnabled())strikeSwitch(origin,radius);
  if(blast){
   bool duplicate=false;
   for(auto m:battleDamage.marks)if(m&&glm::distance(blastCenter(m),origin)<.5f)duplicate=true;
@@ -96,6 +98,7 @@ static void hitScenery(vec2 origin,float radius,bool blast){
   if(glm::dot(origin-bay.center,bay.inward)<0||glm::distance(hit,origin)>radius||
      !dungeon.clear(origin.x,origin.y,hit.x,hit.y,.04f))continue;
   battleDamage.broken|=1u<<i;
+  if(fieldEnabled())field.fall[i]=.64f;
   lastFixtureBreak=hit;
   ++damageRevision;
   emitBurst(BurstKind::Shatter,hit.x,1.48f,hit.y,bay.inward);
