@@ -95,7 +95,7 @@ static void scene(const Run& race){
  float zoom=std::clamp(1.35f/aspect,1.f,1.7f);
  const vec3 eye=foot+vec3(0,3.75f,6.9f)*zoom;
  const vec3 target=foot+vec3(.19f*race.velocity.x,-.74f,-6.2f);
- const auto vp=glm::perspective(glm::radians(61.f),aspect,.12f,151.f)*glm::lookAt(eye,target,vec3(0,1,0));
+ const auto vp=glm::perspective(glm::radians(61.f+cameraFov.offset),aspect,.12f,151.f)*glm::lookAt(eye,target,vec3(0,1,0));
  spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
  Mesh& m=actorsMesh;m.clear();actorSprites.clear();
  course(m,eye);

@@ -1,3 +1,13 @@
+// Store the adjustment locally so rotating a phone keeps its extra vertical coverage.
+struct CameraFov {
+ static constexpr int minimum=-15,maximum=25;
+ int offset=0;
+ void set(int value){offset=std::clamp(value,minimum,maximum);}
+ static int standard(float aspect){return aspect<1?79:65;}
+ int degrees(float aspect)const{return standard(aspect)+offset;}
+};
+static CameraFov cameraFov;
+
 static vec2 cameraRook(){
  if(networkCoop&&roomPartnerVisualReady)return roomPartnerVisual;
  return coopActive&&onlineSeat==1?partnerPosition():vec2(g.x,g.z);
@@ -107,14 +117,21 @@ struct CeilingRig {
   return ramp*std::clamp((glm::distance(cameraRook(),body)-1.2f)*.65f,0.f,1.f);
  }
  vec3 lens()const{return {body.x,3.8f+.008f*gait-drop()*2.94f,body.y};}
- static float fieldOfView(float aspect){return glm::radians(aspect<1?79.f:65.f);}
+ static float fieldOfView(float aspect){return glm::radians(float(cameraFov.degrees(aspect)));}
  vec3 lookTarget(float aspect,vec2 pull)const{
   vec3 eye=lens(),target=aim;
+  // At tight horizontal angles the usual look-ahead can push the rook's
+  // crown past the edge while rounding a corner. Ease back toward its centre.
+  if(aspect<1){
+   const float halfWidth=aspect*tanf(fieldOfView(aspect)*.5f);
+   const vec2 rook=cameraRook();
+   target=glm::mix(aim,vec3(rook.x,1.04f,rook.y),clamp((.38f-halfWidth)*11.f,0,1));
+  }
   if(pull!=vec2(0)){
-   vec3 forward=glm::normalize(aim-eye);
+   vec3 forward=glm::normalize(target-eye);
    vec3 right=glm::normalize(glm::cross(forward,vec3(0,0,-1)));
    vec3 up=glm::cross(right,forward);
-   float viewHeight=glm::length(aim-eye)*tanf(fieldOfView(aspect)*.5f);
+   float viewHeight=glm::length(target-eye)*tanf(fieldOfView(aspect)*.5f);
    target+=(right*(pull.x*aspect)-up*pull.y)*viewHeight;
   }
   return target;
@@ -126,7 +143,8 @@ struct CeilingRig {
    const vec2 rook=cameraRook();
    const vec3 rookCenter(rook.x,.71f,rook.y),bossCenter(boss.x,1.05f,boss.z);
    const vec3 forward=normalize(normalize(rookCenter-eye)+normalize(bossCenter-eye));
-   const vec3 focus=eye+forward*glm::distance(eye,rookCenter)+(target-aim)*.64f;
+   const vec3 pan=pull==vec2(0)?vec3(0):target-lookTarget(aspect,{});
+   const vec3 focus=eye+forward*glm::distance(eye,rookCenter)+pan*.64f;
    const mat4 view=glm::lookAt(eye,focus,up);
    float halfAngle=fieldOfView(aspect)*.5f;
    for(vec3 point:{rookCenter,bossCenter}){
@@ -135,7 +153,7 @@ struct CeilingRig {
      halfAngle=std::max(halfAngle,atan2f(std::max(std::abs(p.x)/aspect,std::abs(p.y))+.34f,-p.z*.84f));
     }
    }
-   if(halfAngle<=glm::radians(47.f))
+   if(halfAngle<=std::max(glm::radians(47.f),fieldOfView(aspect)*.5f))
     return glm::perspective(2*halfAngle,aspect,.055f,70.f)*view;
   }
   if(aspect<1.1f&&(delivering()||(field.delivery==Delivery::Intercepted&&field.notice>2.65f))){
@@ -144,7 +162,10 @@ struct CeilingRig {
    float gap=glm::distance(cameraRook(),convoyRoad().at(field.travelled));
    float proximity=clamp((8-gap)*.25f,0,1)*clamp((1.1f-aspect)*1.8f,0,1);
    if(!delivering())proximity*=clamp((field.notice-2.65f)/.55f,0,1);
-   if(proximity>0)return glm::perspective(fieldOfView(aspect)+glm::radians(22.f)*proximity,aspect,.055f,70.f)*glm::lookAt(eye,target,up);
+   if(proximity>0){
+    const float widened=std::min(glm::radians(110.f),fieldOfView(aspect)+glm::radians(22.f)*proximity);
+    return glm::perspective(widened,aspect,.055f,70.f)*glm::lookAt(eye,target,up);
+   }
   }
   if(drop()>0){
    const vec2 p=cameraRook();

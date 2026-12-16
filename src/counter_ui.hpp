@@ -78,8 +78,13 @@ struct CounterBillboard {
 };
 
 static CounterBillboard counterSign(const CounterRoomCamera& camera,vec3 anchor,float width,float height){
- const bool portrait=fw<fh;
- const float scale=portrait?.0155f:.0185f;
+ // Keep lettering and its projected hitbox the same size as the lens changes.
+ const float aspect=float(fw)/fh;
+ const float aperture=tanf(CeilingRig::fieldOfView(aspect)*.5f);
+ const float normal=tanf(glm::radians(float(CameraFov::standard(aspect)))*.5f);
+ const float depth=glm::dot(camera.eye-anchor,camera.toward)-.24f;
+ const float maxScale=(uw-14.f)*2.f*depth*aperture/(uh*width);
+ const float scale=std::min((fw<fh?.0155f:.0185f)*aperture/normal,maxScale);
  CounterBillboard result{camera,anchor+camera.up*(height*scale)+camera.toward*.24f-
                         camera.right*(width*scale*.5f),scale};
  const float left=result.project(0,0).x,right=result.project(width,0).x;

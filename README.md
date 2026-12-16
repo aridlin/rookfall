@@ -37,6 +37,8 @@ Move with WASD, the arrow keys, or a touch drag. The spider feed stays north-up.
 
 On desktop and Android, **Quit** on the main menu closes the game.
 
+Adjust the camera under **Settings → Video → Field of View**. Drag the slider or use Left and Right for one-degree steps. Press Enter on the slider to reset it to 65° in landscape or 79° in portrait. Each device remembers its own adjustment.
+
 Enable **Accessibility** in Settings for a softer gray dither on the dungeon floor and walls. The mode still uses your chosen dither size, removes the full-screen hammer flash, and steadies the camera. Draft cards appear in place, the targeting marks remain visible, and combat uses fewer particles.
 
 Press **Left Shift** or **Space** to Castle immediately in your movement direction. On touch, tap Castle to use your last movement direction or drag from it to aim. The meter refills in 3.4 seconds. Tower sentries lock onto a straight lane one floor down. Move aside during the wind-up, then attack while they recover. Cracks deepen as a piece loses health. Elite pieces have accent diamonds at their feet. Elite towers hold their line through ordinary hits. Castle into their wind-up to break their stance.

@@ -19,7 +19,7 @@ static std::filesystem::path slotPath(){return mobilePath(saveProfileFilename("r
 unsigned runSeed(){return unsigned(std::chrono::steady_clock::now().time_since_epoch().count());}
 void savePrefs(bool syncCloud){std::ofstream f(mobilePath("settings"));f<<accent<<' '<<sound<<' '<<best<<' '<<ditherIndex<<' '<<perf.enabled<<' '<<soundtrack<<' '<<accessibilityFlags()<<' '<<learnedCues<<' '<<darkMode<<' '<<rookStyle<<' '<<weaponStylesPacked<<' '<<mouseLook;
  for(int channel=0;channel<VolumeCount;++channel)f<<' '<<volumePercent(channel);
- f<<' '<<selectedTheme<<' '<<language;
+ f<<' '<<selectedTheme<<' '<<language<<' '<<cameraFov.offset;
  if(syncCloud)nativeCloudChanged();
 }
 #include "cloud_native.hpp"
@@ -244,6 +244,7 @@ void android_main(android_app* app){
   int theme=ClassicTheme;
   if(prefs>>theme)loadTheme(theme);
   int lang=0;if(prefs>>lang)language=std::clamp(lang,0,3);
+  int fov=0;if(prefs>>fov)cameraFov.set(fov);
  }
  loadSaveProfile();loadSlot();balance::consent=readBalanceConsent();restoreNativeBalance();loadCloudLink();
  if(needsNativeSetup(mobilePath("settings")))startSetup();

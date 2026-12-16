@@ -10,6 +10,7 @@
   {"SLATE",{"ŁUPEK","СЛАНЕЦ","ARDEZIE"}},
   {"OFF",{"WYŁ.","ВЫКЛ.","OPRIT"}},
   {"DITHER",{"RASTER","ДИЗЕРИНГ","TRAMĂ"}},
+  {"FIELD OF VIEW",{"POLE WIDZENIA","ПОЛЕ ЗРЕНИЯ","CÂMP VIZUAL"}},
   {"MASTER VOLUME",{"GŁOŚNOŚĆ GŁÓWNA","ОБЩАЯ ГРОМКОСТЬ","VOLUM GENERAL"}},
   {"MUSIC VOLUME",{"GŁOŚNOŚĆ MUZYKI","ГРОМКОСТЬ МУЗЫКИ","VOLUM MUZICĂ"}},
   {"EFFECTS VOLUME",{"GŁOŚNOŚĆ EFEKTÓW","ГРОМКОСТЬ ЭФФЕКТОВ","VOLUM EFECTE"}},

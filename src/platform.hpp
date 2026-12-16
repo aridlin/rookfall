@@ -181,7 +181,7 @@ EM_JS(void,writePref,(int n,int value),{try{localStorage.setItem('rookfall.cpp.'
 EM_JS(void,cloudPreferencesChanged,(),{globalThis.rookCloud?.changed();});
 void savePrefs(bool syncCloud){writePref(0,accent);writePref(1,sound);writePref(2,best);writePref(3,ditherIndex+1);writePref(4,perf.enabled);writePref(5,soundtrack);writePref(6,accessibilityFlags());writePref(7,int(learnedCues));writePref(8,darkMode);writePref(9,rookStyle);writePref(10,int(weaponStylesPacked));writePref(11,mouseLook);
  for(int channel=0;channel<VolumeCount;++channel)writePref(12+channel,volumePercent(channel));
- writePref(15,selectedTheme);writePref(16,language);
+ writePref(15,selectedTheme);writePref(16,language);writePref(17,cameraFov.offset);
  if(syncCloud&&!setupReplay)cloudPreferencesChanged();}
 static void loadWebPrefs(){
  accent=std::clamp(readPref(0),0,accentCount-1);sound=readPref(1)!=0;best=readPref(2);perf.enabled=readPref(4)!=0;
@@ -190,7 +190,7 @@ static void loadWebPrefs(){
  const int dither=readPref(3);
  ditherIndex=dither>=1&&dither<=6?dither-1:1;
  for(int channel=0;channel<VolumeCount;++channel)loadVolume(channel,readPref(12+channel));
- loadTheme(readPref(15));language=std::clamp(readPref(16),0,3);
+ loadTheme(readPref(15));language=std::clamp(readPref(16),0,3);cameraFov.set(readPref(17));
  applyWebVolumes();
 }
 EM_JS(int, pollWebCloud,(bool safe),{return Number(globalThis.rookCloud?.poll(safe)===true);});
@@ -467,7 +467,7 @@ EMSCRIPTEN_KEEPALIVE void gameConsentChanged(int enabled){
  balance::applyConsent(readBalanceConsent());renderRequested=true;
 }
 EMSCRIPTEN_KEEPALIVE void gamePageExit(){
- finishVolumeDrag();
+ finishSliderDrag();
  resumeBalanceOnPageShow=balance::active;
  balance::close(coopActive?"leave":"suspend");balance::pump();
 }
@@ -825,7 +825,7 @@ void savePrefs(bool syncCloud){
  if(FILE* f=fopen(prefs().c_str(),"w")){
   fprintf(f,"%d %d %d %d %d %d %d %d %d %u %d %d %u %d",accent,sound,best,ditherIndex,perf.enabled,soundtrack,frameSync,borderless,accessibilityFlags(),learnedCues,darkMode,rookStyle,weaponStylesPacked,mouseLook);
   for(int channel=0;channel<VolumeCount;++channel)fprintf(f," %d",volumePercent(channel));
-  fprintf(f," %d %d\n",selectedTheme,language);fclose(f);if(syncCloud)nativeCloudChanged();
+  fprintf(f," %d %d %d\n",selectedTheme,language,cameraFov.offset);fclose(f);if(syncCloud)nativeCloudChanged();
  }
 }
 unsigned runSeed(){return unsigned(std::time(nullptr))^unsigned(SDL_GetPerformanceCounter());}
@@ -864,6 +864,7 @@ static void loadDesktopPrefs(){
    int theme=ClassicTheme;
    if(fscanf(f,"%d",&theme)==1)loadTheme(theme);
    int lang=0;if(fscanf(f,"%d",&lang)==1)language=std::clamp(lang,0,3);
+   int fov=0;if(fscanf(f,"%d",&fov)==1)cameraFov.set(fov);
   }
   fclose(f);
  }
