@@ -4,12 +4,31 @@
 #include "balance_native.hpp"
 #include <deque>
 
+// One in-flight batch per channel. Retries reuse the exact same serial,
+// frames and inputs, leaving newer actions in the outgoing queue.
+struct RoomTransmission {
+ using Clock=std::chrono::steady_clock;
+ std::string body;
+ Clock::time_point deadline{},next{};
+ int retries=0;
+ void begin(std::string message){
+  body=std::move(message);retries=0;next={};deadline=Clock::now()+std::chrono::seconds(12);
+ }
+ bool retry(int status,Clock::time_point now){
+  if(body.empty()||(status!=0&&status!=408&&status!=429&&status<500))return false;
+  next=now+std::chrono::milliseconds(100<<std::min(retries,3));
+  ++retries;
+  return next<deadline;
+ }
+ bool timedOut()const{return retries>0&&next>=deadline;}
+};
 struct NativeRoom {
  int seat=-1,code=0,sequence=0;
  std::string token,legacyOpen;
  std::vector<RoomAction> events;
  std::vector<std::array<int,3>> inputBuffer;
- int inputSequence=0;
+ int inputSequence=0,pollId=0;
+ RoomTransmission pollBatch,inputBatch;
  std::future<ServiceReply> inputRequest;
  std::deque<std::string> outgoing;
  std::future<ServiceReply> request;
@@ -18,14 +37,19 @@ struct NativeRoom {
  bool started=false,closing=false;
 };
 static NativeRoom nativeRoom;
-static constexpr char roomProtocol[]="24 ";
+static constexpr char roomProtocol[]="25 ";
 static std::string cloudKey,cloudOrigin=rookfallServiceRoot;
 static bool validCloudSession(const std::string& key);
 static std::chrono::steady_clock::time_point serviceTime(){return std::chrono::steady_clock::now();}
 
 static void flushGuestInput(){
  auto& room=nativeRoom;
- if(room.seat!=1||room.inputRequest.valid()||room.inputBuffer.empty()||room.closing||room.token.empty())return;
+ if(room.seat!=1||room.inputRequest.valid()||room.closing||room.token.empty())return;
+ if(!room.inputBatch.body.empty()){
+  if(serviceTime()>=room.inputBatch.next)room.inputRequest=sendService("room-input",room.inputBatch.body);
+  return;
+ }
+ if(room.inputBuffer.empty())return;
  size_t count=std::min<size_t>(32,room.inputBuffer.size());
  std::string body=std::string(roomProtocol)+"I "+std::to_string(room.code)+" "+room.token+" "+std::to_string(++room.inputSequence);
  for(size_t i=0;i<count;++i){
@@ -33,18 +57,23 @@ static void flushGuestInput(){
   body+="\n"+std::to_string(value[0])+" "+std::to_string(value[1])+" "+std::to_string(value[2]);
  }
  room.inputBuffer.erase(room.inputBuffer.begin(),room.inputBuffer.begin()+count);
- room.inputRequest=sendService("room-input",std::move(body));
+ room.inputBatch.begin(std::move(body));
+ room.inputRequest=sendService("room-input",room.inputBatch.body);
 }
-static void openNativeRoom(int seat,int number){
+static void openNativeRoom(int seat,int number,int code=-1){
  auto& room=nativeRoom;
  if(room.request.valid()||room.inputRequest.valid()){roomStateChanged(RoomFailed,0);return;}
  room={};room.seat=seat;roomNames={};
- const std::string command=std::string(roomProtocol)+(seat==0?"H ":"J ")+std::to_string(number);
+ roomStateChanged(seat?RoomConnecting:RoomOpening,seat?number:0);
+ std::string command=roomProtocol;
+ if(seat)command+="J "+roomDigits(number);
+ else if(code<0)command+="H "+std::to_string(number);
+ else command+="C "+std::to_string(number)+" "+roomDigits(code);
  const bool signedIn=cloudEndpoint()==cloudOrigin&&cloudKey.find('.')!=std::string::npos&&validCloudSession(cloudKey);
  if(signedIn)room.legacyOpen=command;
  room.request=sendService("room-relay",signedIn?command+" "+cloudKey:command);
 }
-extern "C" void createRoom(int mode){openNativeRoom(0,mode);}
+extern "C" void createRoom(int mode,int code){openNativeRoom(0,mode,code);}
 extern "C" void joinRoom(int code){openNativeRoom(1,code);}
 extern "C" void closeRoom(){
  nativeRoom.closing=true;
@@ -72,7 +101,7 @@ static bool nativeRoomReply(const ServiceReply& reply){
  std::istringstream packet(reply.body);
  char state=0;int mode=0;unsigned seed=0;
  if(!(packet>>state>>room.code>>room.token>>mode>>seed)||(state!='P'&&state!='W'&&(state<'A'||state>'C'))||
-    room.token.size()!=32||room.code<100000||room.code>999999||mode<0||mode>5)return false;
+    room.token.size()!=32||room.code<0||room.code>999999||mode<0||mode>5)return false;
  if(room.closing)return true;
  std::string line;
  std::getline(packet,line);
@@ -113,7 +142,11 @@ static void pumpNativeRoom(float elapsed){
  auto now=serviceTime();
  if(serviceReady(room.inputRequest)){
   auto reply=room.inputRequest.get();
-  if(reply.status!=200&&!room.closing){roomStateChanged(RoomEnded,0);room.closing=true;}
+  if(reply.status==200&&reply.body=="OK")room.inputBatch={};
+  else if(!room.closing&&!room.inputBatch.retry(reply.status,now)){
+   roomStateChanged(reply.status==404?RoomClosed:room.inputBatch.timedOut()?RoomTimeout:RoomEnded,0);
+   room.closing=true;
+  }
  }
  flushGuestInput();
  if(serviceReady(room.request)){
@@ -123,8 +156,11 @@ static void pumpNativeRoom(float elapsed){
    room.legacyOpen.clear();return;
   }
   room.legacyOpen.clear();
-  if(!nativeRoomReply(reply)&&!room.closing){
-   roomStateChanged(reply.status==412?RoomVersion:room.started?RoomEnded:reply.status==404||reply.status==409?RoomMissing:RoomFailed,0);
+  if(nativeRoomReply(reply))room.pollBatch={};
+  else if(!room.closing&&!room.pollBatch.retry(reply.status,now)){
+   roomStateChanged(reply.status==412?RoomVersion:room.pollBatch.timedOut()?RoomTimeout:
+                    !room.token.empty()&&reply.status==404?RoomClosed:room.started?RoomEnded:
+                    reply.status==409&&!room.seat?RoomTaken:reply.status==404||reply.status==409?RoomMissing:RoomFailed,0);
    room.closing=true;
   }
  }
@@ -136,6 +172,7 @@ static void pumpNativeRoom(float elapsed){
   }else room={};
   return;
  }
+ roomReconnecting=room.pollBatch.retries>=3||room.inputBatch.retries>=3;
  if(room.started&&room.seat==0){
   constexpr float interval=1.f/30;
   room.carried=std::min(room.carried+std::clamp(elapsed,0.f,.10f),.30f);
@@ -162,9 +199,15 @@ static void pumpNativeRoom(float elapsed){
   }
  }
  if(!room.request.valid()&&!room.token.empty()&&now>=room.poll){
-  std::string body=std::string(roomProtocol)+(lobbyConfirmed&&!room.started?"R ":"P ")+std::to_string(room.code)+" "+room.token+" "+std::to_string(room.sequence);
-  for(int n=0;n<60&&!room.outgoing.empty();++n){body+='\n';body+=room.outgoing.front();room.outgoing.pop_front();}
-  room.request=sendService("room-relay",std::move(body));
+  if(now<room.pollBatch.next)return;
+  if(room.pollBatch.body.empty()){
+   int cursor=room.seat==0?++room.pollId:room.sequence;
+   std::string body=std::string(roomProtocol)+(lobbyConfirmed&&!room.started?"R ":"P ")+std::to_string(room.code)+" "+room.token+" "+std::to_string(cursor);
+   if(room.seat==1&&room.started)body+=" "+std::to_string(std::min(60,150-int(roomReplay.size())));
+   for(int n=0;n<32&&!room.outgoing.empty();++n){body+='\n';body+=room.outgoing.front();room.outgoing.pop_front();}
+   room.pollBatch.begin(std::move(body));
+  }
+  room.request=sendService("room-relay",room.pollBatch.body);
   room.poll=now+std::chrono::milliseconds(room.started?20:300);
  }
 }

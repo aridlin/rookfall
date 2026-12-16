@@ -16,7 +16,8 @@ static void resetRoomPresentation(){
 }
 
 static void roomStateChanged(int status,int code){
- if(status<RoomIdle||status>RoomLobby)return;
+ if(status<RoomIdle||status>RoomClosed)return;
+ roomReconnecting=false;
  if(onlineMatch()&&status>=RoomMissing){
   onlineSeat=-1;applyingOnlineFrame=false;coopActive=networkCoop=false;resetRoomPresentation();
   starting=onlineOldStarter;selectedDifficulty=onlineOldDifficulty;spoolUnlocked=onlineOldSpool;
@@ -30,7 +31,9 @@ static void roomStateChanged(int status,int code){
   focused=6;lobbyStarter=starting;lobbyConfirmed=false;enteringCode=false;
  }
  roomStatus=static_cast<RoomStatus>(status);roomCode=code;
- if(roomStatus==RoomLobby){
+ if(roomStatus==RoomTaken){
+  enteringCode=editingHostCode=true;joinDigits=joinCode=0;focused=roomKeypad[0];
+ }else if(roomStatus==RoomLobby){
   if(focused!=4&&focused!=6&&!(focused==7&&!lobbyConfirmed&&lobbyMode==0))focused=6;
  }else if(roomStatus==RoomOpening||roomStatus==RoomWaiting||roomStatus==RoomConnecting)focused=4;
  else if(!enteringCode)focused=0;
@@ -269,7 +272,9 @@ static void platformGameKey(int k,int down,int repeat){
   else if(k==21)k=22;
   else return;
  }
- if(!repeat)sendRoomInput(1,k,down);
+ // Menu navigation, map and taunt bindings are local. Unknown key IDs
+ // invalidate the entire frame on the relay, disconnecting both seats.
+ if(!repeat&&k>=0&&k<=22)sendRoomInput(1,k,down);
 }
 static void platformPointer(int event,float x,float y,int finger){
  if(!onlineMatch()){pointer(event,x,y,finger);return;}

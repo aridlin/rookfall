@@ -74,7 +74,7 @@ class Handler(SimpleHTTPRequestHandler):
             if route in ("/room-relay", "/room-input"):
                 data = raw.decode("ascii")
                 version, operation, _ = (data.split(maxsplit=2) + ["", ""])[:3]
-                if version in SUPPORTED_PROTOCOLS and operation in ("H", "J"):
+                if version in SUPPORTED_PROTOCOLS and operation in ("H", "C", "J"):
                     rate_limit(address, "room", 16, 45)
                 result = relay(data, lambda token: session_username(self.server.cloud_dir, token))
             elif wire:

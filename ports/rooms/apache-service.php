@@ -4,7 +4,7 @@ declare(strict_types=1);
 // Apache/PHP adapter for the same wire format as the development service.
 // Install in a versioned directory under public_html/rookfall and route
 // room-relay, cloud-slot, and cloud-save to this file.
-const PROTOCOL = 24;
+const PROTOCOL = 25;
 const ROOM_LIMIT = 24576;
 const CLOUD_LIMIT = 143360;
 
@@ -84,7 +84,7 @@ function replyRoom(array $room, int $code, int $seat): string {
     $ready = $room['ready'] ?? 0;
     if ($stage === 'P' && ($room['protocol'] ?? 3) >= 14 && $ready !== 3) $stage = 'ABC'[$ready];
     $reply = implode(' ', [
-        $stage, $code,
+        $stage, sprintf('%06d', $code),
         $seat === 0 ? $room['host'] : $room['guest'], $room['mode'], $room['seed']
     ]);
     $names = $room['names'] ?? ['', ''];
@@ -114,24 +114,32 @@ function relay(string $root, string $body): string {
     $lines = preg_split('/\r?\n/', rtrim($body, "\r\n"));
     if (!$lines || count($lines) > 85) reject(400);
     $head = fields(array_shift($lines));
-    if (count($head) < 3 || !in_array($head[0],['3','4','5','6','7','8','9','10','11','12','13','14','15','16','18','19','20','21','22','23',(string)PROTOCOL],true)) reject(412);
+    if (count($head) < 3 || !in_array($head[0],['3','4','5','6','7','8','9','10','11','12','13','14','15','16','18','19','20','21','22','23','24',(string)PROTOCOL],true)) reject(412);
     $version = (int)$head[0];
     $operation = $head[1];
+    if ($version >= 25 && $operation === 'J' && !preg_match('/\A[0-9]{6}\z/', $head[2])) reject(400);
     $number = integer($head[2]);
     $now = time();
-    $opening = in_array($operation, ['H','J'], true);
+    $custom = null;
+    if ($operation === 'C' && $version >= 25) {
+        if (!preg_match('/\A[0-9]{6}\z/', $head[3] ?? '')) reject(400);
+        $custom = (int)$head[3];
+        array_splice($head, 3, 1);
+    }
+    $opening = $custom !== null || in_array($operation, ['H','J'], true);
     $name = '';
     if ($opening) {
         if ($lines || (count($head) !== 3 && !($version >= 10 && count($head) === 4))) reject(400);
         rate($root, 'rooms', 16, 45);
         $name = roomAccountName($root, $head[3] ?? '');
     }
-    if ($operation === 'H') {
+    if ($operation === 'H' || $custom !== null) {
         if ($number < 0 || $number > ($version===3?2:5)) reject(400);
         for ($attempt = 0; $attempt < 8; ++$attempt) {
-            $code = random_int(100000, 999999);
-            $result = state(roomPath($root, $code), function (array &$rooms) use ($code, $number, $now, $version, $name): string {
+            $code = $custom ?? random_int(100000, 999999);
+            $result = state(roomPath($root, $code), function (array &$rooms) use ($code, $number, $now, $version, $name, $custom): string {
                 pruneRooms($rooms, $now);
+                if ($custom !== null && isset($rooms[$code])) reject(409);
                 if (isset($rooms[$code]) || count($rooms) >= 12) return '';
                 $room = ['protocol'=>$version,'mode'=>$number, 'seed'=>random_int(0,4294967295), 'host'=>token(24),
                     'guest'=>'', 'names'=>[$name,''], 'created'=>$now, 'seen'=>[$now,$now], 'frames'=>[], 'inputs'=>[]];
@@ -139,11 +147,12 @@ function relay(string $root, string $body): string {
                 return replyRoom($room, $code, 0);
             });
             if ($result !== '') return $result;
+            if ($custom !== null) break;
         }
         reject(503);
     }
-    if ($number < 100000 || $number > 999999) reject(404);
-    return state(roomPath($root, $number), function (array &$rooms) use ($operation, $head, $number, $lines, $now, $version, $name): string {
+    if ($number < ($version >= 25 ? 0 : 100000) || $number > 999999) reject(404);
+    return state(roomPath($root, $number), function (array &$rooms) use ($operation, $head, $number, $lines, $now, $version, $name, $body): string {
         pruneRooms($rooms, $now);
         if (!isset($rooms[$number])) reject(404);
         $room =& $rooms[$number];
@@ -182,15 +191,30 @@ function relay(string $root, string $body): string {
             $room['ready'] = ($room['ready'] ?? 0) | (1 << $seat);
             $operation = 'P';
         }
+        $capacity = 150;
+        if ($version >= 25 && $seat === 1) {
+            if ($lines) reject(400);
+            if (count($head) === 6) $capacity = integer(array_pop($head));
+            if ($capacity < 0 || $capacity > 150) reject(400);
+        }
         if ($operation !== 'P' || count($head) !== 5) reject(400);
         $sequence = integer($head[4]);
         if ($sequence < 0) reject(400);
         $room['seen'][$seat] = $now;
         $first = replyRoom($room, $number, $seat);
         if ($room['guest'] === '' || ($version >= 14 && ($room['ready'] ?? 0) !== 3)) return $first;
+        $tail = end($room['frames']);
+        $last = $tail === false ? 0 : $tail[0];
         if ($seat === 0) {
-            $tail = end($room['frames']);
-            $last = $tail === false ? 0 : $tail[0];
+            // Return the previous reply on retransmission, including any
+            // guest actions already drained by that host poll.
+            if ($version >= 25) {
+                $digest = hash('sha256', $body);
+                $poll = $room['hostPoll'] ?? 0;
+                if ($sequence === $poll && ($room['hostDigest'] ?? '') === $digest) return $room['hostReply'];
+                if ($sequence < 1 || ($poll && $sequence !== $poll + 1)) reject(409);
+                if ($last + count($lines) > ($room['guestAck'] ?? 0) + 150) reject(429);
+            }
             foreach ($lines as $line) {
                 $events = array_map('integer', fields($line));
                 if (array_shift($events) !== ++$last || count($events) % 4 || count($events) > 120) reject(400);
@@ -203,9 +227,19 @@ function relay(string $root, string $body): string {
             $out = [$first];
             foreach ($room['inputs'] as $action) $out[] = 'A ' . $action;
             $room['inputs'] = [];
-            return implode("\n", $out);
+            $reply = implode("\n", $out);
+            if ($version >= 25) {
+                $room['hostPoll'] = $sequence;
+                $room['hostDigest'] = $digest;
+                $room['hostReply'] = $reply;
+            }
+            return $reply;
         }
         if ($room['frames'] && $sequence < $room['frames'][0][0] - 1) reject(409);
+        if ($version >= 25) {
+            if ($sequence > $last) reject(400);
+            $room['guestAck'] = max($room['guestAck'] ?? 0, $sequence);
+        }
         foreach ($lines as $line) {
             if (!validAction(array_map('integer', fields($line)))) reject(400);
             $room['inputs'][] = $line;
@@ -213,7 +247,7 @@ function relay(string $root, string $body): string {
         $room['inputs'] = array_slice($room['inputs'], -140);
         $out = [$first];
         foreach ($room['frames'] as [$frame,$line]) {
-            if ($frame > $sequence) $out[] = 'F ' . $line;
+            if ($frame > $sequence && $frame <= $sequence + $capacity) $out[] = 'F ' . $line;
         }
         return implode("\n", $out);
     });

@@ -754,7 +754,7 @@ static void irisCut(void (*cut)(),float duration=.22f){
  if(sound&&duration>=.20f)playClip(IrisSlide,.63f);
 }
 static void enterRoomMenu(){
- roomStatus=RoomIdle;roomCode=0;joinCode=0;joinDigits=0;enteringCode=false;show(Screen::Rooms);
+ roomStatus=RoomIdle;roomCode=0;hostCode=-1;joinCode=joinDigits=0;enteringCode=editingHostCode=false;show(Screen::Rooms);
 }
 static void beginRun(){
  balance::close(sandboxRun?"suspend":"leave");
@@ -1230,18 +1230,32 @@ static void invoke(int id,bool dance=false){
  case Screen::Social:socialInvoke(id);break;
  case Screen::Rooms:
   if(id==5&&socialCanInviteRoom()){showSocial(Screen::Rooms);break;}
-  if(id==4){closeRoom();show(Screen::Multiplayer,4);break;}
+  if(id==4){
+   if(enteringCode&&roomStatus!=RoomConnecting){
+    enteringCode=false;roomStatus=RoomIdle;focused=editingHostCode?8:3;break;
+   }
+   closeRoom();show(Screen::Multiplayer,4);break;
+  }
   if(roomStatus==RoomLobby){
    if(id==6){lobbyConfirmed=true;focused=6;}
    if(id==7&&!lobbyConfirmed&&!lobbyMode)cycleStarter(1,lobbyStarter);
    break;
   }
   if(roomStatus==RoomOpening||roomStatus==RoomWaiting||roomStatus==RoomConnecting)break;
-  if(id>=0&&id<3){enteringCode=false;roomStatus=RoomOpening;createRoom(id+(dumbassMode?3:0));break;}
-  if(id==3){enteringCode=true;joinDigits=joinCode=0;roomStatus=RoomIdle;focused=roomKeypad[0];break;}
+  if(id>=0&&id<3&&!enteringCode){roomStatus=RoomOpening;createRoom(id+(dumbassMode?3:0),hostCode);break;}
+  if(id==3||id==8){
+   enteringCode=true;editingHostCode=id==8;
+   joinDigits=joinCode=0;roomStatus=RoomIdle;focused=roomKeypad[0];break;
+  }
+  if(!enteringCode)break;
+  if(id>=10&&id<=20)roomStatus=RoomIdle;
   if(id>=10&&id<=19&&joinDigits<6){joinCode=10*joinCode+(id-10);++joinDigits;}
   if(id==20&&joinDigits>0){joinCode/=10;--joinDigits;}
-  if(id==21&&joinDigits==6){roomStatus=RoomConnecting;joinRoom(joinCode);}
+  if(id==21&&editingHostCode){
+   if(joinDigits==6||!joinDigits){
+    hostCode=joinDigits?joinCode:-1;roomStatus=RoomIdle;enteringCode=editingHostCode=false;focused=0;
+   }
+  }else if(id==21&&joinDigits==6){roomStatus=RoomConnecting;joinRoom(joinCode);}
   break;
  case Screen::Duel:
   if(id==0)show(Screen::Multiplayer,1);
@@ -1965,7 +1979,12 @@ static void inputKey(int k,bool down,bool repeat){
    focused=roomKeypad[pos];
    return;
   }
-  count=5;
+  if(k>=0&&k<=3){
+   constexpr int order[]={0,1,2,3,8,4};
+   int pos=int(std::find(std::begin(order),std::end(order),focused)-order);
+   focused=order[(pos+(k==0||k==2?5:1))%6];
+  }
+  return;
  }
  if(screen==Screen::WhiteOffer){
   if(blackDialogue::exchange.locked&&k>=0&&k<=3){
@@ -4324,7 +4343,7 @@ static void panel(){
    else fitLabel(x+12,y+178,w-24,"WAITING FOR PARTNER",.94f,black);
   }else if(waiting){
    fitLabel(x+12,y+54,w-24,roomStatus==RoomOpening?"OPENING ROOM":roomStatus==RoomWaiting?"SHARE THIS ROOM CODE":"CONNECTING",1.01f,black);
-   if(roomCode){snprintf(s,sizeof s,"%06d",roomCode);label(x+12,y+77,s,2.1f,red);}
+   if(roomStatus==RoomWaiting||roomStatus==RoomConnecting){snprintf(s,sizeof s,"%06d",roomCode);label(x+12,y+77,s,2.1f,red);}
    if(!roomNames[0].empty())fitLiteral(x+12,y+108,w-24,roomNames[0].c_str(),.94f,black);
   }else if(enteringCode){
    char digits[8]="------";
@@ -4333,19 +4352,25 @@ static void panel(){
     std::copy_n(typed,joinDigits,digits);
    }
    label(x+12,y+47,digits,1.42f,black);
+   fitLabel(x+88,y+49,w-100,editingHostCode?"HOST CODE":"JOIN BY CODE",.89f,black);
    float tile=(w-26)/3;
    for(int i=0;i<12;++i){
     int id=roomKeypad[i];
-    char key[8];if(id<20)snprintf(key,sizeof key,"%d",id-10);else snprintf(key,sizeof key,id==20?"DEL":"JOIN");
-    button(id,x+10+(i%3)*(tile+3),y+68+30*(i/3),tile,key,id==21&&joinDigits==6);
+    char key[2]={char('0'+id-10),0};
+    const char* action=!editingHostCode?"JOIN":joinDigits?"SET":"RANDOM";
+    button(id,x+10+(i%3)*(tile+3),y+68+30*(i/3),tile,id<20?key:id==20?"DEL":action,id==21&&joinDigits==6);
    }
   }else{
    button(0,x+10,y+43,w-20,"HOST CO-OP",true);
    button(1,x+10,y+73,w-20,"HOST PIECE DUEL");
    button(2,x+10,y+103,w-20,"HOST CHECKER SIEGE");
    button(3,x+10,y+133,w-20,"JOIN BY CODE");
+   snprintf(s,sizeof s,"%s / %s",translated("HOST CODE"),hostCode<0?translated("RANDOM"):roomDigits(hostCode).c_str());
+   button(8,x+10,y+163,w-20,s);
   }
   const char* message=roomStatus==RoomMissing?"ROOM CODE EXPIRED OR IN USE":
+   roomStatus==RoomTaken?"CODE TAKEN / CHOOSE ANOTHER":roomStatus==RoomTimeout?"CONNECTION TIMED OUT":
+   roomStatus==RoomClosed?"ROOM CLOSED":
    roomStatus==RoomFailed?"COULD NOT CONNECT":roomStatus==RoomEnded?"CONNECTION ENDED":roomStatus==RoomVersion?"BOTH PLAYERS MUST UPDATE":nullptr;
   if(message)fitLabel(x+12,y+191,w-24,message,.86f,red);
   if(socialCanInviteRoom()){
@@ -5549,7 +5574,10 @@ static void render(){
    if(waiting)buttons.clear();
   }
  }
- if(networkCoop&&!roomLoadoutReady()){
+ if(roomReconnecting&&onlineMatch()){
+  const float x=(uw-125)*.5f,y=uh*.5f-9;
+  rect(x,y,125,18,black);fitLabel(x+7,y+6,111,"RECONNECTING",.9f,paper);
+ }else if(networkCoop&&!roomLoadoutReady()){
   const float x=(uw-125)*.5f,y=uh*.5f-9;
   rect(x,y,125,18,black);fitLabel(x+7,y+6,111,"SYNCING WORKSHOP GEAR",.9f,paper);
  }

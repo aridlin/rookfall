@@ -11,11 +11,39 @@ const { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..');
 const port = Number(process.env.ROOK_TEST_PORT || 18765);
 const url = 'http://127.0.0.1:' + port;
+const recovery = process.env.ROOK_TEST_RECOVERY === '1';
 const value = (page, id) => page.evaluate(i => Module._gameValue(i), id);
 const wait = (page, predicate, arg, timeout = 25000) =>
   page.waitForFunction(predicate, arg, { timeout, polling: 50 });
 
 async function openRooms(page, knight) {
+  if (recovery) await page.addInitScript(guest => {
+    const fetch = window.fetch;
+    const test = window.faults = { dropped: 0, recovered: 0, unavailable: 0, failures: [] };
+    const retry = new Map();
+    window.fetch = async (url, options) => {
+      const channel = new URL(url, location.href).pathname;
+      if (!['/room-input', '/room-relay'].includes(channel)) return fetch(url, options);
+      const body = options.body;
+      if (retry.has(channel) && retry.get(channel) !== body) test.failures.push('batch changed during retry');
+      if (guest && channel === '/room-relay' && body.startsWith('25 P ') &&
+          body.split(' ').length === 6 && test.unavailable < 3) {
+        test.unavailable++;
+        return new Response('', {status:503});
+      }
+      const response = await fetch(url, options);
+      if (!response.ok) test.failures.push(response.status);
+      if (retry.delete(channel)) { test.recovered++; return response; }
+      // The server committed the batch. Drop just the response.
+      if (!test.dropped && (guest ? channel === '/room-input' :
+          body.includes('\n') && (await response.clone().text()).includes('\nA '))) {
+        test.dropped++;
+        retry.set(channel, body);
+        throw new TypeError('Simulated dropped response');
+      }
+      return response;
+    };
+  }, knight);
   if(process.env.ROOK_WEB_BUILD)await page.route('**/rook-runtime.*', route => route.fulfill({
     path:path.join(process.env.ROOK_WEB_BUILD,path.basename(new URL(route.request().url()).pathname))
   }));
@@ -52,10 +80,12 @@ async function main() {
       return page;
     }));
     const [host, guest] = pages;
-    const hosted = host.waitForResponse(r => r.url().endsWith('/room-relay') && r.request().postData().includes(' H '));
+    if(recovery)for(const key of ['ArrowUp','ArrowUp','Enter',...'001203','Enter'])await host.keyboard.press(key);
+    const hosted = host.waitForResponse(r => r.url().endsWith('/room-relay') && r.request().postData().includes(recovery?' C ':' H '));
     await host.keyboard.press('Enter');
     const code = /^W (\d{6}) /.exec(await (await hosted).text())?.[1];
     assert.ok(code, 'Relay created a six-digit room');
+    if(recovery)assert.equal(code,'001203');
     for (const key of ['ArrowDown', 'ArrowDown', 'ArrowDown', 'Enter', ...code, 'Enter'])
       await guest.keyboard.press(key);
     await Promise.all(pages.map(page=>page.waitForResponse(async r=>r.url().endsWith('/room-relay')&&/^A /.test(await r.text()))));
@@ -72,6 +102,16 @@ async function main() {
     console.log('Both players entered play and replayed the two Workshop loadouts.');
 
     if(process.env.ROOK_TEST_TRADE)return await verifyTrade(pages);
+    if(recovery){
+      for(const key of ['m','Tab','Shift+Tab'])await host.keyboard.press(key);
+      await guest.keyboard.press('t');
+      for(const page of pages){
+        await wait(page,()=>window.faults.recovered===1);
+        assert.deepEqual(await page.evaluate(()=>window.faults.failures),[]);
+      }
+      assert.equal(await guest.evaluate(()=>window.faults.unavailable),3);
+      console.log('Leading zeroes, local keys, transient 503s and lost host/input replies passed.');
+    }
     const before = await Promise.all([value(host, 0), value(host, 33)]);
     await host.keyboard.down('d');
     await wait(guest, x => Math.abs(Module._gameValue(0) - x) > .25, before[0]);

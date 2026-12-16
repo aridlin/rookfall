@@ -1,6 +1,7 @@
 (() => {
   const opening = 1, waiting = 2, connecting = 3, missing = 4, failure = 5, ended = 6, update = 7;
-  const protocol = 24, frameMs = 1000 / 30, motionRadix = 80802;
+  const taken = 9, timedOut = 10, closed = 11;
+  const protocol = 25, frameMs = 1000 / 30, motionRadix = 80802;
   let match = null;
 
   function status(state, code = 0) { Module._gameRoomStatus(state, code); }
@@ -18,13 +19,49 @@
     if (!room || match !== room) return;
     match = null;
     clearTimeout(room.timer);
-    room.abort.abort();
+    for (const request of room.requests) request.abort();
     if (room.token) post(`L ${room.code} ${room.token}`, {keepalive: true}).catch(() => {});
     status(state);
   }
 
   function roomError(room, error) {
-    close(room,error.status===412?update:room.started?ended:error.status===404||error.status===409?missing:failure);
+    close(room, error.status === 412 ? update : error.timeout ? timedOut :
+      room.token && error.status === 404 ? closed : room.started ? ended :
+      room.seat === 0 && error.status === 409 ? taken :
+      error.status === 404 || error.status === 409 ? missing : failure);
+  }
+
+  // Only authenticated polls and numbered input batches are safe to replay.
+  // Keep the original payload until it has a reply, even as new input arrives.
+  async function exchange(room, message, endpoint = "room-relay") {
+    const deadline = performance.now() + 12000;
+    let delay = 100;
+    try {
+      while (match === room) {
+        const request = new AbortController();
+        room.requests.add(request);
+        const timer = setTimeout(() => request.abort(), 3500);
+        try {
+          return await post(message, {signal: request.signal}, endpoint);
+        } catch (error) {
+          if (match !== room || !room.token ||
+              (error.status && error.status !== 408 && error.status !== 429 && error.status < 500)) throw error;
+          if (performance.now() + delay >= deadline) throw Object.assign(error, {timeout: true});
+        } finally {
+          clearTimeout(timer);
+          room.requests.delete(request);
+        }
+        if (delay >= 400 && !room.retrying.has(endpoint)) {
+          room.retrying.add(endpoint);
+          Module._gameRoomRetrying(1);
+        }
+        await new Promise(resolve => setTimeout(resolve, delay));
+        delay = Math.min(800, delay * 2);
+      }
+      throw new Error("Left room");
+    } finally {
+      if (match === room && room.retrying.delete(endpoint) && !room.retrying.size) Module._gameRoomRetrying(0);
+    }
   }
 
   function apply(room, reply) {
@@ -91,15 +128,17 @@
   async function poll(room, message, legacy = null) {
     const start = performance.now();
     try {
-      apply(room, await post(message, {signal: room.abort.signal}));
+      apply(room, await exchange(room, message));
       if (match !== room) return;
       const delay = room.started ? Math.max(0,21-(performance.now()-start)) : 300;
       room.timer = setTimeout(() => {
         advanceHost(room,performance.now());
         if (match !== room) return;
-        const data = room.send.splice(0, 55).join("\n");
+        const data = room.send.splice(0, 32).join("\n");
         const command = !room.started && Module._gameLobbyReady() ? "R" : "P";
-        poll(room, `${command} ${room.code} ${room.token} ${room.frames}` + (data ? "\n" + data : ""));
+        const cursor = room.seat === 0 ? ++room.pollId : room.frames;
+        const capacity = room.started && room.seat === 1 ? " " + Math.min(60, Module._gameRoomCapacity()) : "";
+        poll(room, `${command} ${room.code} ${room.token} ${cursor}${capacity}` + (data ? "\n" + data : ""));
       }, delay);
     } catch (error) {
       if (legacy && error.status === 400 && match === room) return poll(room, legacy);
@@ -107,14 +146,15 @@
     }
   }
 
-  function open(seat, number) {
+  function open(seat, number, code = -1) {
     if (match) close(match, ended);
-    const room = {seat, abort: new AbortController(), frames: 0, events: [], send: [], inputs: [],
+    const room = {seat, requests: new Set(), retrying: new Set(), pollId: 0, frames: 0, events: [], send: [], inputs: [],
       sending: false, inputSeq: 0, carry: 0, started: false, names: ["",""]};
     match = room;
     Module._gameRoomNamesChanged?.();
     status(seat === 0 ? opening : connecting, seat === 0 ? 0 : number);
-    const command = (seat === 0 ? "H " : "J ") + number;
+    const command = seat ? "J " + String(number).padStart(6,"0") :
+      code < 0 ? "H " + number : `C ${number} ${String(code).padStart(6,"0")}`;
     const account = globalThis.rookCloud?.roomAccount?.();
     poll(room, account ? command + " " + account : command, account ? command : null);
   }
@@ -125,7 +165,7 @@
     const pending = room.inputs.splice(0,32).map(item=>item.join(" ")).join("\n");
     const message = `I ${room.code} ${room.token} ${++room.inputSeq}\n${pending}`;
     try {
-      await post(message,{signal:room.abort.signal},"room-input");
+      if (await exchange(room, message, "room-input") !== "OK") throw new Error("Invalid input acknowledgement");
     } catch(error) {
       roomError(room,error);
     } finally {
@@ -154,5 +194,5 @@
 
   const leave = () => close(match, ended);
   window.addEventListener("pagehide", leave);
-  globalThis.rookRooms = {host: mode => open(0, mode), join: code => open(1, code), input, pump, leave, name: seat => match?.names[seat] || ""};
+  globalThis.rookRooms = {host: (mode, code) => open(0, mode, code), join: code => open(1, code), input, pump, leave, name: seat => match?.names[seat] || ""};
 })();

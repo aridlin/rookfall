@@ -170,13 +170,13 @@ static void socialInvoke(int id){
  }
  if(socialPage!=SocialPage::Player||socialTarget.empty())return;
  if(id==9){
-  if(socialKind=='J'&&socialRoom>=100000&&socialRoom<=999999){
+  if(socialKind=='J'&&socialRoom>=0&&socialRoom<=999999){
    socialRequest("dismiss "+socialTarget);
    show(Screen::Rooms,4);roomStatus=RoomConnecting;enteringCode=false;joinRoom(socialRoom);
   }else if(socialKind=='I'){
    socialRequest("accept "+socialTarget);socialPage=SocialPage::Contacts;focused=0;
   }else if(socialKind=='F'&&socialParent==Screen::Rooms&&socialCanInviteRoom()){
-   socialRequest("invite "+socialTarget+" "+std::to_string(roomCode));
+   socialRequest("invite "+socialTarget+" "+roomDigits(roomCode));
   }else if(socialKind==0){
    socialRequest("request "+socialTarget);socialPage=SocialPage::Contacts;focused=0;
   }

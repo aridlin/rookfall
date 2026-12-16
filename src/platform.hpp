@@ -424,7 +424,7 @@ static void pollSocial(){
  if(status>=0)socialResult(status,body);
 }
 
-EM_JS(void,createRoom,(int mode),{globalThis.rookRooms?.host(mode);});
+EM_JS(void,createRoom,(int mode,int code),{globalThis.rookRooms?.host(mode,code);});
 EM_JS(void,joinRoom,(int code),{globalThis.rookRooms?.join(code);});
 EM_JS(void,closeRoom,(),{globalThis.rookRooms?.leave();});
 EM_JS(void,sendRoomInput,(int operation,int code,int value),{globalThis.rookRooms?.input(operation,code,value);});
@@ -495,6 +495,8 @@ EMSCRIPTEN_KEEPALIVE void gameLobby(int mask,int seat,int mode,int code){
  lobbyMask=mask;lobbySeat=seat;lobbyMode=mode%3;roomStateChanged(RoomLobby,code);
 }
 EMSCRIPTEN_KEEPALIVE void gameRoomStatus(int status,int code){roomStateChanged(status,code);}
+EMSCRIPTEN_KEEPALIVE void gameRoomRetrying(int retrying){roomReconnecting=retrying!=0;renderRequested=true;}
+EMSCRIPTEN_KEEPALIVE int gameRoomCapacity(){return 150-int(roomReplay.size());}
 EMSCRIPTEN_KEEPALIVE void gameRoomStart(int seat,int mode,unsigned seed){startRoomGame(seat,mode,seed);}
 EMSCRIPTEN_KEEPALIVE void gameRoomNamesChanged(){
  for(int seat=0;seat<2;++seat){
@@ -559,7 +561,7 @@ EM_JS(void,bindInput,(),{
   if(name==='keydown'&&!e.repeat){
    const digit=/^(?:Digit|Numpad)([0-9])$/.exec(e.code);
    if((digit&&_gameRoomDigit(+digit[1]))||(e.code==='Backspace'&&_gameRoomDigit(10))||
-      (e.code==='Enter'&&_gameRoomDigit(11))){e.preventDefault();return;}
+      ((e.code==='Enter'||e.code==='NumpadEnter')&&_gameRoomDigit(11))){e.preventDefault();return;}
   }
   const control={Backquote:96,Enter:13,NumpadEnter:13,Backspace:8,Escape:27,Space:32,Tab:9};
   const key=control[e.code]||(e.key==='_'?95:e.code.startsWith('Key')?e.code.charCodeAt(3)+32:
@@ -1040,8 +1042,10 @@ int main(int argc,char** argv){
     int sym=e.key.keysym.sym,k=-1;
     if(screen==Screen::Rooms&&enteringCode&&e.type==SDL_KEYDOWN&&!e.key.repeat){
      if(sym>=SDLK_0&&sym<=SDLK_9){invoke(10+sym-SDLK_0);continue;}
+     if(sym==SDLK_KP_0){invoke(10);continue;}
+     if(sym>=SDLK_KP_1&&sym<=SDLK_KP_9){invoke(11+sym-SDLK_KP_1);continue;}
      if(sym==SDLK_BACKSPACE){invoke(20);continue;}
-     if(sym==SDLK_RETURN){invoke(21);continue;}
+     if(sym==SDLK_RETURN||sym==SDLK_KP_ENTER){invoke(21);continue;}
     }
     auto scan=e.key.keysym.scancode;
     char chord=scan==SDL_SCANCODE_GRAVE?'`':scan>=SDL_SCANCODE_A&&scan<=SDL_SCANCODE_Z?char('a'+scan-SDL_SCANCODE_A):

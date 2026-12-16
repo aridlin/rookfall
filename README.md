@@ -152,6 +152,10 @@ Buy **Brass Rating** in the Workshop for 36 Brass to see contextual ratings in s
 
 ## Multiplayer
 
+In **Online Rooms**, choose a host mode for a random code, or open **Host Code / Random**, enter six digits, press **Set**, then choose the mode. Leading zeroes count. A code in use stays with its current host. To go back to random codes, open **Host Code** and press **Random** with the keypad empty.
+
+Both devices retry brief interruptions automatically. Leave the game open while it reconnects. Leaving the room or closing the page ends the match.
+
 - **Dungeon Co-op** gives each rook its own health, XP, upgrades, relics, and equipped rook skin. Online cameras follow their own players. Signed-in cloud usernames appear in rooms and matches. Own movement and Castle are predicted locally and reconciled with the host. An edge arrow points to a teammate outside the feed. Choose a starter in the lobby without changing the title screen selection. Each player keeps their Workshop gear and can choose XP upgrades while the other player keeps going. Escape opens local settings, with a separate Leave Room button. A downed rook rallies on the next floor if their partner makes it there. The dungeon, seals, and floor progression are shared. Co-op runs preserve your solo campaign.
 - **Piece Duel** is first to three rounds. Choose Pawn, Bishop, Pin Bishop, Sentry, Hopper, or Iron King. Space triggers the dungeon enemy’s own attack. Watch the wind-up, marked path, and recovery.
 - **Checker Siege** has two 3D boards. Build and improve six chess towers, then spend Marks to send Scout, Stack, or Crown checkers through the opposing defenses. Sends also raise recurring income. Choose **Split-screen Checker Siege** to play on one device.
@@ -161,7 +165,7 @@ Both online players must ready up before play starts. Use WASD and Space for P1.
 
 ### Run rooms and cloud saves
 
-Update the room and cloud services before distributing clients using room protocol 24 and the RFP9 profile with per-weapon kills, forms and floor decisions. Once a slot has migrated, older clients cannot overwrite it.
+Update the room and cloud services before distributing clients using room protocol 25 and the RFP9 profile with per-weapon kills, forms and floor decisions. Both players need the same room protocol. Once a slot has migrated, older clients cannot overwrite it.
 
 Build the web runtime with `./build.sh web`, then run:
 
