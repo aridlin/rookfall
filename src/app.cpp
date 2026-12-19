@@ -1071,6 +1071,11 @@ static void resolveDecision(int id){
  }
  show(Screen::Play);checkpoint(true);
 }
+static bool offerNextPiece(){
+ return screen==Screen::Over&&!coopActive&&!sandboxRun&&!inPractice()&&!inIncident();
+}
+static PieceRole nextPiece(){return PieceRole((int(roles[0])+1)%roleCount);}
+static int nextPieceButton(){return 2+int(tape.available());}
 static void invoke(int id,bool dance=false){
  if(choosing()){
   if(screenAge<choiceDelay)return;
@@ -1582,6 +1587,7 @@ static void invoke(int id,bool dance=false){
   else if(id==1){if(coopActive)leaveCoop();else if(sandboxRun)leaveSandbox();else{saveProgress({},true);selectedDifficulty=profile.highestDifficulty;show(Screen::Title,1);}}
   break;
  case Screen::Over:
+  if(offerNextPiece()&&id==nextPieceButton()){chosenRole=nextPiece();beginRun();break;}
   if(id==2&&tape.available()){indexParent=screen;indexTab=6;indexPage=0;tapePlayer={};show(Screen::Index,2);}
   else if(id==0)beginRun();
   else if(coopActive)leaveCoop();
@@ -1944,6 +1950,7 @@ static void inputKey(int k,bool down,bool repeat){
   return;
  }
  int count=screen==Screen::Title?titleFocusCount:(screen==Screen::Over||screen==Screen::Victory)?2+int(tape.available()):3;
+ if(offerNextPiece())++count;
  if(teamTrade.open())count=5;
  if(unlockReviewVisible()&&unlockCard+1==unlockCards.size())count=1;
  const bool guestDraft=coopActive&&screen==Screen::Upgrade&&coopDraftSeat==1;
@@ -2489,7 +2496,15 @@ static void tickFrame(float elapsed){
   const unsigned previousTeamEvent=teamPlay.serial;
   float beforeChest=treasure.age;
   const KnightHop beforeHop[]={knightHop,guestBuild.hop};
-  const PieceMove beforeMove[]={pieceMove,guestBuild.skill};
+  // Sample only the edges that feed the mixer. The geometric attack paths
+  // can be much larger than the timers that drive their cues.
+  struct MoveCues{
+   float trail,orbitLeft,flare,pulse,promoted;
+   bool ready,returning;
+   MoveCues(const PieceMove& m):trail(m.trail),orbitLeft(m.orbitLeft),flare(m.rush.flare),
+      pulse(m.pulse),promoted(m.promoted),ready(m.rush.ready()),returning(m.returning()){}
+  };
+  const MoveCues beforeMove[]={pieceMove,guestBuild.skill};
   const float beforeWave[]={hammerWave.age,guestBuild.wave.age};
   const float eventAge=night.age;
   borrowedTime::sample(step);
@@ -2508,6 +2523,8 @@ static void tickFrame(float elapsed){
    const float gain=seat==(onlineSeat==1)?1.f:.50f;
    const auto& skill=seat?guestBuild.skill:pieceMove;
    const auto& oldSkill=beforeMove[seat];
+   if(skill.rush.ready()&&!oldSkill.ready)playClip(FirstNote+10,.36f*gain);
+   if(skill.rush.flare>oldSkill.flare)playClip(SweepCut,.42f*gain);
    if(roles[seat]==PieceRole::Bishop&&skill.trail>oldSkill.trail)
     playClip(skill.rewind?SweepCut:IrisSlide,.61f*gain);
    if(roles[seat]==PieceRole::Pawn){
@@ -2519,7 +2536,7 @@ static void tickFrame(float elapsed){
     const bool advanced=skill.orbitLeft<oldSkill.orbitLeft;
     if(skill.orbitLeft>0&&(oldSkill.orbitLeft==0||(advanced&&oldSkill.orbitLeft==PieceMove::courtTime)))
      playClip(SweepDraw,.54f*gain);
-    if(skill.returning()&&(!oldSkill.returning()||(advanced&&oldSkill.orbitLeft==PieceMove::returnTime)))
+    if(skill.returning()&&(!oldSkill.returning||(advanced&&oldSkill.orbitLeft==PieceMove::returnTime)))
      playClip(SweepCut,.58f*gain);
    }
    if(roles[seat]!=PieceRole::Knight)continue;
@@ -3924,11 +3941,11 @@ static float coverScan(){
  float phase=std::fmod(screenAge,coverScanPeriod)/coverScanDuration;
  return phase<1.f?phase:-1.f;
 }
-static void coverRook(float cx,float cy,float size){
- const int actor=playerActor(chosenRole,rookActor(equippedRook()));
- const int cell=screen==Screen::Title?coverBase+coverSlot[actor]*views:(actor*tiers+1)*views;
+static void coverPiece(float cx,float cy,float size,PieceRole role,int view){
+ const int actor=playerActor(role,rookActor(equippedRook()));
+ const int cell=screen!=Screen::Intro?coverBase+coverSlot[actor]*views:(actor*tiers+1)*views;
  float x=cx-size/2,y=cy-size/2;
- quad(ui,{x,y,0},{x+size,y,0},{x+size,y+size,0},{x,y+size,0},cell+coverView(),rookMaterial(equippedRook()));
+ quad(ui,{x,y,0},{x+size,y,0},{x+size,y+size,0},{x,y+size,0},cell+view,rookMaterial(equippedRook()));
  vec2 uv[6]={{0,0},{1,0},{1,1},{0,0},{1,1},{0,1}};
  for(int j=0;j<6;j++)ui[ui.size()-6+j].setSpriteCorner(uv[j]);
 }
@@ -3976,7 +3993,11 @@ static void openingTape(){
   rect(corner,feedY+8,12,1,black);rect(corner,feedY+71,12,1,black);
  }
  const float center=x+w*.5f;
- if(introPage)coverRook(center,feedY+39,74);
+ if(introPage){
+  coverPiece(center,feedY+33,62,chosenRole,coverView());
+  rect(feedX+7,feedY+60,feedW-14,15,black);
+  fitLabel(feedX+12,feedY+63,feedW-24,"3 FAST CAPTURES CHARGE CROWN RUSH",.87f,paper);
+ }
  else{
   // Inspection footage of the tank before the rupture.
   const float tankY=feedY+15;
@@ -4219,6 +4240,7 @@ static void panel(){
  const int settingsCount=int(std::count_if(settingsRows.begin(),settingsRows.end(),settingAvailable));
  constexpr float settingsHeaderAndFooter=94.f;
  float ph=screen==Screen::SaveProfiles?176.f:screen==Screen::BalanceData?169.f:screen==Screen::Accessibility?185.f:screen==Screen::Cloud?242.f:screen==Screen::Social?248.f:screen==Screen::Rooms?242.f:screen==Screen::Multiplayer?253.f:screen==Screen::Sandbox?205.f:screen==Screen::Paused?(sandboxRun&&!inIncident()&&!inPractice()?218.f:192.f):screen==Screen::Loadout?(ranks[Kukirin]||ranks[Pomeranian]?218.f:180.f):screen==Screen::Difficulty?215.f:screen==Screen::Settings?settingsHeaderAndFooter+settingsStep*settingsCount:(screen==Screen::Workshop||screen==Screen::Awards||screen==Screen::RunLog)?248.f:screen==Screen::Upgrade?218.f:158.f;
+ if(offerNextPiece())ph=201.f;
  float w=std::min(screen==Screen::Settings?252.f:224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
  if(screen==Screen::Settings)y=(uh-settingsHeaderAndFooter-settingsStep*settingsTabs[0].rows.size())*.5f;
  const bool setup=screen==Screen::Settings&&setupStep>=0;
@@ -4731,6 +4753,19 @@ static void panel(){
   if(!unlockReviewPending()){
    button(0,x+10,y+76,w-20,"PLAY AGAIN",true);button(1,x+10,y+110,tape.available()?(w-24)/2:w-20,inPractice()?"BESTIARY":"MAIN MENU");
    if(tape.available())button(2,x+w/2+2,y+110,(w-24)/2,"REPLAY");
+   if(offerNextPiece()){
+    const int id=nextPieceButton();
+    const auto& role=roleData(nextPiece());
+    const float top=y+145;
+    buttons.push_back({x+10,top,w-20,44,id});
+    const bool active=id==(hovered>=0?hovered:focused);
+    rect(x+10,top,w-20,44,active?red:black);
+    rect(x+12,top+2,40,40,paper);
+    coverPiece(x+32,top+22,40,nextPiece(),2);
+    snprintf(s,sizeof s,"%s %s  /  %s",translated("TRY"),translated(role.name),translated(role.ability));
+    fitLabel(x+58,top+9,w-74,s,1.f,paper);
+    fitLabel(x+58,top+25,w-74,role.hint,.81f,paper);
+   }
   }
  }
 }
@@ -5222,8 +5257,10 @@ static void hud(){
  if(pickedPulse>0&&pickedName&&screen==Screen::Play&&bossIntro<=0&&court.arrival<=0){
   const bool evolvedNow=pickedEvolution>=0;
   const float duration=evolvedNow?evolutionHold:1.02f;
-  const float width=std::min(evolvedNow?198.f:164.f,uw-28.f),height=evolvedNow?31:22;
-  const float x=(uw-width)*.5f,y=36-(accessibilityMode?0.f:9.f*(1-smooth(0.f,.13f,duration-pickedPulse)));
+  // Keep the touch taunt target and currency visible while the pick lands.
+  const float width=std::min(evolvedNow?198.f:164.f,uw-72.f),height=evolvedNow?31:22;
+  const float x=std::min((uw-width)*.5f,uw-63-width);
+  const float y=36-(accessibilityMode?0.f:5.f*(1-smooth(0.f,.13f,duration-pickedPulse)));
   rect(x+2,y+2,width,height,red);rect(x,y,width,height,black);
   upgradeIcon(pickedIcon,x+5,y+(evolvedNow?8:4),.85f,paper);
   if(evolvedNow){
@@ -5241,7 +5278,7 @@ static void hud(){
  rect(uw-26,5,21,21,black);rect(uw-20,11,3,8,paper);rect(uw-15,11,3,8,paper);
  if(screen==Screen::Play){
   buttons.push_back({uw-32,0,32,31,0});
-  float cx=touch?uw-56:8,cy=touch?bottom-67:bottom-26;
+  float cx=touch?uw-56:8,cy=touch?bottom-73:bottom-26;
   if(ridingScooter()){
    rect(cx,cy,48,17,black);label(cx+4,cy+4,"KUKIRIN",.86f,paper);rect(cx,cy+14,48,3,red);
   }else{
@@ -5250,7 +5287,13 @@ static void hud(){
   const bool orbit=role==PieceRole::Queen&&pieceMove.orbitLeft>0;
   const bool brace=role==PieceRole::Pawn&&castleTime>0;
   const bool again=pieceMove.secondPress(role)&&castleTime<=0;
-  if(pieceMove.promoted>0){
+  const auto& rush=pieceMove.rush;
+  if(rush.ready()&&pieceMove.promoted<=0&&!reserveOpen()&&knightHop.streak<3&&
+     (role==PieceRole::Knight||again||(!orbit&&castleTime<=0&&castleCooldown<=0))){
+   const char* hint=touch?"CROWN RUSH":role==PieceRole::Knight?"CROWN RUSH / SPACE":"CROWN RUSH / SHIFT";
+   const float w=labelWidth(hint,.79f)+10,left=touch?cx+45-w:cx;
+   rect(left,cy-16,w,14,red);fitLabel(left+5,cy-13,w-10,hint,.79f,paper);
+  }else if(pieceMove.promoted>0){
    const float bannerX=touch?cx+45-68:cx;
    rect(bannerX,cy-16,68,14,black);
    fitLabel(bannerX+3,cy-14,62,"QUEEN / 2X DAMAGE",.75f,paper);
@@ -5278,6 +5321,13 @@ static void hud(){
     orbit?pieceMove.orbitLeft/PieceMove::courtTime:
     brace?castleTime/PieceMove::braceTime:cooldownFill(castleCooldown,castlePeriod());
   rect(cx,cy+14,45*fill,3,again?paper:red);
+  if(rush.chain>0){
+   for(int i=0;i<3;i++){
+    rect(cx+i*16,cy+18,13,4,black);
+    if(i<rush.chain)rect(cx+i*16+1,cy+19,11,2,rush.ready()?red:paper);
+   }
+   if(!rush.ready())rect(cx,cy+22,45*rush.window/CrownRush::interval,1,red);
+  }
   if(knight&&castleCooldown<=0)rect(cx+40,cy+2,3,3,red);
   if(castleReadyPulse>0){
    float ring=(1.f-castleReadyPulse/.47f)*11.f;
@@ -5648,7 +5698,7 @@ static void render(){
  debugConsoleHud();
  glDisable(GL_DEPTH_TEST);
  mat4 ortho=glm::ortho(0.f,uw,uh,0.f);
- if(screen==Screen::Decision||screen==Screen::Title||screen==Screen::Intro||(screen==Screen::Victory&&endingEvidence==(ShiftRegister|ReservePower)&&secretEnding())){
+ if(offerNextPiece()||screen==Screen::Decision||screen==Screen::Title||screen==Screen::Intro||(screen==Screen::Victory&&endingEvidence==(ShiftRegister|ReservePower)&&secretEnding())){
   glUseProgram(prog);
   glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(ortho));glUniform3f(uEye,0,0,100);
  }else useFlatInk(ortho);

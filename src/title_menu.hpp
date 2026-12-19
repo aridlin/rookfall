@@ -142,7 +142,7 @@ static void scene(float w,float h,bool tag=true){
  oval({cx,ground},{size*.263f,size*.041f},.45f);
  titleRookCenter={cx,ground-size*(float(coverAnchor)/tileSize-.5f)};
  titleRookRadius={size*.435f,std::min(size*.42f,h*.425f)};
- coverRook(cx,titleRookCenter.y,size);
+ coverPiece(cx,titleRookCenter.y,size,chosenRole,coverView());
  float phase=coverScan();
  if(phase>=0){
   float scan=4+(h-10)*phase;

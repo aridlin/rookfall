@@ -351,6 +351,7 @@ static void rechargeBloodCastle(){
 }
 static void recordCapture(){
  ++g.kills;
+ if(!ridingScooter())pieceMove.rush.capture();
  rechargeBloodCastle();
  if(whiteDeal==WhiteDeal::RedLedger&&g.hp>0&&g.hp<court.maxHP()&&int(g.kills)%12==0){
   balance::heal(g.hp,std::min(float(court.maxHP()),g.hp+1.f));
@@ -904,7 +905,7 @@ static void strikeFlourish(){
  damage(u,8,dir.x,dir.y,4.6f,1.4f);
 }
 static void moveFighter(float dt,float mx,float mz){
- if(ridingScooter())stepScooter(dt,mx);
+ if(ridingScooter()){pieceMove.rush={};stepScooter(dt,mx);}
  else{
   const bool knight=activeRole()==PieceRole::Knight;
   if(knight&&knightHop.queued&&knightHop.air==0)launchCastle({mx,mz});
@@ -935,6 +936,8 @@ static void moveFighter(float dt,float mx,float mz){
    }else if(activeRole()!=PieceRole::Queen)checkCharge(beforeCastle,{mx,mz});
   }
   if(activeRole()==PieceRole::Queen&&pieceMove.orbitLeft>0)strikeOrbit();
+  if(pieceMove.rush.pending&&(!knight||knightHop.air<=0)&&
+     (activeRole()!=PieceRole::Pawn||castleTime<=0))fireCrownRush();
   if(castling&&castleTime<=0&&hasRelic(CounterDeadbolt))fireDeadbolt();
   if((castling||orbiting)&&castleTime<=0&&pieceMove.orbitLeft<=0){
    castleCanCheck=false;

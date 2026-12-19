@@ -97,8 +97,32 @@ static void drawOrbit(Mesh& m,vec3 p,vec3 eye){
  }
 }
 
+static void drawCrownRush(Mesh& m){
+ const auto& r=pieceMove.rush;
+ if(r.flare<=0)return;
+ const float life=r.flare/CrownRush::duration;
+ for(int i=0;i<r.count;i++){
+  const auto& line=r.strokes[i];
+  const vec3 a(line.a.x,.055f,line.a.y),b(line.b.x,.055f,line.b.y);
+  const vec3 axis=glm::normalize(b-a),side(-axis.z,0,axis.x);
+  // A cut in three inks, with detached shards rising along the strike.
+  auto cut=[&](float width,float height,int ink){
+   const vec3 edge=side*(width*life),lift(0,height,0);
+   quad(m,a+lift-edge,a+lift+edge,b+lift+edge,b+lift-edge,1,ink);
+  };
+  cut(.31f,0,7);cut(.22f,.01f,6);cut(.085f,.02f,5);
+  if(accessibilityMode)continue;
+  for(int k=0;k<4;k++){
+   const vec3 c=glm::mix(a,b,(k+.6f)*.25f)+side*((k%2?1:-1)*.20f);
+   const float h=life*(k%2?.54f:.84f);
+   tri(m,c-axis*(h*.22f),c+axis*(h*.22f),c+vec3(0,h,0)+axis*.24f,1,k%2?7:6);
+  }
+ }
+}
+
 static void drawPieceMove(Mesh& m,vec3 p,vec3 eye){
  if(g.hp<=0||ridingScooter())return;
+ drawCrownRush(m);
  switch(activeRole()){
  case PieceRole::Bishop:drawBlink(m,p);break;
  case PieceRole::Pawn:drawParry(m,p);break;

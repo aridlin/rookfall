@@ -1,8 +1,12 @@
 # Rookfall
 
-A ceiling-mounted CCTV camera follows your rook through a dungeon of hostile chess pieces. Start with a pneumatic hammer, steel chair, throwing cards, or a rivet gun. Break the Iron King’s formation, take his crown, and descend. On the next floor the Glass Regent cuts files across the board and commits to a sweeping slide.
+[![Rookfall. Your move. Bring a hammer.](public/rookfall-share.jpg)](https://aridlin.pl/rookfall/)
 
-**[Play in your browser](https://aridlin.pl/rookfall/)** · **[Linux executable](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Linux-x64)** · **[Windows EXE](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Windows-x64.exe)** · **[Android APK](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Android.apk)** · **[Watch the gameplay demo with sound](https://github.com/aridlin/rookfall/releases/latest/download/rookfall-demo.mp4)** · **[Watch multiplayer gameplay](https://github.com/aridlin/rookfall/releases/download/v0.10.0/rookfall-multiplayer-preview.mp4)**
+The king locked the service gate. You brought a pneumatic hammer.
+
+Pick a chess piece and fight your way down a dungeon watched by a ceiling camera. Castle straight through a formation, chain jumps as a knight or turn a pawn into a queen with one well-timed parry. Your weapons fire automatically. You decide where to stand, when to strike and how to get the crown out of the room.
+
+**[Play in your browser](https://aridlin.pl/rookfall/)** · **[Linux executable](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Linux-x64)** · **[Windows EXE](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Windows-x64.exe)** · **[Android APK](https://github.com/aridlin/rookfall/releases/latest/download/Rookfall-Android.apk)** · **[Watch the gameplay demo with sound](media/demo.mp4)** · **[Watch multiplayer gameplay](https://github.com/aridlin/rookfall/releases/download/v0.10.0/rookfall-multiplayer-preview.mp4)**
 
 [![Gameplay from the current demo showing the Iron King encounter](media/iron-king.png)](media/demo.mp4)
 
@@ -50,6 +54,10 @@ As the **Knight**, press **Space**, **Left Shift** or **Jump** to hop. Tap again
 - **Bishop — Blink.** Jump through a line of enemies. Diagonals take you farther. Move to line up a second cut and press again within 2.6 seconds to rewind to the floor mark. The return cut deals 4 base damage. Walls shorten the line.
 - **Pawn — Parry.** Brace just before a hit. A miss still shoves nearby enemies. A block unleashes a larger counterattack and promotes you to a faster queen with double weapon damage for five seconds. The parry leaves automatic Guard ready.
 - **Queen — Orbit.** A rook, knight and bishop circle you for 2.65 seconds. Move to swing them out wide, stop to protect your flanks or press again to recall them early. Their inward spiral hits harder.
+
+**Crown Rush** charges after three captures with up to 3.25 seconds between each one. The three bars below your ability fill as you go. Once charged, your next ability spends it. A rook cuts straight lanes, a bishop cuts diagonals, and a queen strikes in eight directions. A pawn cuts two forward diagonals when its parry ends. A knight lands with four branching L-shaped strikes. Walls stop the cuts. After a strike, captures start counting again in three seconds.
+
+Your first draft favors a specialization for your starting weapon, a second weapon and either a guard or a critical-hit upgrade. If you have three health or less, you get the guard whenever it is available. Redraws and banishes use the full legal pool. After a solo defeat, the bottom card starts the next run as a different piece.
 
 In a solo campaign, look for **Bunt Black** on one of floors 4–6. On your first visit, defeat the floor boss to earn his trust. Time stops while you choose between two random deals. **Borrowed Time** rewinds up to five seconds on a lethal hit once per floor. Each rescue costs one maximum HP for the rest of the run and stops working at one maximum HP. Leaving and coming back keeps the same offers. Press **E** or tap the speech bubble to advance the conversation.
 
@@ -169,7 +177,7 @@ Both online players must ready up before play starts. Use WASD and Space for P1.
 
 ### Run rooms and cloud saves
 
-Update the room and cloud services before distributing clients using room protocol 26 and the RFP9 profile with per-weapon kills, forms and floor decisions. Both players need the same room protocol. Once a slot has migrated, older clients cannot overwrite it.
+Update the room and cloud services before distributing clients using room protocol 27 and the RFP9 profile with per-weapon kills, forms and floor decisions. Both players need the same room protocol. Once a slot has migrated, older clients cannot overwrite it.
 
 Build the web runtime with `./build.sh web`, then run:
 

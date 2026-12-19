@@ -25,6 +25,14 @@ static void achievementToast(){
  if(screen==Screen::WhiteOffer&&uw<395.f)bottom=uh-145.f;
  float appear=smooth(0.f,.28f,awardAge)*(1.f-smooth(awardDuration-.30f,awardDuration,awardAge));
  float x=uw-width-8,y=bottom+2-(height+10)*appear;
+ // Leave the map and seal counter visible during early achievements.
+ if(screen==Screen::Play){
+  if(uw>=400.f){x-=39.f;}
+  else{
+   x=uw-(width+8)*appear;
+   y=touch?bottom-134:bottom-107;
+  }
+ }
  if(screen==Screen::WhiteOffer&&uw<395.f){
   y=bottom-height-5;
   x=uw-(width+9)*appear;

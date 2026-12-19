@@ -140,6 +140,7 @@ static bool launchCastle(vec2 direction){
  if(jump){
   if(!knightHop.request())return false;
   knightHop.takeOff(charged);
+  pieceMove.rush.commit();
   emitBurst(BurstKind::Dust,g.x,.05f,g.z,-travelDirection);
   g.freeze=0;
   if(!charged)return true;
@@ -147,6 +148,7 @@ static bool launchCastle(vec2 direction){
  g.freeze=0; // A ready castle breaks melee hit-stop.
  float length=glm::length(direction);
  castleDirection=length>.05f?direction/length:travelDirection;
+ if(!jump)pieceMove.rush.commit();
  pieceMove.begin(activeRole(),{g.x,g.z},castleDirection,again);
  if(again&&activeRole()==PieceRole::Queen)return true;
  if(balance::recording)++balance::floor.castles;

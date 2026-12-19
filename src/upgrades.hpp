@@ -238,7 +238,19 @@ static bool draft(int replace=-1,bool repairFallback=true){
    if(i==1)return isWeaponUpgrade(id)&&!rankOf(id);
    return (catalog[id].rarity==Rarity::Royal)==royal;
   };
-  auto* chosen=std::find_if(pool,pool+n,preferred);
+  auto* chosen=pool+n;
+  // Give the first hand a fork for the actual starter, a new weapon and a
+  // guard or a critical-hit upgrade. Rerolls and banishes still explore the full legal pool.
+  if(g.level==1&&replace<0&&previousOffers[0]<0){
+   if(i==0)chosen=std::find_if(pool,pool+n,[](int id){
+    return competingUpgrade(id)>=0&&catalog[id].requires>=0&&isWeaponUpgrade(catalog[id].requires);
+   });
+   if(i==2&&g.hp<=3)chosen=std::find(pool,pool+n,Plating);
+   if(i==2&&chosen==pool+n)chosen=std::find_if(pool,pool+n,[](int id){
+    return id==Plating||id==LoadedDice;
+   });
+  }
+  if(chosen==pool+n)chosen=std::find_if(pool,pool+n,preferred);
   // Do not let repeatable stacks crowd the last unclaimed Royal out of slot one.
   if(i==0&&chosen==pool+n&&g.level>=24)chosen=std::find_if(pool,pool+n,[](int id){return !rankOf(id);});
   if(chosen==pool+n)chosen=std::find_if(pool,pool+n,[](int id){return catalog[id].rarity!=Rarity::Royal;});

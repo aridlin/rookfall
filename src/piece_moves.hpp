@@ -1,4 +1,5 @@
 #pragma once
+#include "crown_rush.hpp"
 
 // Movement belongs to the fighter. Room prediction advances the same timers
 // and geometry, but only the simulation may spend a hit or award a promotion.
@@ -6,6 +7,7 @@ struct PieceMove {
  static constexpr float anchorTime=2.6f,braceTime=.46f,promotionTime=5.f;
  static constexpr float courtTime=2.65f,returnTime=.32f,spreadTime=.34f;
  static constexpr int followers=3;
+ CrownRush rush;
  vec2 anchor{},from{},to{},impact{};
  float anchorLeft=0,trail=0,promoted=0,pulse=0,pulseRadius=0;
  float orbitLeft=0,rotation=0,spread=0;
@@ -34,6 +36,7 @@ struct PieceMove {
   }
  }
  void advance(float dt,vec2 input){
+  rush.advance(dt);
   anchorLeft=std::max(0.f,anchorLeft-dt);
   promoted=std::max(0.f,promoted-dt);
   pulse=std::max(0.f,pulse-dt);

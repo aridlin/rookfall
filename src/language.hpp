@@ -9,6 +9,11 @@ static const char* translated(const char* key){
  if(!language)return key;
  using Row=std::array<const char*,3>;
  static const std::unordered_map<std::string_view,Row> words={
+ {"3 FAST CAPTURES CHARGE CROWN RUSH",{"3 SZYBKIE BICIA ŁADUJĄ SZARŻĘ KORONY","3 БЫСТРЫХ ВЗЯТИЯ ЗАРЯЖАЮТ НАТИСК КОРОНЫ","3 CAPTURI RAPIDE ÎNCARCĂ ASALTUL REGAL"}},
+ {"CROWN RUSH",{"SZARŻA KORONY","НАТИСК КОРОНЫ","ASALT REGAL"}},
+ {"CROWN RUSH / SHIFT",{"SZARŻA KORONY / SHIFT","НАТИСК КОРОНЫ / SHIFT","ASALT REGAL / SHIFT"}},
+ {"CROWN RUSH / SPACE",{"SZARŻA KORONY / SPACJA","НАТИСК КОРОНЫ / ПРОБЕЛ","ASALT REGAL / SPAȚIU"}},
+ {"TRY",{"WYPRÓBUJ","ИГРАТЬ","ÎNCEARCĂ"}},
 #include "locale_combat.hpp"
 #include "locale_workshop.hpp"
 #include "locale_settings.hpp"

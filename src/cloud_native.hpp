@@ -37,7 +37,7 @@ struct NativeRoom {
  bool started=false,closing=false;
 };
 static NativeRoom nativeRoom;
-static constexpr char roomProtocol[]="26 ";
+static constexpr char roomProtocol[]="27 ";
 static std::string cloudKey,cloudOrigin=rookfallServiceRoot;
 static bool validCloudSession(const std::string& key);
 static std::chrono::steady_clock::time_point serviceTime(){return std::chrono::steady_clock::now();}

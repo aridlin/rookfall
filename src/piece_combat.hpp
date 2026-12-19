@@ -3,6 +3,59 @@
 static bool pieceTarget(const Unit& u){
  return u.hp>0&&(u.kind!=4||(u.wait<=0&&(!court.hollowKnight()||u.y<=.45f)));
 }
+// Clip the actual attack once. Its ink uses these exact same segments.
+// Never carry the second leg of a knight strike around a blocked corner.
+static void fireCrownRush(){
+ auto& r=pieceMove.rush;
+ if(!r.pending)return;
+ r.pending=false;r.lock=3.f;r.flare=CrownRush::duration;r.count=0;
+ const vec2 center(g.x,g.z);
+ auto clear=[](vec2 a,vec2 b){
+  return !crossesShutter(a.x,a.y,b.x,b.y)&&dungeon.clear(a.x,a.y,b.x,b.y,.05f);
+ };
+ auto stroke=[&](vec2 a,vec2 end){
+  float t=1;
+  if(!clear(a,end)){
+   float low=0,high=1;
+   for(int i=0;i<7;i++){
+    const float mid=(low+high)*.5f;
+    if(clear(a,glm::mix(a,end,mid)))low=mid;else high=mid;
+   }
+   t=low;
+  }
+  if(t>.02f)r.strokes[r.count++]={a,glm::mix(a,end,t)};
+  return t==1;
+ };
+ const PieceRole role=activeRole();
+ if(role==PieceRole::Pawn){
+  const vec2 side(-castleDirection.y,castleDirection.x);
+  for(int s:{-1,1})stroke(center,center+3.15f*(castleDirection+side*float(s)));
+ }else for(int i=0;i<8;i++){
+  const vec2 dir(cosf(Pi*i/4),sinf(Pi*i/4));
+  if(role==PieceRole::Knight){
+   if(i%2)continue;
+   const vec2 turn=center+dir*2.7f,side(-dir.y,dir.x);
+   if(stroke(center,turn))for(int s:{-1,1})stroke(turn,turn+side*(1.35f*s));
+  }else if(role==PieceRole::Queen||((i%2==1)==(role==PieceRole::Bishop)))
+   stroke(center,center+dir*(role==PieceRole::Queen?3.2f:5.2f));
+ }
+ emitBurst(BurstKind::Royal,g.x,.36f,g.z);
+ for(auto& u:units){
+  if(!pieceTarget(u))continue;
+  const vec2 at(u.x,u.z);
+  for(int j=0;j<r.count;j++){
+   const auto& line=r.strokes[j];
+   const vec2 axis=line.b-line.a;
+   const float t=std::clamp(glm::dot(at-line.a,axis)/glm::dot(axis,axis),0.f,1.f);
+   const vec2 near=line.a+t*axis;
+   if(glm::distance(near,at)>.46f||!clear(near,at))continue;
+   const vec2 dir=glm::normalize(axis);
+   damage(u,role==PieceRole::Pawn?4:2,dir.x,dir.y,3.8f,.55f,false,false,7,false);
+   break; // One hit even at intersections. No weapon credit or extra check.
+  }
+ }
+}
+
 static void pieceHit(Unit& u,vec2 dir,int power,float push,bool light=false){
  whiteCastlePending=false;
  if(castleCanCheck&&u.kind!=4){

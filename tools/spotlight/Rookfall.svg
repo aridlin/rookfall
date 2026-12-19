@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 111 33">
+<title>Rookfall</title>
+<defs><g id="name" fill-rule="evenodd">
+ <path d="M0 0H2.6V2.1H4.6V0H6.7V2.1H8.7V0H9.4L12 2.7V10L9.3 12.35L12.65 20H8L5.1 12.6H4V20H0ZM4 4V9H8V4Z"/>
+ <path id="o" d="M13.5 2.7L16.2 0H22.8L25.5 2.7V17.3L22.8 20H16.2L13.5 17.3ZM17.6 3.8V16.2H21.4V3.8Z"/>
+ <use xlink:href="#o" x="13.5"/>
+ <path d="M40.5 0H44.7V7.8L48.7 0H53.4L48.1 9.8L53.4 20H48.4L44.7 12.1V20H40.5Z"/>
+ <path d="M54.5 0H66V4H58.7V8H64.6V11.9H58.7V20H54.5Z"/>
+ <path d="M65.2 20L68.6 0H75.1L78.6 20H74.1L73.45 15.9H70.1L69.5 20ZM70.6 12.3H73L71.8 4.1Z"/>
+ <path id="l" d="M80 0H84.35V16H91.6V20H80Z"/>
+ <use xlink:href="#l" x="13.4"/>
+</g></defs>
+<g transform="translate(4 9) skewY(-4.3) skewX(-5)">
+ <use xlink:href="#name" fill="#fff" stroke="#fff" stroke-width=".58"/>
+ <use xlink:href="#name" x="1.25" y="2.1" fill="#bc3545"/>
+ <use xlink:href="#name" x=".7" y="1.2" fill="#bc3545"/>
+ <use xlink:href="#name" x=".35" y=".6" fill="#bc3545"/>
+ <use xlink:href="#name" fill="#000"/>
+</g></svg>
