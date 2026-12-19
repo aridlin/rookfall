@@ -74,7 +74,7 @@ static std::chrono::steady_clock::time_point lastTauntTap;
 static void nativeCloudChanged();
 #endif
 extern "C" unsigned runSeed();
-enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty,Intro,Counter,Index,Skins,Sandbox,Multiplayer,Duel,CheckerBattle,Rooms,Cloud,Accessibility,BalanceData,SaveProfiles,WhiteOffer,DungeonMap,Downloads,Social,Surf,Evolution,Decision};
+enum class Screen{Title,Play,Settings,Upgrade,Paused,Over,Promotion,Replace,Workshop,Selfie,Puzzle,Awards,Victory,Loadout,RunLog,Difficulty,Intro,Counter,Index,Skins,Sandbox,Multiplayer,Duel,CheckerBattle,Rooms,Cloud,Accessibility,BalanceData,SaveProfiles,WhiteOffer,DungeonMap,Downloads,Social,Surf,Evolution,Decision,Roster};
 namespace balance {static void transition(Screen next);}
 #ifdef __EMSCRIPTEN__
 static constexpr int titleButtons=4;
@@ -109,9 +109,9 @@ static bool dungeonMapPointer(int phase,vec2 point,bool finger);
 static void dungeonMapKey(int key,bool repeat);
 static constexpr int titleIndex=titleButtons,titleDifficulty=titleIndex+1,titleSandbox=titleDifficulty+1,titleMultiplayer=titleSandbox+1,titleIncidents=titleMultiplayer+1,titleDownloads=titleIncidents+1;
 #ifdef __EMSCRIPTEN__
-static constexpr int titlePiece=titleDownloads+1,titleFocusCount=titlePiece+1;
+static constexpr int titlePiece=titleDownloads+1,titleRoster=titlePiece+1,titleFocusCount=titleRoster+1;
 #else
-static constexpr int titlePiece=titleIncidents+1,titleFocusCount=titlePiece+1;
+static constexpr int titlePiece=titleIncidents+1,titleRoster=titlePiece+1,titleFocusCount=titleRoster+1;
 #endif
 static Screen screen=Screen::Title,settingsParent=Screen::Title,indexParent=Screen::Title;
 static int indexTab=0,indexPage=0;
@@ -555,6 +555,7 @@ static float saveDelay=0;
 #include "profile.hpp"
 #include "balance_client.hpp"
 #include "achievements.hpp"
+#include "roster.hpp"
 #include "black_dialogue.hpp"
 #include "skins.hpp"
 #include "sandbox.hpp"
@@ -570,6 +571,7 @@ static void loadSlot(){
  resetFieldNotes();
  loadedRecord=readSlot();
  decodeProfile(loadedRecord,profile,savedRun);
+ if(!pieceUnlocked(profile,chosenRole))chosenRole=PieceRole::Rook;
  spoolUnlocked=ownedStock(YoYoStock);
 }
 static bool storeProfile(Profile next,const Bytes& run){
@@ -736,6 +738,11 @@ static bool crowning(){
 #include "unlock_review.hpp"
 static void resumeRun(){
  if(!unpack(savedRun,true))return;
+ if(!profile.rosterAtStart){
+  if(!pieceUnlocked(profile,roles[0]))profile.legacyRole=uint8_t(roles[0]);
+  profile.rosterAtStart=pieceMask(profile);
+ }
+ chosenRole=roles[0];
  if(night.campaign)restoreStoryMilestones();
  checkAge=5;
  resetFieldNotes();
@@ -760,6 +767,7 @@ static void enterRoomMenu(){
  roomStatus=RoomIdle;roomCode=0;hostCode=-1;joinCode=joinDigits=0;enteringCode=editingHostCode=false;show(Screen::Rooms);
 }
 static void beginRun(){
+ if(!sandboxRun&&!coopActive&&!pieceUnlocked(profile,chosenRole)){openRoster();return;}
  balance::close(sandboxRun?"suspend":"leave");
  if(!sandboxRun&&!coopActive&&!(profile.awards&introSeen)){
   introPage=0;show(Screen::Intro);
@@ -777,6 +785,7 @@ static void beginRun(){
  if(!onlineMatch()&&!inIncident()&&!inPractice()){
   applyStartingStock();
   if(coopActive){GuestFighter fighter;applyStartingStock();}
+  else if(!sandboxRun)applyHeirloom(profile);
  }
  if(networkCoop)restoreRoomWorkshop();
  resetFieldNotes();
@@ -788,6 +797,7 @@ static void beginRun(){
   night.campaign=1;night.tape=profile.black.lost;
   if(profile.black.clues&Witness){night.cellFlags=Signal;placeLandmarks();}
   Profile next=profile;next.claimed=0;
+  next.rosterAtStart=pieceMask(next);
   startLifetimeRun(next.lifetime);
   recordProgress(next,captureRun());
  }
@@ -1071,10 +1081,19 @@ static void resolveDecision(int id){
  }
  show(Screen::Play);checkpoint(true);
 }
-static bool offerNextPiece(){
+static bool soloDefeat(){
  return screen==Screen::Over&&!coopActive&&!sandboxRun&&!inPractice()&&!inIncident();
 }
-static PieceRole nextPiece(){return PieceRole((int(roles[0])+1)%roleCount);}
+static bool offerNextPiece(){return soloDefeat()&&(pieceMask(profile)&~pieceBit(roles[0]));}
+static PieceRole nextPiece(){
+ const unsigned options=pieceMask(profile)&~pieceBit(roles[0]);
+ const unsigned fresh=options&~profile.rosterAtStart;
+ for(int i=1;i<roleCount;++i){
+  auto role=PieceRole((int(roles[0])+i)%roleCount);
+  if((fresh?fresh:options)&pieceBit(role))return role;
+ }
+ return PieceRole::Rook;
+}
 static int nextPieceButton(){return 2+int(tape.available());}
 static void invoke(int id,bool dance=false){
  if(choosing()){
@@ -1301,7 +1320,21 @@ static void invoke(int id,bool dance=false){
   else if(id>=0&&id<3)downloadNative(id);
 #endif
   break;
+ case Screen::Roster:
+  if(id>=0&&id<roleCount){rosterRole=PieceRole(id);focused=id;renderRequested=true;}
+  else if(id==rosterSelect&&pieceUnlocked(profile,rosterRole)){
+   chosenRole=rosterRole;show(Screen::Title,1);
+  }else if(id==rosterEquip&&(profile.crowns&pieceBit(rosterRole))){
+   Profile next=profile;
+   next.heirloom=next.heirloom==int(rosterRole)+1?0:int(rosterRole)+1;
+   storeProfile(next,savedRun);renderRequested=true;
+  }else if(id==rosterBack){
+   if(!pieceUnlocked(profile,chosenRole))chosenRole=PieceRole::Rook;
+   show(Screen::Title,titleRoster);
+  }
+  break;
  case Screen::Title:
+  if(id==titleRoster){openRoster();break;}
   if(id==titlePiece){chosenRole=PieceRole((int(chosenRole)+1)%roleCount);renderRequested=true;break;}
 #ifdef __EMSCRIPTEN__
   if(id==titleDownloads){show(Screen::Downloads);break;}
@@ -1314,7 +1347,11 @@ static void invoke(int id,bool dance=false){
   if(id==titleIncidents){indexParent=screen;indexTab=5;indexPage=0;show(Screen::Index,5);break;}
   if(id==titleIndex){indexParent=screen;indexTab=3;indexPage=0;show(Screen::Index,5);break;}
   if(id==titleDifficulty&&savedRun.empty()){previewDifficulty=selectedDifficulty;show(Screen::Difficulty,3);}
-  if(id==0){if(savedRun.empty())cycleStarter(1);else show(Screen::Replace,1);}
+  if(id==0){
+   if(savedRun.empty())cycleStarter(1);
+   else if(!pieceUnlocked(profile,chosenRole))openRoster();
+   else show(Screen::Replace,1);
+  }
   if(id==1){
    if(cloudChecking){
     if(cloudPlayUntil==std::chrono::steady_clock::time_point{})
@@ -1792,7 +1829,10 @@ static void inputKey(int k,bool down,bool repeat){
   return;
  }
  if(!repeat)renderRequested=true;
- if(down&&!repeat&&menuNavigation(k))return;
+ if(down&&!repeat&&menuNavigation(k)){
+  if(screen==Screen::Roster&&focused>=0&&focused<roleCount)rosterRole=PieceRole(focused);
+  return;
+ }
  if(screen==Screen::Surf){
   if(k>=0&&k<4)keys[k]=down;
   if(down&&!repeat){
@@ -1929,6 +1969,7 @@ static void inputKey(int k,bool down,bool repeat){
   else if(k==6||k==7)invoke(k-6);
   return;
  }
+ if(k==5&&screen==Screen::Roster){invoke(rosterBack);return;}
  if(k==5&&unlockReviewPending()){acknowledgeUnlocks(true);return;}
  if(k==5){if(screen==Screen::Downloads){invoke(3);return;}if(screen==Screen::WhiteOffer){invoke(whiteLeave);return;}if(screen==Screen::SaveProfiles){invoke(saveProfileCount);return;}if(screen==Screen::Multiplayer){invoke(3);return;}if(screen==Screen::Rooms){invoke(4);return;}if(screen==Screen::BalanceData){invoke(1);return;}if(screen==Screen::Cloud){invoke(5);return;}if(screen==Screen::Accessibility){invoke(2);return;}if(screen==Screen::Sandbox){invoke(5);return;}if(screen==Screen::Skins){invoke(5);return;}if(screen==Screen::Index){invoke(4);return;}if(screen==Screen::Intro){invoke(1);return;}if(screen==Screen::Difficulty){invoke(2);return;}if(screen==Screen::Upgrade&&selectBanish){selectBanish=false;return;}if(screen==Screen::Selfie){leaveSelfie();return;}if(screen==Screen::Workshop){show(Screen::Title,3);return;}if(screen==Screen::RunLog){invoke(2);return;}if(screen==Screen::Awards||screen==Screen::Loadout){invoke(0);return;}if(screen==Screen::Replace){show(Screen::Title,1);return;}if(screen==Screen::Paused)invoke(0);else if(screen==Screen::Settings)invoke(settingsBack);return;}
  if(k>=6&&k<9){if(draftScreen()||(screen==Screen::WhiteOffer&&k<8))invoke(k-6);else if(screen==Screen::Title)starting=k-6;return;}
@@ -2789,7 +2830,9 @@ static void tickFrame(float elapsed){
    if(inIncident())finishIncident(true);
    if(!sandboxRun&&!coopActive){
     if(whiteDeal!=WhiteDeal::None)profile.black.result=2;
+    creditRunProgress(profile.lifetime,runProgress(g,court.floor,runWon));
     recordRunResult(RunResult::Victory);
+    awardPieceCrown(profile,roles[0]);
     unlockAward(FinalCrown);
     if(endingEvidence)unlockAward(endingEvidence==ShiftRegister?RegisterEnding:endingEvidence==ReservePower?LiftEnding:ShiftEnding);
     if(lastOperator()){profile.black.clues|=Released;unlockAward(LastOperator);}
@@ -4235,13 +4278,15 @@ static void whiteFreeze(const mat4& vp){
  }
 }
 #include "social_ui.hpp"
+#include "roster_ui.hpp"
 static void panel(){
  const auto settingsRows=visibleSettings();
  const int settingsCount=int(std::count_if(settingsRows.begin(),settingsRows.end(),settingAvailable));
  constexpr float settingsHeaderAndFooter=94.f;
  float ph=screen==Screen::SaveProfiles?176.f:screen==Screen::BalanceData?169.f:screen==Screen::Accessibility?185.f:screen==Screen::Cloud?242.f:screen==Screen::Social?248.f:screen==Screen::Rooms?242.f:screen==Screen::Multiplayer?253.f:screen==Screen::Sandbox?205.f:screen==Screen::Paused?(sandboxRun&&!inIncident()&&!inPractice()?218.f:192.f):screen==Screen::Loadout?(ranks[Kukirin]||ranks[Pomeranian]?218.f:180.f):screen==Screen::Difficulty?215.f:screen==Screen::Settings?settingsHeaderAndFooter+settingsStep*settingsCount:(screen==Screen::Workshop||screen==Screen::Awards||screen==Screen::RunLog)?248.f:screen==Screen::Upgrade?218.f:158.f;
- if(offerNextPiece())ph=201.f;
- float w=std::min(screen==Screen::Settings?252.f:224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
+ if(soloDefeat())ph=offerNextPiece()?230.f:182.f;
+ if(screen==Screen::Roster)ph=248;
+ float w=std::min(screen==Screen::Roster?284.f:screen==Screen::Settings?252.f:224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
  if(screen==Screen::Settings)y=(uh-settingsHeaderAndFooter-settingsStep*settingsTabs[0].rows.size())*.5f;
  const bool setup=screen==Screen::Settings&&setupStep>=0;
  if(setup){ph=230;y=(uh-ph)*.5f;}
@@ -4284,14 +4329,17 @@ static void panel(){
   }
  }else{
   rect(x,y,3,32*engaged,red);
-  rect(x+w-27,y+9,17,2,black);
-  rect(x+w-21,y+14,11,2,red);
+  if(screen!=Screen::Roster){
+   rect(x+w-27,y+9,17,2,black);
+   rect(x+w-21,y+14,11,2,red);
+  }
  }
- const char* title=screen==Screen::SaveProfiles?"SAVE PROFILES":screen==Screen::BalanceData?"BALANCE DATA":screen==Screen::Accessibility?"ACCESSIBILITY":screen==Screen::Cloud?"CLOUD SAVE":screen==Screen::Social?"FRIENDS":screen==Screen::Rooms?"ONLINE ROOMS":screen==Screen::Multiplayer?"MULTIPLAYER":screen==Screen::Sandbox?"SANDBOX":screen==Screen::Workshop?"WORKSHOP":screen==Screen::Awards?"ACHIEVEMENTS":screen==Screen::RunLog?"STATS":screen==Screen::Difficulty?"ASCENSION":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"ROYAL RELICS":screen==Screen::Upgrade?"MAJOR DRAFT":screen==Screen::Paused?"PAUSED":screen==Screen::Loadout?"LOADOUT":inPractice()?(practiceCleared()?"CLEARED":"TRY AGAIN"):"RUN OVER";
+ const char* title=screen==Screen::Roster?"ROSTER":screen==Screen::SaveProfiles?"SAVE PROFILES":screen==Screen::BalanceData?"BALANCE DATA":screen==Screen::Accessibility?"ACCESSIBILITY":screen==Screen::Cloud?"CLOUD SAVE":screen==Screen::Social?"FRIENDS":screen==Screen::Rooms?"ONLINE ROOMS":screen==Screen::Multiplayer?"MULTIPLAYER":screen==Screen::Sandbox?"SANDBOX":screen==Screen::Workshop?"WORKSHOP":screen==Screen::Awards?"ACHIEVEMENTS":screen==Screen::RunLog?"STATS":screen==Screen::Difficulty?"ASCENSION":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"ROYAL RELICS":screen==Screen::Upgrade?"MAJOR DRAFT":screen==Screen::Paused?"PAUSED":screen==Screen::Loadout?"LOADOUT":inPractice()?(practiceCleared()?"CLEARED":"TRY AGAIN"):"RUN OVER";
  fitLabel(x+10,y+9,w-(screen==Screen::Workshop?84.f:draftPage?65.f:49.f),setup?setupPages[setupStep].title:title,2.4f,
    screen==Screen::Paused||screen==Screen::Over?paper:black);
  rect(x+10,y+34,w-20,1,black);
  rect(x+10,y+33,(w-20)*engaged,1,red);
+ if(screen==Screen::Roster){drawRoster(x,y,w);return;}
  char s[192];
  if(screen==Screen::SaveProfiles){
   for(int index=0;index<saveProfileCount;++index){
@@ -4766,6 +4814,7 @@ static void panel(){
     fitLabel(x+58,top+9,w-74,s,1.f,paper);
     fitLabel(x+58,top+25,w-74,role.hint,.81f,paper);
    }
+   if(soloDefeat())rosterGoal(x+10,y+(offerNextPiece()?195:146),w-20);
   }
  }
 }
@@ -5521,7 +5570,7 @@ static void collectionOverlay(){
 static void render(){
  perf.calls=perf.triangles=0;
  const bool showUnlocks=unlockReviewVisible();
- const bool inDungeon=!showUnlocks&&!choosing()&&screen!=Screen::Surf&&screen!=Screen::DungeonMap&&screen!=Screen::Downloads&&screen!=Screen::SaveProfiles&&screen!=Screen::BalanceData&&screen!=Screen::Cloud&&screen!=Screen::Social&&screen!=Screen::Rooms&&screen!=Screen::Multiplayer&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&((screen!=Screen::Settings&&screen!=Screen::Accessibility)||settingsParent==Screen::Paused);
+ const bool inDungeon=!showUnlocks&&!choosing()&&screen!=Screen::Surf&&screen!=Screen::DungeonMap&&screen!=Screen::Downloads&&screen!=Screen::SaveProfiles&&screen!=Screen::BalanceData&&screen!=Screen::Cloud&&screen!=Screen::Social&&screen!=Screen::Rooms&&screen!=Screen::Multiplayer&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Roster&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&((screen!=Screen::Settings&&screen!=Screen::Accessibility)||settingsParent==Screen::Paused);
  const int theme=equippedTheme();
  const bool downscaled=theme==Theme2011&&inDungeon&&
   screen!=Screen::Puzzle&&screen!=Screen::Duel&&screen!=Screen::CheckerBattle&&
@@ -5648,7 +5697,7 @@ static void render(){
    if(coopActive)coopHud(vp);
    if(screen==Screen::Play)checkFeedback(vp);
   }
- }else if(screen==Screen::Title)title();else if(screen==Screen::Intro)openingTape();else if(screen!=Screen::Workshop)mast();
+ }else if(screen==Screen::Title)title();else if(screen==Screen::Intro)openingTape();else if(screen!=Screen::Workshop&&screen!=Screen::Roster)mast();
  if(!showUnlocks&&screen==Screen::Victory)campaignVictory();
  else if(!showUnlocks&&!choosing()&&screen!=Screen::Surf&&screen!=Screen::DungeonMap&&screen!=Screen::Downloads&&screen!=Screen::Play&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Selfie&&screen!=Screen::Puzzle&&screen!=Screen::Counter&&screen!=Screen::Index&&screen!=Screen::Skins&&screen!=Screen::WhiteOffer&&!competitive(screen)){
   GuestFighter fighter(coopActive&&screen==Screen::Upgrade&&coopDraftSeat==1);
@@ -5698,7 +5747,7 @@ static void render(){
  debugConsoleHud();
  glDisable(GL_DEPTH_TEST);
  mat4 ortho=glm::ortho(0.f,uw,uh,0.f);
- if(offerNextPiece()||screen==Screen::Decision||screen==Screen::Title||screen==Screen::Intro||(screen==Screen::Victory&&endingEvidence==(ShiftRegister|ReservePower)&&secretEnding())){
+ if(offerNextPiece()||screen==Screen::Roster||showUnlocks||screen==Screen::Decision||screen==Screen::Title||screen==Screen::Intro||(screen==Screen::Victory&&endingEvidence==(ShiftRegister|ReservePower)&&secretEnding())){
   glUseProgram(prog);
   glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(ortho));glUniform3f(uEye,0,0,100);
  }else useFlatInk(ortho);

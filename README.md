@@ -35,6 +35,19 @@ Pick a chess piece and fight your way down a dungeon watched by a ceiling camera
 
 The Git hook records the staged game when its source, assets, or capture tools change and commits the new media alongside the update. Each revision of this README shows its own screenshots.
 
+## The roster
+
+Start a solo campaign as the Rook. Open **Roster** to inspect each piece, see how close you are and choose a piece for your next run. Each row gives you two ways to unlock a piece. Captures add up across runs, including defeats.
+
+| Piece | Challenge | Lifetime captures |
+| --- | --- | --- |
+| Knight | Defeat a dungeon boss | 20 |
+| Bishop | Solve the Arbiter's trial | 100 |
+| Pawn | Win a side chamber trial | 250 |
+| Queen | Win a campaign | 600 |
+
+Win a solo campaign with a piece to earn its crown and heirloom. Equip one heirloom in **Roster** to start future solo campaigns with it, even when playing a different piece. Your active run keeps its original loadout. Multiplayer keeps the full roster available and uses its own starting rules.
+
 ## Play
 
 Move with WASD, the arrow keys, or a touch drag. The spider feed stays north-up. The camera spider crawls across the ceiling at a limited speed and uses open doorways to get around walls. You can sometimes see a leg at the edge of the feed and hear a quiet metallic tick as it plants. Attacks fire automatically. Pick up shards to level up. The first draft opens at level 2. At levels 5, 10, 15 and every fifth level after that, choose a new weapon or a specialization. Between drafts, a short receipt shows which part of your current build improved while you kept moving. Every ten captures can leave a repair cross if none is already waiting. Walk over a cross to recover one health, or build up Patch Kit to make each cross restore more. Press Escape or tap the pause icon to pause or save and quit. Continue resumes a run on the same device and browser or app installation.

@@ -37,6 +37,9 @@ struct Profile {
  Journal journal{};
  uint32_t feats=0;
  BlackHistory black{};
+ // One bit per piece, one equipped reward (1-based), run-start availability
+ // and the piece of a pre-roster save. These belong to this slot only.
+ uint8_t crowns=0,heirloom=0,rosterAtStart=0,legacyRole=0;
 };
 static Profile profile;
 static constexpr uint32_t sandboxEarned=1u<<29;
@@ -162,7 +165,14 @@ static Bytes encodeProfile(const Profile& p,const Bytes& run){
  std::memcpy(data.data()+historyHeaderSize,&p.lifetime,sizeof p.lifetime);
  std::memcpy(data.data()+lifetimeHeaderSize,&p.journal,sizeof p.journal);
  std::memcpy(data.data()+journalHeaderSize,&p.feats,sizeof p.feats);
- std::memcpy(data.data()+featsHeaderSize,&p.black,sizeof p.black);
+ // RFP9 reserved four bytes. Only populate the on-disk copy, never the
+ // live lost build, which is independently copied into Black's tape.
+ BlackHistory history=p.black;
+ history.lost.padding[0]=p.crowns;
+ history.lost.padding[1]=p.heirloom;
+ history.lost.padding[2]=run.empty()?0:p.rosterAtStart;
+ history.reserved=p.legacyRole;
+ std::memcpy(data.data()+featsHeaderSize,&history,sizeof history);
  std::copy(run.begin(),run.end(),data.begin()+profileHeaderSize);
  header[2]=digest(data);std::memcpy(data.data()+8,&header[2],4);
  return data;
@@ -207,6 +217,13 @@ static void decodeProfile(const Bytes& data,Profile& p,Bytes& run){
  if(!run.empty()&&!unpack(run,false,&active)){run.clear();p.claimed=0;}
  if(hasBlack){
   std::memcpy(&p.black,data.data()+featsHeaderSize,sizeof p.black);
+  auto& roster=p.black.lost.padding;
+  p.crowns=roster[0]&((1u<<roleCount)-1);
+  if(roster[1]&&roster[1]<=roleCount&&(p.crowns&(1u<<(roster[1]-1))))p.heirloom=roster[1];
+  if(!run.empty()&&(roster[2]&1))p.rosterAtStart=roster[2]&((2u<<roleCount)-1);
+  if(p.black.reserved<roleCount)p.legacyRole=p.black.reserved;
+  p.black.reserved=0;
+  std::fill_n(roster,3,0);
   if(!validLostBuild(p.black.lost))p.black.lost={};
   if(p.black.lastDeal>uint8_t(WhiteDeal::BorrowedTime)||p.black.result>2)p.black.lastDeal=p.black.result=0;
  }

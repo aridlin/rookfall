@@ -18,6 +18,8 @@ static const char* unlockCategory(int category){
  if(category==themeCategory)return "THEME";
  if(category==AscensionUnlock)return "DIFFICULTY";
  if(category==SandboxUnlock)return "GAME MODE";
+ if(category==PieceUnlock)return "PLAYABLE PIECE";
+ if(category==HeirloomUnlock)return "HEIRLOOM";
  return names[category-1];
 }
 static void unlockReviewHud(){
@@ -35,6 +37,12 @@ static void unlockReviewHud(){
  rect(x,y+129,w,h-129,paper);
  rect(x+5,y+35,w-10,1,black);rect(x+5,y+128,w-10,1,black);
  if(card.category==themeCategory)rect(stageX,stageY+slide,stageW,stageH-slide,themeSwatch(card.style));
+ else if(card.category==PieceUnlock||card.category==HeirloomUnlock){
+  rect(stageX,stageY,stageW,stageH,paper);
+  inkMask(stageX,stageY+58,stageW,31,.32f,39);
+  coverPiece(uw*.5f,stageY+44+slide*.5f,88,PieceRole(card.style),2);
+  if(card.category==HeirloomUnlock)rosterStamp(stageX+stageW-19,stageY+5,true);
+ }
  else if(card.category<skinCategoryCount)skinStage(stageX,stageY+slide,stageW,stageH-slide,card.category,card.style,unlockCardAge+.58f);
  else{
   rect(stageX,stageY+slide,stageW,stageH-slide,black);
@@ -54,6 +62,8 @@ static void unlockReviewHud(){
  const char* name=card.name;
  if(card.category==AscensionUnlock){snprintf(tier,sizeof tier,"%s +%d",translated("ASCENSION"),card.style);name=tier;}
  fitLabel(x+12,y+151,w-24,name,1.66f,black);
+ if(card.category==PieceUnlock)fitLabel(x+12,y+168,w-24,roleInfo[card.style].hint,.86f,black);
+ if(card.category==HeirloomUnlock)fitLabel(x+12,y+168,w-24,"EQUIP IN ROSTER",.86f,black);
  const bool last=unlockCard+1==unlockCards.size();
  const float half=(w-24)*.5f;
  button(0,x+10,y+182,last?w-20:half,last?"CONTINUE":"NEXT",true);

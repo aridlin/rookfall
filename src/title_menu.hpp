@@ -168,12 +168,27 @@ static void rocker(float x,float y,float w,float h){
   box(x,y,w,1.5f,spot);
  }
  for(float d:{-1.f,1.f})chevron(cx+d*off,cy,d,4,selected?2:spot);
- char name[90];snprintf(name,sizeof name,"%s  /  %s",translated(role.name),translated(role.ability));
+ const bool locked=!pieceUnlocked(profile,chosenRole);
+ char name[192];snprintf(name,sizeof name,"%s  /  %s",translated(role.name),translated(locked?"SOLO LOCKED":role.ability));
  float scale=std::min(1.38f,(off*2-23)/literalWidth(name,1));
  literalLabel(cx-.5f*literalWidth(name,scale),cy-scale*3.8f,name,scale,paper);
- scale=std::min(.82f,(w-10)/labelWidth(role.hint,1));
- label(cx-.5f*labelWidth(role.hint,scale),y+h*.762f-3.8f*scale,role.hint,scale,paper);
- for(int i=0;i<roleCount;i++)box(cx-29+i*12,y+4,10,1.7f,i==int(chosenRole)?spot:1.2f);
+ const char* hint=role.hint;
+ if(locked){
+  const auto& path=piecePaths[int(chosenRole)];
+  snprintf(name,sizeof name,"%s  %s  %u/%u %s",translated(awards[path.award].goal),translated("OR"),
+           unsigned(profile.lifetime.captures),path.captures,translated("CAPTURES"));
+  hint=name;
+ }
+ const char* detail=translated(hint);
+ scale=std::min(.82f,(w-10)/literalWidth(detail,1));
+ literalLabel(cx-.5f*literalWidth(detail,scale),y+h*.762f-3.8f*scale,detail,scale,paper);
+ for(int i=0;i<roleCount;i++){
+  const float a=cx-29+i*12,tone=i==int(chosenRole)?spot:1.2f;
+  box(a,y+4,10,1.7f,tone);
+  if(profile.crowns&(1u<<i)){
+   for(int j:{0,4,8})box(a+j,y+2,2,2,tone);
+  }
+ }
 }
 static void glyph(int id,float x,float y,float tone){
  auto bar=[&](float a,float b,float w,float h){box(x+a,y+b,w,h,tone);};
@@ -188,6 +203,9 @@ static void glyph(int id,float x,float y,float tone){
  }else if(id==titleIndex){
   for(int i:{0,1}){float edge=x+i*12,spine=x+5+i*2;
    panel({edge,y+1},{spine,y+2.5f},{spine,y+11.5f},{edge,y+10},tone);}
+ }else if(id==titleRoster){
+  for(int i:{0,5,10})bar(i,1,2,6);
+  bar(1,5,10,3);bar(1,9.5f,10,1.5f);
  }else if(id==titleMultiplayer){
   bar(1,1,4,4);bar(0,6,6,5);bar(8,2,3.5f,3.5f);bar(7,7,5,4);
  }else if(id==titleIncidents){
@@ -248,7 +266,7 @@ static void actions(float x,float y,float w){
    float width=std::min(literalWidth(stats,.87f),w*.61f);
    fitLiteral(x+w-width,y,width,stats,.87f,black);
   }
-  key(0,x,y+11,w,26,"NEW RUN");
+  key(0,x,y+11,w,26,pieceUnlocked(profile,chosenRole)?"NEW RUN":"VIEW ROSTER");
  }else{
   fitLabel(x,y,w-divider-6,"STARTING WEAPON",.87f,black);
   fitLabel(x+w-divider,y,divider,"ASCENSION",.87f,black);
@@ -257,14 +275,16 @@ static void actions(float x,float y,float w){
   key(titleDifficulty,x+w-divider,y+11,divider,26,tier);
  }
  key(1,x,y+41,w-divider-4,32,cloudPlayUntil!=std::chrono::steady_clock::time_point{}?"CHECKING CLOUD SAVE":
-  resume?"CONTINUE":"ENTER DUNGEON");
+  resume?"CONTINUE":pieceUnlocked(profile,chosenRole)?"ENTER DUNGEON":"VIEW ROSTER");
  key(titleIncidents,x+w-divider,y+41,divider,32,"INCIDENTS");
  key(2,x,y+77,third,26,"SETTINGS");
  key(3,x+third+4,y+77,third,26,"WORKSHOP");
  key(titleIndex,x+2*third+8,y+77,third,26,"INDEX");
- const float width=titleButtons>4?(sandbox?third:(w-4)*.5f):sandbox?(w-4)*.5f:w;
- key(titleMultiplayer,x,y+107,width,26,"MULTIPLAYER");
- if(sandbox)key(titleSandbox,x+width+4,y+107,width,26,"SANDBOX");
+ const int columns=2+int(sandbox)+int(titleButtons>4);
+ const float width=(w-4*(columns-1))/columns;
+ key(titleRoster,x,y+107,width,26,"ROSTER");
+ key(titleMultiplayer,x+width+4,y+107,width,26,"MULTIPLAYER");
+ if(sandbox)key(titleSandbox,x+2*(width+4),y+107,width,26,"SANDBOX");
  if(titleButtons>4)key(4,x+w-width,y+107,width,26,"QUIT");
  const float foot=y+145;
  box(x,foot-4,w,.7f,0);

@@ -62,7 +62,7 @@ static bool menuNavigation(int key){
  if(key==0&&screen==Screen::Title&&current!=items.end()){
   const auto role=std::find_if(items.begin(),items.end(),[](Button b){return b.id==titlePiece;});
   if(role!=items.end()&&role->x+role->w<=current->x&&
-     (focused==1||focused==2||focused==0||focused==titleMultiplayer))next=titlePiece;
+     (focused==1||focused==2||focused==0||focused==titleRoster))next=titlePiece;
  }
  focused=next;hovered=pointerPress=keyPress=-1;renderRequested=true;
  return true;

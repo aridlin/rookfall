@@ -78,6 +78,7 @@ int main(){
  sound=false;patterns();charge();hands();
  battle(PieceRole::Rook);profile.awards|=introSeen;
  show(Screen::Over);unlockCards.clear();
+ assert(!offerNextPiece());profile.lifetime.captures=20;
  assert(offerNextPiece());invoke(nextPieceButton());
  assert(screen==Screen::Play&&roles[0]==PieceRole::Knight);
  puts("Crown Rush timing, 5 patterns, walls, recharge, co-op, 224 opening drafts and alternate retry passed.");

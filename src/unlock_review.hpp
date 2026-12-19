@@ -1,7 +1,7 @@
 #pragma once
 
 // Queue the actual cosmetics, including multiple items earned by one award.
-enum UnlockExtra { AscensionUnlock=skinCategoryCount, SandboxUnlock };
+enum UnlockExtra { AscensionUnlock=skinCategoryCount, SandboxUnlock, PieceUnlock, HeirloomUnlock };
 struct UnlockCard {const char* name;int category,style;bool rare;};
 static std::vector<UnlockCard> unlockCards;
 static size_t unlockCard=0;
@@ -37,7 +37,15 @@ static void buildUnlockReview(uint32_t earned,uint32_t ascension,uint32_t feats=
 static void prepareUnlockReview(){
  unlockReviewPreview=false;
  if(coopActive||sandboxRun)buildUnlockReview(0,0);
- else buildUnlockReview(runUnlocks.awards&profile.awards,runUnlocks.ascension,runUnlocks.feats&profile.feats);
+ else{
+  buildUnlockReview(runUnlocks.awards&profile.awards,runUnlocks.ascension,runUnlocks.feats&profile.feats);
+  if(!profile.rosterAtStart)return;
+  if(profile.rosterAtStart&newCrown)
+   unlockCards.insert(unlockCards.begin(),{heirloomFor(roles[0]).name,HeirloomUnlock,int(roles[0]),true});
+  unsigned earned=pieceMask(profile)&~profile.rosterAtStart;
+  for(int i=roleCount-1;i>0;--i)if(earned&(1u<<i))
+   unlockCards.insert(unlockCards.begin(),{roleInfo[i].name,PieceUnlock,i,true});
+ }
 }
 static void beginRun();
 static void previewUnlockReview(bool victory){
@@ -94,7 +102,12 @@ static void acknowledgeUnlocks(bool skip){
    return;
   }
   runUnlocks={};
-  if(screen==Screen::Victory)checkpoint(true);
+  // Defeat still needs the starting mask to suggest the newly earned
+  // piece. Victory may continue into Endless, so settle its rewards now.
+  if(screen==Screen::Victory){
+   profile.rosterAtStart=pieceMask(profile);
+   checkpoint(true);
+  }
   focused=screen==Screen::Victory?1:0;
  }
  clearInput();
