@@ -47,8 +47,8 @@ static void fireCrownRush(){
    const auto& line=r.strokes[j];
    const vec2 axis=line.b-line.a;
    const float t=std::clamp(glm::dot(at-line.a,axis)/glm::dot(axis,axis),0.f,1.f);
-   const vec2 near=line.a+t*axis;
-   if(glm::distance(near,at)>.46f||!clear(near,at))continue;
+   const vec2 nearest=line.a+t*axis;
+   if(glm::distance(nearest,at)>.46f||!clear(nearest,at))continue;
    const vec2 dir=glm::normalize(axis);
    damage(u,role==PieceRole::Pawn?4:2,dir.x,dir.y,3.8f,.55f,false,false,7,false);
    break; // One hit even at intersections. No weapon credit or extra check.
