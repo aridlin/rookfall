@@ -2,10 +2,11 @@ import AppKit
 
 // Same rook as public/icon.svg. iOS supplies the mask and rounded corners.
 for (name, size) in [("Icon@2x",120), ("Icon@3x",180), ("IconPad",76), ("IconPad@2x",152)] {
-    let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: size, pixelsHigh: size,
-        bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false, isPlanar: false,
-        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
-    let ctx = NSGraphicsContext(bitmapImageRep: bitmap)!.cgContext
+    // Quartz requires word-aligned RGB pixels. Skip the fourth byte for opaque app icons.
+    guard let ctx = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8,
+                              bytesPerRow: size * 4, space: CGColorSpaceCreateDeviceRGB(),
+                              bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+    else { throw CocoaError(.fileWriteUnknown) }
     let scale = CGFloat(size)/64
     ctx.translateBy(x: 0, y: CGFloat(size))
     ctx.scaleBy(x: scale, y: -scale)
@@ -22,5 +23,8 @@ for (name, size) in [("Icon@2x",120), ("Icon@3x",180), ("IconPad",76), ("IconPad
     ctx.setFillColor(red: 0.757, green: 0.243, blue: 0.314, alpha: 1)
     ctx.fill(CGRect(x:18,y:29,width:28,height:5))
     let url = URL(fileURLWithPath:CommandLine.arguments[1]).appendingPathComponent(name+".png")
-    try bitmap.representation(using: .png, properties: [:])!.write(to: url)
+    guard let image = ctx.makeImage(),
+          let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    else { throw CocoaError(.fileWriteUnknown) }
+    try png.write(to: url, options: .atomic)
 }
