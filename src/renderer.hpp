@@ -294,7 +294,14 @@ static int selectedTheme=ClassicTheme;
 static void loadTheme(int theme){
  selectedTheme=theme>=0&&theme<ThemeCount?theme:ClassicTheme;
 }
-const char* frag=R"(#version 300 es
+static constexpr char orderedInkShader[]=R"(float orderedThreshold(ivec2 cell){
+  cell&=3;
+  int both=cell.x^cell.y;
+  int rank=((both&1)<<3)+((cell.y&1)<<2)+(both&2)+(cell.y>>1);
+  return (float(rank)+.5)/16.;
+}
+)";
+static const std::string frag=std::string(R"(#version 300 es
 precision highp float;precision highp int;
 uniform float inverseDitherCell;uniform sampler2D sprites;uniform sampler2D spritesOverhead;uniform sampler2D kwietekAtlas;uniform sampler2D whiteAtlas;uniform sampler2D danceAtlas;uniform sampler2D variationAtlas;uniform sampler2D fractureMask;in vec2 uv;in vec3 pos;flat in float cellId;flat in int kind;flat in float level;
 out vec4 outColor;
@@ -308,12 +315,7 @@ uniform float invWorldSpan;
 #define theme2011 (MATERIAL_THEME==1)
 #define stained (MATERIAL_THEME==2)
 #define craft (MATERIAL_THEME==3)
-float orderedThreshold(ivec2 cell){
-  cell&=3;
-  int both=cell.x^cell.y;
-  int rank=((both&1)<<3)+((cell.y&1)<<2)+(both&2)+(cell.y>>1);
-  return (float(rank)+.5)/16.;
-}
+)")+orderedInkShader+R"(
 float ditherThreshold(){
   // Pixel centers are half-integers. A reciprocal preserves cell boundaries.
   return orderedThreshold(ivec2(gl_FragCoord.xy*inverseDitherCell));
@@ -363,6 +365,95 @@ float fractured(float base,float mask,int damage){
   return mark>3?254./255.:1./255.;
 }
 bool eraHud(){return vp[2].w==0.&&vp[1].w==0.&&vp[3].w==1.;}
+// The same light drives the room, furniture and the relief in every atlas.
+// It follows the camera rig, so moving through a room moves the reflection.
+uniform int materialFlags;
+bool hasLight(int flag){return (materialFlags&flag)!=0;}
+float material(float base,vec3 p,vec3 n,float grain,float gloss,bool piece){
+ vec3 camera=piece?eye:themeEye;
+ vec3 v=normalize(camera-p);
+ vec3 l=normalize(camera+vec3(-2.8,.38,-4.9)-p);
+ float b=base;
+ if(hasLight(2)){
+  float diffuse=max(0.,dot(n,l));
+  b*=piece?.74+.38*diffuse:.88+.175*diffuse;
+  if(piece)b+=.135*diffuse*(1.-base);
+ }
+ float rough=hasLight(4)?grain:.28;
+ float alignment=max(dot(n,normalize(l+v)),0.);
+ if(hasLight(4)){
+  // Broad brushed reflection, still visible with direct highlights off.
+  float sheen=max(0.,1.-(1.-alignment)*3.6);
+  b+=gloss*(1.-rough)*(.19*sheen*sheen-.133*base);
+ }
+ if(hasLight(8)){
+  float width=.009+.092*rough*rough;
+  float spot=max(0.,1.-(1.-alignment)/width);
+  b+=gloss*(.74*spot*spot/(1.+rough*2.)-.048*b);
+ }
+ return clamp(b,0.,1.);
+}
+
+#ifdef DUNGEON_ONLY
+// Rare recessed stone inlays. Only the bottom of the recess moves relative
+// to the rim. The opening clips it even at grazing camera angles.
+float stoneInlay(vec2 grid,vec3 toEye){
+ vec2 cell=floor(grid);
+ if(mod(cell.x+3.*cell.y,13.)!=7.)return 0.;
+ vec2 q=fract(grid)-.5;
+ float rim=abs(q.x)+abs(q.y);
+ if(rim>.255)return 0.;
+ if(rim>.22)return .25;
+ vec2 offset=toEye.xz/max(toEye.y,1.)*.066;
+ vec2 inner=abs(q-clamp(offset,vec2(-.12),vec2(.12)));
+ float d=inner.x+inner.y;
+ if(d>.22)return .59;
+ return d<.049?.43:d>.128&&d<.155?.36:.105;
+}
+float pavingTone(float b,vec2 grid,vec4 stone,bool shop){
+ if(!hasLight(30))return b;
+ if(hasLight(14)){
+  vec2 slope=stone.gb*2.-1.;
+  float wear=stone.a;
+  if(shop){
+   vec2 local=fract(grid)-.5;
+   slope=sign(local)*smoothstep(vec2(.46),vec2(.50),abs(local))*.64;
+   wear=mix(.22,.74,mod(floor(grid.x)+floor(grid.y),2.));
+  }
+  vec3 n=hasLight(2)?normalize(vec3(slope.x,1.,slope.y)):vec3(0.,1.,0.);
+  b=material(min(b,1.),pos,n,wear,.68,false);
+ }
+ if(hasLight(16))b-=stoneInlay(grid,themeEye-pos);
+ return b;
+}
+#endif
+
+#ifndef OPAQUE_MAP
+// Green stores depth in atlas pixels. Difference within one animation cell,
+// ignoring empty texels and steep discontinuities along the silhouette.
+float sampleDepth(sampler2D atlas,ivec2 pixel,float center,float range){
+ vec2 data=texelFetch(atlas,pixel,0).rg;
+ float delta=(data.g-center)*range;
+ return data.r<.5/255.||abs(delta)>6.?0.:delta;
+}
+float pieceTone(float b,vec3 surface,sampler2D atlas,vec2 cell,ivec2 extent,float depth,float range){
+ if(!hasLight(14)||b<=.012||eraHud())return b;
+ vec3 v=normalize(eye-surface);
+ vec3 right=vec3(vp[0].x,vp[1].x,vp[2].x);
+ vec3 up=normalize(cross(v,right));
+ right=cross(up,v);
+ ivec2 origin=ivec2(cell)*extent;
+ ivec2 local=clamp(ivec2(uv*vec2(extent)),ivec2(0),extent-1);
+ ivec2 a=origin+max(local-2,ivec2(0)),c=origin+min(local+2,extent-1),p=origin+local;
+ vec2 slope=vec2(
+  sampleDepth(atlas,ivec2(a.x,p.y),depth,range)-sampleDepth(atlas,ivec2(c.x,p.y),depth,range),
+  sampleDepth(atlas,ivec2(p.x,c.y),depth,range)-sampleDepth(atlas,ivec2(p.x,a.y),depth,range));
+ vec3 n=normalize(v+.25*(right*slope.x+up*slope.y));
+ bool polished=surface.y<.32||surface.y>1.02;
+ return material(b,surface,n,polished?.19:.45,polished?1.:.63,true);
+}
+#endif
+
 vec3 eraFog(vec3 color,vec3 p){
  float range=length(p-themeEye);
  return mix(color,vec3(.11,.16,.28),smoothstep(8.,22.,range)*.76);
@@ -496,8 +587,8 @@ vec3 stainedTool(vec3 p){
  }
  return mix(vec3(.085,.075,.14),vec3(.44,.45,.57),sun*(.24+.52*cellId));
 }
-vec3 stainedPiece(vec2 uv,float original,float tone,bool dyed,bool player,int actor){
- if(abs(tone-original)>.01)return dyed?vec3(1.,.87,.59):leadInk;
+vec3 stainedPiece(vec2 uv,bool cracked,float tone,bool dyed,bool player,int actor){
+ if(cracked)return dyed?vec3(1.,.87,.59):leadInk;
  if(tone<.021)return leadInk;
  if(dyed)return player?vec3(1.,.82,.33):vec3(.98,.48,.54);
  vec2 p=uv*vec2(3.55,4.85)+vec2(.16,.10);
@@ -633,10 +724,10 @@ vec3 craftWeapon(vec3 p){
  else if(fract(strip*1.94)<.21)board=mix(board,vec3(.92,.72,.44),.47);
  return board+kraftGrain(vec2(p.x+p.z,p.y));
 }
-vec3 craftPiece(vec2 p,float original,float tone,bool dyed,bool player,int actor){
+vec3 craftPiece(vec2 p,bool cracked,float tone,bool dyed,bool player,int actor){
  vec3 paint=player?vec3(.88,.365,.202):actor==0?vec3(.22,.49,.56):
   actor==1?vec3(.51,.32,.47):actor==2?vec3(.79,.70,.46):vec3(.60,.33,.31);
- if(abs(tone-original)>.01)return dyed?vec3(.99,.78,.45):threadInk;
+ if(cracked)return dyed?vec3(.99,.78,.45):threadInk;
  vec3 board=vec3(.815,.563,.309);
  vec3 color=mix(threadInk,paint,.48+.47*tone);
  // Rolled strips of layered card show through the paint at the base and collar.
@@ -661,7 +752,7 @@ vec3 letteringInk(int ink){
   if(theme2011)return ink==5?vec3(.91,.96,1.):ink==7?vec3(.064,.102,.164):vec3(.26,.69,.94);
   return ink==6?accent:paletteTone(ink==5?1.:0.);
 }
-void main(){
+void paintScene(){
 #ifndef OPAQUE_MAP
   gl_FragDepth=gl_FragCoord.z;
 #endif
@@ -674,13 +765,16 @@ void main(){
     // Its floor has a fixed pair of pendant lamps and a smaller tile grid.
     bool shop=cellId<0.;
     float light=shop?.82:texture(lightField,pos.xz*invWorldSpan+.5).r;
+    vec2 grid=shop?pos.xz*.78+vec2(.5,.32):pos.xz/1.35+.5;
+    vec4 stone=shop?vec4(1.):texture(paving,grid*.5);
     if(craft||stained||theme2011){
       vec3 finish=craft?craftFloor(pos):stained?stainedHall(pos):eraHall(pos);
-      outColor=vec4(finish*(.48+.65*light),1.);return;
+      float factor=pavingTone(.84,grid,stone,shop);
+      outColor=vec4(finish*(.48+.65*light)*(factor/.84),1.);return;
     }
     float value;
     if(shop){
-      vec2 uv=pos.xz*.78+vec2(.5,.32);
+      vec2 uv=grid;
       vec2 tile=abs(fract(uv)-.5);
       float inset=.5-max(tile.x,tile.y);
       float lamp=length(vec2(abs(pos.x+.665)-1.735,pos.z+1.14));
@@ -688,7 +782,8 @@ void main(){
       value=.96-.08*checker-.19*smoothstep(.5,4.6,lamp);
       if(inset<.007)value=.44;
       else if(inset<.027)value-=.14;
-    }else value=light*texture(paving,pos.xz/2.70+.25).r*1.285;
+    }else value=light*stone.r*1.285;
+    value=pavingTone(value,grid,stone,shop);
     if(accessibleDungeon){
       float bit=inkBit(value*.62);
       outColor=vec4(vec3(darkPalette?mix(.30,.18,bit):mix(.47,.68,bit)),1.);return;
@@ -880,9 +975,10 @@ void main(){
         tone=clamp(.05+.92*tone+.10*highlight,0.,.95);
       }
     }
+    if(unit>0.&&!dyed)tone=pieceTone(tone,surface,variationAtlas,cell,ivec2(64),texel.g,72.);
     int style=actor==0?3:actor==1?2:actor==2?1:0;
-    if(stained){outColor=vec4(stainedPiece(uv,tone,tone,dyed,false,style),1.);return;}
-    if(craft){outColor=vec4(craftPiece(uv,tone,tone,dyed,false,style),1.);return;}
+    if(stained){outColor=vec4(stainedPiece(uv,false,tone,dyed,false,style),1.);return;}
+    if(craft){outColor=vec4(craftPiece(uv,false,tone,dyed,false,style),1.);return;}
     if(theme2011){
       vec3 shadow=vec3(.11,.055,.09);
       vec3 body=actor==0?vec3(.68,.27,.39):actor==1?vec3(.37,.40,.65):
@@ -909,10 +1005,16 @@ void main(){
     vec4 projected=vp*vec4(surface,1.);
     gl_FragDepth=.5+.5*projected.z/projected.w-.00006;
     applySelfieDepth(gl_FragDepth);
+    bool dyed=tone>253.5/255.&&tone<254.5/255.;
+    if(!dyed){
+     if(kind==62)tone=pieceTone(tone,surface,danceAtlas,vec2(mod(index,8.),floor(index/8.)),ivec2(112,128),texel.g,128.);
+     else if(white)tone=pieceTone(tone,surface,whiteAtlas,floor(tile),ivec2(80,248),texel.g,240.);
+     else tone=pieceTone(tone,surface,kwietekAtlas,floor(tile),ivec2(112),texel.g,128.);
+    }
     // Keep Black's suit dark on inverted paper. The one-pixel silhouette
     // remains light there so the coat separates from unlit walls.
-    if(white&&darkPalette&&tone>1.5/255.&&tone<253.5/255.)tone=1.-tone;
-    outColor=vec4(tone>253.5/255.&&tone<254.5/255.?accent:grayInk(tone),1);
+    if(white&&darkPalette&&!dyed&&texel.r>1.5/255.&&texel.r<253.5/255.)tone=1.-tone;
+    outColor=vec4(dyed?accent:grayInk(tone),1);
     return;
   }
   if(kind==14||kind>=16){
@@ -932,6 +1034,11 @@ void main(){
     gl_FragDepth=.5+.5*projected.z/projected.w-.00006;
     applySelfieDepth(gl_FragDepth);
     if((theme2011||stained||craft)&&kind!=20&&kind!=21){
+     bool cracked=abs(tone-texel.r)>.01;
+     if(unit>0.&&!dyed&&!cracked){
+      tone=overhead?pieceTone(tone,surface,spritesOverhead,tile,ivec2(112),texel.g,128.):
+                    pieceTone(tone,surface,sprites,tile,ivec2(112),texel.g,128.);
+     }
      int actor=int(index)/(overhead?16:64);
      if(cover){
       actor=int(sprite-640.)/16;
@@ -939,8 +1046,8 @@ void main(){
      }
      if(actor==6)actor=2;
      bool player=kind==22||(kind>=31&&kind<=33)||(kind>=40&&kind<=43);
-     if(stained){outColor=vec4(stainedPiece(uv,texel.r,tone,dyed,player,actor),1.);return;}
-     if(craft){outColor=vec4(craftPiece(uv,texel.r,tone,dyed,player,actor),1.);return;}
+     if(stained){outColor=vec4(stainedPiece(uv,cracked,tone,dyed,player,actor),1.);return;}
+     if(craft){outColor=vec4(craftPiece(uv,cracked,tone,dyed,player,actor),1.);return;}
      vec3 shadow=player?vec3(.11,.063,.029):vec3(.115,.043,.073);
      vec3 body=player?vec3(.84,.59,.20):actor==1?vec3(.48,.27,.39):actor==2?vec3(.53,.19,.29):vec3(.63,.24,.20);
      if(kind>=35&&kind<=37){shadow=vec3(.21,.11,.08);body=vec3(.82,.66,.48);}
@@ -1016,6 +1123,11 @@ void main(){
         else if(fur)paint=pigment==255.?.86:.64;
         else if(pigment==165.)paint=.21;
       }
+    }
+    // Resolve skin masks from the original palette indices, then relight.
+    if(unit>0.&&!dyed){
+     paint=overhead?pieceTone(paint,surface,spritesOverhead,tile,ivec2(112),texel.g,128.):
+                  pieceTone(paint,surface,sprites,tile,ivec2(112),texel.g,128.);
     }
     outColor=vec4(dyed?accent:grayInk(paint),1);return;
   }
@@ -1109,7 +1221,40 @@ void main(){
     }
   }
 #endif
+  if((kind==8||kind==11)&&hasLight(14)&&!eraHud()){
+    vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
+    if(shade>.035)shade=2.*material(shade*.5,pos,n,kind==11?.81:.39,kind==11?.23:.58,false);
+  }
   outColor=vec4(grayInk(shade*.5),1.);
+}
+
+#ifdef OPAQUE_MAP
+uniform highp sampler2D mintArrival;
+uniform vec3 mintWave; // uv origin in world units and current travel in metres
+uniform float inverseMintSpan;
+void applyMintEcho(){
+ if(mintWave.z<=0.||eraHud())return;
+ vec2 delta=pos.xz-mintWave.xy;
+#ifndef DUNGEON_ONLY
+ // Only the two die beds and press in the moving geometry pass.
+ if(max(abs(delta.x),abs(delta.y))>1.45||pos.y>1.04)return;
+#endif
+ float arrival=textureLod(mintArrival,delta*inverseMintSpan+.5,0.).r*(255./32.);
+ float age=mintWave.z-arrival-max(pos.y,0.)*.96;
+ if(age<0.||age>1.48)return;
+ float fade=1.-smoothstep(4.3,7.18,mintWave.z);
+ float band=1.-smoothstep(.06,.77,age);
+ float wake=1.-smoothstep(.02,.15,abs(age-1.10));
+ float opacity=(band*.89+wake*.36)*fade;
+ if(ditherThreshold()<opacity)
+  outColor.rgb=age<.073?paletteTone(0.):accent;
+}
+#endif
+void main(){
+ paintScene();
+#ifdef OPAQUE_MAP
+ applyMintEcho();
+#endif
 }
 )";
 static vec3 spriteRight(1,0,0);

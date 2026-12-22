@@ -187,11 +187,14 @@ static void spillwaySign(const CounterRoomCamera& camera){
 static void counterRoom(){
  const auto camera=counterRoomView(float(fw)/fh);
  const int selected=nearbyCounterDisplay();
+ const bool shadows=ambient.begin(fw,fh);
+ setThemeEye(camera.eye);
  drawCounterRoom(camera,selected);
  if(selected>=0)counterItemSign(camera,selected);
  else if(nearSurf())spillwaySign(camera);
  else if(counterTalkNear)
   counterTalk(camera);
+ if(shadows)ambient.finish(camera.vp);
 
  char cash[24];snprintf(cash,sizeof cash,"%d ZŁ",marks);
  spiderInFrame(counterRig);

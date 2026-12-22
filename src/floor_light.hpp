@@ -4,20 +4,20 @@
 // the whole level, one small repeating material for crisp close-up joinery.
 // Neither is rebuilt by a blast, a change of palette, or camera movement.
 namespace floorLight {
-static GLuint field=0,material=0;
+static GLuint field=0,material=0,arrival=0;
 constexpr int density=16,extent=Dungeon::side*density,patternSize=256;
 static void init(){
- glGenTextures(1,&field);glGenTextures(1,&material);
+ glGenTextures(1,&field);glGenTextures(1,&material);glGenTextures(1,&arrival);
 }
-static void upload(int unit,GLuint texture,int side,const uint8_t* pixels,bool repeat){
+static void upload(int unit,GLuint texture,int side,const uint8_t* pixels,bool paving=false){
  glActiveTexture(GL_TEXTURE0+unit);
  glBindTexture(GL_TEXTURE_2D,texture);
- glTexImage2D(GL_TEXTURE_2D,0,GL_R8,side,side,0,GL_RED,GL_UNSIGNED_BYTE,pixels);
- glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,repeat?GL_LINEAR_MIPMAP_LINEAR:GL_LINEAR);
+ glTexImage2D(GL_TEXTURE_2D,0,paving?GL_RGBA8:GL_R8,side,side,0,paving?GL_RGBA:GL_RED,GL_UNSIGNED_BYTE,pixels);
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,paving?GL_LINEAR_MIPMAP_LINEAR:GL_LINEAR);
  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
- glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,repeat?GL_REPEAT:GL_CLAMP_TO_EDGE);
- glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,repeat?GL_REPEAT:GL_CLAMP_TO_EDGE);
- if(repeat)glGenerateMipmap(GL_TEXTURE_2D);
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,paving?GL_REPEAT:GL_CLAMP_TO_EDGE);
+ glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,paving?GL_REPEAT:GL_CLAMP_TO_EDGE);
+ if(paving)glGenerateMipmap(GL_TEXTURE_2D);
  glActiveTexture(GL_TEXTURE0);
 }
 static float seam(float x){return fabsf(x-roundf(x));}
@@ -66,11 +66,68 @@ static float paving(FloorTheme theme,float x,float z){
  }
  return 1.f;
 }
+// Arrival time of a single payout wave. Propagate through walkable space
+// around the mint, never through an entire wall. This visual field has no
+// connection to the pathfinder or simulation, and is baked once per floor.
+constexpr int echoCells=11,echoSize=echoCells*density;
+static std::vector<uint8_t> arrivalMap(){
+ constexpr int n=echoSize;
+ const auto center=Dungeon::cell(mintCenter.x,mintCenter.y);
+ std::vector<float> d(n*n,1e3f);
+ std::vector<uint8_t> pixels(n*n,255);
+ for(int z=0;z<n;z++)for(int x=0;x<n;x++){
+  if(!dungeon.open(center.x+x/density-echoCells/2,center.z+z/density-echoCells/2))
+   d[z*n+x]=-1;
+ }
+ for(int z=n/2-1;z<=n/2;z++)for(int x=n/2-1;x<=n/2;x++)d[z*n+x]=.707f;
+ // Sweep all four quadrants so the crest stays round in open space.
+ // Revisit each quadrant to propagate around the far side of a pier.
+ for(int pass=0;pass<8;pass++){
+  int sx=(pass&1)?-1:1,sz=(pass&2)?-1:1;
+  for(int j=1;j<n-1;j++)for(int i=1;i<n-1;i++){
+   int k=(sz>0?j:n-1-j)*n+(sx>0?i:n-1-i);
+   if(d[k]<0)continue;
+   float a=d[k-sx],b=d[k-sz*n];
+   if(a<0&&b<0)continue;
+   if(a<0||b<0)d[k]=std::min(d[k],std::max(a,b)+1.f);
+   else{
+    float diff=std::abs(a-b);
+    float t=diff>=1?std::min(a,b)+1.f:(a+b+std::sqrt(2.f-diff*diff))*.5f;
+    d[k]=std::min(d[k],t);
+   }
+  }
+ }
+ for(int i=1;i<n-1;i++)for(int j=1;j<n-1;j++){
+  int k=i*n+j;
+  float t=d[k];
+  // Extend by one texel to put the same arrival time on a wall's face.
+  if(t<0){
+   t=1e3f;
+   for(int a:{-n,n,-1,1})if(d[k+a]>=0)t=std::min(t,d[k+a]);
+  }
+  pixels[k]=uint8_t(std::min(255.f,t*Dungeon::tile/density*32.f));
+ }
+ return pixels;
+}
+
 static void bake(FloorTheme theme){
- std::vector<uint8_t> tile(patternSize*patternSize);
+ upload(15,arrival,echoSize,arrivalMap().data(),false);
+ // R keeps the original paving. GB encode the tangent slopes, A the finish.
+ // Build from the same wrapping tile so every floor theme keeps its own joints.
+ std::vector<uint8_t> tile(patternSize*patternSize*4);
  for(int z=0;z<patternSize;++z)for(int x=0;x<patternSize;++x){
   float t=paving(theme,(x+.5f)*2/patternSize,(z+.5f)*2/patternSize);
-  tile[z*patternSize+x]=uint8_t(t*224.f);
+  tile[(z*patternSize+x)*4]=uint8_t(t*224.f);
+ }
+ auto height=[&](int x,int z){
+  return int(tile[4*((z&(patternSize-1))*patternSize+(x&(patternSize-1)))]);
+ };
+ auto slope=[](int delta){return uint8_t(128+std::clamp(delta,-104,104));};
+ for(int z=0;z<patternSize;++z)for(int x=0;x<patternSize;++x){
+  auto* p=&tile[4*(z*patternSize+x)];
+  p[1]=slope(height(x-2,z)-height(x+2,z));
+  p[2]=slope(height(x,z-2)-height(x,z+2));
+  p[3]=p[0]<180?234:((x^z)&(patternSize/2))?52:184;
  }
  upload(11,material,patternSize,tile.data(),true);
  std::vector<uint8_t> light(extent*extent,78);

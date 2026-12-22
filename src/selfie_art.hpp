@@ -177,9 +177,12 @@ static void drawSelfieScene(float age,int pose){
  }
  mat4 vp=glm::perspective(fov,aspect,.055f,70.f)*viewMatrix;
  glViewport(0,0,fw,fh);glEnable(GL_DEPTH_TEST);glDepthMask(GL_TRUE);glDepthFunc(GL_LESS);
- float fill=paperClear();glClearColor(fill,fill,fill,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+ float fill=paperClear();glClearColor(fill,fill,fill,1);
+ const bool shadows=ambient.begin(fw,fh);
+ const GLuint sceneTarget=shadows?ambient.scene:0;
+ if(!shadows)glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
  usePalette();
- if(equippedTheme()!=ClassicTheme)setThemeEye(worldEye);
+ setThemeEye(worldEye);
  glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3fv(uEye,1,glm::value_ptr(worldEye));
  if(drawnGeneration!=dungeon.generation||drawnDamageRevision!=damageRevision)createMap();
  drawDungeonMap(vp,worldEye,false);
@@ -233,11 +236,11 @@ static void drawSelfieScene(float age,int pose){
   selfieStick(m,grip,eye,true);
   for(size_t i=local;i<m.size();++i)m[i].p=worldAt(stage,m[i].p);
  }
- const bool masked=!enemies.empty()&&selfieDepth.bind(fw,fh);
+ const bool masked=!enemies.empty()&&selfieDepth.bind(fw,fh,sceneTarget);
  if(masked){
   glClear(GL_DEPTH_BUFFER_BIT);
   drawMesh(4,m);
-  selfieDepth.sample();
+  selfieDepth.sample(sceneTarget);
   glDepthFunc(GL_ALWAYS);
   glUniform1i(uSelfieDepthMode,-1);
   drawMesh(4,m,false);
@@ -267,4 +270,5 @@ static void drawSelfieScene(float age,int pose){
   drawMesh(smokeBuffer,bombSmoke);
   glDisable(GL_BLEND);glDepthMask(GL_TRUE);
  }
+ if(shadows)ambient.finish(vp);
 }

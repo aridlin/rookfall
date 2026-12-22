@@ -138,6 +138,12 @@ static int settingsList=-1;
 static constexpr int cloudSetting=supportsRooms?settingsBack-1:-1;
 static constexpr int balanceSetting=settingsBack-1-int(supportsRooms),mouseLookSetting=balanceSetting-1,darkSetting=mouseLookSetting-1,accessibilitySetting=darkSetting-1;
 static constexpr int replaySetupSetting=72,saveProfilesSetting=73,volumeSetting=80,fovSetting=volumeSetting+VolumeCount;
+static constexpr int lightingSetting=85;
+static constexpr const char* lightingNames[]={"AMBIENT OCCLUSION","NORMAL MAPS","ROUGHNESS","SPECULAR HIGHLIGHTS","PARALLAX","MINT ECHO","BACK"};
+enum Lighting { Occlusion=1,Normals=2,Roughness=4,Specular=8,Parallax=16,MintEcho=32,AllLighting=63 };
+static_assert((1<<(std::size(lightingNames)-1))-1==AllLighting);
+static int lightingFlags=AllLighting;
+static void loadLighting(int flags){if(flags>=0&&flags<=AllLighting)lightingFlags=flags;}
 static bool sliderRow(int id){return id==fovSetting||(id>=volumeSetting&&id<volumeSetting+VolumeCount);}
 struct SliderRange {
  int value,low,high,step;
@@ -157,15 +163,15 @@ static bool saveSetupBackup();
 struct SettingsTab {const char* title;std::initializer_list<int> rows;};
 static constexpr SettingsTab settingsTabs[]={
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
- {"VIDEO",{6,5,0,2,darkSetting,fovSetting,3}},
+ {"VIDEO",{6,5,0,2,darkSetting,fovSetting,lightingSetting,3}},
 #else
- {"VIDEO",{0,2,darkSetting,fovSetting,3}},
+ {"VIDEO",{0,2,darkSetting,fovSetting,lightingSetting,3}},
 #endif
  {"AUDIO",{1,4,volumeSetting+MasterVolume,volumeSetting+MusicVolume,volumeSetting+EffectsVolume}},
  {"CONTROLS",{mouseLookSetting,accessibilitySetting,flagFirst}},
  {"ONLINE",{cloudSetting,balanceSetting,saveProfilesSetting,replaySetupSetting}},
 };
-static constexpr int settingsTabButton=64,settingsTabCount=std::size(settingsTabs),settingsStep=settingsTabs[0].rows.size()>6?23:25;
+static constexpr int settingsTabButton=64,settingsTabCount=std::size(settingsTabs),settingsStep=settingsTabs[0].rows.size()>7?21:25;
 static int settingsTab=0;
 static constexpr int setupNext=68,setupEffects=69,setupChess=70,setupTelemetry=71;
 static constexpr SettingsTab setupPages[]={
@@ -389,8 +395,9 @@ static bool cloudFormKey(char key,bool down,bool repeat){
 static int displayedTheme=-1;
 static GLint sceneThemeEye,mapThemeEye,dungeonThemeEye;
 static vec3 currentThemeEye(0);
-static int activeAccent=-1,activeDither=-1,activeAccessibility=-1,activeDark=-1;
+static int activeLighting=-1,activeAccent=-1,activeDither=-1,activeAccessibility=-1,activeDark=-1;
 static GLint uEye,uVP,uAccent,uDither,uDark,uSelfieDepthMode,mapDark,dungeonDark;
+static GLint mapWave,dungeonWave;
 static GLint mapVP,mapAccent,mapDither,dungeonVP,dungeonAccent,dungeonDither,dungeonAccessibility,cardInstanced;
 static GLuint cardVao[4],cardVertices,cardData[4];
 static std::array<glm::vec4,P> cardOffsets[4];
@@ -870,6 +877,7 @@ static void castle(vec2 direction){
  if(unlockAward(FirstCastle))checkpoint();
 }
 static int settingsChoices(int id){
+ if(id==lightingSetting)return std::size(lightingNames);
  if(id==0)return accentCount;
  if(id==2)return std::size(ditherCells);
  if(id==4)return soundtrackCount+1;
@@ -898,6 +906,14 @@ static void closeSettingsList(){
 static void chooseSettingsValue(int choice){
  int id=settingsList;
  if(choice<0||choice>=settingsChoices(id))return;
+ if(id==lightingSetting){
+  if(choice==settingsChoices(id)-1){closeSettingsList();return;}
+  lightingFlags^=1<<choice;
+  focused=settingsItem+choice;
+  resetHit();worldUploadNeeded=renderRequested=true;
+  savePrefs(false);
+  return;
+ }
  bool changed=choice!=settingsValue(id);
  closeSettingsList();
  if(id==4){
@@ -3031,7 +3047,7 @@ struct SelfieDepthBuffer {
  int width=0,height=0;
  bool complete=false;
 
- bool bind(int w,int h){
+ bool bind(int w,int h,GLuint target){
   if(!framebuffer){
    glGenFramebuffers(1,&framebuffer);
    glGenTextures(1,&texture);
@@ -3052,26 +3068,31 @@ struct SelfieDepthBuffer {
   // The scene shader must not sample a texture attached to its current target.
   glBindTexture(GL_TEXTURE_2D,fallbackTexture);
   glActiveTexture(GL_TEXTURE0);
-  if(!complete)glBindFramebuffer(GL_FRAMEBUFFER,0);
+  if(!complete)glBindFramebuffer(GL_FRAMEBUFFER,target);
   return complete;
  }
 
- void sample()const{
-  glBindFramebuffer(GL_FRAMEBUFFER,0);
+ void sample(GLuint target)const{
+  glBindFramebuffer(GL_FRAMEBUFFER,target);
   glActiveTexture(GL_TEXTURE8);
   glBindTexture(GL_TEXTURE_2D,texture);
   glActiveTexture(GL_TEXTURE0);
  }
 };
 static SelfieDepthBuffer selfieDepth;
+#include "occlusion.hpp"
 
 struct ScenePrograms {GLuint actors=0,ink=0,dungeon=0;};
 static std::array<ScenePrograms,ThemeCount> scenePrograms;
 
 static void setThemeEye(vec3 eye){
  currentThemeEye=eye;
+ const bool echo=(lightingFlags&MintEcho)&&!accessibilityMode&&screen==Screen::Play&&mint.cleared&&mintReceipt>1.18f;
+ const float travel=echo?(2.f-mintReceipt)*8.8f:0;
  glUseProgram(dungeonProgram);glUniform3fv(dungeonThemeEye,1,glm::value_ptr(eye));
+ glUniform3f(dungeonWave,mintCenter.x,mintCenter.y,travel);
  glUseProgram(mapProgram);glUniform3fv(mapThemeEye,1,glm::value_ptr(eye));
+ glUniform3f(mapWave,mintCenter.x,mintCenter.y,travel);
  glUseProgram(prog);glUniform3fv(sceneThemeEye,1,glm::value_ptr(eye));
 }
 
@@ -3127,6 +3148,13 @@ static void selectScenePrograms(int theme){
  dungeonAccessibility=glGetUniformLocation(dungeonProgram,"accessibleDungeon");
  dungeonDark=glGetUniformLocation(dungeonProgram,"darkPalette");
  dungeonThemeEye=glGetUniformLocation(dungeonProgram,"themeEye");
+ auto bindWave=[](GLuint program){
+  glUseProgram(program);
+  glUniform1i(glGetUniformLocation(program,"mintArrival"),15);
+  glUniform1f(glGetUniformLocation(program,"inverseMintSpan"),1.f/(floorLight::echoCells*Dungeon::tile));
+  return glGetUniformLocation(program,"mintWave");
+ };
+ dungeonWave=bindWave(dungeonProgram);mapWave=bindWave(mapProgram);
  cardInstanced=glGetUniformLocation(mapProgram,"instancedCards");
  glUseProgram(mapProgram);glUniform1i(glGetUniformLocation(mapProgram,"fractureMask"),3);
  glUseProgram(prog);glUniform1i(glGetUniformLocation(prog,"fractureMask"),3);
@@ -3135,11 +3163,11 @@ static void selectScenePrograms(int theme){
  glUniform1i(glGetUniformLocation(prog,"whiteAtlas"),6);
  glUniform1i(glGetUniformLocation(prog,"danceAtlas"),7);
  glUniform1i(glGetUniformLocation(prog,"variationAtlas"),9);
- if(theme!=ClassicTheme)setThemeEye(currentThemeEye);
+ setThemeEye(currentThemeEye);
 }
 
 static void initGame(){
- themeWorld={};selfieDepth={};floorLight::init();architecture::init();
+ themeWorld={};selfieDepth={};ambient={};floorLight::init();architecture::init();
  kwietekTexture=whiteTexture=danceTexture=variationTexture=0;
  if(clips[0].empty())decodeRecordings();
  drawnGeneration=0;displayedTheme=-1;activeAccent=activeDither=activeAccessibility=activeDark=-1;
@@ -3191,19 +3219,22 @@ static void drawMesh(int buffer,const Mesh& m,bool upload=true){
 }
 static void usePalette(){
  const int theme=equippedTheme();
- if(displayedTheme==theme&&activeAccent==accent&&activeDither==ditherIndex&&activeAccessibility==accessibilityMode&&activeDark==darkMode)return;
+ if(displayedTheme==theme&&activeAccent==accent&&activeDither==ditherIndex&&activeAccessibility==accessibilityMode&&activeDark==darkMode&&activeLighting==lightingFlags)return;
  selectScenePrograms(theme);
- displayedTheme=theme;activeAccent=accent;activeDither=ditherIndex;activeAccessibility=accessibilityMode;activeDark=darkMode;
+ displayedTheme=theme;activeLighting=lightingFlags;activeAccent=accent;activeDither=ditherIndex;activeAccessibility=accessibilityMode;activeDark=darkMode;
  unsigned color=accents[accent].rgb;
  float red=((color>>16)&255)/255.f,green=((color>>8)&255)/255.f,blue=(color&255)/255.f;
  if(darkMode){red=.18f+.82f*red;green=.18f+.82f*green;blue=.18f+.82f*blue;}
  float cell=1.f/ditherCells[ditherIndex];
  glUseProgram(dungeonProgram);
+ glUniform1i(glGetUniformLocation(dungeonProgram,"materialFlags"),lightingFlags);
  glUniform1i(dungeonDark,darkMode);glUniform1i(dungeonAccessibility,accessibilityMode);
  glUniform1f(dungeonDither,cell);glUniform3f(dungeonAccent,red,green,blue);
  glUseProgram(mapProgram);
+ glUniform1i(glGetUniformLocation(mapProgram,"materialFlags"),lightingFlags);
  glUniform1i(mapDark,darkMode);glUniform1f(mapDither,cell);glUniform3f(mapAccent,red,green,blue);
  glUseProgram(prog);
+ glUniform1i(glGetUniformLocation(prog,"materialFlags"),lightingFlags);
  glUniform1i(uDark,darkMode);glUniform1f(uDither,cell);glUniform3f(uAccent,red,green,blue);
 }
 static void useFlatInk(const mat4& vp){
@@ -3926,7 +3957,7 @@ static void button(int id,float x,float y,float w,const char* name,bool primary=
  const bool lobbyChoice=screen==Screen::Rooms&&roomStatus==RoomLobby&&id==7;
  const int choice=lobbyChoice?lobbyStarter:starting;
  const bool selector=lobbyChoice||(screen==Screen::Title&&id==0&&savedRun.empty())||(screen==Screen::Replace&&id==2);
- float height=screen==Screen::Settings?std::min(settingsStep,26):26;
+ float height=screen==Screen::Settings&&settingsList!=lightingSetting?settingsStep:26;
  buttons.push_back({x,y,w,height,id});
  // The ink underneath stays put as the printed face moves into it.
  rect(x+2,y+3,w-2,height-3,black);
@@ -3945,7 +3976,7 @@ static void button(int id,float x,float y,float w,const char* name,bool primary=
  if(selector){
   upgradeIcon(weaponUpgradeIds[choice],x+8,y+5,.8f,textInk);
  }
- const bool dropdown=screen==Screen::Settings&&settingsChoices(id);
+ const bool dropdown=screen==Screen::Settings&&id!=lightingSetting&&settingsChoices(id);
  const bool arrowSpace=w>=68.f;
  const bool arrow=arrowSpace&&(active||primary||selector);
  float textLeft=selector?25.f:8.f;
@@ -4123,9 +4154,10 @@ static void drawSettingSlider(int id,float x,float y,float width){
  const bool active=id==focused||id==hovered||id==pointerPress;
  const float track=width-2*sliderMargin;
  const float knob=x+sliderMargin+track*fraction;
- buttons.push_back({x,y,width,23.f,id});
- rect(x,y,width,23.f,active?red:black);
- rect(x+1,y+1,width-2,21,paper);
+ const float height=std::min(settingsStep,23);
+ buttons.push_back({x,y,width,height,id});
+ rect(x,y,width,height,active?red:black);
+ rect(x+1,y+1,width-2,height-2,paper);
  fitLabel(x+sliderMargin,y+4,track-28,fov?"FIELD OF VIEW":names[id-volumeSetting],.78f,black);
  char value[8];
  if(fov)snprintf(value,sizeof value,"%d",cameraFov.degrees(float(fw)/fh));
@@ -4288,6 +4320,8 @@ static void panel(){
  if(screen==Screen::Roster)ph=248;
  float w=std::min(screen==Screen::Roster?284.f:screen==Screen::Settings?252.f:224.f,uw-24),x=(uw-w)/2,y=(uh-ph)/2;
  if(screen==Screen::Settings)y=(uh-settingsHeaderAndFooter-settingsStep*settingsTabs[0].rows.size())*.5f;
+ const bool lightingPage=screen==Screen::Settings&&settingsList==lightingSetting;
+ if(lightingPage){ph=238;y=(uh-ph)*.5f;}
  const bool setup=screen==Screen::Settings&&setupStep>=0;
  if(setup){ph=230;y=(uh-ph)*.5f;}
  if(screen==Screen::Promotion&&coopActive&&(teamTrade.open()||teamTrade.done)){
@@ -4335,7 +4369,7 @@ static void panel(){
   }
  }
  const char* title=screen==Screen::Roster?"ROSTER":screen==Screen::SaveProfiles?"SAVE PROFILES":screen==Screen::BalanceData?"BALANCE DATA":screen==Screen::Accessibility?"ACCESSIBILITY":screen==Screen::Cloud?"CLOUD SAVE":screen==Screen::Social?"FRIENDS":screen==Screen::Rooms?"ONLINE ROOMS":screen==Screen::Multiplayer?"MULTIPLAYER":screen==Screen::Sandbox?"SANDBOX":screen==Screen::Workshop?"WORKSHOP":screen==Screen::Awards?"ACHIEVEMENTS":screen==Screen::RunLog?"STATS":screen==Screen::Difficulty?"ASCENSION":screen==Screen::Replace?"NEW RUN":screen==Screen::Settings?"SETTINGS":screen==Screen::Promotion?"ROYAL RELICS":screen==Screen::Upgrade?"MAJOR DRAFT":screen==Screen::Paused?"PAUSED":screen==Screen::Loadout?"LOADOUT":inPractice()?(practiceCleared()?"CLEARED":"TRY AGAIN"):"RUN OVER";
- fitLabel(x+10,y+9,w-(screen==Screen::Workshop?84.f:draftPage?65.f:49.f),setup?setupPages[setupStep].title:title,2.4f,
+ fitLabel(x+10,y+9,w-(screen==Screen::Workshop?84.f:draftPage?65.f:49.f),lightingPage?"LIGHTING":setup?setupPages[setupStep].title:title,2.4f,
    screen==Screen::Paused||screen==Screen::Over?paper:black);
  rect(x+10,y+34,w-20,1,black);
  rect(x+10,y+33,(w-20)*engaged,1,red);
@@ -4566,6 +4600,13 @@ static void panel(){
   fitLabel(x+9,y+40,w-18,"REPLACE SAVED RUN",1,black);
   button(2,x+10,y+54,w-20,names[starting]);button(0,x+10,y+86,w-20,"START NEW RUN");button(1,x+10,y+118,w-20,"KEEP SAVED RUN");
  }else if(screen==Screen::Settings){
+  if(lightingPage){
+   const int count=settingsChoices(lightingSetting)-1;
+   for(int i=0;i<count;i++)
+    button(settingsItem+i,x+10,y+42+26*i,w-20,lightingNames[i],false,(lightingFlags>>i)&1);
+   button(settingsItem+count,x+w-78,y+206,68,"BACK");
+   return;
+  }
   if(!setup)drawSettingsTabs(x+10,y+42,w-20);
   else if(setupStep==0){
    const float width=(w-32)/4;
@@ -4611,6 +4652,7 @@ static void panel(){
    else if(id==0){snprintf(s,sizeof s,"%s / %s",translated("ACCENT"),translated(accents[accent].name));text=s;}
    else if(id==1){text="MASTER AUDIO";checked=sound;}
    else if(id==2){snprintf(s,sizeof s,"%s / %d PX",translated("DITHER"),ditherCells[ditherIndex]);text=s;}
+   else if(id==lightingSetting)text="LIGHTING";
    else if(id==3){text="FRAME GRAPH";checked=perf.enabled;}
    else if(id==4){snprintf(s,sizeof s,"%s / %s",translated("MUSIC"),translated(soundtracks[soundtrack].label));text=s;}
 #if !defined(__EMSCRIPTEN__) && !defined(__ANDROID__)
@@ -5650,7 +5692,8 @@ static void render(){
    }
   }
   if(!cachedHit){
-   if(theme!=ClassicTheme)setThemeEye(eye);
+   const bool shadows=!useHitFrame&&ambient.begin(worldWidth,worldHeight,worldFramebuffer);
+   setThemeEye(eye);
    glEnable(GL_DEPTH_TEST);
    glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3f(uEye,eye.x,eye.y,eye.z);
 
@@ -5674,6 +5717,7 @@ static void render(){
    }
    glDepthMask(GL_TRUE);
    worldUploadNeeded=crowning();
+   if(shadows)ambient.finish(vp,worldFramebuffer);
   }
   if(useHitFrame)impact(vp,worldWidth,worldHeight,worldFramebuffer);
   if(downscaled){
