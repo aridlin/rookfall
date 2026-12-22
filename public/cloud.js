@@ -39,7 +39,7 @@
   };
 
   async function call(op, options, keepalive = false, signal) {
-    const response = await fetch(new URL(route, location.href), {
+    const response = await fetch(new URL(route, globalThis.document?.baseURI || location.href), {
       method: "POST",
       headers: {"Content-Type": "application/json"},
       body: JSON.stringify({op, format: 9, ...options}),

@@ -7,7 +7,7 @@
   function status(state, code = 0) { Module._gameRoomStatus(state, code); }
 
   function post(message, options = {}, endpoint = "room-relay") {
-    return fetch(new URL(endpoint, location.href), {
+    return fetch(new URL(endpoint, globalThis.document?.baseURI || location.href), {
       method: "POST", headers: {"Content-Type": "text/plain"}, body: protocol + " " + message, ...options,
     }).then(response => {
       if (!response.ok) throw Object.assign(new Error("Room request failed"), {status: response.status});

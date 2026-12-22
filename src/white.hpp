@@ -10,7 +10,8 @@ static uint32_t whiteMix(uint32_t seed){
  return seed;
 }
 
-// One appointment per campaign, including the first cycle of Endless.
+// One appointment per campaign. Reconstruct the seed at the start of
+// the window, so skipping a visit or resuming never rerolls the date.
 static int whiteEncounterFloor(uint32_t seed,int floor){
  if(floor<whiteFloor||floor>whiteFloor+2)return 0;
  // Recover the floor-four seed from later floors without changing save data.
@@ -21,9 +22,20 @@ static int whiteEncounterFloor(uint32_t seed,int floor){
 }
 static_assert(uint32_t(1664525u*4276115653u)==1);
 
+static bool blackVisitDue(){
+ if(court.floor<=runFinalFloor)return whiteDeal==WhiteDeal::None&&
+   whiteEncounterFloor(court.seed,court.floor)==court.floor;
+ if(!runWon||night.tradedHere)return false;
+ // Once per four Endless floors, measured from this campaign's final floor.
+ const int offset=(court.floor-runFinalFloor-1)%4;
+ uint32_t first=court.seed;
+ for(int i=0;i<offset;++i)first=(first-1013904223u)*4276115653u;
+ return int(whiteMix(first^0x9521f9a3u)%4)==offset;
+}
+
 static void placeWhite(){
  whitePlaced=false;
- if(coopActive||debt.active||whiteEncounterFloor(court.seed,court.floor)!=court.floor||whiteDeal!=WhiteDeal::None)return;
+ if(coopActive||debt.active||!blackVisitDue())return;
  const auto& rooms=dungeon.rooms;
  size_t first=court.seed%rooms.size();
  for(size_t offset=0;offset<rooms.size();++offset){
@@ -54,10 +66,13 @@ static bool nearWhite(){
 static bool validWhiteDeal(WhiteDeal offer){return offer>=WhiteDeal::ThreeHearts&&offer<=WhiteDeal::BorrowedTime;}
 
 static bool acceptWhiteDeal(WhiteDeal offer){
- if(!nearWhite()||!validWhiteDeal(offer))return false;
+ if(!nearWhite()||!validWhiteDeal(offer)||offer==whiteDeal)return false;
+ // A replacement ends the previous effect. Rewinds already paid for stay paid.
+ if(whiteDeal!=WhiteDeal::None){whiteCastlePending=false;night.spent=0;}
+ if(court.floor>runFinalFloor)night.tradedHere=true;
  whiteDeal=offer;
  whitePlaced=false;
- if(whiteDeal==WhiteDeal::ThreeHearts)g.hp=std::min(g.hp,float(court.maxHP()));
+ g.hp=std::min(g.hp,float(court.maxHP()));
  if(whiteDeal==WhiteDeal::RedLedger)
   drops.erase(std::remove_if(drops.begin(),drops.end(),[](const Drop& d){return d.type==Loot::Repair;}),drops.end());
  emitBurst(BurstKind::Royal,whiteCenter.x,.64f,whiteCenter.y);

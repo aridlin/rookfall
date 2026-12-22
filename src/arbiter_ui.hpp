@@ -241,8 +241,8 @@ static void arbiterScene(){
  float infoX=wide?x+side+19.f:x;
  float infoY=wide?y+18.f:y-16.f;
  float infoW=wide?126.f:side;
- fitLabel(infoX,infoY,infoW-23,"THE ARBITER",wide?1.50f:1.04f,black);
- for(int i=0;i<arbiterRounds;i++){
+ fitLabel(infoX,infoY,infoW-23,a.friendly?"BUNT BLACK":"THE ARBITER",wide?1.50f:1.04f,black);
+ for(int i=0;!a.friendly&&i<arbiterRounds;i++){
   float px=infoX+infoW-19+i*6;
   rect(px,infoY,4,5,i<=court.beat?red:black);
  }
@@ -250,22 +250,24 @@ static void arbiterScene(){
  float statusY=wide?infoY+28:y+side+18;
  char text[32];snprintf(text,sizeof text,"MATE IN %d",std::max(1,a.remaining));
  const char* status=a.turn==ArbiterTurn::Mate?"CHECKMATE":
-  a.turn==ArbiterTurn::Black?"ARBITER MOVES":
+  a.turn==ArbiterTurn::Black?(a.friendly?"BLACK MOVES":"ARBITER MOVES"):
   a.turn==ArbiterTurn::Retry?"NO MATE LEFT / RETRY":
   a.hintNotice>0?"NEED 2 HP FOR A HINT":a.markAge>0?"MOVE TO A MARKED SQUARE":text;
  rect(infoX,statusY,infoW,14,black);
  fitLabel(infoX+5,statusY+4,infoW-32,status,.76f,paper);
  char health[16];snprintf(health,sizeof health,"HP %d",int(g.hp));
- label(infoX+infoW-24,statusY+4,health,.68f,paper);
+ if(!a.friendly)label(infoX+infoW-24,statusY+4,health,.68f,paper);
  if(wide)fitLabel(infoX,statusY+21,infoW,touch?"TAP PIECE, THEN SQUARE":"ARROWS / ENTER TO MOVE",.79f,black);
  float buttonY=wide?statusY+37:statusY+20;
+ const char* hintText=a.friendly?"HINT":"HINT / -1 HP";
+ const char* exitText=a.friendly?"BACK":inPractice()?"BESTIARY":coopActive?"LEAVE CO-OP":sandboxRun?"EXIT":"SAVE AND QUIT";
  if(wide){
-  button(arbiterHintButton,infoX,buttonY,infoW,"HINT / -1 HP");
-  button(arbiterExitButton,infoX,buttonY+31,infoW,inPractice()?"BESTIARY":coopActive?"LEAVE CO-OP":sandboxRun?"EXIT":"SAVE AND QUIT");
+  button(arbiterHintButton,infoX,buttonY,infoW,hintText);
+  button(arbiterExitButton,infoX,buttonY+31,infoW,exitText);
  }else{
   float half=(infoW-4)*.5f;
-  button(arbiterHintButton,infoX,buttonY,half,"HINT / -1 HP");
-  button(arbiterExitButton,infoX+half+4,buttonY,half,inPractice()?"BESTIARY":coopActive?"LEAVE CO-OP":sandboxRun?"EXIT":"SAVE AND QUIT");
+  button(arbiterHintButton,infoX,buttonY,half,hintText);
+  button(arbiterExitButton,infoX+half+4,buttonY,half,exitText);
  }
  if(saveError)label(infoX,statusY+16,"SAVE FAILED",.63f,red);
  for(size_t i=panelStart;i<ui.size();++i)ui[i].p.x+=uw*slide;

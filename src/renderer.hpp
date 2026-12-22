@@ -277,7 +277,7 @@ void main(){
   unit=scales[int(spriteInfo.w)];kind=ink;cellId=value;pos=world;
   const vec2 corners[6]=vec2[](vec2(0,1),vec2(1,1),vec2(1,0),vec2(0,1),vec2(1,0),vec2(0,0));
   surfaceCrack=ink<14?int(spriteInfo.w):0;
-  uv=ink==63?spriteInfo.yz/64.:ink==62?spriteInfo.yz/vec2(112.,128.):ink==58?spriteInfo.yz/vec2(80.,248.):
+  uv=(ink==63||ink==74)?spriteInfo.yz/64.:ink==62?spriteInfo.yz/vec2(112.,128.):ink==58?spriteInfo.yz/vec2(80.,248.):
       (ink==14||(ink>=16&&ink!=38)||surfaceCrack>0)?spriteInfo.yz/112.:corners[gl_VertexID%6];
   float tone;
   if (ink==8) tone=value;
@@ -947,7 +947,7 @@ void paintScene(){
   if(kind>=64&&kind<=66){
     outColor=vec4(letteringInk(kind-59),1.);return;
   }
-  if(kind==63){
+  if(kind==63||kind==74){
     float index=mod(cellId,1024.);
     vec2 cell=vec2(mod(index,32.),floor(index/32.));
     vec3 texel=texture(variationAtlas,(cell+clamp(uv,.001,.999))/vec2(32.,30.)).rgb;
@@ -976,6 +976,7 @@ void paintScene(){
       }
     }
     if(unit>0.&&!dyed)tone=pieceTone(tone,surface,variationAtlas,cell,ivec2(64),texel.g,72.);
+    if(kind==74){outColor=vec4(grayInk(dyed?.82:tone),1.);return;}
     int style=actor==0?3:actor==1?2:actor==2?1:0;
     if(stained){outColor=vec4(stainedPiece(uv,false,tone,dyed,false,style),1.);return;}
     if(craft){outColor=vec4(craftPiece(uv,false,tone,dyed,false,style),1.);return;}
@@ -1033,6 +1034,15 @@ void paintScene(){
     vec4 projected=vp*vec4(surface,1.);
     gl_FragDepth=.5+.5*projected.z/projected.w-.00006;
     applySelfieDepth(gl_FragDepth);
+    // Bare chessmen keep the sculpted atlas relief and damage marks.
+    // Strip the painted bands and patterned finishes, even in a themed room.
+    if(kind==72||kind==73){
+     float glaze=dyed?.69:tone;
+     float raw=kind==72?.40-.35*glaze:glaze;
+     if(unit>0.)raw=overhead?pieceTone(raw,surface,spritesOverhead,tile,ivec2(112),texel.g,128.):
+                           pieceTone(raw,surface,sprites,tile,ivec2(112),texel.g,128.);
+     outColor=vec4(grayInk(raw),1.);return;
+    }
     if((theme2011||stained||craft)&&kind!=20&&kind!=21){
      bool cracked=abs(tone-texel.r)>.01;
      if(unit>0.&&!dyed&&!cracked){

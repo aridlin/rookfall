@@ -72,6 +72,56 @@ static void talk(){
  advanceFloor();assert(night.talks.full());
  invoke(whiteLeave);
 }
+static void endlessVisits(){
+ for(int difficulty:{0,4,8})for(int seed=1;seed<=12;seed++){
+  start(Hammer,seed,difficulty);night.campaign=1;
+  while(court.floor<runFinalFloor)advanceFloor();
+  runWon=true;
+  for(int cycle=0;cycle<2;cycle++){
+   int visits=0;
+   for(int f=0;f<4;f++){
+    advanceFloor();
+    if(!whitePresent())continue;
+    ++visits;
+    auto spot=whiteCenter;
+    placeWhite();assert(whitePresent()&&whiteCenter==spot);
+   }
+   assert(visits==1);
+  }
+ }
+ profile={};profile.black.clues=Proved;
+ campaign(2347);
+ while(court.floor<runFinalFloor)advanceFloor();
+ runWon=true;whiteDeal=WhiteDeal::BorrowedTime;night.paid=1;
+ for(int i=0;i<4&&!whitePresent();i++)advanceFloor();
+ assert(whitePresent());stand(whiteCenter);
+ night.talks.heard=IdentityTopic|WhiteTopic;
+ auto spot=whiteCenter;
+ reload();assert(whitePresent()&&spot==whiteCenter&&night.talks.full());
+ invoke(whiteAction);assert(screen==Screen::WhiteOffer&&!blackCanAsk(blackTalk));
+ const float health=g.hp,score=g.score,clock=g.clock;
+ const int beat=court.beat,hits=court.hits;
+ const auto cut=[](){for(int i=0;i<16;++i)tickFrame(.05f);};
+ invoke(blackMate);cut();assert(screen==Screen::Puzzle&&arbiter.friendly&&arbiter.remaining==1);
+ arbiterKey(5);cut();assert(screen==Screen::WhiteOffer&&!night.mateSolved&&!night.bare);
+ invoke(blackMate);cut();
+ arbiterPress(arbiterHintButton);
+ const auto solution=arbiter.hint;assert(solution.from>=0);
+ arbiterPress(solution.from);arbiterPress(solution.to);
+ assert(arbiter.turn==ArbiterTurn::Mate);
+ cut();cut();assert(screen==Screen::WhiteOffer&&night.bare&&night.mateSolved);
+ assert(g.hp==health&&g.score==score&&clock==g.clock&&court.beat==beat&&court.hits==hits&&!court.defeated);
+ assert(!unlockedAward(PuzzleMate)&&night.talks.full()&&whitePresent());
+ invoke(blackMate);assert(!night.bare);invoke(blackMate);assert(night.bare);
+ const auto deals=blackDeals(court.seed);
+ assert(deals[0]!=deals[1]);
+ for(int i:deals)assert(whiteOptions[i].deal!=whiteDeal);
+ invoke(0);assert(!whitePresent()&&night.tradedHere);
+ reload();assert(!whitePresent()&&night.bare&&night.paid==1&&night.talks.full());
+ assert(whiteDeal==whiteOptions[deals[0]].deal);
+ advanceFloor();assert(!night.tradedHere);
+ campaign(110);assert(!night.bare&&!night.mateSolved&&!night.talks.full());
+}
 static void rewind(){
  campaign(2);for(int i=0;i<3;i++)advanceFloor();
  whiteDeal=WhiteDeal::BorrowedTime;g.inv=0;
@@ -244,6 +294,6 @@ static void previews(){
 }
 int main(){
  sound=false;
- talk();rewind();previousRun();events();operatorStory();migration();previews();
+ talk();rewind();previousRun();events();operatorStory();migration();previews();endlessVisits();
  puts("Black, five-second rescue, 64 lost builds, five events, 256 control rooms and ending passed.");
 }

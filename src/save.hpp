@@ -101,6 +101,8 @@ static Bytes captureRun(){
  NightShift savedNight=night;
  auto& slot=savedNight.tape.padding;
  slot[0]=uint8_t(night.talks.heard);slot[1]=uint8_t(night.talks.heard>>8);
+ // Nine dialogue bits leave room for the floor receipt and cosmetic choice.
+ slot[1]|=(night.tradedHere?2:0)|(night.mateSolved?4:0)|(night.bare?8:0);
  slot[2]=uint8_t(std::ceil(night.talks.wait*20));
  extension+=3+sizeof battleDamage;
  std::memcpy(extension,&savedNight,sizeof savedNight);extension+=sizeof savedNight;
@@ -193,7 +195,9 @@ static bool unpack(const Bytes& data,bool apply,RunProgress* progress=nullptr){
   payloadEnd-=sizeof(NightShift);
   std::memcpy(static_cast<NightShift*>(&next),payloadEnd,sizeof(NightShift));
   auto& slot=next.tape.padding;
-  next.talks={unsigned(slot[0])|(unsigned(slot[1])<<8),slot[2]*.05f};
+  if((slot[1]&0xf0)||((slot[1]&8)&&!(slot[1]&4)))return false;
+  next.tradedHere=slot[1]&2;next.mateSolved=slot[1]&4;next.bare=slot[1]&8;
+  next.talks={unsigned(slot[0])|(unsigned(slot[1]&1)<<8),slot[2]*.05f};
   if(!next.talks.valid())return false;
   std::fill_n(slot,3,uint8_t{});
   if(next.event>Disturbance::Fallen||!(next.age>=0&&next.age<=34)||next.echoSlot>kingSlot||
@@ -233,12 +237,12 @@ static bool unpack(const Bytes& data,bool apply,RunProgress* progress=nullptr){
      (savedWhitePending&&savedWhiteDeal!=WhiteDeal::BloodCastle))return false;
  }
  if((s.version<36&&savedWhiteDeal==WhiteDeal::BorrowedTime)||
-    ((next.paid||next.spent)&&savedWhiteDeal!=WhiteDeal::BorrowedTime))return false;
+    (next.spent&&savedWhiteDeal!=WhiteDeal::BorrowedTime))return false;
  RunUnlocks savedUnlocks{};
  if(s.version>=20){
   payloadEnd-=unlockBytes;
   std::memcpy(&savedUnlocks,payloadEnd,unlockBytes);
-  if(savedUnlocks.feats&~weaponFeatMask)return false;
+  if(savedUnlocks.feats&~extraAwardMask)return false;
   if((savedUnlocks.awards&~runAwardMask)||savedUnlocks.ascension>maximumDifficulty)return false;
  }
  CounterDebt savedDebt{};
@@ -320,6 +324,8 @@ static bool unpack(const Bytes& data,bool apply,RunProgress* progress=nullptr){
  if((banned>>UpgradeCount)||savedBans[Recovery]||savedBans.count()>banishesPerRun)return false;
  if(campaign[2]!=legacyFinalFloor&&campaign[2]!=uint32_t(campaignLength(int(campaign[0]))))return false;
  if(campaign[1]&&s.courtState.floor<int(campaign[2]))return false;
+ if((next.tradedHere||(next.paid&&savedWhiteDeal!=WhiteDeal::BorrowedTime))&&
+    (!campaign[1]||s.courtState.floor<=int(campaign[2])||savedWhiteDeal==WhiteDeal::None))return false;
  if(s.run.mode==7&&(!campaign[1]||s.courtState.floor!=int(campaign[2])||!s.courtState.defeated))return false;
  if(s.run.mode!=1&&s.run.mode!=2&&s.run.mode!=5&&s.run.mode!=6&&s.run.mode!=7&&s.run.mode!=counterMode)return false;
  if(s.run.mode==counterMode&&(s.version<12||!s.courtState.defeated||!counterFloor(s.courtState.floor)))return false;

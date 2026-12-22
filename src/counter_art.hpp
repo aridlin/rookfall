@@ -360,7 +360,7 @@ static void drawCounterRoom(const CounterRoomCamera& camera,int selected){
  const float heading=nearSurf()&&glm::length(counterWalkVelocity)<.1f?
                      Pi+.64f:counterWalkerHeading;
  piece(sprites,{counterWalker.x,step,counterWalker.y},camera.eye,heading,
-       playerActor(roles[onlineSeat==1],rookActor(equippedRook())),PieceSize::Rook,0,rookMaterial(equippedRook()));
+       playerActor(roles[onlineSeat==1],runRookActor(equippedRook())),PieceSize::Rook,0,runRookMaterial(equippedRook()));
  glEnable(GL_DEPTH_TEST);
  glUseProgram(dungeonProgram);glUniformMatrix4fv(dungeonVP,1,GL_FALSE,glm::value_ptr(camera.vp));
  drawMesh(1,room);

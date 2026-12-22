@@ -52,7 +52,10 @@ struct NightShift {
  LostBuild tape{};
 };
 static_assert(sizeof(NightShift)==228);
-struct NightState : NightShift { BlackTalkState talks{}; };
+struct NightState : NightShift {
+ BlackTalkState talks{};
+ bool tradedHere=false,mateSolved=false,bare=false;
+};
 static NightState night;
 // The foundry switch can affect the next playable floor, even across a debt interlude.
 enum class PowerMode : uint8_t { Normal, Cut, Overdrive };

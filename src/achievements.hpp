@@ -1,7 +1,8 @@
 #pragma once
 
 enum Award { FirstCapture, FirstCastle, FirstMint, RoyalCapture, PuzzleMate, DeepCourt,
-             WorkshopFit, FullWorkshop, GateBroken, KnightFallen, FinalCrown, Ascendant, FlawlessCourt, MasterMinter, FullArsenal, TrialVictory, NinthCrown, TenthCrown, EliteCapture, BlackStandard, Unbroken, LoneBastion, EndlessWatch, RegisterEnding, LiftEnding, ShiftEnding, ComplexFeelings, PainfulMemories, LastOperator, FirstWeaponAward, AwardCount=FirstWeaponAward+WeaponFeatCount };
+             WorkshopFit, FullWorkshop, GateBroken, KnightFallen, FinalCrown, Ascendant, FlawlessCourt, MasterMinter, FullArsenal, TrialVictory, NinthCrown, TenthCrown, EliteCapture, BlackStandard, Unbroken, LoneBastion, EndlessWatch, RegisterEnding, LiftEnding, ShiftEnding, ComplexFeelings, PainfulMemories, LastOperator, FirstWeaponAward, PunchingBag=FirstWeaponAward+WeaponFeatCount, AwardCount };
+static_assert((1u<<(PunchingBag-FirstWeaponAward))==punchingBagBit);
 struct AwardInfo { const char* name; const char* goal; int icon; };
 static constexpr AwardInfo awards[]={
  {"FIRST CAPTURE","TAKE YOUR FIRST PIECE",Hammer},
@@ -53,7 +54,8 @@ static constexpr AwardInfo awards[]={
  {"PASS IT ON","CAPTURE A PIECE WITH A LIVE WIRE CHAIN",LiveWire},
  {"SECURITY DEPOSIT","BREAK A WALL FIXTURE WITH A BOMB",Bomb},
  {"SURPRISE PARTY","CAPTURE 3 PIECES IN ONE BOMB BLAST",BellowsBomb},
- {"DO NOT DISTURB","INTERRUPT TWO WIND-UPS WITH ONE BLAST",PercussionFuse}
+ {"DO NOT DISTURB","INTERRUPT TWO WIND-UPS WITH ONE BLAST",PercussionFuse},
+ {"PUNCHING BAG","DIE FOUR RUNS IN A ROW",Plating}
 };
 static_assert(std::size(awards)==AwardCount&&(1u<<FirstWeaponAward)-1u<=runAwardMask);
 static int awardQueue[AwardCount],awardRead=0,awardWrite=0;
@@ -85,6 +87,11 @@ static bool unlockAward(Award id){
  awardQueue[awardWrite++%AwardCount]=id;
  renderRequested=true;
  return true;
+}
+static void recordDefeat(){
+ recordRunResult(runWon?RunResult::Endless:RunResult::Defeat);
+ if(std::all_of(profile.history.begin(),profile.history.begin()+4,
+     [](const RunRecord& r){return r.result==RunResult::Defeat;}))unlockAward(PunchingBag);
 }
 static bool collectWeaponFeats(){
  uint32_t earned=pendingFeats&~profile.feats;

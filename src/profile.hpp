@@ -229,7 +229,7 @@ static void decodeProfile(const Bytes& data,Profile& p,Bytes& run){
  }
  if(hasFeats){
   std::memcpy(&p.feats,data.data()+journalHeaderSize,sizeof p.feats);
-  p.feats&=weaponFeatMask;
+  p.feats&=extraAwardMask;
  }
  if(hasJournal){
   std::memcpy(&p.journal,data.data()+lifetimeHeaderSize,sizeof p.journal);

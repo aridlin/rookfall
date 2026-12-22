@@ -112,7 +112,9 @@ EM_JS(void,webSoundtrack,(const char* filename,int playing,float volume,const un
  if(source!==player.rookfallFile){
   player.rookfallFile=source;
   player.pause();
-  if(source){
+  if(source&&Module.bundledMusic){
+   player.src=Module.bundledMusic(source);
+  }else if(source){
    const base=document.querySelector('script[src$="rook-runtime.js"]').src;
    player.src=new URL(source,base).href;
   }else{player.removeAttribute("src");player.load();}
@@ -350,7 +352,7 @@ EM_JS(void,webBalancePost,(const char* payload),{
  const request=new AbortController();Module.balanceRequest=request;Module.balanceStatus=-1;
  const timer=setTimeout(()=>request.abort(),6000);
  const body=UTF8ToString(payload);
- fetch(new URL("telemetry-v1",location.href),{method:"POST",body,credentials:"omit",
+ fetch(new URL("telemetry-v1",document.baseURI),{method:"POST",body,credentials:"omit",
   referrerPolicy:"no-referrer",redirect:"error",cache:"no-store",keepalive:true,signal:request.signal})
  .then(response=>{
   const status=response.status;
@@ -397,7 +399,7 @@ EM_JS(void,webSocialPost,(const char* command),{
  const token=globalThis.rookCloud?.roomAccount()||"-";
  const body=["F",parts[0],token,...parts.slice(1)].join(" ");
  Module.socialReply=null;
- fetch(new URL("cloud-slot",location.href),{method:"POST",body,credentials:"omit",
+ fetch(new URL("cloud-slot",document.baseURI),{method:"POST",body,credentials:"omit",
    redirect:"error",cache:"no-store",signal:AbortSignal.timeout(6000)})
  .then(async response=>{
    const text=response.ok?await response.text():"";

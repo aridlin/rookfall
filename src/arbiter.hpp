@@ -61,6 +61,7 @@ static void foldBoard(BoardCut kind,void (*change)()){
 }
 enum class ArbiterTurn { White, Black, Retry, Mate };
 struct ArbiterBoard {
+ bool friendly=false;
  chessPuzzle::Position board{};
  chessPuzzle::Move last{},hint{};
  chessPuzzle::Defense reply{};
@@ -80,17 +81,34 @@ static float checkerNeedle(){
  return phase<=1.f?phase:2-phase;
 }
 
-static void resetArbiter(){
- constexpr unsigned size=sizeof arbiterPuzzles/sizeof arbiterPuzzles[0]/2;
- const auto first=(court.seed>>11)%size,second=(court.seed>>4)%size;
- const auto third=(second+1+(court.seed%(size-1)))%size;
- auto& puzzle=arbiterPuzzles[court.beat==0?first:size+(court.beat==1?second:third)];
- arbiter={};
+static void setPosition(const chessPuzzle::Puzzle& puzzle,bool friendly){
+ arbiter={};arbiter.friendly=friendly;
  arbiter.board=chessPuzzle::readPosition(puzzle.position);
  arbiter.remaining=puzzle.moves;
  for(int i=56;i>=0;i-=8){
   for(int j=0;j<8;j++)if(arbiter.board[i+j]>0){arbiter.cursor=i+j;return;}
  }
+}
+static void resetArbiter(){
+ constexpr unsigned size=sizeof arbiterPuzzles/sizeof arbiterPuzzles[0]/2;
+ const auto first=(court.seed>>11)%size,second=(court.seed>>4)%size;
+ const auto third=(second+1+(court.seed%(size-1)))%size;
+ auto& puzzle=arbiterPuzzles[court.beat==0?first:size+(court.beat==1?second:third)];
+ setPosition(puzzle,false);
+}
+static void resetBlackPuzzle(){
+ setPosition(arbiterPuzzles[whiteMix(court.seed^0xb1ac4u)%(std::size(arbiterPuzzles)/2)],true);
+}
+static void openBlackPuzzle(){
+ resetBlackPuzzle();checkerThrow={};
+ show(Screen::Puzzle);
+ if(sound)playClip(BoardMove,.64f);
+}
+static void returnToBlack(){
+ if(arbiter.turn==ArbiterTurn::Mate)night.mateSolved=night.bare=true;
+ arbiter={};
+ show(Screen::WhiteOffer,blackMate);
+ if(night.campaign)checkpoint(true);
 }
 static void openArbiter(){
  resetArbiter();checkerThrow={};
@@ -128,12 +146,13 @@ static void advanceArbiter(float dt){
  if(a.turn==ArbiterTurn::White||(a.wait-=dt)>0)return;
  renderRequested=true;
  if(a.turn==ArbiterTurn::Mate){
+  if(a.friendly){foldBoard(BoardCut::Leave,returnToBlack);return;}
   if(court.beat+1==arbiterRounds){foldBoard(BoardCut::Leave,winArbiter);return;}
   foldBoard(BoardCut::Exchange,[]{
    ++court.beat;resetArbiter();checkpoint();
    if(sound)playClip(BoardMove,.48f);
   });
- }else if(a.turn==ArbiterTurn::Retry)foldBoard(BoardCut::Exchange,resetArbiter);
+ }else if(a.turn==ArbiterTurn::Retry)foldBoard(BoardCut::Exchange,a.friendly?resetBlackPuzzle:resetArbiter);
  else{
   if(a.reply.move.from>=0){
    a.board=chessPuzzle::play(a.board,a.reply.move);a.last=a.reply.move;a.moveAge=0;
@@ -145,6 +164,7 @@ static void advanceArbiter(float dt){
  }
 }
 static void leaveArbiter(){
+ if(arbiter.friendly){foldBoard(BoardCut::Leave,returnToBlack);return;}
  if(coopActive){leaveCoop();return;}
  if(sandboxRun){leaveSandbox();return;}
  checkpoint(true);
@@ -166,7 +186,7 @@ static void throwChecker(){
 static void failCheckerThrow(){
  g.mode=3;
  checkerThrow={};
- if(!sandboxRun&&!coopActive){recordRunResult(RunResult::Defeat);saveProgress({},true);}
+ if(!sandboxRun&&!coopActive){recordDefeat();saveProgress({},true);}
  show(Screen::Over);
 }
 static void advanceCheckerThrow(float dt){
@@ -197,10 +217,12 @@ static void arbiterPress(int square){
  if(a.turn!=ArbiterTurn::White)return;
  if(square==arbiterHintButton){
   if(a.hint.from>=0)return;
-  if(g.hp<=1.f){a.hintNotice=1.6f;return;}
+  if(!a.friendly&&g.hp<=1.f){a.hintNotice=1.6f;return;}
   auto hint=chessPuzzle::solution(a.board,a.remaining);
   if(hint.from<0)return;
-  a.hint=hint;g.hp-=1.f;++court.hits;balance::received(6,1);
+  a.hint=hint;
+  if(a.friendly){if(sound)playClip(BoardMove,.42f);return;}
+  g.hp-=1.f;++court.hits;balance::received(6,1);
   if(sound)playClip(Hurt,.63f);
   checkpoint(true);
   return;

@@ -293,6 +293,7 @@ static void advanceFloor(Route choice=Route::Regular){
  if(debt.active)debt={};
  consequences={};
  night.spent=night.met=night.refused=0;
+ night.tradedHere=false;
  resetCastle();resetBursts();scooterContact=false;++court.floor;court.captures=court.seals=court.issued=court.beat=0;
  court.summoned=court.defeated=false;court.warning=court.strike=court.hurt=court.block=0;
  teamPlay={};battleDamage={};court.arrival=1.5f;court.target.clear();drops.clear();

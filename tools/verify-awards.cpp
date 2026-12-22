@@ -4,6 +4,21 @@
 
 int main(){
  sound=false;
+ for(int i=0;i<3;i++){start(Hammer,i);recordDefeat();}
+ assert(!unlockedAward(PunchingBag));
+ recordRunResult(RunResult::Victory);
+ for(int i=0;i<3;i++){start(Hammer,i);recordDefeat();}
+ assert(!unlockedAward(PunchingBag));
+ runWon=true;recordDefeat();
+ for(int i=0;i<4;i++){
+  start(Hammer,i);recordDefeat();
+  Profile restored;Bytes run;
+  decodeProfile(encodeProfile(profile,{}),restored,run);profile=restored;
+  assert(unlockedAward(PunchingBag)==(i==3));
+ }
+ assert(profile.feats==punchingBagBit&&awardWrite==1);
+ recordDefeat();assert(awardWrite==1);
+ profile={};awardWrite=awardRead=0;
  start(Hammer,117);
  assert(!awardVisible(ComplexFeelings)&&!awardVisible(PainfulMemories));
  show(Screen::WhiteOffer);blackDialogue::exchange={};

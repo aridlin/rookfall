@@ -221,8 +221,8 @@ static void drawSelfieScene(float age,int pose){
  if(danceLatched&&danceTime[0]>0&&g.hp>0)
   danceBillboard(m,rook,worldEye,selfieBearing()-.30f,danceTime[0]);
  else
-  piece(m,rook,worldEye,selfieBearing()-.30f,playerActor(displayedRole(),rookActor(equippedRook())),PieceSize::Rook,
-        pose==1?-.065f:.032f,rookMaterial(equippedRook()),fractureStage(g.hp,float(court.maxHP())));
+  piece(m,rook,worldEye,selfieBearing()-.30f,playerActor(displayedRole(),runRookActor(equippedRook())),PieceSize::Rook,
+        pose==1?-.065f:.032f,runRookMaterial(equippedRook()),fractureStage(g.hp,float(court.maxHP())));
  size_t local=m.size();
  if(unfolding){
   const vec3 handle(.32f,-.27f,-.83f),tip(.12f,-.13f,-1.34f-extended*1.78f);
