@@ -42,7 +42,7 @@ struct AmbientPass {
   float slope(vec2 p,float d,float radius){
    float dz=d-distanceAt(p);
    float cosine=dz*inversesqrt(dz*dz+radius*radius);
-   return mix(cosine,-1.,smoothstep(.59,1.35,abs(dz)));
+   return mix(cosine,-1.,smoothstep(.40,.90,abs(dz)));
   }
   float side(vec2 p,float d,vec2 stepUV,float stepSize){
    return max(slope(p+stepUV,d,stepSize),
@@ -57,13 +57,15 @@ struct AmbientPass {
    vec2 p=(floor(gl_FragCoord.xy*inverseSize*size)+.5)/size;
    float d=distanceAt(p);
    if(d>18.){result=vec4(0.,1.,0.,1.);return;}
-   float pixels=clamp(.068*projection.z/d,2.,18.);
+   // Keep contact shading tight enough to leave the existing floor ink visible.
+   float pixels=clamp(.042*projection.z/d,1.4,12.);
    float stepSize=pixels*d/projection.z;
    vec2 s=pixels/size;
    float amount=axis(p,d,s*vec2(1.,0.),stepSize)
                +axis(p,d,s*vec2(.5,.866),stepSize)
                +axis(p,d,s*vec2(-.5,.866),stepSize);
-   result=vec4(min(.43,amount*.142)*(1.-smoothstep(8.,18.,d)),d/18.,0.,1.);
+   // At most three new dots per 4x4 ink cell, even in a deep corner.
+   result=vec4(min(.18,amount*.061)*(1.-smoothstep(8.,18.,d)),d/18.,0.,1.);
   })");
   resolve=program((std::string(R"(#version 300 es
   precision highp float;precision highp int;
