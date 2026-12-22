@@ -208,7 +208,8 @@ static void pumpNativeRoom(float elapsed){
    room.pollBatch.begin(std::move(body));
   }
   room.request=sendService("room-relay",room.pollBatch.body);
-  room.poll=now+std::chrono::milliseconds(room.started?20:300);
+  // Keep the 30 Hz simulation, but send two frames per poll as on web.
+  room.poll=now+std::chrono::milliseconds(room.started?67:300);
  }
 }
 

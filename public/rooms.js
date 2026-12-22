@@ -130,7 +130,9 @@
     try {
       apply(room, await exchange(room, message));
       if (match !== room) return;
-      const delay = room.started ? Math.max(0,21-(performance.now()-start)) : 300;
+      // Batch two simulation frames per request. Polling faster than the
+      // host produces frames floods the shared origin even in an empty room.
+      const delay = room.started ? Math.max(0, 2 * frameMs - (performance.now() - start)) : 300;
       room.timer = setTimeout(() => {
         advanceHost(room,performance.now());
         if (match !== room) return;

@@ -80,6 +80,11 @@ async function main() {
       return page;
     }));
     const [host, guest] = pages;
+    const polls = [[], []];
+    pages.forEach((page, seat) => page.on('request', request => {
+      if (request.url().endsWith('/room-relay') && /^\d+ P /.test(request.postData() || ''))
+        polls[seat].push(performance.now());
+    }));
     if(recovery)for(const key of ['ArrowUp','ArrowUp','Enter',...'001203','Enter'])await host.keyboard.press(key);
     const hosted = host.waitForResponse(r => r.url().endsWith('/room-relay') && r.request().postData().includes(recovery?' C ':' H '));
     await host.keyboard.press('Enter');
@@ -167,6 +172,11 @@ async function main() {
     }
     assert.equal(await value(host, levelIndex), await value(guest, levelIndex));
     console.log('Milestone draft selection reached both peer simulations. Final levels agree.');
+    for (const times of polls) {
+      const rate = (times.length - 1) * 1000 / (times.at(-1) - times[0]);
+      assert.ok(rate > 0 && rate < 17, 'Unexpected room poll rate ' + rate);
+      console.log('Room polls per second', rate.toFixed(1));
+    }
   } finally {
     if (browser) await browser.close();
     if (server.exitCode === null) server.kill();

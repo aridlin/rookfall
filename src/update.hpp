@@ -1,6 +1,7 @@
 #pragma once
 #include "update_key.hpp"
 #include <sstream>
+#include <thread>
 #ifdef _WIN32
 #include <bcrypt.h>
 #include <winhttp.h>
@@ -15,6 +16,7 @@ extern char** environ;
 namespace buildUpdate {
 namespace fs=std::filesystem;
 static constexpr char host[]="https://aridlin.pl/rookfall/";
+static constexpr char mirror[]="https://github.com/aridlin/rookfall/releases/";
 static constexpr char manifestName[]="update-v1.bin";
 static constexpr size_t signatureSize=384;
 static constexpr size_t assetLimit=32*1024*1024;
@@ -64,19 +66,20 @@ struct InternetHandle {
  ~InternetHandle(){if(value)WinHttpCloseHandle(value);}
 };
 static bool fetch(const std::string& url,const fs::path& path,size_t limit){
- const std::string prefix=host;
+ const bool github=url.rfind(mirror,0)==0;
+ const std::string prefix=github?mirror:host;
  if(url.compare(0,prefix.size(),prefix)!=0)return false;
- std::wstring requestPath=L"/rookfall/";
+ std::wstring requestPath=github?L"/aridlin/rookfall/releases/":L"/rookfall/";
  requestPath.append(url.begin()+prefix.size(),url.end());
  InternetHandle session{WinHttpOpen(L"Rookfall",WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,WINHTTP_NO_PROXY_NAME,WINHTTP_NO_PROXY_BYPASS,0)};
  if(!session.value)return false;
  WinHttpSetTimeouts(session.value,5000,5000,8000,8000);
- InternetHandle connection{WinHttpConnect(session.value,L"aridlin.pl",INTERNET_DEFAULT_HTTPS_PORT,0)};
+ InternetHandle connection{WinHttpConnect(session.value,github?L"github.com":L"aridlin.pl",INTERNET_DEFAULT_HTTPS_PORT,0)};
  if(!connection.value)return false;
  InternetHandle request{WinHttpOpenRequest(connection.value,L"GET",requestPath.c_str(),nullptr,WINHTTP_NO_REFERER,WINHTTP_DEFAULT_ACCEPT_TYPES,WINHTTP_FLAG_SECURE|WINHTTP_FLAG_REFRESH)};
  if(!request.value)return false;
- DWORD redirects=WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
- WinHttpSetOption(request.value,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof redirects);
+ DWORD redirects=github?WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP:WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+ if(!WinHttpSetOption(request.value,WINHTTP_OPTION_REDIRECT_POLICY,&redirects,sizeof redirects))return false;
  if(!WinHttpSendRequest(request.value,L"Cache-Control: no-cache\r\n",-1L,WINHTTP_NO_REQUEST_DATA,0,0,0)||
     !WinHttpReceiveResponse(request.value,nullptr))return false;
  DWORD code=0,size=sizeof code;
@@ -145,8 +148,12 @@ static bool run(const std::vector<std::string>& arguments){
  return done==pid&&WIFEXITED(status)&&WEXITSTATUS(status)==0;
 }
 static bool fetch(const std::string& url,const fs::path& path,size_t limit){
- return run({"/usr/bin/curl","-q","--fail","--silent","--proto","=https","--connect-timeout","5",
-             "--max-time","60","--max-filesize",std::to_string(limit),"--header","Cache-Control: no-cache","--output",path.string(),url});
+ std::vector<std::string> args={"/usr/bin/curl","-q","--fail","--silent","--proto","=https","--connect-timeout","5",
+   "--max-time",limit==4096?"12":"60","--max-filesize",std::to_string(limit),"--header","Cache-Control: no-cache","--output",path.string()};
+ if(url.rfind(mirror,0)==0)args.insert(args.end(),{"--location","--max-redirs","4","--proto-redir","=https"});
+ else if(url.rfind(host,0)!=0)return false;
+ args.push_back(url);
+ return run(args);
 }
 static bool verify(const std::string& content,const std::string& signature,const fs::path& folder){
  auto key=folder/"key.pem",payload=folder/"payload",sig=folder/"signature";
@@ -230,8 +237,7 @@ static bool privateDirectory(const fs::path& path){
         info.st_uid==geteuid()&&!(info.st_mode&077);
 #endif
 }
-static Release metadata(const fs::path& folder){
- auto envelope=load(folder/manifestName,4096);
+static Release metadata(const fs::path& folder,const std::string& envelope){
  if(envelope.size()<=signatureSize)return {};
  auto content=envelope.substr(0,envelope.size()-signatureSize);
  if(!verify(content,envelope.substr(content.size()),folder))return {};
@@ -249,7 +255,42 @@ static Release metadata(const fs::path& folder){
  return {};
 }
 static bool matches(const fs::path& path,const fs::path& folder,const Release& release){
- return release.size&&fs::file_size(path)==release.size&&fileHash(path,folder)==release.hash;
+ std::error_code error;
+ return release.size&&fs::file_size(path,error)==release.size&&!error&&fileHash(path,folder)==release.hash;
+}
+// A stale but valid response must not hide a newer release on the other host.
+// Keep the original signed envelope for the Windows handoff. A failed transfer
+// is never allowed to change which size or digest the other download must match.
+enum class UpdateResult { Unavailable, Current, Ready };
+template<class Fetch>
+static UpdateResult download(const fs::path& folder,const fs::path& staged,const std::string& installed,
+                             Release& release,Fetch get){
+ const auto candidate=folder/"candidate.bin";
+ std::error_code error;
+ std::string selected;
+ bool fromMirror=false;
+ release={};
+ for(bool github:{false,true}){
+  const auto url=(github?std::string(mirror)+"latest/download/":std::string(host))+manifestName;
+  fs::remove(candidate,error);
+  if(error||!get(url,candidate,4096))continue;
+  auto bytes=load(candidate,4096);
+  auto info=metadata(folder,bytes);
+  if(!info.size||versionNumber(info.version)<=versionNumber(release.version))continue;
+  selected=std::move(bytes);release=std::move(info);fromMirror=github;
+ }
+ fs::remove(candidate,error);
+ if(!release.size)return UpdateResult::Unavailable;
+ if(versionNumber(release.version)<=versionNumber(installed))return UpdateResult::Current;
+ for(bool github:{fromMirror,!fromMirror}){
+  const auto url=(github?std::string(mirror)+"download/v"+release.version:std::string(host)+release.revision)+"/"+assetName;
+  fs::remove(staged,error);
+  if(error||!get(url,staged,release.size)||!matches(staged,folder,release))continue;
+  if(store(folder/manifestName,selected))return UpdateResult::Ready;
+  break;
+ }
+ fs::remove(staged,error);
+ return UpdateResult::Unavailable;
 }
 static bool replaceExecutable(const fs::path& prepared,const fs::path& target){
  // A rename across volumes is not atomic. Only in that case, create a
@@ -324,11 +365,15 @@ static int check(const fs::path& target,unsigned long parent){
 #endif
  fs::remove(staged,ignored);
  if(ignored)return 0;
- if(!fetch(std::string(host)+manifestName,folder/manifestName,4096))return 1;
- auto release=metadata(folder);
- if(!release.size)return 1;
- if(versionNumber(release.version)<=versionNumber(ROOKFALL_VERSION))return 0;
- if(!fetch(std::string(host)+release.revision+"/"+assetName,staged,release.size)||!matches(staged,folder,release)){fs::remove(staged,ignored);return 1;}
+ Release release;
+ auto result=download(folder,staged,ROOKFALL_VERSION,release,fetch);
+ if(result==UpdateResult::Unavailable){
+  // The helper runs outside the game loop. Allow Wi-Fi to come up after login.
+  std::this_thread::sleep_for(std::chrono::seconds(15));
+  result=download(folder,staged,ROOKFALL_VERSION,release,fetch);
+ }
+ if(result==UpdateResult::Current)return 0;
+ if(result!=UpdateResult::Ready)return 1;
 #ifdef _WIN32
  if(!store(folder/"target",target.u8string())||!CopyFileW(target.c_str(),installer.c_str(),TRUE))return 1;
  if(!start(installer,L"--rookfall-install-cached",parent))return 1;
@@ -365,7 +410,7 @@ static int installCached(const fs::path& installer,DWORD parent){
  Lock lock(folder/"lock",24);if(!lock)return 1;
  const auto original=fileHash(installer,folder);
  const auto staged=folder/L"payload.exe";
- const auto release=metadata(folder);
+ const auto release=metadata(folder,load(folder/manifestName,4096));
  if(original.empty()||original!=fileHash(target,folder)||
     versionNumber(release.version)<=versionNumber(ROOKFALL_VERSION)||!matches(staged,folder,release))return 1;
  const int result=applyWindowsUpdate(staged,target,folder);
@@ -385,7 +430,7 @@ static int installLegacy(const fs::path& staged,DWORD parent){
  if(folder.empty()||!privateDirectory(folder.parent_path())||!privateDirectory(folder)||!waitForGame(parent))return 1;
  Lock oldLock(legacy/"lock",24);if(!oldLock)return 1;
  Lock lock(folder/"lock");if(!lock)return 1;
- const auto release=metadata(legacy);
+ const auto release=metadata(legacy,load(legacy/manifestName,4096));
  if(release.version!=ROOKFALL_VERSION||!matches(staged,folder,release))return 1;
  const int result=applyWindowsUpdate(staged,target,folder);
  if(result==0)receipt(folder,release.version);
