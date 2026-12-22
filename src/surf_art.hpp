@@ -116,7 +116,7 @@ static void scene(const Run& race){
  }
  const vec3 body=foot+vec3(0,race.bank==finish?.04f:.22f,0);
  piece(actorSprites,body,eye,Pi-.72f-race.velocity.x*.045f,roleData(PieceRole::Knight).actor,
-       PieceSize::Rook,accessibilityMode?0:.32f*race.tilt,rookMaterial(equippedRook()));
+       PieceSize::Rook,accessibilityMode?0:.32f*race.tilt,runRookMaterial(equippedRook()));
  if(!race.won){
   // The lens-side offset keeps even the low arc clear of the uphill plane.
   KnightHop trick;trick.spin=race.spin;trick.settle=.18f;

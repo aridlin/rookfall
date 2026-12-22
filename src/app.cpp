@@ -3530,7 +3530,7 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
   vec3 q(miracles.queen.x,.03f,miracles.queen.y);
   contact(m,q,.34f);
   ring(m,q,.40f,.055f,0,2*Pi,1,6);
-  piece(actorSprites,q+vec3(0,.08f+.04f*sinf(g.clock*6),0),eye,0,playerActor(PieceRole::Queen,0),PieceSize::Opponent,0,14,0,0,.78f);
+  piece(actorSprites,q+vec3(0,.08f+.04f*sinf(g.clock*6),0),eye,0,playerActor(PieceRole::Queen,0),PieceSize::Opponent,0,runPieceMaterial(14),0,0,.78f);
   if(miracles.wait>.71f){
    vec3 end(miracles.beam.x,.60f,miracles.beam.y);
    q.y=.72f;
@@ -3545,7 +3545,7 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
   ring(m,target,2.25f*(1-t),.06f,0,2*Pi,1,6);
   if(t>.42f){
    float f=(t-.42f)/.58f;
-   piece(actorSprites,target+vec3(0,2.8f*(1-f*f),0),eye,0,rookAtlasActor,PieceSize::Rook,0,14,0,miracles.landed,1.71f);
+   piece(actorSprites,target+vec3(0,2.8f*(1-f*f),0),eye,0,rookAtlasActor,PieceSize::Rook,0,runPieceMaterial(14),0,miracles.landed,1.71f);
   }
  }
  drawHammerWave(m);
@@ -3589,7 +3589,7 @@ static void drawRunRook(std::vector<Vertex>& m,vec3 eye,const ViewVolume& view,b
   if(castleChain.hop>0&&!accessibilityMode)rider.y+=.36f*sinf(Pi*castleChain.hop/.16f);
   if(g.hp>0&&activeRole()==PieceRole::Knight)drawFlourish(m,rider,eye,hop);
   if(g.hp>0)combatMotion::shadow(m,{p.x,rider.y-pose.shift.y,p.z},1.42f,.44f,pose);
-  piece(actorSprites,rider,eye,heading+pose.turn,playerActor(displayedRole(),runRookActor(rookLook)),PieceSize::Rook,g.hp<=0?1.12f:tilt,
+  piece(actorSprites,rider,eye,heading+pose.turn,playerActor(displayedRole(),rookActor(rookLook)),PieceSize::Rook,g.hp<=0?1.12f:tilt,
         !accessibilityMode&&court.hurt>.48f?21:runRookMaterial(rookLook),fractureStage(g.hp,float(court.maxHP())),pose.press);
   if(local){rookOutline.assign(actorSprites.end()-6,actorSprites.end());for(auto &v:rookOutline)v.kind=20;}
  }
@@ -3661,7 +3661,7 @@ static void worldActors(const mat4& vp,vec3 eye){
   p.x-=clamp((g.x-p.x)*.46f,-.68f,.68f);
   p.z+=clamp((g.z-site.center.y)*.18f,-.29f,.29f);
   contact(m,p+vec3(0,.012f,0),.38f);
-  piece(actorSprites,p,eye,atan2f(-g.dirX,g.dirZ),rookActor(equippedRook()),PieceSize::Rook,0,rookMaterial(equippedRook()));
+  piece(actorSprites,p,eye,atan2f(-g.dirX,g.dirZ),rookActor(equippedRook()),PieceSize::Rook,0,runRookMaterial(equippedRook()));
  }
  auto drawCuts=[&](const PassState& state){
   for(const auto& cut:state.cuts)if(cut.slot>=0){
@@ -4039,7 +4039,7 @@ static void coverPiece(float cx,float cy,float size,PieceRole role,int view){
  const int actor=playerActor(role,rookActor(equippedRook()));
  const int cell=screen!=Screen::Intro?coverBase+coverSlot[actor]*views:(actor*tiers+1)*views;
  float x=cx-size/2,y=cy-size/2;
- quad(ui,{x,y,0},{x+size,y,0},{x+size,y+size,0},{x,y+size,0},cell+view,rookMaterial(equippedRook()));
+ quad(ui,{x,y,0},{x+size,y,0},{x+size,y+size,0},{x,y+size,0},cell+view,rookMaterial(equippedRook())|(barePiecesMode?briefsFlag:0));
  vec2 uv[6]={{0,0},{1,0},{1,1},{0,0},{1,1},{0,1}};
  for(int j=0;j<6;j++)ui[ui.size()-6+j].setSpriteCorner(uv[j]);
 }

@@ -74,7 +74,7 @@ static void draw(Mesh& m,vec3 eye){
   contact(m,at,.52f);
   const int skin=coopActive?coopSkins[seat]:equippedRook();
   piece(actorSprites,at,eye,seat?-.68f:.68f,playerActor(roles[seat],rookActor(skin)),
-        PieceSize::Rook,0,rookMaterial(skin),0,hit*.108f);
+        PieceSize::Rook,0,runRookMaterial(skin),0,hit*.108f);
   const float top=actorSprites.back().p.y;
   const float fall=1.f-smooth(.28f,victoryLanding,t);
   const float bounce=dt>0?.17f*std::abs(sinf(dt*12))*expf(-dt*5):0;

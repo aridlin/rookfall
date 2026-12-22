@@ -93,7 +93,7 @@ static void drawOrbit(Mesh& m,vec3 p,vec3 eye){
    }
   }
   const float height=accessibilityMode?.18f:.23f+.042f*sinf(2*angle);
-  piece(actorSprites,base+vec3(0,height,0),eye,-angle,actors[i],PieceSize::Pawn,0,rookMaterial(0),0,0,.59f);
+  piece(actorSprites,base+vec3(0,height,0),eye,-angle,actors[i],PieceSize::Pawn,0,runRookMaterial(0),0,0,.59f);
  }
 }
 

@@ -65,8 +65,11 @@ static int equippedKiko(){
 static int rookMaterial(int skin){return skin==kingerRookStyle?14:skin==0?22:skin>kingerRookStyle?34+skin:29+skin;}
 // A solved puzzle can override the look for this run, never the device opt-in.
 static bool barePiecesActive(){return barePiecesMode&&(!night.mateSolved||night.bare);}
-static int runRookActor(int skin){return barePiecesActive()?rookAtlasActor:rookActor(skin);}
-static int runRookMaterial(int skin){return barePiecesActive()?72:rookMaterial(skin);}
+// The high bit of the sprite material enables an overlay without replacing
+// the underlying finish, actor, or damage stage.
+static constexpr int briefsFlag=128;
+static int runPieceMaterial(int ink){return barePiecesActive()?ink|briefsFlag:ink;}
+static int runRookMaterial(int skin){return runPieceMaterial(rookMaterial(skin));}
 static int kikoMaterial(int skin){return skin==0?14:34+skin;}
 static int previewCount(){return skinCategory==themeCategory?ThemeCount:skinCategory==0?rookStyleCount:skinCategory==kikoCategory?kikoStyleCount:weaponSkinCount(skinCategory-1);}
 static int equippedPreview(){return skinCategory==themeCategory?equippedTheme():skinCategory==0?equippedRook():skinCategory==kikoCategory?equippedKiko():equippedWeapon(skinCategory-1);}

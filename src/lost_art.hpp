@@ -56,7 +56,7 @@ static void drawLostFighter(Mesh& m,const Unit& u,vec3 base,vec3 eye,bool ally=f
  const auto center=base+vec3(0,u.y,0);
  contact(m,base,.43f);
  piece(actorSprites,center,eye,u.heading,playerActor(role,rookActor(lost.skin)),
-       PieceSize::Rook,0,rookMaterial(lost.skin),fractureStage(u.hp,u.maxHp));
+       PieceSize::Rook,0,runRookMaterial(lost.skin),fractureStage(u.hp,u.maxHp));
  const vec3 side=pieceView(center,eye).right;
  const vec3 top=center+vec3(0,1.78f,0);
  if(ally){

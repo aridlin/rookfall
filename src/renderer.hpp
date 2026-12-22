@@ -277,7 +277,7 @@ void main(){
   unit=scales[int(spriteInfo.w)];kind=ink;cellId=value;pos=world;
   const vec2 corners[6]=vec2[](vec2(0,1),vec2(1,1),vec2(1,0),vec2(0,1),vec2(1,0),vec2(0,0));
   surfaceCrack=ink<14?int(spriteInfo.w):0;
-  uv=(ink==63||ink==74)?spriteInfo.yz/64.:ink==62?spriteInfo.yz/vec2(112.,128.):ink==58?spriteInfo.yz/vec2(80.,248.):
+  uv=(ink&127)==63?spriteInfo.yz/64.:ink==62?spriteInfo.yz/vec2(112.,128.):ink==58?spriteInfo.yz/vec2(80.,248.):
       (ink==14||(ink>=16&&ink!=38)||surfaceCrack>0)?spriteInfo.yz/112.:corners[gl_VertexID%6];
   float tone;
   if (ink==8) tone=value;
@@ -364,6 +364,76 @@ float fractured(float base,float mask,int damage){
   if(damage<level)return base;
   return mark>3?254./255.:1./255.;
 }
+#ifndef OPAQUE_MAP
+// Undo the elevation used by generateChessAtlas. The small animated chessmen
+// use the same camera angles, but their models are baked at a different scale.
+vec3 chessRelief(vec2 xy,float depth,int tier){
+ const float angles[6]=float[6](10.,30.,50.,74.,86.,5.);
+ float a=radians(angles[tier]);
+ return vec3(xy.x,cos(a)*xy.y+sin(a)*depth,cos(a)*depth-sin(a)*xy.y);
+}
+// Resolve the skin before theme-specific shading so every theme sees its pattern.
+void rookFinish(int finish,vec3 local,inout float paint,inout bool dyed){
+ float lateral=local.x,h=local.y,front=local.z;
+ if(finish==31){
+   paint=h>52.?.16:(h>17.?.86:.22);
+   if(h>4.&&h<11.)dyed=fract((lateral+front*.64+h*.78)/8.)<.56;
+ }else if(finish==32){
+   paint=h>53.?.93:.14;
+   if(h>22.&&h<39.){
+     float stripe=abs(fract(h*.32)-.5);
+     paint=stripe>.31?.91:.23;
+     dyed=abs(lateral)<2.6&&stripe>.28;
+   }
+ }else if(finish==40){
+   paint=h>57.?.12:h<15.?.20:.08;
+   bool banner=abs(lateral)<17.&&h>15.&&h<56.-abs(lateral)*.32;
+   if(banner){paint=.87;dyed=abs(lateral)<4.||abs(h-39.)<3.;}
+   if(h>62.&&abs(fract(front/13.)-.5)<.10)dyed=true;
+ }else if(finish==41){
+   float shield=abs(lateral)+max(0.,35.-h)*.55;
+   paint=h>60.?.95:h<14.?.67:shield<19.?.95:.33;
+   if(h>24.&&h<58.&&abs(shield-19.)<2.)dyed=true;
+   if(abs(lateral)<3.&&abs(h-46.)<12.)paint=.14;
+ }else if(finish==42){
+   float angleBand=fract((h+lateral*.55)/13.);
+   paint=angleBand>.36?.94:.14;
+   if(abs(lateral)<11.&&h>27.&&h<53.){paint=.10;dyed=abs(lateral)<4.||abs(h-40.)<3.;}
+ }else if(finish==43){
+   paint=h>60.?.28:h<18.?.88:.11;
+   if(h>30.&&h<57.){
+     float eyeR=length(vec2(lateral,(h-43.)*.86));
+     paint=eyeR<12.?.94:.15;
+     dyed=eyeR>5.&&eyeR<9.;
+   }
+   if(h>12.&&h<16.)dyed=true;
+ }else{
+   paint=h>59.?.90:(h<13.?.035:.32);
+   if(h>66.||abs(h-10.)<1.8)dyed=true;
+   if(h>20.&&h<49.&&abs(lateral)<1.9)paint=.96;
+ }
+}
+vec3 letteringInk(int ink);
+vec4 briefs(vec3 p){
+ float x=abs(p.x),h=p.y;
+ if(h<1.||h>21.)return vec4(0.);
+ // Cut the leg openings into the flared foot. Keep the centre motif facing
+ // the lens so it stays legible when the player turns or the camera switches.
+ float hem=min(h-1.,length(vec2(min(x-19.,0.),h*.96))-14.);
+ float edge=min(hem,21.-h);
+ if(edge<0.)return vec4(0.);
+ vec3 seam=letteringInk(7),trim=letteringInk(5);
+ if(edge<1.2)return vec4(seam,1.);
+ if(hem<2.8||h>17.4)return vec4(trim,1.);
+ if(h>16.2)return vec4(seam,1.);
+ // A small heart stitched into the front panel.
+ vec2 q=vec2(x,(h-10.5+.24*(20.-p.z))*1.28);
+ if(length(q-vec2(2.25,1.3))<2.45||(q.y<=1.3&&q.y>x*1.14-4.45))return vec4(trim,1.);
+ vec3 cloth=stained?vec3(.69,.13,.20):letteringInk(6);
+ float shadow=smoothstep(7.,18.,x)*.44;
+ return vec4(ditherThreshold()<shadow?seam:cloth,1.);
+}
+#endif
 bool eraHud(){return vp[2].w==0.&&vp[1].w==0.&&vp[3].w==1.;}
 // The same light drives the room, furniture and the relief in every atlas.
 // It follows the camera rig, so moving through a room moves the reflection.
@@ -947,7 +1017,10 @@ void paintScene(){
   if(kind>=64&&kind<=66){
     outColor=vec4(letteringInk(kind-59),1.);return;
   }
-  if(kind==63||kind==74){
+  // Bit 7 is the opt-in briefs overlay on chess atlases.
+  int finish=kind&127;
+  bool dressed=(kind&128)!=0;
+  if(finish==63){
     float index=mod(cellId,1024.);
     vec2 cell=vec2(mod(index,32.),floor(index/32.));
     vec3 texel=texture(variationAtlas,(cell+clamp(uv,.001,.999))/vec2(32.,30.)).rgb;
@@ -976,7 +1049,12 @@ void paintScene(){
       }
     }
     if(unit>0.&&!dyed)tone=pieceTone(tone,surface,variationAtlas,cell,ivec2(64),texel.g,72.);
-    if(kind==74){outColor=vec4(grayInk(dyed?.82:tone),1.);return;}
+    if(dressed&&texel.r>.012){
+      int row=(int(index)/8)%3;
+      vec2 xy=vec2(uv.x*64.-32.,42.-uv.y*64.);
+      vec4 cloth=briefs(chessRelief(xy,texel.g*72.-28.,row==0?0:row+1)/.425);
+      if(cloth.a>0.){outColor=cloth;return;}
+    }
     int style=actor==0?3:actor==1?2:actor==2?1:0;
     if(stained){outColor=vec4(stainedPiece(uv,false,tone,dyed,false,style),1.);return;}
     if(craft){outColor=vec4(craftPiece(uv,false,tone,dyed,false,style),1.);return;}
@@ -1034,17 +1112,21 @@ void paintScene(){
     vec4 projected=vp*vec4(surface,1.);
     gl_FragDepth=.5+.5*projected.z/projected.w-.00006;
     applySelfieDepth(gl_FragDepth);
-    // Bare chessmen keep the sculpted atlas relief and damage marks.
-    // Strip the painted bands and patterned finishes, even in a themed room.
-    if(kind==72||kind==73){
-     float glaze=dyed?.69:tone;
-     float raw=kind==72?.40-.35*glaze:glaze;
-     if(unit>0.)raw=overhead?pieceTone(raw,surface,spritesOverhead,tile,ivec2(112),texel.g,128.):
-                           pieceTone(raw,surface,sprites,tile,ivec2(112),texel.g,128.);
-     outColor=vec4(grayInk(raw),1.);return;
+    // Paint the fabric only on intact surfaces. Keep silhouettes, edges
+    // and cracks visible, and share the skin's local coordinates.
+    bool patterned=(finish>=31&&finish<=33)||(finish>=40&&finish<=43);
+    bool cracked=abs(tone-texel.r)>.01;
+    bool intact=abs(tone-texel.r)<.002&&tone>.011;
+    if((dressed||patterned)&&intact){
+      vec2 xy=vec2(uv.x*112.-56.,(cover?96.:83.)-uv.y*112.);
+      vec3 local=chessRelief(xy,texel.g*128.-32.,cover?5:overhead?4:(int(sprite)/16)&3);
+      if(dressed){
+       vec4 cloth=briefs(local);
+       if(cloth.a>0.){outColor=cloth;return;}
+      }
+      if(patterned)rookFinish(finish,local,tone,dyed);
     }
-    if((theme2011||stained||craft)&&kind!=20&&kind!=21){
-     bool cracked=abs(tone-texel.r)>.01;
+    if((theme2011||stained||craft)&&finish!=20&&finish!=21){
      if(unit>0.&&!dyed&&!cracked){
       tone=overhead?pieceTone(tone,surface,spritesOverhead,tile,ivec2(112),texel.g,128.):
                     pieceTone(tone,surface,sprites,tile,ivec2(112),texel.g,128.);
@@ -1055,12 +1137,12 @@ void paintScene(){
       actor=actor==4?5:actor==5?7:actor;
      }
      if(actor==6)actor=2;
-     bool player=kind==22||(kind>=31&&kind<=33)||(kind>=40&&kind<=43);
+     bool player=finish==22||patterned;
      if(stained){outColor=vec4(stainedPiece(uv,cracked,tone,dyed,player,actor),1.);return;}
      if(craft){outColor=vec4(craftPiece(uv,cracked,tone,dyed,player,actor),1.);return;}
      vec3 shadow=player?vec3(.11,.063,.029):vec3(.115,.043,.073);
      vec3 body=player?vec3(.84,.59,.20):actor==1?vec3(.48,.27,.39):actor==2?vec3(.53,.19,.29):vec3(.63,.24,.20);
-     if(kind>=35&&kind<=37){shadow=vec3(.21,.11,.08);body=vec3(.82,.66,.48);}
+     if(finish>=35&&finish<=37){shadow=vec3(.21,.11,.08);body=vec3(.82,.66,.48);}
      float stripe=abs(uv.x-.36);
      float lobe=1.-smoothstep(.04,.44,stripe);
      float height=1.-smoothstep(.17,.95,uv.y);
@@ -1069,66 +1151,22 @@ void paintScene(){
      enamel+=lobe*lobe*height*(player?vec3(.63,.48,.23):vec3(.47,.34,.43));
      if(tone<.018)enamel=mix(enamel,shadow,.65);
      if(dyed)enamel=player?vec3(.30,.75,.91):vec3(.91,.40,.27);
-     outColor=vec4(eraFog(enamel,surface),1.);return;
+     // Menu coordinates are in screen units, not dungeon distances.
+     outColor=vec4(eraHud()?enamel:eraFog(enamel,surface),1.);return;
     }
-    if(kind==21){outColor=vec4(tone<.14?paletteTone(0.):accent,1);return;}
-    if(kind==20){
+    if(finish==21){outColor=vec4(tone<.14?paletteTone(0.):accent,1);return;}
+    if(finish==20){
       if(tone>.12&&!dyed&&ditherThreshold()>.14)discard;
       outColor=vec4(accent,1);return;
     }
     float rookInk=tone<.02?.78:tone<.36?.32:tone<.88?.19:.035;
-    float paint=kind==22?rookInk:tone;
-    if(((kind>=31&&kind<=33)||(kind>=40&&kind<=43))&&abs(tone-texel.r)<.002&&tone>.011){
-      int tier=int(floor(sprite/16.))&3;
-      float angles[4]=float[4](10.,30.,50.,74.);
-      float elevation=radians(cover?5.:overhead?86.:angles[tier]);
-      float vertical=(cover?96.:83.)-uv.y*112.,depth=texel.g*128.-32.;
-      float h=cos(elevation)*vertical+sin(elevation)*depth;
-      float lateral=uv.x*112.-56.,front=cos(elevation)*depth-sin(elevation)*vertical;
-      if(kind==31){
-        paint=h>52.?.16:(h>17.?.86:.22);
-        if(h>4.&&h<11.)dyed=fract((lateral+front*.64+h*.78)/8.)<.56;
-      }else if(kind==32){
-        paint=h>53.?.93:.14;
-        if(h>22.&&h<39.){
-          float stripe=abs(fract(h*.32)-.5);
-          paint=stripe>.31?.91:.23;
-          dyed=abs(lateral)<2.6&&stripe>.28;
-        }
-      }else if(kind==40){
-        paint=h>57.?.12:h<15.?.20:.08;
-        bool banner=abs(lateral)<17.&&h>15.&&h<56.-abs(lateral)*.32;
-        if(banner){paint=.87;dyed=abs(lateral)<4.||abs(h-39.)<3.;}
-        if(h>62.&&abs(fract(front/13.)-.5)<.10)dyed=true;
-      }else if(kind==41){
-        float shield=abs(lateral)+max(0.,35.-h)*.55;
-        paint=h>60.?.95:h<14.?.67:shield<19.?.95:.33;
-        if(h>24.&&h<58.&&abs(shield-19.)<2.)dyed=true;
-        if(abs(lateral)<3.&&abs(h-46.)<12.)paint=.14;
-      }else if(kind==42){
-        float angleBand=fract((h+lateral*.55)/13.);
-        paint=angleBand>.36?.94:.14;
-        if(abs(lateral)<11.&&h>27.&&h<53.){paint=.10;dyed=abs(lateral)<4.||abs(h-40.)<3.;}
-      }else if(kind==43){
-        paint=h>60.?.28:h<18.?.88:.11;
-        if(h>30.&&h<57.){
-          float eyeR=length(vec2(lateral,(h-43.)*.86));
-          paint=eyeR<12.?.94:.15;
-          dyed=eyeR>5.&&eyeR<9.;
-        }
-        if(h>12.&&h<16.)dyed=true;
-      }else{
-        paint=h>59.?.90:(h<13.?.035:.32);
-        if(h>66.||abs(h-10.)<1.8)dyed=true;
-        if(h>20.&&h<49.&&abs(lateral)<1.9)paint=.96;
-      }
-    }
-    if(kind>=35&&kind<=37&&tone>.03){
+    float paint=finish==22?rookInk:tone;
+    if(finish>=35&&finish<=37&&tone>.03){
       float pigment=floor(tone*255.+.5);
       bool rump=pigment==124.,ruff=pigment==247.,fur=pigment==255.||pigment==178.;
-      if(kind==35){if(rump){dyed=true;paint=.99;}else if(fur)paint=pigment==255.?.99:.86;}
-      if(kind==36){if(fur)paint=pigment==255.?.28:.12;else if(rump)paint=.66;else if(ruff)paint=.93;}
-      if(kind==37){
+      if(finish==35){if(rump){dyed=true;paint=.99;}else if(fur)paint=pigment==255.?.99:.86;}
+      if(finish==36){if(fur)paint=pigment==255.?.28:.12;else if(rump)paint=.66;else if(ruff)paint=.93;}
+      if(finish==37){
         if(rump||ruff){dyed=true;paint=.98;}
         else if(fur)paint=pigment==255.?.86:.64;
         else if(pigment==165.)paint=.21;

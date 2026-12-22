@@ -67,6 +67,26 @@ static void controls(){
  std::filesystem::remove(tmp/"aridlin");
  std::filesystem::remove(tmp);
 }
+// With no enemies on screen the only change should be the rook's briefs.
+// Each equipped finish must still be distinguishable from Obsidian.
+static void checkRookSkins(){
+ const auto awards=profile.awards;
+ profile.awards=~0u;
+ Frame obsidian;
+ for(rookStyle=0;rookStyle<rookStyleCount;++rookStyle){
+  assert(equippedRook()==rookStyle);
+  const Frame plain=frame(0);
+  const int calls=perf.calls;
+  barePiecesMode=true;
+  const Frame briefs=frame(0);
+  assert(perf.calls==calls&&changed(plain,briefs)>20);
+  if(!rookStyle)obsidian=briefs;
+  else assert(changed(obsidian,briefs)>50);
+  barePiecesMode=false;
+  assert(frame(0)==plain);
+ }
+ rookStyle=0;profile.awards=awards;
+}
 int main(){
  if(!captureContext(width,height))return 2;
  initGame();sound=false;
@@ -78,6 +98,8 @@ int main(){
  resetEnemyDoors();resetHit();show(Screen::Play);
  g.clock=2;g.phase=5;g.x=mintCenter.x;g.z=mintCenter.y;
  dungeon.updateFlow(g.x,g.z);rig.reset();
+ for(selectedTheme=0;selectedTheme<ThemeCount;selectedTheme++)checkRookSkins();
+ selectedTheme=ClassicTheme;
  trailerPlaceUnit(0,1,{g.x-1.54f,g.z-.49f},9);
  trailerPlaceUnit(1,0,{g.x+1.f,g.z-1.58f},8);
  const Frame original=frame(0);
