@@ -125,7 +125,7 @@ template<class Pose> static void variationBillboard(Mesh& sprites,vec3 foot,vec3
  if(!variationBounds[tile].right)return;
  const vec3 right=facing.right*cosf(tilt)-facing.up*sinf(tilt);
  const vec3 up=facing.up*cosf(tilt)+facing.right*sinf(tilt);
- drawAtlasCell(sprites,foot,right*(1+squash),up*(1-squash),variationScale,variationBounds[tile],tile+chessSpriteStride*damage,night.bare&&actor<3?74:63,
+ drawAtlasCell(sprites,foot,right*(1+squash),up*(1-squash),variationScale,variationBounds[tile],tile+chessSpriteStride*damage,barePiecesActive()&&actor<3?74:63,
                PieceSize::Opponent,variationCell);
 }
 
@@ -206,7 +206,7 @@ static AtlasMesh variantPose(int kind,int frame){
 static void drawEnemyPiece(Mesh& sprites,const Unit& unit,vec3 at,vec3 eye,float tilt=0,int fracture=-1,float squash=0,float turn=0){
  if(!variantKind(unit.kind)){
   piece(sprites,at,eye,unit.heading+turn,enemyAtlasActor(int(unit.kind)),unit.kind?PieceSize::Opponent:PieceSize::Pawn,
-        tilt,night.bare?73:14,fracture>=0?fracture:fractureStage(unit.hp,unit.maxHp),squash);
+        tilt,barePiecesActive()?73:14,fracture>=0?fracture:fractureStage(unit.hp,unit.maxHp),squash);
   return;
  }
  const int kind=int(unit.kind);

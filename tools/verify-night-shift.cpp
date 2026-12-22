@@ -24,6 +24,7 @@ static void talk(){
  while(!whitePresent()&&court.floor<7)advanceFloor();
  assert(whitePresent());stand(whiteCenter);
  invoke(whiteAction);assert(screen==Screen::WhiteOffer&&blackDialogue::exchange.locked);
+ barePiecesMode=true;assert(!blackMateAvailable());barePiecesMode=false;
  invoke(0);invoke(1);assert(whiteDeal==WhiteDeal::None&&night.refused);
  assert(night.talks.heard==RefusalTopic);
  for(int i=0;i<10;i++){invoke(blackSpeech);invoke(blackIdentity);invoke(blackTalk);}
@@ -102,7 +103,20 @@ static void endlessVisits(){
  const float health=g.hp,score=g.score,clock=g.clock;
  const int beat=court.beat,hits=court.hits;
  const auto cut=[](){for(int i=0;i<16;++i)tickFrame(.05f);};
- invoke(blackMate);cut();assert(screen==Screen::Puzzle&&arbiter.friendly&&arbiter.remaining==1);
+ const auto mateButton=[](){
+  clearUi();buttons.clear();whiteDialog(mat4(1));
+  for(auto b:buttons)if(b.id==blackMate)return b;
+  return Button{};
+ };
+ assert(!barePiecesMode&&!barePiecesActive()&&!blackMateAvailable());
+ focused=whiteLeave;inputKey(3,true,false);inputKey(3,false,false);assert(focused==0);
+ assert(!mateButton().w);
+ invoke(blackMate);cut();assert(screen==Screen::WhiteOffer&&!arbiter.friendly);
+ barePiecesMode=true;assert(barePiecesActive()&&blackMateAvailable());
+ const auto button=mateButton();assert(button.w>0);
+ const float x=(button.x+button.w/2)/uw,y=(button.y+button.h/2)/uh;
+ pointer(0,x,y,true);pointer(2,x,y,true);cut();
+ assert(screen==Screen::Puzzle&&arbiter.friendly&&arbiter.remaining==1);
  arbiterKey(5);cut();assert(screen==Screen::WhiteOffer&&!night.mateSolved&&!night.bare);
  invoke(blackMate);cut();
  arbiterPress(arbiterHintButton);
@@ -112,12 +126,16 @@ static void endlessVisits(){
  cut();cut();assert(screen==Screen::WhiteOffer&&night.bare&&night.mateSolved);
  assert(g.hp==health&&g.score==score&&clock==g.clock&&court.beat==beat&&court.hits==hits&&!court.defeated);
  assert(!unlockedAward(PuzzleMate)&&night.talks.full()&&whitePresent());
- invoke(blackMate);assert(!night.bare);invoke(blackMate);assert(night.bare);
+ invoke(blackMate);assert(!barePiecesActive());invoke(blackMate);assert(barePiecesActive());
+ barePiecesMode=false;assert(!mateButton().w&&!barePiecesActive());
+ pointer(0,x,y,true);pointer(2,x,y,true);invoke(blackMate);
+ assert(screen==Screen::WhiteOffer&&night.bare);
  const auto deals=blackDeals(court.seed);
  assert(deals[0]!=deals[1]);
  for(int i:deals)assert(whiteOptions[i].deal!=whiteDeal);
  invoke(0);assert(!whitePresent()&&night.tradedHere);
  reload();assert(!whitePresent()&&night.bare&&night.paid==1&&night.talks.full());
+ assert(!barePiecesActive());
  assert(whiteDeal==whiteOptions[deals[0]].deal);
  advanceFloor();assert(!night.tradedHere);
  campaign(110);assert(!night.bare&&!night.mateSolved&&!night.talks.full());

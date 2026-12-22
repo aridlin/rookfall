@@ -30,6 +30,14 @@ static void controls(){
   resizeGame(size.x,size.y);
   for(language=0;language<4;language++){
    settingsTab=0;show(Screen::Settings);screenAge=1;
+   auto key=[](int k){inputKey(k,true,false);inputKey(k,false,false);};
+   clearUi();buttons.clear();panel();
+   auto mode=std::find_if(buttons.begin(),buttons.end(),[](Button b){return b.id==barePiecesSetting;});
+   assert(mode!=buttons.end()&&mode->x>=0&&mode->x+mode->w<=uw&&mode->y>=0&&mode->y+mode->h<=uh);
+   const float x=(mode->x+mode->w/2)/uw,y=(mode->y+mode->h/2)/uh;
+   key(2);assert(focused==settingsBack);key(2);assert(focused==barePiecesSetting);
+   assert(!barePiecesMode);key(4);assert(barePiecesMode);
+   pointer(0,x,y,true);pointer(2,x,y,true);assert(!barePiecesMode);
    lightingFlags=AllLighting;
    invoke(lightingSetting);
    clearUi();buttons.clear();panel();
@@ -46,7 +54,6 @@ static void controls(){
     }
    }
    assert(!lightingFlags&&settingsList==-1&&focused==lightingSetting);
-   auto key=[](int k){inputKey(k,true,false);inputKey(k,false,false);};
    key(4);
    for(int i=0;i<settingsChoices(lightingSetting)-1;i++){
     key(4);assert(lightingFlags==(2<<i)-1);key(3);

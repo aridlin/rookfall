@@ -11,6 +11,7 @@
   {"OFF",{"WYŁ.","ВЫКЛ.","OPRIT"}},
   {"DITHER",{"RASTER","ДИЗЕРИНГ","TRAMĂ"}},
   {"LIGHTING",{"OŚWIETLENIE","ОСВЕЩЕНИЕ","ILUMINARE"}},
+  {"PORN MODE",{"TRYB PORNO","ПОРНОРЕЖИМ","MOD PORNO"}},
   {"AMBIENT OCCLUSION",{"OKLUZJA OTOCZENIA","ФОНОВОЕ ЗАТЕНЕНИЕ","OCLUZIE AMBIENTALĂ"}},
   {"NORMAL MAPS",{"MAPY NORMALNYCH","КАРТЫ НОРМАЛЕЙ","HĂRȚI DE NORMALE"}},
   {"ROUGHNESS",{"CHROPOWATOŚĆ","ШЕРОХОВАТОСТЬ","RUGOZITATE"}},

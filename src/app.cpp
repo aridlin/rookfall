@@ -141,7 +141,8 @@ static int settingsList=-1;
 static constexpr int cloudSetting=supportsRooms?settingsBack-1:-1;
 static constexpr int balanceSetting=settingsBack-1-int(supportsRooms),mouseLookSetting=balanceSetting-1,darkSetting=mouseLookSetting-1,accessibilitySetting=darkSetting-1;
 static constexpr int replaySetupSetting=72,saveProfilesSetting=73,volumeSetting=80,fovSetting=volumeSetting+VolumeCount;
-static constexpr int lightingSetting=85;
+static constexpr int lightingSetting=85,barePiecesSetting=86;
+static bool barePiecesMode=false;
 static constexpr const char* lightingNames[]={"AMBIENT OCCLUSION","NORMAL MAPS","ROUGHNESS","SPECULAR HIGHLIGHTS","PARALLAX","MINT ECHO","BACK"};
 enum Lighting { Occlusion=1,Normals=2,Roughness=4,Specular=8,Parallax=16,MintEcho=32,AllLighting=63 };
 static_assert((1<<(std::size(lightingNames)-1))-1==AllLighting);
@@ -183,6 +184,7 @@ static constexpr SettingsTab setupPages[]={
  {"CLOUD & PRIVACY",{cloudSetting,setupTelemetry}},
 };
 static int setupStep=-1;
+static bool videoSettings(){return setupStep<0&&settingsTab==0;}
 static bool setupReplay=false;
 static void saveSetupState(bool complete);
 static std::initializer_list<int> visibleSettings(){
@@ -703,6 +705,10 @@ static const char* cellMessage(){
  if(!(clues&RegisterFound))return "ARCHIVE / REGISTER INCOMPLETE";
  if(!(clues&PowerFound))return "SUBBASEMENT / NO RESERVE POWER";
  return "CAM 00 / SIGNAL LOST";
+}
+static bool blackMateAvailable(){
+ const auto& talk=blackDialogue::exchange;
+ return barePiecesMode&&!talk.locked&&!talk.closing;
 }
 static bool blackCanAsk(int id){
  auto& talk=blackDialogue::exchange;
@@ -1471,6 +1477,10 @@ static void invoke(int id,bool dance=false){
   if(id==accessibilitySetting){show(Screen::Accessibility);break;}
   if(id==cloudSetting){clearCloudForm();cloudConfirm=0;show(Screen::Cloud);cloudAction(0);break;}
   if(id==fovSetting){if(adjustSlider(id,0))savePrefs(false);break;}
+  if(id==barePiecesSetting&&videoSettings()){
+   barePiecesMode=!barePiecesMode;
+   worldUploadNeeded=renderRequested=true;savePrefs(false);break;
+  }
   if(sliderRow(id))break;
   if(settingsChoices(id)){openSettingsList(id);break;}
   if(id==darkSetting){darkMode=!darkMode;resetHit();}
@@ -1671,6 +1681,7 @@ static void invoke(int id,bool dance=false){
   }
   if(blackDialogue::exchange.locked)break;
   if(id==blackMate){
+   if(!blackMateAvailable())break;
    if(night.mateSolved){night.bare=!night.bare;checkpoint(true);renderRequested=true;}
    else foldBoard(BoardCut::Enter,openBlackPuzzle);
    break;
@@ -2007,6 +2018,7 @@ static void inputKey(int k,bool down,bool repeat){
    int count=0;
    if(setupStep==0)for(int i=0;i<4;i++)visible[count++]=flagFirst+i;
    for(int id:visibleSettings())if(settingAvailable(id))visible[count++]=id;
+   if(videoSettings())visible[count++]=barePiecesSetting;
    if(setupStep!=0)visible[count++]=settingsBack;
    if(setupStep>=0)visible[count++]=setupNext;
    int index=int(std::find(visible.begin(),visible.begin()+count,focused)-visible.begin());
@@ -2065,8 +2077,8 @@ static void inputKey(int k,bool down,bool repeat){
   if(blackDialogue::exchange.locked&&k>=0&&k<=3){
    focused=focused==whiteLeave&&blackCanAsk(blackIdentity)?blackIdentity:whiteLeave;renderRequested=true;return;
   }
-  if(focused==blackSpeech)focused=whiteLeave;
-  count=6;
+  count=blackMateAvailable()?blackMate+1:blackMate;
+  if(focused>=count)focused=whiteLeave;
   if(k==0||k==1)k=k==0?2:3;
  }
  if(screen==Screen::Paused)count=6+int(sandboxRun&&!inIncident()&&!inPractice());
@@ -4234,7 +4246,8 @@ static void whiteDialog(const mat4& vp){
   }
  }
  if(exchange.closing)return;
- if(blackCanAsk(blackIdentity))button(blackIdentity,x,y+119,exchange.locked?w:w*.60f,"WHO ARE YOU?");
+ const bool mate=blackMateAvailable(),identity=blackCanAsk(blackIdentity);
+ if(identity)button(blackIdentity,x,y+119,mate?w*.60f:w,"WHO ARE YOU?");
  if(!night.talks.full()&&night.talks.wait>0&&!exchange.more()){
   char delay[32];
   snprintf(delay,sizeof delay,"%s / %d S",translated(exchange.locked?"WHO ARE YOU?":"TALK"),int(std::ceil(night.talks.wait)));
@@ -4250,7 +4263,7 @@ static void whiteDialog(const mat4& vp){
   button(whiteLeave,x,y+92,w,"LEAVE");
   return;
  }
- button(blackMate,x+w*.63f,y+119,w*.37f,night.mateSolved?(night.bare?"BARE ON":"BARE OFF"):"MATE?");
+ if(mate)button(blackMate,identity?x+w*.63f:x,y+119,identity?w*.37f:w,night.mateSolved?(night.bare?"BARE ON":"BARE OFF"):"MATE?");
  if(whiteDeal!=WhiteDeal::None){
   rect(x,y+3,w,15,black);
   fitLabel(x+6,y+6,w-12,(std::string("REPLACE / ")+whiteOptions[int(whiteDeal)-1].name).c_str(),.78f,paper);
@@ -4707,7 +4720,10 @@ static void panel(){
    rect(x+10,footer-8,w-20,1,black);
    if(setupStep>0)button(settingsBack,x+10,footer,62,"BACK");
    button(setupNext,x+w-87,footer,77,setupStep==2?"FINISH":"NEXT",true);
-  }else button(settingsBack,x+w-78,row,68,"BACK");
+  }else{
+   if(videoSettings())button(barePiecesSetting,x+10,row,w-92,"PORN MODE",false,barePiecesMode);
+   button(settingsBack,x+w-78,row,68,"BACK");
+  }
   if(settingsList>=0)settingsDropdown(x+10,anchor,w-20);
  }else if(screen==Screen::Promotion||screen==Screen::Upgrade){
   for(int i=0;i<3;i++){

@@ -63,8 +63,10 @@ static int equippedKiko(){
  return skinUnlocked(kikoStyles[style])?style:0;
 }
 static int rookMaterial(int skin){return skin==kingerRookStyle?14:skin==0?22:skin>kingerRookStyle?34+skin:29+skin;}
-static int runRookActor(int skin){return night.bare?rookAtlasActor:rookActor(skin);}
-static int runRookMaterial(int skin){return night.bare?72:rookMaterial(skin);}
+// A solved puzzle can override the look for this run, never the device opt-in.
+static bool barePiecesActive(){return barePiecesMode&&(!night.mateSolved||night.bare);}
+static int runRookActor(int skin){return barePiecesActive()?rookAtlasActor:rookActor(skin);}
+static int runRookMaterial(int skin){return barePiecesActive()?72:rookMaterial(skin);}
 static int kikoMaterial(int skin){return skin==0?14:34+skin;}
 static int previewCount(){return skinCategory==themeCategory?ThemeCount:skinCategory==0?rookStyleCount:skinCategory==kikoCategory?kikoStyleCount:weaponSkinCount(skinCategory-1);}
 static int equippedPreview(){return skinCategory==themeCategory?equippedTheme():skinCategory==0?equippedRook():skinCategory==kikoCategory?equippedKiko():equippedWeapon(skinCategory-1);}
