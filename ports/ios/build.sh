@@ -1,0 +1,28 @@
+#!/bin/bash
+# Run from the repository root on macOS after building or fetching the web runtime.
+set -euo pipefail
+out="$PWD/build/ios"
+mkdir -p "$out"
+build_app() {
+  local sdk="$1" target="$2" app="$3"
+  python3 ports/ios/pack.py "$app" "$sdk"
+  cp FONT-LICENSE.txt "$app/"
+  plutil -lint "$app/Info.plist"
+  xcrun --sdk macosx swift ports/ios/icons.swift "$app"
+  xcrun --sdk "$sdk" swiftc -parse-as-library -target "$target" \
+    -sdk "$(xcrun --sdk "$sdk" --show-sdk-path)" -O ports/ios/Rookfall.swift -o "$app/Rookfall"
+  file "$app/Rookfall"
+}
+
+case "${1:-device}" in
+  device)
+    build_app iphoneos arm64-apple-ios16.0 "$out/Payload/Rookfall.app"
+    ditto -c -k --keepParent "$out/Payload" "$out/Rookfall-iOS-unsigned.ipa"
+    unzip -tq "$out/Rookfall-iOS-unsigned.ipa"
+    ;;
+  simulator)
+    build_app iphonesimulator "$(uname -m)-apple-ios16.0-simulator" "$out/Rookfall.app"
+    codesign --force --sign - "$out/Rookfall.app"
+    ;;
+  *) echo "Use device or simulator"; exit 1 ;;
+esac

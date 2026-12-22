@@ -1,0 +1,49 @@
+name: iOS
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Published native-xxxxxxxxxxxx directory
+        required: true
+      js_hash:
+        description: SHA256 of rook-runtime.js from the local release build
+        required: true
+      wasm_hash:
+        description: SHA256 of rook-runtime.wasm from the local release build
+        required: true
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch and verify the release runtime
+        env:
+          REVISION: ${{ inputs.revision }}
+          JS_HASH: ${{ inputs.js_hash }}
+          WASM_HASH: ${{ inputs.wasm_hash }}
+        run: |
+          cd public
+          [[ "$REVISION" =~ ^native-[0-9a-f]{12}$ ]] || exit 1
+          [[ "$JS_HASH" =~ ^[0-9a-f]{64}$ && "$WASM_HASH" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          for file in rook-runtime.js rook-runtime.wasm; do
+            curl -fsS --compressed --retry 3 "https://aridlin.pl/rookfall/$REVISION/$file" -o "$file"
+          done
+          printf '%s  rook-runtime.js\n%s  rook-runtime.wasm\n' "$JS_HASH" "$WASM_HASH" | shasum -a 256 -c -
+      - run: bash ports/ios/build.sh device
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Rookfall-iOS
+          path: build/ios/Rookfall-iOS-unsigned.ipa
+          if-no-files-found: error
+      - run: bash ports/ios/build.sh simulator
+      - run: bash ports/ios/smoke.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iPhone-preview
+          path: build/ios/simulator.png
