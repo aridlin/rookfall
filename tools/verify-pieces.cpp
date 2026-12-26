@@ -103,6 +103,69 @@ static void queen(){
  assert(launchCastle({1,0}));moveFrames(165);
  assert(far.hp==15&&!pieceMove.orbitLeft&&!castleCanCheck);
 }
+static void scoop(){
+ constexpr PieceRole fish=PieceRole::Fishguy;
+ arena(fish);
+ const auto hp=g.hp;
+ auto& opening=target(0,{.4f,1.3f});
+ auto& centre=target(1,{1.9f,0});
+ auto& finish=target(2,{.4f,-1.3f});
+ auto& behind=target(3,{-.6f,.2f});
+ auto& out=target(4,{2.22f,0});
+ assert(launchCastle({1,0})&&!launchCastle({0,1}));
+ assert(castleCooldown==castlePeriod()&&castleTime==PieceMove::scoopTime&&g.inv==0);
+ moveFrames(2);assert(opening.hp==15&&centre.hp==15);
+ moveFrames(3);assert(opening.hp==13&&centre.hp==15&&finish.hp==15);
+ moveFrames(5);assert(centre.hp==13&&centre.vx>5&&finish.hp==15);
+ assert(std::abs(g.heading-Pi*.5f)<.001f);
+ Mesh ink;
+ const vec3 base(g.x,0,g.z);
+ drawScoop(ink,base,base+vec3(0,3,7));assert(!ink.empty());
+ for(const auto& v:ink){
+  const vec2 gap(v.p.x-g.x,v.p.z-g.z);
+  assert(gap.x>0&&glm::length(gap)<2.3f&&std::isfinite(v.p.y));
+ }
+ moveFrames(14);ink.clear();drawScoop(ink,base,base+vec3(0,3,7));
+ assert(ink.empty()&&opening.hp==13&&centre.hp==13&&finish.hp==13);
+ assert(behind.hp==15&&out.hp==15&&castleChecks==1&&castleTime==0);
+ assert(castleCooldown>0&&castleCooldown<castlePeriod()*.5f&&!launchCastle({1,0}));
+
+ arena(fish);
+ auto& incoming=target(0,{0,1});
+ assert(launchCastle({0,1}));
+ moveFrames(2);
+ hurtRook(g.x,g.z+1,2,0);
+ assert(lastContact.guarded&&pieceMove.blocked&&court.blocked==1&&g.hp==hp);
+ moveFrames(22);
+ assert(incoming.hp==11&&incoming.vz>8&&!pieceMove.promoted);
+ castleCooldown=g.inv=0; // Skip both recovery timers.
+ assert(launchCastle({0,-1})&&!pieceMove.blocked&&!pieceMove.hit);
+ hurtRook(g.x,g.z+1,1,0);assert(g.hp==hp-1&&!lastContact.guarded);
+ arena(fish);
+ assert(launchCastle({1,0}));moveFrames(13);
+ hurtRook(g.x+1,g.z,1,0);assert(g.hp==hp-1&&!lastContact.guarded);
+ arena(fish);
+ assert(launchCastle({1,0}));hurtRook(g.x+1,g.z,1,hotPlateSource);
+ assert(!pieceMove.blocked&&g.hp==hp-1);
+
+ arena(fish);
+ carriedRelics|=1u<<LongStep;
+ auto& far=target(0,{2.7f,0});
+ assert(launchCastle({1,0}));
+ moveFighter(PieceMove::scoopTime,0,0);
+ assert(far.hp==13&&castleChecks==1);
+ arena(fish);g.x=g.z=0;
+ auto wall=Dungeon::cell(Dungeon::tile,0);
+ dungeon.floor[Dungeon::index(wall.x,wall.z)]=0;dungeon.rebuildClearance();
+ auto& hidden=target(0,{1.9f,0});
+ assert(launchCastle({1,0}));moveFrames(22);assert(hidden.hp==15);
+ arena(fish);coopActive=true;roles[1]=fish;resetPartner();
+ {GuestFighter partner;
+  assert(launchCastle({1,0}));hurtRook(g.x+1,g.z,1,0);assert(pieceMove.blocked);
+ }
+ assert(!pieceMove.blocked&&guestBuild.skill.blocked&&!castleTime&&guestBuild.castleTime>0);
+ coopActive=false;
+}
 static void motion(PieceRole role){
  arena(role);auto prediction=snapshotLocalRook();
  for(int i=0;i<164;i++){
@@ -128,7 +191,7 @@ static void independentSeats(){
 }
 
 static void interactions(){
- for(auto role:{PieceRole::Pawn,PieceRole::Queen,PieceRole::Bishop}){
+ for(auto role:{PieceRole::Pawn,PieceRole::Queen,PieceRole::Bishop,PieceRole::Fishguy}){
   arena(role);
   const float hp=g.hp;
   whiteDeal=WhiteDeal::BloodCastle;
@@ -171,7 +234,7 @@ int main(){
  assert(commandDirection(localMovement())==vec2(1,0));
  localCastlePress=false;
  assert(commandDirection(localMovement())==vec2(0));
- interactions();bishop();pawn();queen();independentSeats();
+ interactions();bishop();pawn();queen();scoop();independentSeats();
  for(int i=0;i<roleCount;++i)motion(PieceRole(i));
  for(int i=0;i<roleCount;++i){
   auto role=PieceRole(i);
@@ -187,10 +250,12 @@ int main(){
    s.version=version;s.bytes=checkpoint.size();s.checksum=digest(checkpoint);
    std::memcpy(checkpoint.data(),&s,sizeof s);
   };
-  checkpoint=captureV27();assert(unpack(checkpoint,true)&&activeRole()==role);
+  // The legacy fixture removes NightShift and both visitor markers.
+  const auto legacy=role==PieceRole::Fishguy?PieceRole::Rook:role;
+  checkpoint=captureV27();assert(unpack(checkpoint,true)&&activeRole()==legacy);
   checkpoint.resize(checkpoint.size()-sizeof(BattleDamage));
   rewrite(25);
-  assert(unpack(checkpoint,true)&&activeRole()==role);
+  assert(unpack(checkpoint,true)&&activeRole()==legacy);
   checkpoint.back()=roleCount;
   rewrite(25);
   assert(!unpack(checkpoint,true));
@@ -222,7 +287,8 @@ int main(){
  assert(rolePace(PieceRole::Bishop,{1,1})>rolePace(PieceRole::Bishop,{1,0}));
  fixture(PieceRole::Queen);coopActive=true;onlineSeat=1;
  applyRoomAction(1,7,0,int(PieceRole::Pawn));
+ applyRoomAction(1,7,0,int(PieceRole::Fishguy));
  applyRoomAction(1,7,0,roleCount);
  assert(snapshotLocalRook().role==PieceRole::Pawn&&roles[0]==PieceRole::Queen);
- puts("Blink, parry, promotion, orbit, five movement predictions, saves and guest roles passed.");
+ puts("Blink, parry, promotion, orbit, spoon sweep, six movement predictions, saves and guest roles passed.");
 }

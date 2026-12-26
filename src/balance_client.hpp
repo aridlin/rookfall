@@ -33,6 +33,7 @@ constexpr char version[]="development";
 static bool excludedSession=false,consent=false,settingsError=false,foreground=true,requestOutstanding=false;
 static bool resumed=false,endless=false;
 static int starter=0,workshop=0,kit=0,players=1,sequence=0;
+static int rules=6,ascension=0;
 static std::string runId,playerId,current;
 static bool validPlayerId(const std::string& id){
  return id.size()==32&&id.find_first_not_of("0123456789abcdef")==std::string::npos;
@@ -112,14 +113,15 @@ static void submit(const char* outcome){
  account();
  std::string out;
  out.reserve(1024+160*floor.hands.size()+28*floor.levels.size());
- out="{\"schema\":1,\"rules\":5,\"synthetic\":0";
+ out="{\"schema\":1,\"synthetic\":0";
  auto key=[&](const char* name){out+=",\"";out+=name;out+="\":";};
  auto text=[&](const char* name,const std::string& value){key(name);out+='"';out+=value;out+='"';};
  auto integer=[&](const char* name,auto value){key(name);number(out,value);};
  auto series=[&](const char* name,const auto& values){key(name);array(out,values);};
+ integer("rules",rules);
  if(validPlayerId(playerId))text("player",playerId);
  text("run",runId);integer("seq",sequence++);text("game",version);text("platform",platform);
- text("scope",guestOnly?"guest_choices":"party");text("mode",endless?"endless":"campaign");integer("players",players);integer("difficulty",runDifficulty);
+ text("scope",guestOnly?"guest_choices":"party");text("mode",endless?"endless":"campaign");integer("players",players);integer("difficulty",ascension);
  integer("starter",starter);integer("stock",workshop);integer("kit",kit);integer("resumed",int(resumed));
  integer("floor",court.floor);integer("level",int(g.level));integer("build",weapons());integer("relics",relicBits());
  text("outcome",outcome);integer("active_ms",millis(floor.active));integer("paused_ms",millis(floor.paused));
@@ -202,7 +204,10 @@ static void startRun(bool resume,bool isEndless=false){
  char hex[33];snprintf(hex,sizeof hex,"%08x%08x%08x%08x",words[0],words[1],words[2],words[3]);
  guestOnly=networkCoop&&onlineSeat==1;
  GuestFighter snapshot(guestFighterActive!=guestOnly);
- runId=hex;playerId=balancePlayerId();sequence=0;starter=(resume||isEndless)?-1:int(g.weapon);workshop=profile.stock;kit=profile.kit;
+ runId=hex;playerId=balancePlayerId();sequence=0;starter=(resume||isEndless)?-1:int(g.weapon);
+ // Keep every batch in one preset cohort, independent of the Ascension tier.
+ rules=6+int(runPreset);ascension=runDifficulty;
+ workshop=effectiveStock(profile.stock);kit=runPreset==RunPreset::Brutal?0:profile.kit;
  players=coopActive?2:1;endless=isEndless;resumed=resume;elapsed=0;previousLevel=(resume||isEndless)?-1:0;
  floor={};floor.minHp=int(g.hp);offered=false;currentView=Screen::Play;accounted=Clock::now();sampleCountdown=0;
  flush=submit;active=true;recording=!guestOnly;

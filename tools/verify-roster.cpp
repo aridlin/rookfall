@@ -22,7 +22,7 @@ int main(){
  sound=false;accessibilityMode=true;
  using P=PieceRole;
  assert(pieceMask(Profile{})==1);
- for(int i=1;i<roleCount;++i){
+ for(int i=1;i<coreRoleCount;++i){
   auto role=P(i);const auto& path=piecePaths[i];Profile test{};
   test.lifetime.captures=path.captures-1;assert(!pieceUnlocked(test,role));
   ++test.lifetime.captures;assert(pieceUnlocked(test,role));
@@ -32,6 +32,20 @@ int main(){
   decodeProfile(encodeProfile(test,{}),test,savedRun);
   assert(!test.heirloom&&!test.rosterAtStart);
  }
+ // No milestone, crown or inherited role substitutes for the code.
+ Profile all{};
+ all.awards=UINT32_MAX;all.feats=extraAwardMask;all.crowns=63;
+ all.lifetime.captures=1000000;all.legacyRole=int(P::Fishguy);
+ assert(!pieceUnlocked(all,P::Fishguy));
+ all.feats|=crossingBit;assert(pieceUnlocked(all,P::Fishguy));
+ assert(rosterStorage(0x3f)==(31|newCrown));
+ assert(rosterStorage(31|pieceBit(P::Fishguy))==0x5f);
+ for(int mask=0;mask<128;mask++)assert(rosterStorage(rosterStorage(mask))==mask);
+ chosenRole=P::Fishguy;
+ assert(localRole()==P::Rook&&roomRole()==P::Rook&&crownGoal()==5);
+ profile.feats|=crossingBit;
+ assert(localRole()==P::Fishguy&&roomRole()==P::Rook&&crownGoal()==6);
+ chosenRole=P::Rook;profile={};
  // Old saves had no roster. An ongoing run is still playable and retains its piece.
  start(Hammer,117);roles[0]=P::Bishop;
  profile.awards=introSeen;profile.black.clues=Named;profile.black.visits=3;
@@ -84,16 +98,21 @@ int main(){
  clearCampaign();assert(cards(HeirloomUnlock)==0&&crownCount()==2);
  acknowledgeUnlocks(true);
  const Bytes checkpointBytes=savedRun;
+ profile.feats|=crossingBit;
+ profile.black.lost.role=uint8_t(P::Fishguy);profile.black.lost.frames=3;
+ assert(validLostBuild(profile.black.lost));
  for(int i=0;i<roleCount;++i){
   auto role=P(i);awardPieceCrown(profile,role);
-  profile.heirloom=i+1;profile.rosterAtStart=31;
+  profile.heirloom=i+1;profile.rosterAtStart=pieceMask(profile)|newCrown;
   Profile check;Bytes run;
   decodeProfile(encodeProfile(profile,checkpointBytes),check,run);
+  assert(crossingOwned(check)&&check.rosterAtStart==profile.rosterAtStart);
+  assert(check.black.lost.role==uint8_t(P::Fishguy)&&check.black.lost.frames==3);
   assert(check.heirloom==i+1&&run==checkpointBytes&&check.crowns==profile.crowns);
   carriedRelics=0;applyHeirloom(check);
   assert(carriedRelics==(1u<<heirloomFor(role).relic));
  }
- assert(crownCount()==5);
+ assert(crownCount()==roleCount);
  auto clean=encodeProfile(profile,{});
  assert(clean.size()==profileHeaderSize);
  Profile empty;Bytes unused;

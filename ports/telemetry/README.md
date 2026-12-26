@@ -99,13 +99,13 @@ Send one JSON object with `POST /telemetry-v1`, content type `application/json` 
 
 | Fields | Meaning |
 | --- | --- |
-| `schema, rules, game` | Wire version 1, balance ruleset 5 (gentler XP curve after level 20 and shop routes), ASCII game version or development build label. |
+| `schema, rules, game` | Wire version 1, balance ruleset and ASCII game version or development label. Rules 6, 7 and 8 identify Classic, Hard and Brutal respectively. Rule 5 predates preset selection. |
 | `run, seq, resumed, synthetic` | Per-run 32-digit lowercase hex ID, zero-based sequence, checkpoint-resume flag, fixture flag. HTTP ingestion accepts only `synthetic=0`. |
 | `enemy_combat` | Optional party-only table of 16 rows. Each row gives enemy HP lost, party HP lost to that enemy, and defeats. The first 13 rows are Pawn, Bishop, Sentry, Hopper, Pin Bishop, Elite Bishop, Elite Sentry, Iron King, Glass Regent, Arbiter, Gatekeeper, Hollow Knight and Kwietek. Rows 13–15 are Sweeper, Mortar and Bellman. The legacy vectors group these by existing attack archetype. |
 | `player` | Optional per-player 32-digit lowercase hex ID. Generated independently of account credentials and the run ID. |
 | `scope` | `party` (default for earlier schema-1 batches) or `guest_choices`. Only the latter carries an independent guest's level events and hands. All shared counters, durations, damage arrays and HP summary must be zero in a guest-choice batch. Draft times still measure the local guest's decision and active time since start. |
-| `platform, mode, players, difficulty` | Linux/Windows/Android/web as lowercase strings, campaign/Endless/Sandbox as lowercase strings, 1 or 2 players, tier 0–20. |
-| `starter, stock, kit` | Initial weapon slot (−1 if unknown on resume), Workshop purchase mask, equipped kit ID. |
+| `platform, mode, players, difficulty` | Linux/Windows/Android/web as lowercase strings, campaign/Endless/Sandbox as lowercase strings, 1 or 2 players, Ascension tier 0–20. |
+| `starter, stock, kit` | Initial weapon slot (−1 if unknown on resume), Workshop purchases enabled by the preset, equipped kit ID (0 for none). Hard masks the seven passive bonuses. Brutal retains only the starter unlock and draft ratings and reports no kit. |
 | `floor, level, build, relics, outcome` | One-based floor, level at end, equipped weapon mask, active relic-effect mask (Workshop vitality can supply the Heartwood effect), and `floor`, `partial`, `suspend`, `leave`, `victory` or `defeat`. Suspending a checkpoint is distinct from observed abandonment. |
 | `active_ms, paused_ms, menu_ms, boss_ms` | Active play, other foreground waiting, exclusive draft-menu time, time engaged with a boss. Co-op decisions can overlap simulation and their decision times remain available on the draft. |
 | `xp, castles, checks, healed, health` | XP earned, Castle uses, interrupted enemies, effective healing, primary rook [minimum HP, ending HP, maximum HP]. |
@@ -128,7 +128,8 @@ node tools/verify-balance-browser.cjs
 python3 -m unittest discover -s ports/telemetry -v
 python3 ports/telemetry/fixtures.py /tmp/rookfall-fixture.sqlite --runs 24
 python3 ports/telemetry/report.py /tmp/rookfall-fixture.sqlite --synthetic --game fixture-v1 --rules 2
-python3 ports/telemetry/report.py /var/lib/rookfall-telemetry/balance.sqlite --mode campaign --players 1 --difficulty 0 --rules 3
+# Hard, Ascension 0, solo campaign
+python3 ports/telemetry/report.py /var/lib/rookfall-telemetry/balance.sqlite --mode campaign --players 1 --difficulty 0 --rules 7
 ```
 
 Output is JSON. The fixture generator creates a new file, labels every payload synthetic, and uses a fixed random seed. It generates party sessions as well as independent guest-choice observations to exercise co-op reporting. The report excludes synthetic rows by default. `--synthetic` displays only fixtures. Each output cohort has one game version, ruleset, mode, party size and difficulty.

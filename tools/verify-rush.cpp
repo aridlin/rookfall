@@ -27,7 +27,7 @@ static void patterns(){
   }
   assert(launchCastle({1,0})&&r.pending&&!r.ready());
   moveFighter(1.f/60,0,0);
-  assert(r.pending==(role==PieceRole::Pawn||role==PieceRole::Knight));
+  assert(r.pending==(role==PieceRole::Pawn||role==PieceRole::Knight||role==PieceRole::Fishguy));
   for(int j=0;j<60&&r.pending;j++)moveFighter(1.f/60,0,0);
   assert(!r.pending&&r.flare>0&&r.count>0);
   for(int j=0;j<r.count;j++){
@@ -42,6 +42,10 @@ static void patterns(){
   assert((diagonal.hp<8)==(role!=PieceRole::Rook&&role!=PieceRole::Knight));
   assert((corner.hp<8)==(role==PieceRole::Knight));
   assert(summit.hp==(role==PieceRole::Pawn?4:6));
+  if(role==PieceRole::Fishguy){
+   assert(r.count==5);
+   for(int j=0;j<r.count;++j)assert(r.strokes[j].b.x>r.strokes[j].a.x);
+  }
  }
 }
 static void charge(){
@@ -81,5 +85,5 @@ int main(){
  assert(!offerNextPiece());profile.lifetime.captures=20;
  assert(offerNextPiece());invoke(nextPieceButton());
  assert(screen==Screen::Play&&roles[0]==PieceRole::Knight);
- puts("Crown Rush timing, 5 patterns, walls, recharge, co-op, 224 opening drafts and alternate retry passed.");
+ puts("Crown Rush timing, 6 patterns, walls, recharge, co-op, 224 opening drafts and alternate retry passed.");
 }

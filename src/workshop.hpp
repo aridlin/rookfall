@@ -1,6 +1,9 @@
 #pragma once
+#include "crossing_ui.hpp"
 static void workshop(float x,float y,float w){
- button(shopSkinsButton,x+w-68,y+7,58,"SKINS");
+ if(codeOpen){codePanel(x,y,w);return;}
+ button(shopCodeButton,x+w-105,y+5,45,"CODE",!crossingOwned());
+ button(shopSkinsButton,x+w-58,y+5,48,"SKINS");
  char line[112];
  rect(x+10,y+38,w-20,15,black);
  snprintf(line,sizeof line,"%d %s",profile.brass,translated("BRASS"));fitLabel(x+15,y+42,(w-32)*.56f,line,1,paper);

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080808">
+<title>Rookfall</title>
+<link rel="icon" href="icon.svg">
+<style>
+@font-face{font-family:Barlow;src:url('barlow.ttf');font-weight:800;font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;color:white;background:#080808;display:grid;grid-template-rows:minmax(0,1fr) auto;height:100dvh;font:800 clamp(18px,3vw,34px)/1 Barlow,'Arial Narrow',sans-serif}
+main{position:relative;min-height:0}
+video,main button{width:100%;height:100%;position:absolute;inset:0}
+video{object-fit:contain}
+button,a{display:flex;align-items:center;justify-content:center;gap:.45em;font:inherit;color:inherit;text-decoration:none;background:none;border:0;cursor:pointer;text-transform:uppercase}
+[hidden]{display:none}
+main button{align-items:flex-end;justify-content:flex-end;padding:4.7%}
+main button span{display:grid;place-items:center;background:#080808;outline:.15em solid white;box-shadow:.32em .32em #bc3545;width:2.55em;height:2.55em;transform:skewX(-6deg)}
+main button span::after{content:'';border-block:.5em solid transparent;border-left:.8em solid white;margin-left:.1em}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding-block:4px;padding-inline:4px;height:clamp(50px,7vw,80px);background:#080808}
+nav button,nav a{position:relative;letter-spacing:.015em}
+nav button{background:#121212}
+nav button::before,nav a::before{content:'';position:absolute;inset:0 74% 0 0;background:radial-gradient(#fff6 .85px,transparent 1px) 0 0/4px 4px;mask-image:linear-gradient(to right,#000,transparent)}
+nav a,main button:is(:hover,:focus-visible) span{background:#bc3545}
+nav img{width:1.28em;height:1.28em}
+nav small{font-size:.64em;color:#d4d4d4}
+nav :is(a,button):is(:hover,:focus-visible){outline:2px solid white;outline-offset:-4px}
+nav svg{width:.9em;height:.9em}
+button:focus-visible{outline:3px solid #bc3545;outline-offset:-4px}
+@media(max-height:300px){nav{height:42px}}
+</style>
+</head>
+<body>
+<main>
+ <video aria-label="Rookfall — White Moves First" preload="none" playsinline poster="trailer.jpg" src="https://aridlin.pl/rookfall/White-Moves-First-cbb2c4683bd55bf765ae74658525.mp4"></video>
+ <button id="poster" aria-label="Watch trailer"><span></span></button>
+</main>
+<nav>
+ <button id="watch">Watch trailer <small>0:59</small></button>
+ <a href="play.html" id="play"><img src="icon.svg" alt="">Play Rookfall<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M1 12h20m-9-9 9 9-9 9" fill="none" stroke="currentColor" stroke-width="4"/></svg></a>
+</nav>
+<script>
+const video = document.querySelector('video')
+const poster = document.getElementById('poster')
+const watch = document.getElementById('watch')
+function toggle() {
+  if (video.error) {
+    window.open(video.src, '_blank', 'noopener')
+    return
+  }
+  if (!video.paused) return video.pause()
+  poster.hidden = true
+  video.controls = true
+  video.play().catch(() => {
+    watch.textContent = video.error ? 'Open trailer' : 'Watch trailer'
+    poster.hidden = true
+  })
+}
+poster.onclick = watch.onclick = toggle
+video.onplay = () => { watch.textContent = 'Pause trailer' }
+video.onpause = () => { watch.textContent = 'Resume trailer' }
+video.onended = () => { watch.textContent = 'Replay trailer' }
+video.onerror = () => { watch.textContent = 'Open trailer' }
+document.getElementById('play').onclick = () => video.pause()
+</script>
+</body>
+</html>

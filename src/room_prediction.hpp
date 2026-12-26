@@ -140,6 +140,7 @@ static void predictRook(PredictedRook& state,vec2 movement,bool castling,float d
   if(!again)state.cooldown=state.castleRecharge;
   if(!again||state.role!=PieceRole::Queen){state.crossed=false;state.dash=abilityDuration(state.role);}
  }
+ const bool scooping=state.role==PieceRole::Fishguy&&state.dash>0;
  state.cooldown=std::max(0.f,state.cooldown-dt);
  if(length>.1f)state.travel=movement/length;
  advanceAbility(state.role,state.skill,state.position.x,state.position.y,state.walkVelocity,
@@ -147,7 +148,8 @@ static void predictRook(PredictedRook& state,vec2 movement,bool castling,float d
  travelFighter(state.position.x,state.position.y,state.walkVelocity,movement,state.boots,dt,state.role,state.hop,state.skill,state.dash,state.phase,state.crossed);
  if(knight)state.hop.step(dt,state.position-before,movement);
  const vec2 facing=knight&&state.hop.sliding()?state.walkVelocity:movement;
- if(facing!=vec2(0)&&state.weaponPhase>.6f)state.heading=atan2f(facing.x,facing.y);
+ if(scooping)state.heading=atan2f(state.castleDirection.x,state.castleDirection.y);
+ else if(facing!=vec2(0)&&state.weaponPhase>.6f)state.heading=atan2f(facing.x,facing.y);
  state.weaponPhase+=dt;
 }
 static void replayRoomMove(PredictedRook& rook,int command){

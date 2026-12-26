@@ -122,6 +122,15 @@ static void hurtRook(float x,float z,int amount,int source=4,bool toll=false,int
  const int attacker=enemy>=0?enemy:source==4?enemyStat(units[kingSlot]):-1;
  lastContact={{x,z},attacker,source,0,false};
  // A timed parry takes priority over automatic Guard. Tolls always get through.
+ // Catch one frontal attack before the spoon reaches the centre line.
+ // A hit from behind, a floor hazard, or a late input still costs health.
+ if(!toll&&(attacker>=0||source<environmentSource)&&activeRole()==PieceRole::Fishguy&&!pieceMove.blocked&&
+    PieceMove::scoopPhase(castleTime)<=.47f&&glm::dot(castleDirection,vec2(x-g.x,z-g.z))>0){
+  lastContact.guarded=true;court.block=guardFeedbackTime;++court.blocked;
+  pieceMove.blocked=true;whiteCastlePending=false;g.inv=castleTime;g.freeze=0;
+  emitBurst(BurstKind::Guard,g.x,.73f,g.z,castleDirection);
+  return;
+ }
  if(!toll&&activeRole()==PieceRole::Pawn&&castleTime>0&&!pieceMove.blocked){
   lastContact.guarded=true;court.block=guardFeedbackTime;++court.blocked;
   pieceMove.blocked=true;pieceMove.promoted=PieceMove::promotionTime;

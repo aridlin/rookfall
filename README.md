@@ -35,6 +35,27 @@ Pick a chess piece and fight your way down a dungeon watched by a ceiling camera
 
 The Git hook records the staged game when its source, assets, or capture tools change and commits the new media alongside the update. Each revision of this README shows its own screenshots.
 
+## Starting a run
+
+Choose a difficulty after selecting a piece and weapon. All three are available from the first solo or local co-op game. Continuing a checkpoint or retrying keeps the choice. Online rooms, practice and daily incidents use Classic rules.
+
+| Difficulty | Starting equipment and pressure | Solo Brass |
+| --- | --- | --- |
+| Classic | All equipped Workshop bonuses. Standard waves and repairs. | Base rate |
+| Hard | Leave passive bonuses behind. Keep your kit, Kiko and equipped solo heirloom. Enemies flank from floor one, waves arrive 25% more often and elites appear from floor two. | +25% |
+| Brutal | Start without free equipment or automatic healing between floors. Waves arrive 50% more often. Elites can join the first floor. | +50% |
+
+Your purchases, choice of starting weapon and Brass Rating stay available. Ascension adds its usual reward on top. Repairs drop every 10, 12 or 15 captures, respectively. An earned Amber Vial restores three HP between floors on every difficulty.
+
+## Weapon combinations
+
+A draft card marks combinations that the pick will activate. Open **Pause → Loadout** to check your active pairs. Each player needs both ingredients in their own build.
+
+- **Hammer + Yo-Yo** readies the hammer on the first hit of the return trip.
+- **Chair + Rivet Gun** pins enemies briefly when a sweep shoves them against a wall.
+- **Throwing Cards + Arc Lance** guides an outer card toward the beam target after its first bounce, when there is a clear path.
+- **Bomb + Castling Guard** cuts the guard cooldown by two seconds when the initial blast interrupts an attack.
+
 ## The roster
 
 Start a solo campaign as the Rook. Open **Roster** to inspect each piece, see how close you are and choose a piece for your next run. Each row gives you two ways to unlock a piece. Captures add up across runs, including defeats.
@@ -192,7 +213,7 @@ Both online players must ready up before play starts. Use WASD and Space for P1.
 
 ### Run rooms and cloud saves
 
-Update the room and cloud services before distributing clients using room protocol 28 and the RFP9 profile with per-weapon kills, forms and floor decisions. Both players need the same room protocol. Protocol 27 rooms remain playable by matching clients. Once a slot has migrated, older clients cannot overwrite it.
+Update the room and cloud services before distributing clients using room protocol 29 and the RFP9 profile with per-weapon kills, forms and floor decisions. Both players need the same room protocol. Protocol 28 rooms remain playable by matching clients. Once a slot has migrated, older clients cannot overwrite it.
 
 Build the web runtime with `./build.sh web`, then run:
 

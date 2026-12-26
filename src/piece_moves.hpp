@@ -7,6 +7,23 @@ struct PieceMove {
  static constexpr float anchorTime=2.6f,braceTime=.46f,promotionTime=5.f;
  static constexpr float courtTime=2.65f,returnTime=.32f,spreadTime=.34f;
  static constexpr int followers=3;
+ // The spoon, its ink and the swept collision sector share this timeline.
+ static constexpr float scoopTime=.34f,scoopStart=.12f,scoopEnd=.82f;
+ static float scoopPhase(float left){return std::clamp(1.f-left/scoopTime,0.f,1.f);}
+ static int scoopFrame(float left){
+  const float phase=scoopPhase(left);
+  if(phase<scoopStart)return -1;
+  if(phase>.91f)return 7;
+  return std::clamp(int(std::round((phase-scoopStart)*6/(scoopEnd-scoopStart))),0,6);
+ }
+ static float scoopAngle(float phase){
+  const float t=std::clamp((phase-scoopStart)/(scoopEnd-scoopStart),0.f,1.f);
+  return 1.35f-2.7f*t*t*(3-2*t);
+ }
+ static vec2 scoopRay(vec2 dir,float angle){
+  return dir*cosf(angle)+vec2(-dir.y,dir.x)*sinf(angle);
+ }
+ static float scoopRadius(float reach){return 2.15f*reach;}
  CrownRush rush;
  vec2 anchor{},from{},to{},impact{};
  float anchorLeft=0,trail=0,promoted=0,pulse=0,pulseRadius=0;
@@ -20,6 +37,7 @@ struct PieceMove {
  }
  float pace(PieceRole role,float dash)const{
   if(role==PieceRole::Queen&&orbitLeft>0)return 1.36f;
+  if(role==PieceRole::Fishguy&&dash>0)return .72f;
   if(role==PieceRole::Pawn)return dash>0?.38f:promoted>0?1.32f:1.f;
   return 1.f;
  }
@@ -28,6 +46,8 @@ struct PieceMove {
    blink=true;rewind=again;
    if(!again)anchor=origin;
    anchorLeft=again?0:anchorTime;
+  }else if(role==PieceRole::Fishguy){
+   hit=0;blocked=false;
   }else if(role==PieceRole::Pawn)blocked=false;
   else if(role==PieceRole::Queen){
    if(!again){rotation=atan2f(dir.y,dir.x);spread=0;}
@@ -65,6 +85,7 @@ static PieceRole displayedRole(){
 }
 
 static float abilityDuration(PieceRole role){
+ if(role==PieceRole::Fishguy)return PieceMove::scoopTime;
  return role==PieceRole::Pawn?PieceMove::braceTime:castleDuration;
 }
 static bool abilityReady(PieceRole role,const PieceMove& skill,float dash,float cooldown){

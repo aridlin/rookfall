@@ -64,6 +64,15 @@ static Pose fighter(bool second,vec2 velocity){
   pose.weight({castleDirection.x,0,castleDirection.y},.26f*sinf(t*Pi));
   pose.press+=.118f*(1-t)-.055f*sinf(t*Pi);
  }
+ if(activeRole()==PieceRole::Fishguy&&castleTime>0){
+  // Plant, drive through the arc, then catch the weight on the far foot.
+  const float t=PieceMove::scoopPhase(castleTime);
+  const float load=beat(t,0,.12f,.43f),drive=beat(t,.12f,.53f,.93f),settle=beat(t,.70f,.84f,1);
+  pose={};
+  pose.weight({castleDirection.x,0,castleDirection.y},-.085f*load+.145f*drive,.085f*drive-.045f*load);
+  pose.press=.075f*load-.026f*drive+.05f*settle;
+  return pose;
+ }
  if(activeRole()==PieceRole::Bishop&&pieceMove.trail>0){
   const float t=1.f-pieceMove.trail/.30f;
   pose.shift.y+=.23f*sinf(t*Pi);

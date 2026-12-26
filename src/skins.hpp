@@ -1,4 +1,5 @@
 #pragma once
+#include "piece_material.hpp"
 
 // Look up ownership in the existing achievements. Only the equipped styles
 // are preferences, so old profiles immediately receive earned unlocks.
@@ -18,7 +19,7 @@ static constexpr Cosmetic weaponStyles[weaponKinds][weaponStyleCount]={
  {{"FACTORY",-1},{"TWIN CHARGE",FirstMint},{"LOCKBOX",TrialVictory},{"TOLL BELL",MasterMinter},{"TEAPOT",weaponAward(Renovator)},{"GIFT BOX",weaponAward(BlastRadius)},{"ALARM CLOCK",weaponAward(QuietPlease)}}
 };
 static constexpr Cosmetic kikoStyles[]={
- {"ORIGINAL",-1},{"MINT FOAM",FirstMint},{"SOOT",TrialVictory},{"ROYAL SABLE",FinalCrown}
+ {"ORIGINAL",-1},{"MINT FOAM",FirstMint},{"SOOT",TrialVictory},{"ROYAL SABLE",FinalCrown},{"MR STABILITY",-2}
 };
 static constexpr Cosmetic themes[ThemeCount]={{"CLASSIC",-1},{"2011",FirstMint},{"STAINED GLASS",FinalCrown},{"FELT & CARDBOARD",-1}};
 static int themeSwatch(int style){return style==FeltTheme?57:49+style;}
@@ -27,7 +28,7 @@ static constexpr int kikoCategory=weaponKinds+1,themeCategory=kikoCategory+1,ski
 static int rookStyle=0;
 static unsigned weaponStylesPacked=0;
 static int skinCategory=0,skinPreview=0;
-static bool skinUnlocked(const Cosmetic& style){return style.award<0||unlockedAward(style.award);}
+static bool skinUnlocked(const Cosmetic& style){return style.award==-2?crossingOwned():style.award<0||unlockedAward(style.award);}
 static int equippedTheme(){return skinUnlocked(themes[selectedTheme])?selectedTheme:ClassicTheme;}
 static bool stainedTheme(){return equippedTheme()==StainedGlassTheme;}
 static int equippedRook(){return skinUnlocked(rookStyles[rookStyle])?rookStyle:0;}
@@ -58,17 +59,19 @@ static int equippedWeapon(int slot){
  int finish=readWeaponStyle(weaponStylesPacked,slot);
  return finish<weaponSkinCount(slot)&&skinUnlocked(weaponStyles[slot][finish])?finish:0;
 }
+// Leave the two legacy Kiko bits in place so a non-owner profile on
+// this device can still display its previous ordinary skin.
+static constexpr unsigned stabilityEquipped=1u<<25;
+static void selectKiko(int style){
+ if(style==4)weaponStylesPacked|=stabilityEquipped|extendedSkinEncoding;
+ else weaponStylesPacked=(weaponStylesPacked&~((3u<<kikoStyleShift)|stabilityEquipped))|(unsigned(style)<<kikoStyleShift)|extendedSkinEncoding;
+}
 static int equippedKiko(){
+ if((weaponStylesPacked&stabilityEquipped)&&crossingOwned())return 4;
  int style=int((weaponStylesPacked>>kikoStyleShift)&3u);
  return skinUnlocked(kikoStyles[style])?style:0;
 }
 static int rookMaterial(int skin){return skin==kingerRookStyle?14:skin==0?22:skin>kingerRookStyle?34+skin:29+skin;}
-// A solved puzzle can override the look for this run, never the device opt-in.
-static bool barePiecesActive(){return barePiecesMode&&(!night.mateSolved||night.bare);}
-// The high bit of the sprite material enables an overlay without replacing
-// the underlying finish, actor, or damage stage.
-static constexpr int briefsFlag=128;
-static int runPieceMaterial(int ink){return barePiecesActive()?ink|briefsFlag:ink;}
 static int runRookMaterial(int skin){return runPieceMaterial(rookMaterial(skin));}
 static int kikoMaterial(int skin){return skin==0?14:34+skin;}
 static int previewCount(){return skinCategory==themeCategory?ThemeCount:skinCategory==0?rookStyleCount:skinCategory==kikoCategory?kikoStyleCount:weaponSkinCount(skinCategory-1);}
@@ -79,7 +82,7 @@ static bool equipPreview(){
  if(skinCategory==themeCategory)loadTheme(skinPreview);
  else if(skinCategory==0)rookStyle=skinPreview;
  else if(skinCategory==kikoCategory){
-  weaponStylesPacked=(weaponStylesPacked&~(3u<<kikoStyleShift))|(unsigned(skinPreview)<<kikoStyleShift)|extendedSkinEncoding;
+  selectKiko(skinPreview);
  }else{
   weaponStylesPacked|=extendedSkinEncoding|expandedWeaponEncoding;
   writeWeaponStyle(skinCategory-1,skinPreview);
@@ -88,7 +91,7 @@ static bool equipPreview(){
 }
 static void loadCosmetics(int rook,unsigned weapons){
  rookStyle=std::clamp(rook,0,rookStyleCount-1);
- weaponStylesPacked=weapons&((3u<<kikoStyleShift)|extendedSkinEncoding|expandedWeaponEncoding);
+ weaponStylesPacked=weapons&((3u<<kikoStyleShift)|extendedSkinEncoding|expandedWeaponEncoding|stabilityEquipped);
  for(int slot=0;slot<weaponKinds;++slot){
   const int latest=weaponSkinCount(slot)-1;
   const int maximum=(weapons&expandedWeaponEncoding)?latest:(weapons&extendedSkinEncoding)?std::min(3,latest):2;

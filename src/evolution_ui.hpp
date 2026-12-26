@@ -105,6 +105,10 @@ static void choiceScreen(){
   if(weapon)skinStage(stage.x,stage.y,stage.s,stage.s,slot+1,equippedWeapon(slot),anim,i+1);
   else{
    const int skin=night.tape.skin,actor=playerActor(PieceRole(night.tape.role),rookActor(skin));
+   if(actor==visitor::fish){
+    visitorPortrait(stage.x+stage.s*.5f,stage.y+stage.s*.5f,stage.s,actor,i?views-2:2);
+    continue;
+   }
    const int cell=coverBase+coverSlot[actor]*views+(i?views-2:2);
    const float x=stage.x,y=stage.y,w=stage.s;
    quad(ui,{x,y,0},{x+w,y,0},{x+w,y+w,0},{x,y+w,0},cell,rookMaterial(skin));

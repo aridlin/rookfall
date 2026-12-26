@@ -2,15 +2,6 @@
 
 // A small directional atlas for animated characters, baked through the same
 // ink/depth rasterizer as the chess pieces. Populate only views seen in play.
-static constexpr int variationAngles=8,variationTiers=3,variationColumns=32;
-static constexpr int variationFramesPerActor=12;
-static constexpr AtlasLayout variationCell{64,64,32,42,2,28.f,72.f,2.55f};
-static constexpr int variationCells=variationAngles*variationTiers*(variationFramesPerActor*3+4);
-static constexpr int variationRows=(variationCells+variationColumns-1)/variationColumns;
-static constexpr float variationScale=.028f/.85f;
-static GLuint variationTexture;
-static std::array<SpriteBounds,variationCells> variationBounds;
-
 struct VariationModel {
  AtlasMesh mesh;
 
@@ -102,16 +93,7 @@ template<class Pose> static void variationBillboard(Mesh& sprites,vec3 foot,vec3
  const int tier=facing.tier<2?0:facing.tier==2?1:2;
  constexpr int sourceTiers[]={0,2,3};
  const int tile=((actor*variationFramesPerActor+frame)*variationTiers+tier)*variationAngles+angle;
- if(!variationTexture){
-  variationBounds={};
-  glGenTextures(1,&variationTexture);
-  glActiveTexture(GL_TEXTURE9);glBindTexture(GL_TEXTURE_2D,variationTexture);
-  glTexImage2D(GL_TEXTURE_2D,0,GL_RG8,variationCell.width*variationColumns,
-      variationCell.height*variationRows,0,GL_RG,GL_UNSIGNED_BYTE,nullptr);
-  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
-  glActiveTexture(GL_TEXTURE0);
- }
+ ensureVariationTexture();
  if(!variationBounds[tile].right){
   const AtlasMesh model=pose(frame);
   const auto pixels=generateChessAtlas(intact,false,&model,&variationBounds[tile],variationCell,

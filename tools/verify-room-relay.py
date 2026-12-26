@@ -22,12 +22,12 @@ def verify(post):
 
     # Keep a previous-release game alive while current clients play. A
     # mismatched join must leave the seat available to a matching player.
-    _, old, old_host, *_ = send("C 0 012344", version=27).split()
+    _, old, old_host, *_ = send("C 0 012344", version=relay.PROTOCOL - 1).split()
     send(f"J {old}", 412)
-    old_guest = send(f"J {old}", version=27).split()[2]
-    send(f"R {old} {old_guest} 0", version=27)
-    send(f"R {old} {old_host} 1", version=27)
-    send(f"I {old} {old_guest} 1\n2 75 0", version=27)
+    old_guest = send(f"J {old}", version=relay.PROTOCOL - 1).split()[2]
+    send(f"R {old} {old_guest} 0", version=relay.PROTOCOL - 1)
+    send(f"R {old} {old_host} 1", version=relay.PROTOCOL - 1)
+    send(f"I {old} {old_guest} 1\n2 75 0", version=relay.PROTOCOL - 1)
 
     send("C 0 12345", 400)
     send("C 0 12345X", 400)
@@ -40,7 +40,7 @@ def verify(post):
     assert code == "012345"
     send("C 1 012345", 409)
     send("J 12345", 400)
-    send("J 012345", 412, version=27)  # Different simulation rules.
+    send("J 012345", 412, version=relay.PROTOCOL - 1)  # Different simulation rules.
     guest = send("J 012345").split()[2]
     send(f"R {code} {guest} 0")
     send(f"R {code} {host} 1")
@@ -71,8 +71,8 @@ def verify(post):
     send(f"P {code} {guest} 151", 404)
 
     send(f"P {old} {old_host} 2", 412)
-    assert send(f"P {old} {old_host} 2", version=27).endswith("\nA 2 75 0")
-    send(f"L {old} {old_host}", version=27)
+    assert send(f"P {old} {old_host} 2", version=relay.PROTOCOL - 1).endswith("\nA 2 75 0")
+    send(f"L {old} {old_host}", version=relay.PROTOCOL - 1)
 
 
 def local(message):

@@ -85,6 +85,7 @@ static void stepSpool(float previous,float phase){
   const float before=u.hp;
   damage(u,amount,shove.x,shove.y,force,0,snag,false,SpoolSlot);
   if(back&&u.hp<before){
+   if(firstContact)reelHammer(u,direction);
    if(u.hp<=0)performFeat(Rewind);
    if(spool.outbound&bit)performFeat(RoundTrip);
    if(__builtin_popcountll(touched)>=3)performFeat(Trawl);

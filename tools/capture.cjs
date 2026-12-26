@@ -104,6 +104,7 @@ async function capture(page, tmp) {
       if (f === 120) await page.keyboard.press('3');
       if (f === 122) await page.keyboard.down('Enter');
       if (f === 126) { await page.keyboard.up('Enter'); await page.waitForTimeout(100); }
+      if (f === 128 && await page.evaluate(() => Module._gameScreen() === 37)) await page.keyboard.press('Enter');
       if (f === 132 && await page.evaluate(() => Module._gameScreen() === 16)) await page.keyboard.press('Escape');
       if (f === 139) await page.keyboard.press('c');
       if (f === 175) await page.keyboard.press('ArrowRight');

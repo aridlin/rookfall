@@ -154,6 +154,19 @@ class Contract(unittest.TestCase):
         self.assertEqual(report(self.path, game="absent")["cohorts"], [])
         self.assertEqual(report(self.path, rules=3)["cohorts"], [])
 
+    def test_preset_and_ascension_separation(self):
+        for rules, stock, kit in ((6, 65535, 13), (7, 65281, 13), (8, 32769, 0)):
+            for tier in (0, 20):
+                row = dict(self.body, run=f"{rules * 100 + tier:032x}", rules=rules,
+                           difficulty=tier, stock=stock, kit=kit)
+                store(self.path, decode(json.dumps(row).encode()))
+        cohorts = report(self.path)["cohorts"]
+        self.assertEqual([(c["rules"], c["difficulty"], c["runs"]) for c in cohorts],
+                         [(r, t, 1) for r in (6, 7, 8) for t in (0, 20)])
+        self.assertEqual(report(self.path, rules=8, difficulty=20)["cohorts"], [cohorts[-1]])
+        with self.assertRaises(Rejected):
+            decode(json.dumps(dict(self.body, rules=8, kit=-1)).encode())
+
     def test_mode_party_separation(self):
         for i, (mode, players) in enumerate((("campaign", 1), ("campaign", 2), ("endless", 1))):
             store(self.path, dict(self.body, run=f"{i:032x}", mode=mode, players=players))

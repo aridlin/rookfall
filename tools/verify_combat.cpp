@@ -3,6 +3,8 @@
 #include "save.hpp"
 #include "legacy-rank-fixture.hpp"
 static constexpr bool accessibilityMode=false;
+static constexpr bool barePiecesMode=false;
+#include "piece_material.hpp"
 #include "variation_art.hpp"
 #include "capture_art.hpp"
 #include <cassert>

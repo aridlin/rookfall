@@ -27,7 +27,11 @@ static void fireCrownRush(){
   return t==1;
  };
  const PieceRole role=activeRole();
- if(role==PieceRole::Pawn){
+ if(role==PieceRole::Fishguy){
+  // The return wave fans out along the opening, diagonals and finish.
+  for(float angle:{1.35f,Pi*.25f,0.f,-Pi*.25f,-1.35f})
+   stroke(center,center+PieceMove::scoopRay(castleDirection,angle)*3.65f);
+ }else if(role==PieceRole::Pawn){
   const vec2 side(-castleDirection.y,castleDirection.x);
   for(int s:{-1,1})stroke(center,center+3.15f*(castleDirection+side*float(s)));
  }else for(int i=0;i<8;i++){
@@ -63,6 +67,31 @@ static void pieceHit(Unit& u,vec2 dir,int power,float push,bool light=false){
  }else{
   damage(u,power,dir.x,dir.y,push,.78f,!light,light);
   if(light&&u.hp>0)emitBurst(BurstKind::Steel,u.x,.58f+u.y,u.z,dir);
+ }
+}
+
+// Cover the entire angle swept during this simulation step. A wide step
+// cannot tunnel past an enemy and a long overlap cannot hit it twice.
+static void strikeScoop(float previousDash){
+ const float from=PieceMove::scoopPhase(previousDash),to=PieceMove::scoopPhase(castleTime);
+ if(to<PieceMove::scoopStart||from>PieceMove::scoopEnd)return;
+ const vec2 center(g.x,g.z),side(-castleDirection.y,castleDirection.x);
+ const float radius=PieceMove::scoopRadius(hasRelic(LongStep)?1.33f:1.f);
+ const float low=PieceMove::scoopAngle(to)-.21f,high=PieceMove::scoopAngle(from)+.21f;
+ for(int j=0;j<N;++j){
+  auto& u=units[j];
+  const uint64_t bit=uint64_t(1)<<j;
+  if((pieceMove.hit&bit)||!pieceTarget(u))continue;
+  const vec2 gap=vec2(u.x,u.z)-center;
+  const float distance=glm::length(gap);
+  if(distance>radius)continue;
+  const float angle=distance>.001f?atan2f(glm::dot(gap,side),glm::dot(gap,castleDirection)):0.f;
+  if(angle<low||angle>high||crossesShutter(g.x,g.z,u.x,u.z)||!dungeon.clear(g.x,g.z,u.x,u.z,.05f))continue;
+  pieceMove.hit|=bit;
+  const bool counter=pieceMove.blocked;
+  const vec2 dir=glm::normalize(gap+castleDirection*.38f);
+  pieceHit(u,dir,counter?4:2,counter?9.f:5.4f);
+  emitBurst(counter?BurstKind::Royal:BurstKind::PassSlash,u.x,u.y+.58f,u.z,dir);
  }
 }
 

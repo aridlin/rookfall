@@ -1,1 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#131313" rx="8"/><path fill="#fff" d="M12 11h9v8h7v-8h8v8h7v-8h9v15l-8 6 3 15H17l3-15-8-6zM12 49h40v6H12z"/><path fill="#c13e50" d="M18 29h28v5H18z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<title>Rookfall</title>
+<defs>
+ <pattern id="screen" width="2.5" height="2.5" patternUnits="userSpaceOnUse">
+  <path fill="#fff" d="M.625 .05 1.2 .625 .625 1.2 .05 .625ZM1.875 1.3 2.45 1.875 1.875 2.45 1.3 1.875Z"/>
+ </pattern>
+ <path id="tower" d="M8 6h11v9h7V6h12v9h7V6h11v16l-10 8q0 13 9 19H9q9-6 9-19L8 22ZM6 51h52v8H6Z"/>
+ <path id="sash" d="M5 30l54-7-6 9-42 6z"/>
+</defs>
+<g xmlns:xlink="http://www.w3.org/1999/xlink">
+ <g stroke="white" fill="white" stroke-width="4" stroke-linejoin="round"><use xlink:href="#tower"/><use xlink:href="#sash"/></g>
+ <use xlink:href="#tower"/>
+ <path fill="url(#screen)" d="M10 6h7v10h11v20q-.5 8-3 13H12q8-6 8-19L10 22ZM9 51h15v8H9Z"/>
+ <use xlink:href="#sash" fill="#bc3545"/>
+</g>
+</svg>

@@ -12,7 +12,8 @@ static void skinStage(float x,float y,float width,float height,int category,int 
  glEnable(GL_DEPTH_TEST);
  if(category==0||category==kikoCategory){
   spriteRight=glm::normalize(vec3(vp[0][0],vp[1][0],vp[2][0]));
-  if(category==kikoCategory)piece(model,{0,-.37f,0},eye,yaw,4,PieceSize::Rook,0,kikoMaterial(preview));
+  if(category==kikoCategory&&preview==4)piece(model,{0,-.62f,0},eye,yaw,visitor::mister,PieceSize::Rook,0,kikoMaterial(preview));
+  else if(category==kikoCategory)piece(model,{0,-.37f,0},eye,yaw,4,PieceSize::Rook,0,kikoMaterial(preview));
   else piece(model,{0,-.55f,0},eye,yaw,rookActor(preview),PieceSize::Rook,0,rookMaterial(preview));
   glUseProgram(prog);
   glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(vp));glUniform3fv(uEye,1,glm::value_ptr(eye));
@@ -84,7 +85,7 @@ static void skinsScreen(){
  fitLabel(x+12,y+156,w-68,style.name,1.12f,black);
  char count[32];snprintf(count,sizeof count,"%d / %d",skinPreview+1,previewCount());
  label(x+w-12-labelWidth(count,.78f),y+160,count,.78f,black);
- if(!unlocked)fitLabel(x+12,y+176,w-24,awards[style.award].goal,.83f,black);
+ if(!unlocked)fitLabel(x+12,y+176,w-24,style.award==-2?"WORKSHOP / CODE":awards[style.award].goal,.83f,black);
  float half=(w-24)*.5f;
  button(2,x+10,y+185,half,browsingThemes?"PREV THEME":"PREV SKIN");
  button(3,x+14+half,y+185,half,browsingThemes?"NEXT THEME":"NEXT SKIN");

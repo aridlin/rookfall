@@ -359,8 +359,11 @@ static void drawCounterRoom(const CounterRoomCamera& camera,int selected){
  const float step=accessibilityMode?0.f:.035f*std::abs(sinf(screenAge*17.f))*std::min(1.f,glm::length(counterWalkVelocity));
  const float heading=nearSurf()&&glm::length(counterWalkVelocity)<.1f?
                      Pi+.64f:counterWalkerHeading;
- piece(sprites,{counterWalker.x,step,counterWalker.y},camera.eye,heading,
-       playerActor(roles[onlineSeat==1],rookActor(equippedRook())),PieceSize::Rook,0,runRookMaterial(equippedRook()));
+ const int actor=playerActor(roles[onlineSeat==1],rookActor(equippedRook()));
+ const int frame=actor==visitor::fish&&glm::dot(counterWalkVelocity,counterWalkVelocity)>.08f?
+                 visitor::stride(screenAge*12.f):0;
+ piece(sprites,{counterWalker.x,frame?0.f:step,counterWalker.y},camera.eye,heading,
+       actor,PieceSize::Rook,0,runRookMaterial(equippedRook()),0,0,1,frame);
  glEnable(GL_DEPTH_TEST);
  glUseProgram(dungeonProgram);glUniformMatrix4fv(dungeonVP,1,GL_FALSE,glm::value_ptr(camera.vp));
  drawMesh(1,room);

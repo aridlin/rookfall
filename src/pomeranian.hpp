@@ -69,7 +69,8 @@ static void stepPomeranian(float dt){
   move(dog.position.x,dog.position.y,step.x,step.y,dogRadius);
   dog.speed=glm::length(dog.position-before)/dt;
  }else dog.speed=0;
- dog.stride=std::fmod(dog.stride+dog.speed*dt*9.f,2*Pi);
+ // One adult stride spans three Kiko cycles. Preserve the phase at the wrap.
+ dog.stride=std::fmod(dog.stride+dog.speed*dt*9.f,6*Pi);
  for(size_t i=0;i<drops.size();){
   const auto& drop=drops[i];
   vec2 delta=vec2(drop.x,drop.z)-dog.position;

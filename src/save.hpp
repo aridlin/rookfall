@@ -94,11 +94,14 @@ static Bytes captureRun(){
  std::memcpy(extension,&debt,sizeof debt);extension+=sizeof debt;
  std::memcpy(extension,&runUnlocks,sizeof runUnlocks);extension+=sizeof runUnlocks;
  *extension=uint8_t(whiteDeal)|(whiteCastlePending?whitePendingMask:0);
- extension[1]=uint8_t(route);extension[2]=uint8_t(roles[0]);
+ extension[1]=uint8_t(route);extension[2]=uint8_t(roles[0]==PieceRole::Fishguy?PieceRole::Rook:roles[0]);
  std::memcpy(extension+3,&battleDamage,sizeof battleDamage);
  // v36 readers preserve the three reserved tape bytes. Keep the profile
  // recording independent and round the remaining cooldown up to 50 ms.
  NightShift savedNight=night;
+ storeVisitors(savedNight.tape,roles[0]);
+ // Reserved v38 run byte. Never include these rules in a profile ghost.
+ savedNight.tape.activePreset=uint8_t(runPreset);
  auto& slot=savedNight.tape.padding;
  slot[0]=uint8_t(night.talks.heard);slot[1]=uint8_t(night.talks.heard>>8);
  // Nine dialogue bits leave room for the floor receipt and cosmetic choice.
@@ -190,10 +193,16 @@ static bool unpack(const Bytes& data,bool apply,RunProgress* progress=nullptr){
      !(result.cooldown>=0&&result.cooldown<=4)||!(result.flash>=0&&result.flash<=1)||
      !std::isfinite(result.heading)||!(result.changedAt>=0&&result.changedAt<=s.run.clock))return false;
  }
- NightState next{};
+ NightState next{};bool fishRun=false;RunPreset preset=RunPreset::Classic;
  if(s.version>=36){
   payloadEnd-=sizeof(NightShift);
   std::memcpy(static_cast<NightShift*>(&next),payloadEnd,sizeof(NightShift));
+  if(s.version>=38){
+   fishRun=loadVisitors(next.tape);
+   if(next.tape.activePreset>uint8_t(RunPreset::Brutal))return false;
+   preset=RunPreset(next.tape.activePreset);
+  }
+  next.tape.activePreset=0;
   auto& slot=next.tape.padding;
   if((slot[1]&0xf0)||((slot[1]&8)&&!(slot[1]&4)))return false;
   next.tradedHere=slot[1]&2;next.mateSolved=slot[1]&4;next.bare=slot[1]&8;
@@ -219,7 +228,8 @@ static bool unpack(const Bytes& data,bool apply,RunProgress* progress=nullptr){
      (savedField.plate&&(!s.courtState.summoned||s.courtState.kingHealth<=savedField.plate)))return false;
   for(int i=0;i<5;i++)if((savedField.escorts&(1u<<i))&&s.enemies[i].kind!=crewKinds[i])return false;
  }
- const auto savedRole=s.version>=25?PieceRole(*--payloadEnd):PieceRole::Rook;
+ auto savedRole=s.version>=25?PieceRole(*--payloadEnd):PieceRole::Rook;
+ if(fishRun&&savedRole==PieceRole::Rook)savedRole=PieceRole::Fishguy;
  if(savedRole>=PieceRole::Count)return false;
  const Route savedRoute=s.version>=24?Route(*--payloadEnd):Route::Regular;
  if(savedRoute>Route::Subbasement)return false;
@@ -367,7 +377,7 @@ static bool unpack(const Bytes& data,bool apply,RunProgress* progress=nullptr){
  }
  if(progress)*progress=runProgress(s.run,s.courtState.floor,campaign[1]!=0);
  if(!apply)return true;
- pendingFeats=0;
+ runPreset=preset;pendingFeats=0;
  night=next;mastery=progressWeapons;consequences=result;
  battleDamage=savedDamage;resetField();fieldPreview=false;field=savedField;
  roles={savedRole,PieceRole::Rook};route=savedRoute;

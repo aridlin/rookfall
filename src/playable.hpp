@@ -1,5 +1,5 @@
 #pragma once
-enum class PieceRole : uint8_t { Rook, Knight, Bishop, Pawn, Queen, Count };
+enum class PieceRole : uint8_t { Rook, Knight, Bishop, Pawn, Queen, Fishguy, Count };
 struct RoleInfo {
  const char* name;
  const char* ability;
@@ -13,6 +13,7 @@ static constexpr RoleInfo roleInfo[]={
  {"BISHOP","BLINK","BLINK / TAP AGAIN TO CUT BACK",1,.97f,1,1.22f},
  {"PAWN","PARRY","BLOCK A HIT TO BECOME A QUEEN",0,1.09f,1,.85f},
  {"QUEEN","ORBIT","ORBIT THREE PIECES / TAP TO RECALL",7,1.02f,1,1.6f},
+ {"FISHGUY","SCOOP","FACE A HIT TO POWER UP YOUR SWEEP",8,1.f,1.f,1.05f},
 };
 static constexpr int roleCount=int(PieceRole::Count);
 static_assert(std::size(roleInfo)==roleCount);

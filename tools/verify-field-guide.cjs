@@ -40,6 +40,7 @@ async function main() {
     });
     await page.goto('http://127.0.0.1:'+port);
     await screen(0);
+    await press('Enter');await screen(37);
     await press('Enter');await screen(16);
     await page.waitForTimeout(600);await press('Escape');await screen(1);
     await page.waitForFunction(()=>Module._gameValue(17)>.3);

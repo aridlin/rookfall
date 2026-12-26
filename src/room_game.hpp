@@ -50,7 +50,8 @@ static void startRoomGame(int seat,int mode,unsigned seed){
  networkCoop=coopActive=mode==0;onlineDrafts={};onlineRoyalPicked=roomLoadouts=0;
  if(mode==0){
   coopSkins={0,1};beginRun();
-  sendRoomInput(7,equippedRook(),int(chosenRole));
+  // Online rooms use the five core roles.
+  sendRoomInput(7,equippedRook(),int(roomRole()));
   sendRoomInput(10,profile.stock,chosen+weaponKinds*profile.kit);
  }else if(mode==1)startDuel();else startCheckerBattle();
 }
@@ -119,7 +120,7 @@ static void applyRoomAction(int seat,int operation,int code,int value){
   applyRoomWorkshop(seat,code,value);
  }else if(operation==9){
   chooseOnlineDraft(seat,code,value);
- }else if(operation==7&&coopActive&&code>=0&&code<rookStyleCount&&value>=0&&value<roleCount){
+ }else if(operation==7&&coopActive&&code>=0&&code<rookStyleCount&&value>=0&&value<coreRoleCount){
   roles[seat]=PieceRole(value);coopSkins[seat]=code;worldUploadNeeded=true;
  }else if(operation==4){
   roomMoveInbox[seat].clear();

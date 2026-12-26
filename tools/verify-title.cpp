@@ -44,5 +44,5 @@ int main(){
    }
   }
  }
- puts("96 grounded angles and 480 title layouts passed, including reverse and forward selection.");
+ puts("96 grounded angles and 576 title layouts passed, including reverse and forward selection.");
 }

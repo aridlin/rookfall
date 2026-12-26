@@ -55,5 +55,7 @@ static int brassRating(int id){
   break;
  }
  }
+ // Credit the immediate second effect only on the pick that enables it.
+ if(pairPreview(id))score+=.8f;
  return std::clamp(int(std::round(score)),1,4);
 }

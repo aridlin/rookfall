@@ -1,5 +1,4 @@
 #pragma once
-#include "playable.hpp"
 #include "knight.hpp"
 static constexpr float rookFootprint=.35f;
 static constexpr float castleRecharge=3.4f,castleDuration=.18f;
@@ -95,9 +94,9 @@ static void travelFighter(float& x,float& z,vec2& velocity,vec2 input,int boots,
   if(risingWater(tile.x,tile.z))pace*=1.f-.35f*floodStage();
  }
  if(role!=PieceRole::Knight||!hop.sliding()){
-  // A brace and the opening of Orbit let the player walk. Illegal Move
+  // A brace, scoop and the opening of Orbit let the player walk. Illegal Move
   // applies to that travel instead of granting a separate dash.
-  if(phase&&dash>0&&(role==PieceRole::Pawn||role==PieceRole::Queen)){
+  if(phase&&dash>0&&(role==PieceRole::Pawn||role==PieceRole::Queen||role==PieceRole::Fishguy)){
    walkRook(x,z,velocity,input,boots,dt,[&](float& px,float& pz,float dx,float dz,float){
     phaseStep(px,pz,{dx,dz},true,crossed);
    },pace);
@@ -157,7 +156,7 @@ static bool launchCastle(vec2 direction){
  castleTime=abilityDuration(activeRole());castleCanCheck=true;
  if(!again)castleCooldown=castlePeriod();
  whiteCastlePending=!again&&whiteDeal==WhiteDeal::BloodCastle;
- if(activeRole()!=PieceRole::Pawn)g.inv=std::max(g.inv,castleDuration+.04f);
+ if(activeRole()!=PieceRole::Pawn&&activeRole()!=PieceRole::Fishguy)g.inv=std::max(g.inv,castleDuration+.04f);
  return true;
 }
 static void advanceAbility(PieceRole role,PieceMove& skill,float& x,float& z,vec2& velocity,

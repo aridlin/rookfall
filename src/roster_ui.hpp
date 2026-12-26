@@ -1,6 +1,11 @@
 #pragma once
 
 static void rosterGoalAt(float x,float y,float width,PieceRole role){
+ if(role==PieceRole::Fishguy){
+  fitLabel(x,y,width,"ENTER THE CROSSOVER CODE",.92f,red);
+  fitLabel(x,y+12,width,"WORKSHOP / CODE",.92f,black);
+  return;
+ }
  const auto& path=piecePaths[int(role)];
  char line[192];
  const char* goal=awards[path.award].goal;
@@ -16,7 +21,7 @@ static void rosterGoalAt(float x,float y,float width,PieceRole role){
  rect(x,y+11,width*float(profile.lifetime.captures)/path.captures,3,red);
 }
 static void rosterGoal(float x,float y,float width){
- for(int i=1;i<roleCount;++i){
+ for(int i=1;i<coreRoleCount;++i){
   auto role=PieceRole(i);
   if(!pieceUnlocked(profile,role)){
    rosterGoalAt(x,y,width,role);
@@ -24,9 +29,9 @@ static void rosterGoal(float x,float y,float width){
   }
  }
  char line[128];
- snprintf(line,sizeof line,"%s   %d / %d",translated("CROWNS"),crownCount(),roleCount);
+ snprintf(line,sizeof line,"%s   %d / %d",translated("CROWNS"),crownCount(),crownGoal());
  fitLiteral(x,y,width,line,1.f,red);
- fitLabel(x,y+13,width,crownCount()==roleCount?"ALL HEIRLOOMS UNLOCKED":"WIN WITH EACH PIECE TO EARN ITS HEIRLOOM",.85f,black);
+ fitLabel(x,y+13,width,crownCount()==crownGoal()?"ALL HEIRLOOMS UNLOCKED":"WIN WITH EACH PIECE TO EARN ITS HEIRLOOM",.85f,black);
 }
 static void rosterStamp(float x,float y,bool crowned){
  rect(x,y,13,13,crowned?red:black);
@@ -59,14 +64,14 @@ static void rosterDescription(float x,float y,float width,const char* key){
  if(split)fitLiteral(x,y+9,width,split+1,size,paper);
 }
 static void drawRoster(float x,float y,float w){
- const float left=x+10,width=w-20,tile=(width-12)/roleCount;
+ const float left=x+10,width=w-20,tile=(width-3*(roleCount-1))/roleCount;
  const int index=int(rosterRole);
- const bool unlocked=pieceUnlocked(profile,rosterRole),won=profile.crowns&pieceBit(rosterRole);
+ const bool unlocked=pieceUnlocked(profile,rosterRole),won=unlocked&&(profile.crowns&pieceBit(rosterRole));
  const bool equipped=profile.heirloom==index+1;
  const auto& info=roleData(rosterRole);
  const auto& reward=heirloomFor(rosterRole);
  char line[192];
- snprintf(line,sizeof line,"%s  %d / %d",translated("CROWNS"),crownCount(),roleCount);
+ snprintf(line,sizeof line,"%s  %d / %d",translated("CROWNS"),crownCount(),crownGoal());
  const float size=std::min(width*.40f,literalWidth(line,1));
  fitLiteral(left+width-size,y+15,size,line,1,red);
  for(int i=0;i<roleCount;++i){
@@ -101,7 +106,7 @@ static void drawRoster(float x,float y,float w){
  rosterDescription(left+6,y+185,width-38,reward.detail);
  const float gap=5,col=(width-2*gap)/3;
  if(unlocked)button(rosterSelect,left,y+212,won?col:col*2+gap,"SELECT",true);
- else fitLabel(left,y+220,2*col,"SOLO LOCKED",1.01f,red);
+ else fitLabel(left,y+220,2*col,lockLabel(rosterRole),1.01f,red);
  if(won)button(rosterEquip,left+col+gap,y+212,col,equipped?"REMOVE":"EQUIP");
  button(rosterBack,left+2*(col+gap),y+212,col,"BACK");
  if(saveError)fitLabel(left,y+239,width,"SAVE UNAVAILABLE",.78f,red);

@@ -3,7 +3,7 @@
 // runs make the same decisions without saving another set of timers.
 static vec2 formationTarget(int slot,vec2 player,vec2 velocity,vec2 fallback,float distance){
  const Unit& self=units[slot];
- if(court.floor<3||self.wind>0||self.burst>0||distance<=1.55f||distance>6.5f||self.kind==1)return fallback;
+ if((court.floor<3&&runPreset==RunPreset::Classic)||self.wind>0||self.burst>0||distance<=1.55f||distance>6.5f||self.kind==1)return fallback;
  const vec2 here(self.x,self.z);
  auto clearTo=[&](vec2 p){return dungeon.clear(here.x,here.y,p.x,p.y,.29f);};
  if(self.kind==2){

@@ -277,7 +277,7 @@ void main(){
   unit=scales[int(spriteInfo.w)];kind=ink;cellId=value;pos=world;
   const vec2 corners[6]=vec2[](vec2(0,1),vec2(1,1),vec2(1,0),vec2(0,1),vec2(1,0),vec2(0,0));
   surfaceCrack=ink<14?int(spriteInfo.w):0;
-  uv=(ink&127)==63?spriteInfo.yz/64.:ink==62?spriteInfo.yz/vec2(112.,128.):ink==58?spriteInfo.yz/vec2(80.,248.):
+  uv=ink==79?spriteInfo.yz/128.:(ink&127)==63?spriteInfo.yz/64.:ink==62?spriteInfo.yz/vec2(112.,128.):ink==58?spriteInfo.yz/vec2(80.,248.):
       (ink==14||(ink>=16&&ink!=38)||surfaceCrack>0)?spriteInfo.yz/112.:corners[gl_VertexID%6];
   float tone;
   if (ink==8) tone=value;
@@ -1020,10 +1020,53 @@ void paintScene(){
   // Bit 7 is the opt-in briefs overlay on chess atlases.
   int finish=kind&127;
   bool dressed=(kind&128)!=0;
+  if(kind==79){
+    int flags=int(cellId);
+    vec2 cell=vec2(flags&15,15);
+    vec2 texel=texture(variationAtlas,(cell+clamp(uv,.001,.999))/16.).rg;
+    int ink=int(texel.r*255.+.5);
+    if(ink==0)discard;
+    vec3 surface=pos;
+    if(unit>0.)surface+=normalize(eye-pos)*((texel.g*255.-116.)/48.);
+    vec4 projected=vp*vec4(surface,1.);
+    gl_FragDepth=.5+.5*projected.z/projected.w-.00006;
+    applySelfieDepth(gl_FragDepth);
+    if((flags&32)!=0){
+      if(ink>1&&ditherThreshold()>.14)discard;
+      outColor=vec4(accent,1);return;
+    }
+    if((flags&16)!=0){outColor=vec4(ink==1?paletteTone(0.):accent,1);return;}
+    // One ink for seams, one for speculars, one for the user's accent.
+    // Remaining groups are the films' skin, denim, cap, terry, pearl,
+    // polished steel and sardine back. Keep those values in classic mode.
+    const vec4 ramps[8]=vec4[8](
+      vec4(0.,0.,1.,1.),vec4(.27,.58,.84,.99),vec4(.04,.18,.36,.53),
+      vec4(.01,.055,.14,.26),vec4(.31,.60,.83,.99),vec4(.51,.76,.93,1.),
+      vec4(.10,.43,.81,.99),vec4(.03,.13,.27,.39));
+    if((flags>>6)>0&&ink>3){
+      float crack=fractured(.5,texture(fractureMask,uv*1.35).r,flags>>6);
+      if(crack!=.5){outColor=vec4(crack>.5?accent:paletteTone(0.),1);return;}
+    }
+    int group=ink/4;
+    float tone=ramps[group][ink&3];
+    if(unit>0.&&ink>3)tone=pieceTone(tone,surface,variationAtlas,cell,ivec2(128),texel.g,217.);
+    if(theme2011||stained||craft){
+      const vec3 dye[8]=vec3[8](
+       vec3(1.),vec3(1.,.58,.29),vec3(.31,.56,.82),vec3(.35,.34,.41),
+       vec3(.81,.97,.18),vec3(.85,.90,1.),vec3(.76,.87,.96),vec3(.14,.37,.60));
+      vec3 paint=mix(vec3(.061,.039,.096),dye[group],clamp(tone*1.1+.08,0.,1.));
+      if(ink==1)paint=vec3(.043,.029,.054);
+      if(ink==3)paint=vec3(1.,.57,.14);
+      if(stained&&ink>3)paint*=.84+.16*inkBit(tone);
+      if(craft&&ink>3)paint*=.90+.10*inkBit(.5);
+      outColor=vec4(theme2011&&unit>0.?eraFog(paint,surface):paint,1.);
+    }else outColor=vec4(ink==3?accent:grayInk(tone),1.);
+    return;
+  }
   if(finish==63){
     float index=mod(cellId,1024.);
     vec2 cell=vec2(mod(index,32.),floor(index/32.));
-    vec3 texel=texture(variationAtlas,(cell+clamp(uv,.001,.999))/vec2(32.,30.)).rgb;
+    vec3 texel=texture(variationAtlas,(cell+clamp(uv,.001,.999))/vec2(32.,32.)).rgb;
     if(texel.r<.5/255.)discard;
     float depth=unit>0.?(texel.g*72.-28.)*(.028/.85):0.;
     vec3 surface=pos+normalize(eye-pos)*depth;
@@ -1336,12 +1379,19 @@ static void drawAtlasCell(Mesh& mesh,vec3 p,vec3 right,vec3 up,float scale,Sprit
   v.variant=static_cast<unsigned char>(size);
  }
 }
-void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,PieceSize size,float tilt,int state=14,int fracture=0,float squash=0,float scale=1){
+#include "visitor_art.hpp"
+void piece(Mesh&m,vec3 p,vec3 eye,float heading,int type,PieceSize size,float tilt,int state=14,int fracture=0,float squash=0,float scale=1,int pose=0){
  const auto facing=pieceView(p+vec3(0,.8f,0),eye);
  const int view=atlasAngle(facing.azimuth,heading),tier=facing.tier;
  const int tile=tier==tiers?overheadBase+type*views+view:(type*tiers+tier)*views+view;
  const vec3 right=(facing.right*cosf(tilt)-facing.up*sinf(tilt))*(1.f+squash);
  const vec3 up=(facing.up*cosf(tilt)+facing.right*sinf(tilt))*(1.f-squash);
+ if(type==visitor::fish||type==visitor::mister){
+  const int angle=pose?(int(std::round((facing.azimuth-heading)*4.f/Pi))+32)%8:view;
+  const int id=visitor::sheet(type,angle,tier,pose);
+  visitor::draw(m,p,right,up,id,scale*visitor::pitch,size,state,fracture);
+  return;
+ }
  drawAtlasCell(m,p,right,up,scale*pieceScales[int(size)],spriteBounds[tile],tile+chessSpriteStride*fracture,state,size);
 }
 void contact(Mesh&m,vec3 p,float radius){

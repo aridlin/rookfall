@@ -124,5 +124,18 @@ int main(int argc,char** argv){
  assert(!balance::floor.enemyCombat[balance::SentryEnemy][0]);
  balance::observedStep(.25f);balance::close("leave");
  if(argc==2){std::ofstream out(std::string(argv[1])+".echo.json");out<<balance::pending.back();}
- puts("Consent, guest privacy, couch offers, host ownership, damage, draft context, focus, bounds, retries and withdrawal passed.");
+ profile.stock=(1<<StockCount)-1;profile.kit=GambitKit;
+ struct PresetCase{RunPreset preset;int rules,stock,kit;};
+ for(auto test:{PresetCase{RunPreset::Classic,6,0xffff,GambitKit},
+                PresetCase{RunPreset::Hard,7,0xff01,GambitKit},
+                PresetCase{RunPreset::Brutal,8,0x8001,0}}){
+  start(Hammer,722,20,test.preset);applyStartingStock();balance::startRun(false);
+  balance::observedStep(.25f);balance::close("suspend");
+  const auto& batch=balance::pending.back();
+  assert(batch.find("\"rules\":"+std::to_string(test.rules)+",")!=std::string::npos);
+  assert(batch.find("\"difficulty\":20,")!=std::string::npos);
+  assert(batch.find("\"stock\":"+std::to_string(test.stock)+",\"kit\":"+std::to_string(test.kit)+",")!=std::string::npos);
+  if(argc==2){std::ofstream out(std::string(argv[1])+"."+presetName(test.preset)+".json");out<<batch;}
+ }
+ puts("Consent, guest privacy, couch offers, host ownership, damage, draft context, focus, bounds, retries, withdrawal and preset cohorts passed.");
 }

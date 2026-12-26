@@ -69,6 +69,70 @@ static void drawParry(Mesh& m,vec3 p){
   tri(m,edge-s*size*.21f,edge+s*size*.21f,edge-d*size*.38f+vec3(0,size*(i%2?.55f:1),0),1,i%2?7:6);
  }
 }
+// The character is an orthographic plate in a perspective room. Use the
+// plate's own view and depth ramp so the trail stays on the steel at both
+// low angles and overhead. Collision and wall tests stay in world space.
+static void drawScoop(Mesh& m,vec3 p,vec3 eye){
+ if(castleTime<=0||g.hp<=0)return;
+ const int frame=PieceMove::scoopFrame(castleTime);
+ if(frame<1||frame>6)return;
+ const float phase=PieceMove::scoopPhase(castleTime);
+ const float tip=PieceMove::scoopStart+(PieceMove::scoopEnd-PieceMove::scoopStart)*frame/6;
+ const float tail=std::max(PieceMove::scoopStart,phase-.31f);
+ const float life=1-smooth(PieceMove::scoopEnd,.91f,phase);
+ const float reach=hasRelic(LongStep)?1.33f:1.f;
+ const float radius=PieceMove::scoopRadius(reach);
+ const bool charged=pieceMove.blocked;
+ const float width=(charged?.51f:.34f)*life*(accessibilityMode?.58f:1.f);
+ const auto pose=combatMotion::fighter(guestFighterActive,walkVelocity);
+ const vec3 base=p+pose.shift;
+ const auto facing=pieceView(base+vec3(0,.8f,0),eye);
+ const float heading=atan2f(castleDirection.x,castleDirection.y);
+ const float az=std::round((facing.azimuth-heading)*4.f/Pi)*(Pi*.25f);
+ constexpr float elevations[]={10,30,50,74,86};
+ const float el=elevations[facing.tier]*Pi/180.f;
+ const vec3 lateral(cosf(az),0,-sinf(az)),normal(sinf(az)*cosf(el),sinf(el),cosf(az)*cosf(el));
+ const vec3 vertical=glm::cross(normal,lateral);
+ const vec3 right=(facing.right*cosf(pose.lean)-facing.up*sinf(pose.lean))*(1+pose.press);
+ const vec3 up=(facing.up*cosf(pose.lean)+facing.right*sinf(pose.lean))*(1-pose.press);
+ auto project=[&](vec3 at){
+  const vec3 q=base+right*glm::dot(at,lateral)+up*glm::dot(at,vertical);
+  return q+glm::normalize(eye-q)*(glm::dot(at,normal)-.17f);
+ };
+ // Bowl centres measured on the seven action poses of the original rig.
+ static const vec3 bowl[]={{-2.28f,1.13f,.43f},{-2.15f,.81f,.82f},{-1.58f,.84f,1.65f},
+                           {-.22f,.99f,2.23f},{1.2f,1.17f,1.79f},{1.81f,1.33f,1.01f},{1.9f,1.46f,.62f}};
+ const int slices=std::max(3,int(std::ceil((tip-tail)*76)));
+ std::array<vec3,6> last;
+ bool connected=false;
+ for(int i=0;i<=slices;++i){
+  const float u=float(i)/slices,t=tail+(tip-tail)*u;
+  const vec2 ray=PieceMove::scoopRay(castleDirection,PieceMove::scoopAngle(t));
+  const vec2 edge=vec2(p.x,p.z)+ray*radius;
+  if(crossesShutter(p.x,p.z,edge.x,edge.y)||!dungeon.clear(p.x,p.z,edge.x,edge.y,.05f)){
+   connected=false;continue;
+  }
+  const float f=std::clamp(6*(t-PieceMove::scoopStart)/(PieceMove::scoopEnd-PieceMove::scoopStart),0.f,6.f);
+  const int k=std::min(5,int(f));
+  // Catmull-Rom passes directly through the stepped poses without a
+  // kink in the arc at each key, even when the camera is edge-on.
+  const vec3 a=bowl[std::max(k-1,0)],b=bowl[k],c=bowl[k+1],e=bowl[std::min(k+2,6)];
+  const float h=f-k;
+  const vec3 point=(2.f*b+h*((c-a)+h*((2.f*a-5.f*b+4.f*c-e)+h*(3.f*(b-c)+e-a))))*.36f;
+  const vec3 d=glm::normalize(vec3(point.x,.28f,point.z));
+  const float w=width*u*(1.15f-.46f*smooth(.69f,1,u));
+  const vec3 outer=point+d*(.16f+.15f*(1-u)+(reach-1)*1.6f*(1-u*u));
+  const vec3 cut=d*w;
+  const std::array<vec3,6> line={project(outer),project(outer-cut*.20f),project(outer-cut*.51f),
+                                project(outer-cut),project(outer-cut*1.34f),project(outer-cut*1.47f)};
+  if(connected){
+   auto stripe=[&](int j,int ink){quad(m,last[j],line[j],line[j+1],last[j+1],1,ink);};
+   stripe(0,7);stripe(1,5);stripe(2,6);
+   if(!accessibilityMode&&u>.20f&&u<.91f)stripe(4,charged?5:7);
+  }
+  connected=true;last=line;
+ }
+}
 static void drawOrbit(Mesh& m,vec3 p,vec3 eye){
  const auto& skill=pieceMove;
  if(skill.orbitLeft<=0)return;
@@ -127,6 +191,7 @@ static void drawPieceMove(Mesh& m,vec3 p,vec3 eye){
  case PieceRole::Bishop:drawBlink(m,p);break;
  case PieceRole::Pawn:drawParry(m,p);break;
  case PieceRole::Queen:drawOrbit(m,p,eye);break;
+ case PieceRole::Fishguy:drawScoop(m,p,eye);break;
  default:break;
  }
 }

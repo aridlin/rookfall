@@ -3,14 +3,34 @@
 // The camera stores the defeated build and a short movement trace, never inputs or
 // screen captures. The archive belongs to the active save slot.
 struct LostBuild {
- uint8_t rank[64]{},finish[7]{},skin=0,role=0,floor=0,primary=0,level=0;
+ // Last three bytes of the original 64-byte rank area are reserved on
+ // disk. Old readers copy them but never index them as upgrades.
+ uint8_t rank[61]{},activePreset=0,recordedVisitor=0,activeVisitor=0;
+ uint8_t finish[7]{},skin=0,role=0,floor=0,primary=0,level=0;
  uint32_t relics=0;
  // Last 3.2 seconds at 10 Hz. Coordinates relative to the final impact.
  struct Sample {int8_t x,z,attackerX,attackerZ;};
  Sample trace[32]{};
  uint8_t frames=0,padding[3]{};
 };
-static_assert(UpgradeCount<=64&&weaponKinds==7&&sizeof(LostBuild)==212);
+static_assert(UpgradeCount<=61&&weaponKinds==7&&sizeof(LostBuild)==212);
+static_assert(offsetof(LostBuild,finish)==64);
+// RFP9 clients before the crossover reject any role past Queen. Expose
+// a playable Rook to them. Never attach the active-role marker to a
+// profile's ghost: that ghost can be copied into an unrelated new run.
+static constexpr uint8_t fishVisitor=0xf5;
+static void storeVisitors(LostBuild& tape,PieceRole active=PieceRole::Rook){
+ tape.activeVisitor=active==PieceRole::Fishguy?fishVisitor:0;
+ tape.recordedVisitor=tape.role==uint8_t(PieceRole::Fishguy)?fishVisitor:0;
+ if(tape.recordedVisitor)tape.role=uint8_t(PieceRole::Rook);
+}
+static bool loadVisitors(LostBuild& tape){
+ const bool fish=tape.activeVisitor==fishVisitor;
+ if(tape.recordedVisitor==fishVisitor&&tape.role==uint8_t(PieceRole::Rook))
+  tape.role=uint8_t(PieceRole::Fishguy);
+ tape.activeVisitor=tape.recordedVisitor=0;
+ return fish;
+}
 enum StoryClue : uint32_t {
  Signed=1, Named=2, Witness=4, Judgement=8, RegisterFound=16, PowerFound=32,
  WhiteHeard=64, Transmission=128, Released=256, Proved=512
@@ -70,7 +90,7 @@ static Consequences consequences;
 static bool isEcho(int slot){return night.echoSlot&&night.echoSlot==slot+1;}
 static bool validLostBuild(const LostBuild& b){
  for(int i=0;i<UpgradeCount;i++)if(!stackingRank(i)&&b.rank[i]>catalog[i].cap)return false;
- return b.frames<=32&&b.skin<10&&b.role<5&&b.primary<weaponKinds&&(!b.floor||b.rank[weaponUpgradeIds[b.primary]]);
+ return b.frames<=32&&b.skin<10&&b.role<roleCount&&b.primary<weaponKinds&&(!b.floor||b.rank[weaponUpgradeIds[b.primary]]);
 }
 static bool activeEvent(Disturbance e){
  return night.event==e&&night.age>=3.f&&night.age<33.f;

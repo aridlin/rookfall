@@ -169,11 +169,12 @@ static void rocker(float x,float y,float w,float h){
  }
  for(float d:{-1.f,1.f})chevron(cx+d*off,cy,d,4,selected?2:spot);
  const bool locked=!pieceUnlocked(profile,chosenRole);
- char name[192];snprintf(name,sizeof name,"%s  /  %s",translated(role.name),translated(locked?"SOLO LOCKED":role.ability));
+ char name[192];snprintf(name,sizeof name,"%s  /  %s",translated(role.name),translated(locked?lockLabel(chosenRole):role.ability));
  float scale=std::min(1.38f,(off*2-23)/literalWidth(name,1));
  literalLabel(cx-.5f*literalWidth(name,scale),cy-scale*3.8f,name,scale,paper);
  const char* hint=role.hint;
- if(locked){
+ if(locked&&chosenRole==PieceRole::Fishguy)hint="WORKSHOP / CODE";
+ else if(locked){
   const auto& path=piecePaths[int(chosenRole)];
   snprintf(name,sizeof name,"%s  %s  %u/%u %s",translated(awards[path.award].goal),translated("OR"),
            unsigned(profile.lifetime.captures),path.captures,translated("CAPTURES"));
@@ -183,7 +184,7 @@ static void rocker(float x,float y,float w,float h){
  scale=std::min(.82f,(w-10)/literalWidth(detail,1));
  literalLabel(cx-.5f*literalWidth(detail,scale),y+h*.762f-3.8f*scale,detail,scale,paper);
  for(int i=0;i<roleCount;i++){
-  const float a=cx-29+i*12,tone=i==int(chosenRole)?spot:1.2f;
+  const float a=cx-5+(i-(roleCount-1)*.5f)*12,tone=i==int(chosenRole)?spot:1.2f;
   box(a,y+4,10,1.7f,tone);
   if(profile.crowns&(1u<<i)){
    for(int j:{0,4,8})box(a+j,y+2,2,2,tone);

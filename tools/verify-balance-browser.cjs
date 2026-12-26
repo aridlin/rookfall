@@ -51,8 +51,15 @@ const saved = page => page.evaluate(k => localStorage.getItem(k), key);
 const expectFlag = (page, value) =>
   page.waitForFunction(([k,v]) => localStorage.getItem(k) === v, [key, value], {timeout: 5000});
 
-async function startRun(page) {
+async function startRun(page, preset) {
   await page.keyboard.press('Enter');
+  await page.waitForFunction(() => [1,16,37].includes(Module._gameScreen()));
+  const setup = await page.evaluate(() => Module._gameScreen() === 37);
+  if (preset !== undefined) assert.ok(setup, 'A fresh run should open the difficulty picker');
+  if (setup) {
+    if (preset) await page.keyboard.press('Digit' + (preset + 1));
+    await page.keyboard.press('Enter');
+  }
   await page.waitForFunction(() => [1,16].includes(Module._gameScreen()));
   if (await page.evaluate(() => Module._gameScreen() === 16)) {
     await page.waitForTimeout(600);
@@ -120,13 +127,14 @@ async function main() {
     await game.evaluate(() => { localStorage.setItem('another-game', '1'); document.cookie = 'example=1'; });
     await loadGame(game);
     await expectFlag(game, '1');
-    await startRun(game);
+    await startRun(game, 0);
     const uploaded = once(server, 'batch', {signal: AbortSignal.timeout(10000)});
     await game.goto(origin + '/fixture'); // genuine pagehide, including the keepalive send
     await uploaded;
     assert.equal(batches.length, 1);
     const {body, headers} = batches[0];
-    assert.equal(body.rules, 5);
+    assert.equal(body.rules, 6);
+    assert.equal(body.difficulty, 0);
     assert.equal(body.platform, 'web');
     assert.equal(body.outcome, 'suspend');
     assert.ok(body.active_ms > 0);
@@ -278,6 +286,33 @@ async function main() {
     await offline.waitForFunction(prefix=>!Object.keys(localStorage).some(k=>k.startsWith(prefix)),outboxPrefix);
     await disconnected.close();
     console.log('An upload that failed during page exit was retried with the same run and sequence after reopening.');
+    for (const preset of [1, 2]) {
+      const ctx = await newContext(browser);
+      const test = await ctx.newPage();
+      await loadGame(test);
+      await startRun(test, preset);
+      const done = once(server, 'batch', {signal: AbortSignal.timeout(10000)});
+      await test.goto(origin + '/fixture');
+      await done;
+      const run = batches.at(-1).body;
+      assert.equal(run.rules, 6 + preset);
+      assert.equal(run.difficulty, 0);
+      assert.equal(run.kit, 0);
+      assert.equal(run.resumed, 0);
+      await loadGame(test);
+      await startRun(test);
+      const resumed = once(server, 'batch', {signal: AbortSignal.timeout(10000)});
+      await test.goto(origin + '/fixture');
+      await resumed;
+      const checkpoint = batches.at(-1).body;
+      assert.equal(checkpoint.resumed, 1);
+      assert.equal(checkpoint.rules, run.rules);
+      assert.equal(checkpoint.difficulty, run.difficulty);
+      assert.equal(checkpoint.player, run.player);
+      assert.notEqual(checkpoint.run, run.run);
+      await ctx.close();
+    }
+    console.log('Classic, Hard and Brutal reported separate rulesets at the same Ascension tier.');
     assert.deepEqual(errors, []);
     console.log('Audio database setup left explicit opt-out and cross-tab withdrawal alone. A failed opt-out stopped the current session. A fresh iframe inherited the normal default.');
   } finally {
