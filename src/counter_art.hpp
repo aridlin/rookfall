@@ -315,8 +315,8 @@ static void drawCounterRoom(const CounterRoomCamera& camera,int selected){
    for(float z:{1.43f,3.45f})
     box(m,{side*4.48f,1.43f,z},{.23f,2.80f,.11f},.86f,8);
    box(m,{side*4.47f,2.84f,2.44f},{.24f,.13f,2.20f},0,7);
-   box(m,{side*4.02f,.012f,2.44f},{1.07f,.020f,1.56f},.9f,8);
-   for(float z:{1.73f,3.15f})box(m,{side*4.02f,.024f,z},{1.07f,.012f,.056f},1,6);
+   box(m,{side*counterLanding.x,.012f,counterLanding.y},{counterLandingWidth,.020f,1.56f},.9f,8);
+   for(float z:{1.73f,3.15f})box(m,{side*counterLanding.x,.024f,z},{counterLandingWidth,.012f,.056f},1,6);
    if(side<0)for(float z:{1.95f,2.93f})
     box(m,{side*4.465f,1.48f,z},{.022f,.046f,.76f},1,6);
   }

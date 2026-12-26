@@ -80,7 +80,7 @@ From floor two onward, solo runs can experience a blackout, a lockdown, a civil 
 
 Buy **KuKirin** or **Kiko™** at the Relic Counter. KuKirin replaces Castle with a fast ride. Hold a direction to turn the scooter, and let go to keep the current heading. If a wall stops it, steer away to get moving again. Kiko™ fetches nearby XP shards, dropped seals, and repair packs when the rook is hurt. Buy Kiko™ in the Workshop for 70 Brass to start future runs with him. Toggle either owned item from **Pause → Loadout**. Switching off KuKirin returns you to walking and recharges Castle.
 
-Captures, collected seals, and crowns earn **złoty** during the run. The **Relic Counter** opens after every fourth floor if you continue. Each visit rolls six distinct relics from the full pool and puts three on each shelf. The roll stays fixed when you save and resume that visit. Stock includes Exit Stamp, which fires cards from a bomb blast, and Deadbolt, which launches nearby pieces at the end of a Castle. Unowned KuKirin and Kiko™ are also available. Złoty stays with the run and Brass stays with the Workshop.
+Captures, collected seals, and crowns earn **złoty** during the run. The **Relic Counter** opens after every fourth floor if you continue. Each visit rolls ten different items, five per shelf. The roll stays fixed when you save and resume that visit. Look for combinations. Ivory Knuckle launches close targets for Punch Die to slam. Exit Stamp sprays cards when you collect a seal or detonate a bomb. Pocket Mortar launches a shell on seal pickup if you haven't equipped Bomb. These relics don't take up weapon slots. In co-op the player who collects a seal triggers their own relics. Approach corner items from the aisle and step onto the outer part of a striped landing to choose a route. Złoty stays with the run and Brass stays with the Workshop.
 
 Open **Index** from the main menu or pause menu to look up upgrade effects, relics, and dungeon rules. The first seal, boss dodge, and nearby discovery get in-world hints that disappear once you complete the action.
 
@@ -192,7 +192,7 @@ Both online players must ready up before play starts. Use WASD and Space for P1.
 
 ### Run rooms and cloud saves
 
-Update the room and cloud services before distributing clients using room protocol 27 and the RFP9 profile with per-weapon kills, forms and floor decisions. Both players need the same room protocol. Once a slot has migrated, older clients cannot overwrite it.
+Update the room and cloud services before distributing clients using room protocol 28 and the RFP9 profile with per-weapon kills, forms and floor decisions. Both players need the same room protocol. Protocol 27 rooms remain playable by matching clients. Once a slot has migrated, older clients cannot overwrite it.
 
 Build the web runtime with `./build.sh web`, then run:
 

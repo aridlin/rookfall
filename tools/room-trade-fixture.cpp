@@ -14,6 +14,7 @@ extern "C" EMSCRIPTEN_KEEPALIVE int tradeState(int i){
  case 2:return teamTrade.done;
  case 3:return focused;
  case 4:return onlineRoyalPicked;
+ case 11:return screen==Screen::Promotion&&onlineRoyalReady()&&!knightDraftLocked();
  }
  if(i<5||i>10)return -1;
  const int ids[]={Boots,QuickCastle,Spring};

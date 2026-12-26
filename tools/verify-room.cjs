@@ -26,7 +26,7 @@ async function openRooms(page, knight) {
       if (!['/room-input', '/room-relay'].includes(channel)) return fetch(url, options);
       const body = options.body;
       if (retry.has(channel) && retry.get(channel) !== body) test.failures.push('batch changed during retry');
-      if (guest && channel === '/room-relay' && body.startsWith('27 P ') &&
+      if (guest && channel === '/room-relay' && /^\d+ P /.test(body) &&
           body.split(' ').length === 6 && test.unavailable < 3) {
         test.unavailable++;
         return new Response('', {status:503});
@@ -198,6 +198,8 @@ async function verifyTrade(pages) {
   const press=async(page,...keys)=>{for(const key of keys)await page.keyboard.press(key)};
   assert.deepEqual(await both(page=>page.evaluate(()=>Module._prepareTrade())),[2,2]);
   await state(0,0,0);
+  // The guest is a Knight. Wait for the jump lockout even if the guest acts first.
+  await both(page=>wait(page,()=>Module._tradeState(11)===1));
   if(process.env.ROOK_TEST_TRADE==='decline'){
     await press(guest,'ArrowUp','Enter');
     await state(0,2,0);

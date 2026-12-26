@@ -225,12 +225,15 @@ static vec2 counterDisplayPosition(int display){
  const int column=display%counterStockSize;
  return {(column-2)*1.58f-(column<2?.50f:0.f),display<counterStockSize?(column==0?.71f:1.05f):(column==0?3.37f:3.03f)};
 }
-static bool byShopExit(){
- return fabsf(counterWalker.x)>3.32f&&counterWalker.y>1.3f&&counterWalker.y<3.6f;
+// The outer half of each striped landing belongs to the lift. The aisle
+// side is shared with the corner shelves, which take precedence there.
+static constexpr vec2 counterLanding(4.02f,2.44f);
+static constexpr float counterLandingWidth=1.07f;
+static bool onCounterLanding(){
+ return fabsf(counterWalker.x)>counterLanding.x-counterLandingWidth*.5f&&fabsf(counterWalker.y-counterLanding.y)<.9f;
 }
 static int nearbyCounterDisplay(){
- // The lift controls take priority over a nearby display on the landing.
- if(byShopExit())return -1;
+ if(onlineSeat!=1&&onCounterLanding()&&fabsf(counterWalker.x)>=counterLanding.x)return -1;
  if(glm::distance(counterWalker,vec2(counterClerk.x,counterClerk.z))<1.6f)return -1;
  float nearest=.94f*.94f;
  int selected=-1;
@@ -240,6 +243,9 @@ static int nearbyCounterDisplay(){
   if(distance<nearest){nearest=distance;selected=display;}
  }
  return selected;
+}
+static bool byShopExit(){
+ return onCounterLanding()&&nearbyCounterDisplay()<0;
 }
 static void moveInCounter(float& x,float& z,float dx,float dz,float radius){
  const auto fits=[&](vec2 p){
@@ -516,6 +522,18 @@ struct RoomSettingsScope {
  }
 };
 #include "team_trade.hpp"
+// Relics are filtered by each fighter's inventory. Keep both hands stable
+// while the other player chooses, including the waiting player's preview.
+static std::array<std::array<int,3>,2> royalHands{};
+static int royalSeat(){return networkCoop?onlineSeat:coopDraftSeat;}
+static void dealRoyalHands(){
+ coopDraftSeat=0;onlineRoyalPicked=0;
+ for(int seat=0;seat<(coopActive?2:1);++seat){
+  GuestFighter fighter(seat==1);
+  for(int slot=0;slot<3;++slot)royalHands[seat][slot]=relicOffer(court.seed,slot);
+ }
+ openTeamTrade();
+}
 static void prepareUnlockReview();
 static void show(Screen next,int focus=0){
  if(next==Screen::Title)std::fill_n(encounters,balance::EnemyStatCount,Encounter{});
@@ -526,7 +544,7 @@ static void show(Screen next,int focus=0){
  }
  balance::transition(next);
  if((next==Screen::Over||next==Screen::Victory)&&screen!=Screen::Index)prepareUnlockReview();
- if(next==Screen::Promotion){coopDraftSeat=0;onlineRoyalPicked=0;openTeamTrade();}
+ if(next==Screen::Promotion)dealRoyalHands();
  if(next==Screen::Counter&&screen!=Screen::Counter&&screen!=Screen::Surf){
   counterWalker=counterEntrance;counterTalkVisits=0;counterTalkNear=false;
   counterWalkVelocity={};counterWalkerHeading=Pi;focus=-1;
@@ -978,7 +996,7 @@ static void chooseOnlineRoyal(int seat,int id){
  if(!networkCoop||screen!=Screen::Promotion||id<0||id>=3||(onlineRoyalPicked&(1u<<seat)))return;
  {
   GuestFighter fighter(seat==1);
-  int relic=relicOffer(court.seed,id);balance::decision(0,128+relic);applyRoyalRelic(relic);
+  int relic=royalHands[seat][id];balance::decision(0,128+relic);applyRoyalRelic(relic);
   if(seat==onlineSeat){pickedName=relics[relic].name;pickedIcon=UpgradeCount+relic;pickedEvolution=-1;pickedPulse=1.02f;}
  }
  if(teamTrade.open()){
@@ -1518,14 +1536,15 @@ static void invoke(int id,bool dance=false){
   if(id==2){if(coopActive)leaveCoop();else if(sandboxRun)leaveSandbox();else{checkpoint(true);if(!saveError)show(Screen::Title,1);}}
   break;
  case Screen::Promotion:{
-  if(!networkCoop&&(id==3||id==4)){applyTrade(0,id-3,teamTrade.revision);return;}
+  if(networkCoop)return; // Only chooseOnlineRoyal may commit a room's relic.
+  if(id==3||id==4){applyTrade(0,id-3,teamTrade.revision);return;}
   if(id<0||id>=3)return;
   if(balance::active){
    GuestFighter seat(coopActive&&coopDraftSeat==1);
-   balance::decision(0,128+relicOffer(court.seed,id));
+   balance::decision(0,128+royalHands[coopDraftSeat][id]);
   }
   if(coopActive&&coopDraftSeat==0){
-   applyRoyalRelic(relicOffer(court.seed,id));
+   applyRoyalRelic(royalHands[0][id]);
    coopDraftSeat=1;screenAge=0;focused=0;clearInput();
    if(balance::active){GuestFighter seat;balance::offer(true);}
    if(sound)playClip(DraftLockCue,.80f);
@@ -1533,7 +1552,7 @@ static void invoke(int id,bool dance=false){
   }
   static int choice;choice=id;
   irisCut([]{
-   int id=relicOffer(court.seed,choice);
+   const int id=royalHands[coopDraftSeat][choice];
    if(coopActive){
     {GuestFighter fighter;applyRoyalRelic(id);}
     leaveRoyalDraft();
@@ -4350,8 +4369,11 @@ static void panel(){
  if(lightingPage){ph=238;y=(uh-ph)*.5f;}
  const bool setup=screen==Screen::Settings&&setupStep>=0;
  if(setup){ph=230;y=(uh-ph)*.5f;}
- if(screen==Screen::Promotion&&coopActive&&(teamTrade.open()||teamTrade.done)){
-  ph=218.f;y=(uh-ph)*.5f;
+ const bool tradePanel=screen==Screen::Promotion&&coopActive&&!teamTrade.options.empty();
+ if(tradePanel){
+  // Collapse only the footer. The peer may be holding down a relic card.
+  y=(uh-218.f)*.5f;
+  if(teamTrade.open()||teamTrade.done)ph=218.f;
  }
  const bool draftPage=draftScreen();
  if(screen==Screen::Paused||draftPage||screen==Screen::Over)
@@ -4727,7 +4749,7 @@ static void panel(){
   if(settingsList>=0)settingsDropdown(x+10,anchor,w-20);
  }else if(screen==Screen::Promotion||screen==Screen::Upgrade){
   for(int i=0;i<3;i++){
-   bool royal=screen==Screen::Promotion;int id=royal?relicOffer(court.seed,i):offers[i];if(id<0)continue;
+   bool royal=screen==Screen::Promotion;int id=royal?royalHands[royalSeat()][i]:offers[i];if(id<0)continue;
    const auto rarity=royal?Rarity::Royal:catalog[id].rarity;
    const bool stamped=rarity==Rarity::Royal;
    float cardAge=screenAge-draftEntry(i);
@@ -4782,7 +4804,7 @@ static void panel(){
     fitLabel(tag+3,faceY+19,27,s,.56f,rating==4?paper:black);
    }
   }
-  if(screen==Screen::Promotion&&coopActive&&(teamTrade.open()||teamTrade.done)){
+  if(tradePanel&&(teamTrade.open()||teamTrade.done)){
    auto& t=teamTrade;
    const auto pair=t.options[t.index];
    snprintf(s,sizeof s,"P1 %s  /  P2 %s",translated(catalog[pair.host].title),translated(catalog[pair.guest].title));
@@ -5778,7 +5800,7 @@ static void render(){
   if(coopChoiceScreen()){
    const bool waiting=networkCoop?!onlineRoyalReady():onlineMatch()&&onlineSeat!=coopDraftSeat;
    char text[96];
-   const int seat=screen==Screen::Promotion&&networkCoop?onlineSeat:coopDraftSeat;
+   const int seat=screen==Screen::Promotion?royalSeat():coopDraftSeat;
    if(waiting)snprintf(text,sizeof text,"%s %s",translated("WAITING FOR"),roomPlayerLabel(1-onlineSeat));
    else snprintf(text,sizeof text,"%s / %s",roomPlayerLabel(seat),translated(screen==Screen::Promotion?"ROYAL RELIC":"UPGRADE"));
    rect((uw-156)*.5f,6,156,15,black);fitLabel((uw-144)*.5f,10,144,text,.90f,paper);

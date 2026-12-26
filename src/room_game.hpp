@@ -84,7 +84,8 @@ static void applyRoomWorkshop(int seat,int stock,int packed){
 static void applyRoomAction(int seat,int operation,int code,int value){
  if(!onlineMatch()||(seat!=0&&seat!=1))return;
  applyingOnlineFrame=true;
- if(operation==1&&code>=0&&code<=22&&value>=0&&value<=3){
+ // Raw keys queued in Play must never navigate or select the local Crown hand.
+ if(operation==1&&screen!=Screen::Promotion&&code>=0&&code<=22&&value>=0&&value<=3){
   if(seat==0&&code!=9&&code!=10)inputKey(code,value&1,value&2);
   if(seat==1&&code>=13&&code<=22&&code!=18&&code!=21&&pairedControls())inputKey(code,value&1,value&2);
  }else if(operation==2){

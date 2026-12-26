@@ -101,6 +101,13 @@ static bool bossCursed();
 static bool armoredCourt();
 static int overtimeTier();
 static void convoyArmour();
+// Even an instant reload must leave the single live projectile slot occupied
+// through the last detonation. The lingering blast graphic can be replaced.
+static float pendingBombTime(){
+ if(bomb.age<0)return 0.f;
+ const float lastHit=bombFuse+(ranks[Overclock]?bombRepeatDelay:0.f);
+ return std::max(0.f,lastHit-bomb.age);
+}
 #include "court.hpp"
 #include "scooter.hpp"
 #include "pomeranian.hpp"
@@ -301,17 +308,20 @@ static void advanceFloor(Route choice=Route::Regular){
  int mintBrass=mint.brass;mint={};mint.brass=mintBrass;trial={};discoveries.opened=0;placeMint();placeTrial();placeDiscoveries();placeLandmarks();placeChest();placeWhite();scheduleDisturbance();
  if(trip){night.event=Disturbance::Blackout;night.age=0;}
  for(auto &u:units)u={};for(auto &s:shots)s={};
+ const auto healBetweenFloors=[]{
+  const float hp=g.hp>0?g.hp+(hasRelic(AmberVial)?3:1):court.maxHP()*.5f;
+  balance::heal(g.hp,std::min(hp,float(court.maxHP())));
+ };
  driven={};spool={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};g.x=g.z=0;if(coopActive){
   resetPartnerPosition();
   GuestFighter fighter;
-  const float hp=g.hp>0?g.hp+1:court.maxHP()*.5f;
-  balance::heal(g.hp,std::min(hp,float(court.maxHP())));g.mode=1;g.inv=1.3f;g.freeze=0;g.phase=5;
+  healBetweenFloors();g.mode=1;g.inv=1.3f;g.freeze=0;g.phase=5;
   resetCastle();for(float& v:cool)v=0;
   for(auto& shot:shots)shot={};
   driven={};spool={};rivetShot={};arcTarget=-1;arcAge=0;bomb={};recoil=guardTimer=0;echoAt=-1;callPomeranian();
  }
  callPomeranian();g.inv=1.3f;g.freeze=0;g.phase=5;g.mode=1;
- balance::heal(g.hp,std::min(float(court.maxHP()),g.hp>0?g.hp+(hasRelic(AmberVial)?3:1):court.maxHP()*.5f));guardTimer=recoil=0;echoAt=-1;spawn=.9f;
+ healBetweenFloors();guardTimer=recoil=0;echoAt=-1;spawn=.9f;
  for(float &v:cool)v=0;
  if(coopActive)guestFlow.update();
  if(trip||!startConvoy())queueEnemyWave(4);
@@ -352,6 +362,7 @@ static void rechargeBloodCastle(){
 }
 static void recordCapture(){
  ++g.kills;
+ if(hasRelic(CounterRatchet)&&int(g.kills)%6==0)rearmAutoWeapons();
  if(!ridingScooter())pieceMove.rush.capture();
  rechargeBloodCastle();
  if(whiteDeal==WhiteDeal::RedLedger&&g.hp>0&&g.hp<court.maxHP()&&int(g.kills)%12==0){
@@ -375,8 +386,12 @@ static void damage(Unit &recipient,int amount,float dx,float dz,float push,float
  if(hasRelic(CounterKnuckle)||hasRelic(CounterLongglass)){
   float dx=u.x-g.x,dz=u.z-g.z;
   bool close=dx*dx+dz*dz<2.1f*2.1f;
-  bool preferred=close==hasRelic(CounterKnuckle);
-  amount=std::max(1,amount+(preferred?2:-1));
+  if(close&&hasRelic(CounterKnuckle)){
+   amount+=2;
+   if(!slam)lift=std::max(lift,3.8f);
+  }else if(!close&&hasRelic(CounterLongglass)){
+   amount+=u.maxHp>0&&u.hp>=u.maxHp?3:2;
+  }
  }
  if(debt.active&&u.kind==4){
   amount+=hasRelic(KingBrand)?2:0;
@@ -451,10 +466,6 @@ static void damage(Unit &recipient,int amount,float dx,float dz,float push,float
   // Spread fractional rewards across captures without consuming simulation RNG.
   const int bonus=int(overtime())+greedTier*court.captures/4-greedTier*(court.captures-1)/4;
   earnMarks(bonus+(elite(u)?3:1)*(route==Route::Treasury?2:1)+int(hasRelic(CounterDividend)));
-  if(hasRelic(CounterRatchet)&&court.captures%6==0){
-   for(float& wait:cool)wait-=.70f;
-   emitBurst(BurstKind::Check,g.x,.47f,g.z);
-  }
   leaveDrop(Loot::Shard,u.x,u.z,bonus+(elite(u)?6:u.kind?2:1)+int(route==Route::Foundry)+int(consequences.power==PowerMode::Overdrive));
   if(court.issued<court.quota()&&court.captures>=(court.issued+1-(route==Route::Archive?__builtin_popcount(usedLandmarks):0))*court.capturesPerSeal()){leaveDrop(Loot::Seal,u.x,u.z);++court.issued;}
   if(ranks[LuckyPenny]&&random01()<luckBonus())leaveDrop(Loot::Shard,u.x,u.z,2);
@@ -529,7 +540,7 @@ static vec2 aimBomb(vec2 start,vec2 fallback,vec2 direction=vec2(0)){
  return best;
 }
 static bool throwBomb(vec2 motion){
- if((debt.active&&units[kingSlot].wait>0)||!ranks[Bomb]||g.mode!=1||g.hp<=0||bomb.cooldown>0)return false;
+ if((debt.active&&units[kingSlot].wait>0)||!ranks[Bomb]||g.mode!=1||g.hp<=0||bomb.cooldown>0||pendingBombTime()>0)return false;
  const vec2 start(g.x,g.z);
  const bool directed=glm::dot(motion,motion)>.012f;
  const vec2 aim=directed?glm::normalize(motion):travelDirection;
@@ -556,6 +567,16 @@ static void burstCards(vec2 center,vec2 flight){
  }
  emitBurst(BurstKind::Fork,center.x,.64f,center.y,forward);
 }
+static void fireSealRelics(){
+ const vec2 center(g.x,g.z);
+ if(hasRelic(CounterExitStamp))burstCards(center,travelDirection);
+ if(hasRelic(CounterChit)&&ranks[Bomb])bomb.cooldown=pendingBombTime();
+ // An unarmed build gets a single automatic shell without consuming a weapon slot.
+ // Never replace a live throw or its delayed second detonation.
+ if(hasRelic(CounterMortar)&&!ranks[Bomb]&&pendingBombTime()==0){
+  bomb={center,aimBomb(center,center,vec2(0)),0,0};
+ }
+}
 static void stepBomb(float dt){
  bomb.cooldown=std::max(0.f,bomb.cooldown-dt);
  if(bomb.age<0)return;
@@ -579,7 +600,7 @@ static void stepBomb(float dt){
    unit.vx=pull.x;unit.vz=pull.y;unit.stun=std::max(unit.stun,.30f);
   }
   if(bellows)emitBurst(BurstKind::Bellows,bomb.target.x,.22f,bomb.target.y);
-  if(counter){bomb.age=bombFuse;bomb.cooldown=bombPeriod()*.44f;}
+  if(counter){bomb.age=bombFuse;bomb.cooldown=std::min(bomb.cooldown,bombPeriod()*.44f);}
  }
  const bool repeat=ranks[Overclock]&&previous<bombFuse+bombRepeatDelay&&bomb.age>=bombFuse+bombRepeatDelay;
  if(!repeat&&(previous>=bombFuse||bomb.age<bombFuse))return;
@@ -607,7 +628,7 @@ static void stepBomb(float dt){
  if(interrupted>=2)performFeat(QuietPlease);
  if(interrupted&&classicForm(BombSlot)&&!ridingScooter())castleCooldown*=.5f;
  if(interrupted>=2&&ranks[BlastSpring]&&!ridingScooter())castleCooldown=0;
- if(!repeat&&hasRelic(CounterExitStamp)&&g.levels[Cards]>0)burstCards(bomb.target,bomb.target-bomb.origin);
+ if(!repeat&&hasRelic(CounterExitStamp))burstCards(bomb.target,bomb.target-bomb.origin);
  if(!repeat&&classicForm(Hammer)&&echoAt<0){
   echoAt=.32f;echoX=bomb.target.x;echoZ=bomb.target.y;
   emitBurst(BurstKind::Ram,echoX,.20f,echoZ);
@@ -643,7 +664,7 @@ static void finishCheck(Unit* first,vec2 dir,bool interrupt,vec2 input,int power
  if(ranks[ChargeDie])cool[Hammer]=std::min(cool[Hammer],0.f);
  if(ranks[Counterplay]){
   for(float& wait:cool)wait=std::min(wait,0.f);
-  guardTimer=0;bomb.cooldown=0;
+  guardTimer=0;bomb.cooldown=pendingBombTime();
  }
  if(hasRelic(CounterBridgeCoil)){
   emitBurst(BurstKind::Royal,first->x,.68f,first->z);

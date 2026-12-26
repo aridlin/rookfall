@@ -87,6 +87,7 @@ static void resetPartner(){
  resetPartnerPosition();
 }
 static bool guestNeedsRepair(){return guestRook.hp<6+2*guestBuild.vitality;}
+static void creditGuestSeal(){GuestFighter fighter;sealRewards();}
 static void repairPartner(){GuestFighter fighter;applyRepair();}
 static float guestPickupRange(Loot type){
  if(type==Loot::Crown)return .86f;

@@ -31,6 +31,23 @@ static void shopExit(){
  platformGameKey(counterNextFloorKey,1,0);
  finished(Route::Regular);
 
+ // Each corner can be approached from the landing without a buy or a
+ // stale route-button release taking the customer out of the shop.
+ for(int i:{0,counterStockSize-1,counterStockSize,counterDisplayCount-1}){
+  enterShop();
+  marks=500;
+  const bool left=i%counterStockSize==0;
+  counterWalker=counterDisplayPosition(i)+vec2(left?0.f:.39f,
+      (i<counterStockSize?1.f:-1.f)*(left?.86f:.76f));
+  assert(onCounterLanding()&&!byShopExit()&&nearbyCounterDisplay()==i);
+  invoke(counterExitAction);
+  platformGameKey(12,1,0);
+  assert(!irisDuration&&marks==500);
+  const int item=counterItemAt(court.floor,court.seed,i%counterStockSize,i/counterStockSize);
+  platformGameKey(4,1,0);
+  assert(!irisDuration&&ownsCounterItem(item)&&marks==500-counterOffers[item].price);
+ }
+
  for(const auto side:{-1,1}){
   for(const int key:{12,4}){
    enterShop();
@@ -46,6 +63,9 @@ static void shopExit(){
  coopActive=networkCoop=true;
  onlineSeat=1;
  enterShop();
+ // Only the host chooses a route. The guest can browse even on the outer mat.
+ counterWalker={4.04f,3.28f};
+ assert(nearbyCounterDisplay()==counterDisplayCount-1&&!byShopExit());
  platformGameKey(counterNextFloorKey,1,0);
  applyRoomAction(1,2,counterNextFloorAction,0);
  assert(irisDuration==0);

@@ -58,10 +58,7 @@ static void stepSpool(float previous,float phase){
   const bool firstContact=touched==0;
   if(firstContact){
    ++spoolStrikes;
-   if(back&&hasRelic(CounterCatchSpring)){
-    for(int slot:{Hammer,Chair})if(cool[slot]>0)cool[slot]=std::max(0.f,cool[slot]-.75f);
-    emitBurst(BurstKind::Check,g.x,.47f,g.z);
-   }
+   if(back&&hasRelic(CounterCatchSpring))rearmAutoWeapons();
   }
   touched|=bit;
   int amount=1+(ranks[SteelSpool]+1)/3+(back?ranks[RatchetReturn]+2*ranks[ShortReel]:0);

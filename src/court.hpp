@@ -98,7 +98,12 @@ static void leaveDrop(Loot type,float x,float z,int value=1){
  drops.push_back({type,x,z,0,value});
 }
 static void fireMirrorGuard();
-static bool guardEquipped(){return whiteDeal!=WhiteDeal::OpenSeason&&(ranks[Plating]||hasRelic(QuietBell)||hasRelic(CounterMirror)||hasRelic(CounterBreakawayPin));}
+// Keep the attack queue ordered. Negative times represent attacks already due.
+static void rearmAutoWeapons(){
+ for(float& wait:cool)wait=std::min(wait,0.f);
+ emitBurst(BurstKind::Check,g.x,.47f,g.z);
+}
+static bool guardEquipped(){return whiteDeal!=WhiteDeal::OpenSeason&&(ranks[Plating]||hasRelic(QuietBell)||hasRelic(CounterCatchSpring)||hasRelic(CounterMirror)||hasRelic(CounterBreakawayPin));}
 static constexpr float guardFeedbackTime=.60f;
 static float guardPeriod(){return 9.f-2.f*ranks[Grounding]-(ranks[Plating]&&hasRelic(QuietBell)?2.f:0.f);}
 // Separate from the save layout and telemetry. A guard still has an origin
@@ -129,6 +134,7 @@ static void hurtRook(float x,float z,int amount,int source=4,bool toll=false,int
   guardTimer=guardPeriod();court.block=guardFeedbackTime;++court.blocked;
   emitBurst(BurstKind::Guard,g.x,.73f,g.z);
   if(hasRelic(CounterMirror))fireMirrorGuard();
+  if(hasRelic(CounterCatchSpring))rearmAutoWeapons();
   if(hasRelic(CounterBreakawayPin)&&!ridingScooter())castleCooldown=0;
   if(hasRelic(QuietBell)){
    int marked=0;
@@ -154,7 +160,8 @@ static void hurtRook(float x,float z,int amount,int source=4,bool toll=false,int
    if(unit.hp<=0||unit.kind==4)continue;
    vec2 offset(unit.x-g.x,unit.z-g.z);float range=glm::length(offset);
    if(range<.01f||range>2.9f||!dungeon.clear(g.x,g.z,unit.x,unit.z,.03f))continue;
-   unit.vx=offset.x/range*6;unit.vz=offset.y/range*6;
+   unit.vx=offset.x/range*4;unit.vz=offset.y/range*4;
+   unit.vy=std::max(unit.vy,3.8f);
    unit.stun=std::max(.32f,unit.stun);unit.wind=unit.burst=0;
   }
  }
@@ -196,8 +203,11 @@ static void summonKing(){
  court.summoned=true;court.timer=.68f;
  if(court.arbiter())court.beat=0;
 }
-static void creditSeal(){
+static void fireSealRelics();
+static void creditGuestSeal();
+static void sealRewards(){
  earnMarks(hasRelic(CounterChit)?8:2);
+ fireSealRelics();
  if(ranks[SealShunt]){
   bool interrupted=false;
   for(auto& unit:units){
@@ -208,6 +218,10 @@ static void creditSeal(){
   if(interrupted)emitBurst(BurstKind::Check,g.x,.47f,g.z);
  }
  if(hasRelic(CounterLocket))balance::heal(g.hp,std::min(float(court.maxHP()),g.hp+1));
+}
+static void creditSeal(bool byGuest=false){
+ // Resolve personal effects at the collector, then summon from the shared court.
+ if(byGuest)creditGuestSeal();else sealRewards();
  if(++court.seals==court.quota())summonKing();
 }
 static void applyRepair(){
@@ -216,10 +230,9 @@ static void applyRepair(){
  balance::heal(g.hp,std::min(float(court.maxHP()),g.hp+1+ranks[PatchKit]+(emergency?2:0)));
  if(g.hp>before&&emergency&&!ridingScooter())castleCooldown=0;
  if(g.hp>before&&hasRelic(CounterReclaimer)){
-  for(float& wait:cool)wait=std::max(0.f,wait-2.f);
-  guardTimer=std::max(0.f,guardTimer-2.f);
-  bomb.cooldown=std::max(0.f,bomb.cooldown-2.f);
-  emitBurst(BurstKind::Check,g.x,.54f,g.z);
+  rearmAutoWeapons();
+  guardTimer=0;
+  bomb.cooldown=std::max(pendingBombTime(),bomb.cooldown-2.f);
  }
 }
 static void hurtPartner(float x,float z,int amount,int source=4,int enemy=-1);
@@ -251,7 +264,7 @@ static void gather(float dt){
   switch(d.type){
    case Loot::Shard:(byGuest?guestRook:g).xp+=d.value;balance::gainedXp(d.value);break;
    case Loot::Repair:if(byGuest)repairPartner();else applyRepair();break;
-   case Loot::Seal:creditSeal();break;
+   case Loot::Seal:creditSeal(byGuest);break;
    case Loot::Crown:
     earnMarks(8);
     if(court.floor==runFinalFloor&&!runWon){runWon=true;g.mode=7;}

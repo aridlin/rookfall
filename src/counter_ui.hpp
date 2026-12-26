@@ -49,7 +49,7 @@ struct CounterBillboard {
 
  template<typename Paint>
  void draw(Paint paint)const{
-  // Use the game's own lettering, then place the triangles in the depth-tested room.
+  // Use the game's own lettering, then place the triangles in the room.
   indexPlainUi();
   const auto firstVertex=ui.size(),firstIndex=uiIndices.size();
   paint();
@@ -60,23 +60,22 @@ struct CounterBillboard {
    auto v=ui[uiIndices[i]];
    v.p=origin+camera.right*(v.p.x*scale)-camera.up*(v.p.y*scale);
    if(v.kind>=46&&v.kind<=48)v.kind=v.kind==46?paper:v.kind==47?black:red;
-   v.kind+=59; // Depth-tested lettering keeps the theme's UI ink colors.
+   v.kind+=59; // Keep the theme's UI ink colors.
    mesh.push_back(v);
   }
   ui.erase(ui.begin()+firstVertex,ui.end());
   uiIndices.resize(firstIndex);
   uiIndexedThrough=firstVertex;
-  glEnable(GL_DEPTH_TEST);
-  glDepthMask(GL_FALSE);
+  // The active sign remains a world billboard, but on a narrow screen its
+  // edges may project over the lift frame. Keep the whole sign readable.
   glUseProgram(prog);
   glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(camera.vp));
   glUniform3fv(uEye,1,glm::value_ptr(camera.eye));
   drawMesh(1,mesh);
-  glDepthMask(GL_TRUE);
-  glDisable(GL_DEPTH_TEST);
  }
 };
 
+static constexpr float nextFloorWidth=112.f;
 static CounterBillboard counterSign(const CounterRoomCamera& camera,vec3 anchor,float width,float height){
  // Keep lettering and its projected hitbox the same size as the lens changes.
  const float aspect=float(fw)/fh;
@@ -87,9 +86,18 @@ static CounterBillboard counterSign(const CounterRoomCamera& camera,vec3 anchor,
  const float scale=std::min((fw<fh?.0155f:.0185f)*aperture/normal,maxScale);
  CounterBillboard result{camera,anchor+camera.up*(height*scale)+camera.toward*.24f-
                         camera.right*(width*scale*.5f),scale};
- const float left=result.project(0,0).x,right=result.project(width,0).x;
- const float shift=std::max(0.f,7.f-left)+std::min(0.f,uw-7.f-right);
- result.origin+=camera.right*(shift*width*scale/std::max(1.f,right-left));
+ // Tuck the sign inside the lift trim. The tail still points at the stock.
+ const float inset=.5f;
+ const float x=std::clamp(result.origin.x,counterRoomMin.x+inset,counterRoomMax.x-inset-width*scale);
+ result.origin+=camera.right*(x-result.origin.x);
+ // Leave the camera plaque and Next Floor unobstructed. Move the world
+ // origin before projecting Buy so a tap always lands on the visible button.
+ const auto corner=result.project(0,0);
+ const float right=result.project(width,0).x;
+ const float worldPerUnit=width*scale/std::max(1.f,right-corner.x);
+ const float shift=std::max(0.f,7.f-corner.x)+std::min(0.f,uw-7.f-right);
+ const float margin=right+shift>uw-nextFloorWidth-11.f?67.f:corner.x+shift<93.f?44.f:7.f;
+ result.origin+=worldPerUnit*(camera.right*shift-camera.up*std::max(0.f,margin-corner.y));
  return result;
 }
 
@@ -190,18 +198,17 @@ static void counterRoom(){
  const bool shadows=ambient.begin(fw,fh);
  setThemeEye(camera.eye);
  drawCounterRoom(camera,selected);
+ if(shadows)ambient.finish(camera.vp);
  if(selected>=0)counterItemSign(camera,selected);
  else if(nearSurf())spillwaySign(camera);
  else if(counterTalkNear)
   counterTalk(camera);
- if(shadows)ambient.finish(camera.vp);
 
  char cash[24];snprintf(cash,sizeof cash,"%d ZŁ",marks);
  spiderInFrame(counterRig);
  rect(8,8,82,17,black);rect(12,13,5,5,red);label(22,13,"CAM / SHOP",.91f,paper);
  rect(8,27,66,14,black);zlotyNote(11,30,.72f);fitLabel(28,30,43,cash,.82f,paper);
  button(7,uw-86,8,78,"SAVE & QUIT");
- const float nextFloorWidth=112.f;
  if(onlineSeat!=1){
   button(counterNextFloorAction,uw-nextFloorWidth-8,39,nextFloorWidth,
          touch?"NEXT FLOOR":"N / NEXT FLOOR",true);
