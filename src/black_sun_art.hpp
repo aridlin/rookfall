@@ -10,6 +10,8 @@ namespace blackSun {
 static AtlasMesh reliaPose(int expression){
  VariationModel v;
  constexpr int jet=1,ivory=2,dye=3,silk=13,glaze=22;
+ const bool hush=expression>=6;
+ expression%=6;
  const bool blink=expression==5;
  const float nod=expression==2?-.7f:0;
  auto ball=[&](vec3 p,vec3 r,int c){v.form(p,r,c);};
@@ -28,9 +30,9 @@ static AtlasMesh reliaPose(int expression){
  // A planted heel and a turned-out toe. The weight falls on the near leg.
  for(float side:{-1.f,1.f}){
   vec3 hip(side*4,42,0),knee(side*4-1,24,1),ankle(side*5-2,6,side*2);
-  taper(hip,knee,4.2f,2.4f,glaze);
-  taper(knee,ankle,2.6f,1.9f,glaze);
-  ball(knee,vec3(2.6f),glaze);
+  taper(hip,knee,4.2f,2.4f,jet);
+  taper(knee,ankle,2.6f,1.9f,jet);
+  ball(knee,vec3(2.6f),jet);
   ball(ankle+vec3(side,.5f,1),{3,2,4},ivory);
   ball(ankle+vec3(side*1.6f,-2.9f,2.8f),{4,2.8f,6},dye);
   taper(ankle+vec3(0,-2,-1),ankle+vec3(0,-5,-1),2,1.45f,jet);
@@ -47,11 +49,28 @@ static AtlasMesh reliaPose(int expression){
  ball({0,64,7.7f},{1.4f,1.4f,.55f},dye);
  for(float s:{-1.f,1.f}){
   vec3 shoulder(s*8,65,0),elbow(s*11,53,-1.7f),wrist(s*13,40,4+s);
-  if(s<0)wrist={-6,49,6};
+  if(s<0){
+   elbow={-12,54,10};
+   wrist=hush?vec3(-7,71,20):vec3(-4,51,9);
+  }else{
+   elbow={14,54,-3};
+   wrist={8,49,-6};
+  }
   ball(shoulder,{3.6f,4.1f,4},jet);
   taper(shoulder,elbow,3.4f,2.3f,jet);
   taper(elbow,wrist,2.35f,4.5f,jet);
   ball(wrist,vec3(4.4f),silk);
+  if(hush&&s<0){
+   // Folded fingers and a visible thumb at her lower lip.
+   ball(wrist+vec3(1,3,1),{3.9f,3.8f,3.7f},dye);
+   for(int f=0;f<3;++f){
+    vec3 knuckle=wrist+vec3(f*2.35f-1,5.7f-.37f*f,3.4f);
+    taper(knuckle,knuckle-vec3(.35f,3,0),1.1f,1.f,dye);
+    ball(knuckle,vec3(1.05f),dye);
+   }
+   ball(wrist+vec3(4,3,2),{1.6f,2,1.6f},dye);
+   continue;
+  }
   vec3 hand=wrist+vec3(s<0?3.f:0,s<0?0.f:-3.f,2);
   ball(hand,{2.9f,3.2f,2.3f},dye);
   ball(hand+vec3(-s*2,1,1),{1.45f,1.9f,1.4f},dye);
@@ -61,23 +80,59 @@ static AtlasMesh reliaPose(int expression){
  ball({0,89,-3},{21.6f,22.9f,19.5f},dye);
  ball({0,87,1.6f},{18,17.4f,17.8f},ivory);
  for(float s:{-1.f,1.f}){
+  // Swept ivory points with the same split planes as Bunt Black's horns.
+  vec3 root(s*15,98,-2),tip(s*20,115,-4);
+  for(int j=0;j<7;++j){
+   auto point=[&](float t,int i){
+    auto q=unitCircle(12)[i];
+    return glm::mix(root,tip,t)+vec3(s*2.8f*sinf(t*Pi),0,0)+
+      vec3(q.x,0,q.y)*(5.6f*powf(1-t,.69f)+.03f);
+   };
+   for(int i=0;i<12;++i){
+    const auto a=uint16_t(v.mesh.points.size());
+    const float t=j/7.f,u=(j+1)/7.f;
+    v.mesh.points.insert(v.mesh.points.end(),{point(t,i),point(t,i+1),point(u,i+1),point(u,i)});
+    int pigment=i<2||i>8?jet:ivory;
+    v.face(a,a+1,a+2,pigment);v.face(a+2,a+3,a,pigment);
+   }
+  }
   ball({s*15.8f,83,-4},{7,15,12},dye);
   curl({s*16,94,5},{s*27,81,4},{s*10,66,8},{s*20,65,10},4.8f,3.2f,dye);
   curl({s*20,65,10},{s*27,64,10},{s*25,74,7},{s*21,70,7},3.3f,1.2f,dye);
   curl({s*17,91,9},{s*16,80,11},{s*11,77,14},{s*15,80,14},2.9f,.62f,dye);
   const float eye=s*7.7f;
   if(!blink){
-   ball({eye,87,16.3f},{4.85f,6.65f,3.6f},jet);
-   ball({eye-1.6f,90,19.65f},{1.18f,1.28f,1},ivory);
-   taper({eye+s*3,90,18},{eye+s*6.7f,92,16},1.6f,.37f,jet);
+   ball({eye,86,16.3f},{5.45f,5.75f,3.9f},jet);
+   ball({eye-1.45f,86.1f,20.18f},{.88f,1.05f,.91f},ivory);
+   taper({eye+s*3,87,18},{eye+s*6.7f,89,16},1.45f,.37f,jet);
+   taper({eye+s*3.4f,85,18},{eye+s*6.1f,85,16},.96f,.32f,jet);
   }else curl({eye-4,86,17},{eye-2,84,20},{eye+3,84,19},{eye+5,87,16},.97f,.95f,jet);
   curl({eye-4,95,16},{eye-1,97,16},{eye+1,97,16},{eye+4,95,15},.65f,.91f,jet);
   ball({s*11,80,13.3f},{2.5f,1.2f,1.2f},glaze);
  }
- curl({14,98,8},{0,104,18},{-9,102,17},{-15,96,12},6.7f,4.2f,dye);
- curl({-15,96,12},{-24,96,13},{-16,109,14},{-11,103,15},4.1f,1.8f,dye);
- ball({-6,106,13},{4,1.6f,1},ivory);
- ball({0,108,11},{1.5f,1,1},ivory);
+ // Build the fringe as one scalloped shell. Its asymmetric lower edge
+ // cuts precisely across both eyes. The dark edge is a continuous return.
+ auto fringe=[](float angle,float v){
+  const float x=sinf(angle),z=cosf(angle);
+  const float bottom=87.5f+2.55f*x+3.1f*x*x;
+  const float a=acosf((bottom-91.f)/21.f)*v;
+  return vec3(21.3f*x*sinf(a),91.f+21.f*cosf(a),22.5f*z*sinf(a)+1.4f);
+ };
+ for(int i=0;i<44;++i){
+  const float a=(i-22)*.067f,b=a+.067f;
+  for(int k=0;k<13;++k){
+   float t=k/13.f,u=(k+1)/13.f;
+   auto first=uint16_t(v.mesh.points.size());
+   v.mesh.points.insert(v.mesh.points.end(),{fringe(a,t),fringe(b,t),fringe(b,u),fringe(a,u)});
+   const int tone=(k==6&&i>16&&i<21)||(k==7&&i>19&&i<24)?ivory:dye;
+   v.face(first,first+1,first+2,tone);v.face(first,first+2,first+3,tone);
+  }
+  taper(fringe(a,1),fringe(b,1),.43f,.43f,jet);
+ }
+ curl({-13,102,18},{-19,104,14},{-21,92,8},{-22,82,6},4,2,dye);
+ curl({-13,102,18},{-5,106,23},{-2,96,26},{-10,95,24},3.8f,2.1f,dye);
+ curl({-10,95,24},{-15,95,25},{-11,102,24},{-8,99,23},2.1f,.75f,dye);
+ taper({-11,94,25},{-7,95,26},.7f,.75f,ivory);
  // Discrete ink shapes survive at native dungeon resolution. No cycling
  // when the rook speaks or during punctuation.
  const float width=expression==3?1.95f:expression==1?3.9f:3.1f;
@@ -87,7 +142,7 @@ static AtlasMesh reliaPose(int expression){
  if(expression!=3&&expression!=4)taper({-width+1,78,17},{-width-.6f,79,16},.88f,.5f,jet);
  for(size_t i=headStart;i<v.mesh.points.size();++i){
   auto& p=v.mesh.points[i];
-  p.y+=nod-.067f*p.x;
+  p.y+=nod-.09f*p.x-(hush?1.f:0.f);
   p=vec3(.978f*p.x-.21f*p.z,p.y,.21f*p.x+.978f*p.z);
  }
  return std::move(v.mesh);
@@ -117,7 +172,8 @@ static void actor(const CounterRoomCamera& camera,vec3 foot){
  // collide with the film actors or the empty sentinel (-1).
  constexpr AtlasLayout layout{128,128,64,117,2,58,127.5f,4.3f};
  ensureVariationTexture();
- const int pose=mouthFrame(),key=-2-pose;
+ const bool hush=reply()||((page==3||page==7||page==12)&&age>speakFor(words())+.04f);
+ const int pose=mouthFrame()+(hush?6:0),key=-2-pose;
  int slot=0;
  for(int i=0;i<visitor::slots;++i){
   if(visitor::loaded[i]==key){slot=i;break;}
@@ -160,10 +216,10 @@ static void encounter(const CounterRoomCamera& camera,vec3 rookFoot,vec3 aurelia
   pos=end+1;
  }
  const float w=18+measure,h=8.f+9.f*rows.size();
- const vec3 anchor=(rook?rookFoot:aureliaFoot)+vec3(0,rook?1.77f:2.22f,0);
+ const vec3 anchor=(rook?rookFoot:aureliaFoot)+vec3(0,rook?1.77f:2.38f,0);
  const auto clip=camera.vp*glm::vec4(anchor,1);
  const float unit=2*clip.w/(uh*glm::length(vec3(camera.vp[0][1],camera.vp[1][1],camera.vp[2][1])));
- const float scale=std::min(.0215f,unit*(uw-16)/w);
+ const float scale=std::min(.0205f,unit*(uw-16)/w);
  const float x=uw*(.5f+.5f*clip.x/clip.w);
  const float y=uh*(.5f-.5f*clip.y/clip.w);
  const float left=std::clamp(x-.5f*w*scale/unit,7.f,uw-7.f-w*scale/unit);

@@ -82,7 +82,7 @@ html = html.replace("new URLSearchParams(location.search)",
 begin = html.index("function leave()")
 end = html.index("var Module =", begin)
 html = html[:begin] + "function leave(){window.webkit.messageHandlers.restart.postMessage(0)}\n" + html[end:]
-tag = '<script src="slipstream.js"'
+tag = '<script src="slipstream.js'
 assert html.count(tag) == 1
 begin = html.index(tag)
 end = html.index("</script>", begin) + len("</script>")
