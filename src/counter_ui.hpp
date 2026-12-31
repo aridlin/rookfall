@@ -111,6 +111,17 @@ static std::array<std::string,2> counterQuoteRows(std::string quote){
  return {quote.substr(0,split),quote.substr(split+1)};
 }
 
+template<class Rows> static void worldQuote(const CounterRoomCamera& camera,const CounterBillboard& sign,vec3 anchor,float width,float height,const Rows& rows){
+ sign.draw([&]{
+  const float tail=std::clamp(glm::dot(anchor-sign.origin,camera.right)/sign.scale,8.f,width-8.f);
+  tri(ui,{tail-7,height-2,0},{tail+7,height-2,0},{tail,height+6,0},1,black);
+  tri(ui,{tail-4,height-2,0},{tail+4,height-2,0},{tail,height+3,0},1,paper);
+  rect(0,0,width,height,black);
+  rect(1,1,width-2,height-2,paper);
+  fitLabel(9,5,width-18,rows[0].c_str(),counterQuoteScale,black);
+  for(size_t row=1;row<rows.size();++row)if(!rows[row].empty())fitLabel(9,5+9*row,width-18,rows[row].c_str(),counterQuoteScale,black);
+ });
+}
 static void counterTalk(const CounterRoomCamera& camera){
  const unsigned line=(court.seed+unsigned(court.floor)+counterTalkVisits-1)%std::size(counterQuotes);
  const auto rows=counterQuoteRows(counterQuotes[line]);
@@ -119,15 +130,7 @@ static void counterTalk(const CounterRoomCamera& camera){
  const float height=rows[1].empty()?17.f:26.f;
  const vec3 anchor=counterClerk+vec3(0,1.08f,0);
  const auto sign=counterSign(camera,anchor,width,height);
- sign.draw([&]{
-  const float tail=std::clamp(glm::dot(anchor-sign.origin,camera.right)/sign.scale,8.f,width-8.f);
-  tri(ui,{tail-7,height-2,0},{tail+7,height-2,0},{tail,height+6,0},1,black);
-  tri(ui,{tail-4,height-2,0},{tail+4,height-2,0},{tail,height+3,0},1,paper);
-  rect(0,0,width,height,black);
-  rect(1,1,width-2,height-2,paper);
-  fitLabel(9,5,width-18,rows[0].c_str(),counterQuoteScale,black);
-  if(!rows[1].empty())fitLabel(9,14,width-18,rows[1].c_str(),counterQuoteScale,black);
- });
+ worldQuote(camera,sign,anchor,width,height,rows);
 }
 
 static void counterItemSign(const CounterRoomCamera& camera,int display){

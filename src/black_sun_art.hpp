@@ -1,259 +1,177 @@
 #pragma once
-
-// Construct the portrait and its inked contours in the cover's UI batch.
-// A brush is a local joint (head, elbow or wrist). Its tapered strokes share
-// their boundary vertices to keep the curls closed even at high resolution.
+#if defined(__EMSCRIPTEN__)
+#include <emscripten.h>
+#elif !defined(__ANDROID__)
+#include <SDL2/SDL.h>
+#endif
 namespace blackSun {
-using cover::panel;
-using cover::box;
-using cover::stroke;
-using cover::oval;
-constexpr float rose=cover::spot;
-static float ease(float a,float b,float x){
- const float o=std::clamp((x-a)/(b-a),0.f,1.f);
- return o*o*(3-2*o);
+// Aurelia is a directional visitor, drawn through the game's own depth,
+// outline and halftone pass. Units are the native atlas pixels of her pose.
+static AtlasMesh reliaPose(int expression){
+ VariationModel v;
+ constexpr int jet=1,ivory=2,dye=3,silk=13,glaze=22;
+ const bool blink=expression==5;
+ const float nod=expression==2?-.7f:0;
+ auto ball=[&](vec3 p,vec3 r,int c){v.form(p,r,c);};
+ auto taper=[&](vec3 p,vec3 q,float a,float b,int c){v.shell(p,q,a,b,c);};
+ auto curl=[&](vec3 a,vec3 b,vec3 c,vec3 d,float r0,float r1,int ink){
+  vec3 past=a;float radius=r0;
+  for(int i=1;i<=9;++i){
+   const float t=i/9.f,s=1-t;
+   vec3 p=a*s*s*s+b*3.f*s*s*t+c*3.f*s*t*t+d*t*t*t;
+   const float next=r0*s+r1*t;
+   taper(past,p,radius,next,ink);
+   if(i<9)ball(p,vec3(next),ink);
+   past=p;radius=next;
+  }
+ };
+ // A planted heel and a turned-out toe. The weight falls on the near leg.
+ for(float side:{-1.f,1.f}){
+  vec3 hip(side*4,42,0),knee(side*4-1,24,1),ankle(side*5-2,6,side*2);
+  taper(hip,knee,4.2f,2.4f,glaze);
+  taper(knee,ankle,2.6f,1.9f,glaze);
+  ball(knee,vec3(2.6f),glaze);
+  ball(ankle+vec3(side,.5f,1),{3,2,4},ivory);
+  ball(ankle+vec3(side*1.6f,-2.9f,2.8f),{4,2.8f,6},dye);
+  taper(ankle+vec3(0,-2,-1),ankle+vec3(0,-5,-1),2,1.45f,jet);
+  taper(ankle,ankle+vec3(0,2,0),2.6f,2.3f,dye);
+  ball(ankle+vec3(side*2,-2.2f,7),{1.8f,.9f,1},ivory);
+ }
+ ball({0,43,0},{9,7,5.9f},dye);
+ taper({0,41,0},{-.7f,53,0},8,5.8f,dye);
+ taper({-.7f,52,0},{0,66,0},6,9,jet);
+ ball({0,65,0},{10,5,7},jet);
+ taper({0,51,0},{0,54,0},6.6f,6.4f,silk);
+ taper({0,66,0},{0,77,0},4.3f,3.8f,jet);
+ ball({0,64,6.9f},{2.1f,2.1f,.8f},ivory);
+ ball({0,64,7.7f},{1.4f,1.4f,.55f},dye);
+ for(float s:{-1.f,1.f}){
+  vec3 shoulder(s*8,65,0),elbow(s*11,53,-1.7f),wrist(s*13,40,4+s);
+  if(s<0)wrist={-6,49,6};
+  ball(shoulder,{3.6f,4.1f,4},jet);
+  taper(shoulder,elbow,3.4f,2.3f,jet);
+  taper(elbow,wrist,2.35f,4.5f,jet);
+  ball(wrist,vec3(4.4f),silk);
+  vec3 hand=wrist+vec3(s<0?3.f:0,s<0?0.f:-3.f,2);
+  ball(hand,{2.9f,3.2f,2.3f},dye);
+  ball(hand+vec3(-s*2,1,1),{1.45f,1.9f,1.4f},dye);
+ }
+ const auto headStart=v.mesh.points.size();
+ // Swept forelock, two corkscrews and a pearl face.
+ ball({0,89,-3},{21.6f,22.9f,19.5f},dye);
+ ball({0,87,1.6f},{18,17.4f,17.8f},ivory);
+ for(float s:{-1.f,1.f}){
+  ball({s*15.8f,83,-4},{7,15,12},dye);
+  curl({s*16,94,5},{s*27,81,4},{s*10,66,8},{s*20,65,10},4.8f,3.2f,dye);
+  curl({s*20,65,10},{s*27,64,10},{s*25,74,7},{s*21,70,7},3.3f,1.2f,dye);
+  curl({s*17,91,9},{s*16,80,11},{s*11,77,14},{s*15,80,14},2.9f,.62f,dye);
+  const float eye=s*7.7f;
+  if(!blink){
+   ball({eye,87,16.3f},{4.85f,6.65f,3.6f},jet);
+   ball({eye-1.6f,90,19.65f},{1.18f,1.28f,1},ivory);
+   taper({eye+s*3,90,18},{eye+s*6.7f,92,16},1.6f,.37f,jet);
+  }else curl({eye-4,86,17},{eye-2,84,20},{eye+3,84,19},{eye+5,87,16},.97f,.95f,jet);
+  curl({eye-4,95,16},{eye-1,97,16},{eye+1,97,16},{eye+4,95,15},.65f,.91f,jet);
+  ball({s*11,80,13.3f},{2.5f,1.2f,1.2f},glaze);
+ }
+ curl({14,98,8},{0,104,18},{-9,102,17},{-15,96,12},6.7f,4.2f,dye);
+ curl({-15,96,12},{-24,96,13},{-16,109,14},{-11,103,15},4.1f,1.8f,dye);
+ ball({-6,106,13},{4,1.6f,1},ivory);
+ ball({0,108,11},{1.5f,1,1},ivory);
+ // Discrete ink shapes survive at native dungeon resolution. No cycling
+ // when the rook speaks or during punctuation.
+ const float width=expression==3?1.95f:expression==1?3.9f:3.1f;
+ const float drop=expression==2?2.45f:expression==3?1.95f:expression==1?1.15f:.62f;
+ ball({0,77.9f,16.74f},{width,drop,1.04f},jet);
+ if(expression==2)ball({0,76.8f,17.39f},{1.7f,.7f,.58f},dye);
+ if(expression!=3&&expression!=4)taper({-width+1,78,17},{-width-.6f,79,16},.88f,.5f,jet);
+ for(size_t i=headStart;i<v.mesh.points.size();++i){
+  auto& p=v.mesh.points[i];
+  p.y+=nod-.067f*p.x;
+  p=vec3(.978f*p.x-.21f*p.z,p.y,.21f*p.x+.978f*p.z);
+ }
+ return std::move(v.mesh);
 }
-struct Brush {
- vec2 center,x,y;
- Brush(vec2 point,float size,float tilt):center(point),
-    x(size*cosf(tilt),size*sinf(tilt)),y(-x.y,x.x){}
- vec2 at(vec2 p)const{return center+x*p.x+y*p.y;}
- void ellipse(vec2 p,float w,float h,float tone,float tilt=0)const{
-  const vec2 u=(x*cosf(tilt)+y*sinf(tilt))*w;
-  const vec2 v=(y*cosf(tilt)-x*sinf(tilt))*h;
-  vec2 c=at(p),prev=c+u;
-  const auto& arc=unitCircle(36);
-  for(int i=1;i<=36;i++){
-   vec2 now=c+u*arc[i].x+v*arc[i].y;
-   tri(ui,vec3(c,0),vec3(prev,0),vec3(now,0),tone==rose?1:tone,tone==rose?red:15);
-   prev=now;
+static int mouthFrame(){
+ const float local=std::fmod(age+page*1.71f,3.94f);
+ if(!accessibilityMode&&local>1.41f&&local<1.53f)return 5;
+ if(reply()||filled||storyLaunch||accessibilityMode)return 0;
+ auto line=words();
+ if(age>speakFor(line))return 0;
+ if(page==0)return age<.19f?1:age<.34f?2:age<.5f?4:3;
+ // Sample a syllable ahead of the visible vowel, holding through consonants.
+ const auto end=shown(line);
+ for(size_t i=end;i>0&&i+3>=end;--i){
+  switch(line[i-1]){
+   case 'O':case 'U':return 3;
+   case 'A':return 2;
+   case 'E':case 'I':case 'Y':return 1;
+   case 'B':case 'M':case 'P':case 'F':case 'V':return 4;
+   case '.':case '?':case ',':case ' ':return 0;
   }
  }
- void sweep(vec2 a,vec2 b,vec2 c,vec2 d,float start,float mid,float end,float tone)const{
-  vec2 lo,hi;
-  for(int i=0;i<=24;i++){
-   const float t=i/24.f,r=1-t;
-   vec2 p=r*r*r*a+3*r*r*t*b+3*r*t*t*c+t*t*t*d;
-   vec2 f=r*r*(b-a)+2*t*r*(c-b)+t*t*(d-c);
-   float radius=.5f*(r*r*start+2*r*t*mid+t*t*end);
-   vec2 n=vec2(-f.y,f.x)*(radius/std::max(.0001f,glm::length(f)));
-   vec2 l=at(p-n),h=at(p+n);
-   if(i)panel(lo,hi,h,l,tone);
-   lo=l;hi=h;
-  }
- }
-};
-static void star(vec2 p,float n,float ink){
- panel(p+vec2(-n,0),p+vec2(0,-.20f*n),p+vec2(n,0),p+vec2(0,.20f*n),ink);
- panel(p+vec2(0,-1.55f*n),p+vec2(.26f*n,0),p+vec2(0,1.55f*n),p+vec2(-.26f*n,0),ink);
+ return 0;
 }
-static void centered(float x,float y,const char* text,float size,float width,int ink){
- float scale=std::min(size,width/std::max(1.f,literalWidth(text,1)));
- literalLabel(x-.5f*literalWidth(text,scale),y,text,scale,ink);
-}
-static void face(Brush h,float now){
- const bool wink=page<=1||page==9||page==11;
- const bool listen=page>0&&lines[page].who[0]!='A';
- const bool surprised=page==6||page==7||page==10;
- const float blink=ease(.10f,0,std::abs(fmodf(now+.7f,3.8f)-2.5f));
- // Bob cut, side locks and underpainting.
- h.ellipse({-2,2},63,56,0);
- h.ellipse({-2,1},61,55,rose);
- for(float s:{-1.f,1.f}){
-  h.ellipse({s*44,37},21,15,rose,-s*.44f);
-  h.sweep({s*57,27},{s*73,12},{s*66,55},{s*43,49},0,6,0,0);
+static void actor(const CounterRoomCamera& camera,vec3 foot){
+ // Reuse a cold slot in the ordinary visitor sheet. Negative keys cannot
+ // collide with the film actors or the empty sentinel (-1).
+ constexpr AtlasLayout layout{128,128,64,117,2,58,127.5f,4.3f};
+ ensureVariationTexture();
+ const int pose=mouthFrame(),key=-2-pose;
+ int slot=0;
+ for(int i=0;i<visitor::slots;++i){
+  if(visitor::loaded[i]==key){slot=i;break;}
+  if(visitor::seen[i]<visitor::seen[slot])slot=i;
  }
- h.ellipse({3,3},53,48,0);
- h.ellipse({4,3},51,46,2);
- for(float s:{-1.f,1.f}){
-  float x=s*22+5;
-  float blinkAmount=(s>0&&wink&&age<1.38f)?1:blink;
-  float look=listen?2*sinf(now*2.7f):0;
-  if(blinkAmount<.9f){
-   h.ellipse({x+look,4},(surprised?10.3f:13.6f),18*(1-blinkAmount),0,.19f);
-   h.sweep({x+s*6,-5},{x+s*15,1},{x+s*19,-7},{x+s*18,-10},4,4,0,0);
-   h.sweep({x+s*7,-7},{x+s*15,-4},{x+s*19,-12},{x+s*17,-15},3,4,0,0);
-  }else h.sweep({x-14,6},{x-8,12},{x+10,14},{x+15,2},0,5,0,0);
-  for(int j=0;j<3;j++)
-   h.sweep({x+s*(5+j*3),21.f-j},{x+s*(7+j*3),23.f-j},{x+s*(8+j*3),24.f-j},{x+s*(9+j*3),24.f-j},1,1.2f,0,rose);
+ if(visitor::loaded[slot]!=key){
+  const auto model=reliaPose(pose);
+  constexpr std::array<unsigned char,tileSize*tileSize> intact{};
+  SpriteBounds bounds{};
+  const auto pixels=generateChessAtlas(intact,false,&model,&bounds,layout,0);
+  glActiveTexture(GL_TEXTURE9);glBindTexture(GL_TEXTURE_2D,variationTexture);
+  glTexSubImage2D(GL_TEXTURE_2D,0,slot*128,visitor::atlasExtent-128,128,128,GL_RG,GL_UNSIGNED_BYTE,pixels.data());
+  glActiveTexture(GL_TEXTURE0);visitor::loaded[slot]=key;
  }
- const float speech=listen?0:std::max(0.f,sinf(age*16.f))*(1-ease(1.7f,2.4f,age));
- if(surprised)h.ellipse({6,31},3,3.1f+speech,0);
- else{
-  h.sweep({-7,29},{2,34},{14,34},{19,28},.4f,2+speech*7,.4f,0);
-  h.sweep({19,26},{18,29},{18,29},{21,30},.1f,1.5f,0,0);
- }
- for(float s:{-1.f,1.f}){
-  const float k=s*1.5f*sinf(now*4);
-  h.sweep({s*36,-39},{s*61,-23},{s*55,66},{s*(33+k),29},7,33,.2f,0);
-  h.sweep({s*38,-39},{s*60,-22},{s*55,64},{s*(33+k),29},6,30,0,rose);
-  h.sweep({s*56,0},{s*61,29},{s*50,49},{s*42,42},0,3,0,2);
- }
- h.sweep({-32,-27},{-59,17},{-25,35},{-29,13},16,12,0,0);
- h.sweep({-33,-29},{-59,17},{-26,32},{-29,13},15,10,0,rose);
- // A single, broad comma across the forehead, then its return curl.
- h.sweep({-42,-34},{22,-95},{89,-9},{-26,-5},5,68,17,0);
- h.sweep({-42,-35},{22,-96},{89,-11},{-26,-7},5,68,17,rose);
- h.sweep({-26,-6},{-52,-13},{-24,-36},{-5,-40},19,22,3,rose);
- h.ellipse({-26,-8},10,9,rose);
- h.ellipse({-39,-36},6,4,rose,-.65f);
- h.sweep({-24,-17},{-20,-25},{-11,-30},{-5,-40},0,4,.2f,0);
- h.sweep({-32,-45},{-6,-65},{21,-63},{31,-49},.2f,6,.2f,2);
- h.sweep({-42,-12},{-48,-23},{-33,-35},{-16,-39},0,3,0,2);
- h.sweep({23,-50},{56,-70},{62,-39},{51,-43},7,4,0,rose);
-}
-static void glove(Brush g,float s){
- g.ellipse({0,-7},14,16,0);
- g.ellipse({0,-7},13,15,rose);
- for(int i=-1;i<=1;i++){
-  const float a=i*.34f;
-  g.ellipse({11.f*i,-20.f-3*(i==0)},5.6f,12,0,a);
-  g.ellipse({11.f*i,-19.f-3*(i==0)},5.1f,12,rose,a);
- }
- g.ellipse({0,-8},12,12,rose);
- g.ellipse({-13*s,-6},9.5f,6.8f,0,s*.53f);
- g.ellipse({-13*s,-6},8.9f,6.1f,rose,s*.53f);
- g.ellipse({0,6},13,4,0);
- g.ellipse({0,6},12,3,rose);
- g.ellipse({-4,5},4,.72f,2);
-}
-static void portrait(float now,float size,vec2 base){
- const bool wave=page<2||page==9||page==11;
- const bool tense=page==6||page==7||page==10;
- const float breath=accessibilityMode?0.f:sinf(now*3);
- const float roll=accessibilityMode?0.f:(wave?-.12f:tense?.13f:-.038f)+.04f*sinf(now*2);
- Brush body(base,size,0);
- body.ellipse({0,62},9,28,2);
- body.ellipse({0,62},8,28,0);
- for(float s:{-1.f,1.f}){
-  const bool raised=wave&&s>0;
-  const bool thinking=(page==3||page==4||page==7||page==8)&&s<0;
-  float swing=raised&&!accessibilityMode?sinf(now*10):0;
-  vec2 elbow={s*(raised?74.f:48.f),raised?82.f:109.f};
-  vec2 hand=raised?vec2(88+6*swing,36+breath*2):thinking?vec2(-23,65):vec2(s*65,146);
-  vec2 shoulder={s*18,78+breath};
-  for(int i=0;i<2;i++){
-   float w=(i?13:15)*size;
-   stroke(body.at(shoulder),body.at(elbow),w,i?0:2);
-   stroke(body.at(elbow),body.at(hand),w,i?0:2);
-   body.ellipse(elbow,w*.5f/size,w*.5f/size,i?0:2);
-   body.ellipse(shoulder,w*.5f/size,w*.5f/size,i?0:2);
-  }
-  if(raised||thinking)glove(Brush(body.at(hand),size,raised?.29f+.32f*swing:.66f),s);
- }
- body.ellipse({0,94+breath},28,29,2);
- body.ellipse({0,95+breath},27,29,0);
- body.sweep({-21,75},{-5,67},{5,67},{21,75},1,4,1,rose);
- face(Brush(body.at({breath*1.5f,breath*2}),size,roll),now);
-}
-static void hallway(){
- const float x=uw*.5f,y=uh*.41f;
- const float stride=age*9;
- const float fade=ease(walk-.45f,walk-2.2f,age);
- const float scroll=accessibilityMode?0:fmodf(age*.84f,6);
- auto project=[&](float lane,float up,float z){return vec2(x+lane*uh/z,y+up*uh/z);};
- // Far to near perspective bands. Every third bay has a stone rib and light.
- for(int i=29;i>=1;i--){
-  float z=i-scroll+1;
-  if(z<.52f)continue;
-  float v=fade*ease(25,1,z);
-  if(v<.002f)continue;
-  for(int j=-3;j<3;j++){
-   float l=j*.48f,r=l+.48f;
-   panel(project(l,1,z),project(r,1,z),project(r,1,z+1),project(l,1,z+1),v*((i+j)%2?1.52f:.18f));
-  }
-  for(float s:{-1.f,1.f}){
-   auto p=[&](float step,float h,float depth){return project(s*(1.44f+step),h,depth);};
-   panel(p(0,1,z),p(0,-1.45f,z),p(0,-1.45f,z+1),p(0,1,z+1),v*.18f);
-   for(float h:{-.98f,-.5f,0.f,.5f,.91f})
-    panel(p(0,h,z),p(0,h+.022f,z),p(0,h+.022f,z+1),p(0,h,z+1),v*.85f);
-   if(i%3==0){
-    panel(p(-.23f,1,z),p(0,1,z),p(0,-1.5f,z),p(-.23f,-1.5f,z),v*.63f);
-    panel(p(-.23f,1,z),p(-.19f,1,z),p(-.19f,-1.5f,z),p(-.23f,-1.5f,z),v*1.72f);
-    panel(p(-.23f,-.94f,z),p(-.23f,-1.5f,z),p(-1.44f,-1.5f,z),p(-.8f,-1.5f,z),v*.94f);
-    if(fade>.22f&&i<14)star(p(-.14f,-.18f,z),uh*.08f/z,rose);
-   }
-  }
- }
- if(age<2.8f){
-  box(x-48,y-uh*.28f-4,96,23,0);
-  centered(x,y-uh*.28f,"FLOOR 30",1.82f,uw*.7f,paper);
- }
- float u=ease(.1f,walk-1,age);
- float scale=uh*.0044f*(1-.91f*u);
- float visibility=ease(walk-.8f,walk-2,age);
- if(visibility<=0)return;
- vec2 foot(x+sinf(stride)*2*scale,y+uh*(.49f-.46f*u));
- oval(foot,{25*scale,5*scale},0);
- for(float s:{-1.f,1.f}){
-  float step=s*sinf(stride);
-  oval(foot+vec2(s*8.f,-4-std::max(0.f,step)*8.f)*scale,{6*scale,4*scale},visibility);
- }
- auto p=[&](float a,float b){return foot+vec2(a,b-2*std::abs(cosf(stride)))*scale;};
- panel(p(-19,-8),p(19,-8),p(13,-38),p(-13,-38),0);
- panel(p(-21,-37),p(21,-37),p(22,-52),p(-22,-52),0);
- for(float i:{-16.f,0.f,16.f})panel(p(i-5,-50),p(i+5,-50),p(i+5,-59),p(i-5,-59),0);
- panel(p(-16,-9),p(16,-9),p(11,-38),p(-11,-38),1.85f*visibility);
- for(float b:{-10.f,-14.f,-41.f})
-  panel(p(-20,b),p(20,b),p(20,b-3),p(-20,b-3),1.95f*visibility);
- panel(p(-19,-38),p(19,-38),p(20,-51),p(-20,-51),1.95f*visibility);
- for(float i:{-16.f,0.f,16.f})panel(p(i-4,-50),p(i+4,-50),p(i+4,-58),p(i-4,-58),2*visibility);
- panel(p(-12,-34),p(12,-34),p(12,-37),p(-12,-37),visibility>.3f?rose:0);
-}
-static void scene(){
- if(page<0){hallway();return;}
- // Freeze the final hold for an exact match to the monitor in the next scene.
- float now=0;
- for(int k=0;k<page;++k)now+=lines[k].seconds;
- now+=page==count-1?std::min(.9f,age):age;
- const float x=uw*.5f,y=uh*.5f-45;
- float size=std::min(uw/231,1.065f);
- float pop=page==0&&!accessibilityMode?1+.07f*sinf(age*16)*expf(-age*6):1;
- for(int i=0;i<42;i++){
-  float u=fmodf(i*.618034f,1),v=fmodf(i*.351271f,1);
-  if(std::abs(u-.5f)*uw<88&&v<.80f)continue;
-  float n=i%4==0?4.f:1.55f;
-  star({u*uw,v*uh*.69f+7},n*(accessibilityMode?1:1+.16f*sinf(now*3+i)),i%3?2:rose);
- }
- // Reverse shot on Sova's interruptions. His rook faces out of the screen.
- if(page>0&&lines[page].who[0]!='A'){
-  const float u=size*(accessibilityMode?1:1+.035f*std::sin(age*4)*std::exp(-age*3));
-  auto p=[&](float a,float b){return vec2(x,y)+vec2(a,b)*u;};
-  panel(p(-40,-39),p(40,-39),p(26,-15),p(-26,-15),2);
-  panel(p(-26,-16),p(26,-16),p(33,38),p(-33,38),2);
-  for(int s=-1;s<=1;s++)box(p(31*s-9,-57).x,p(0,-57).y,18*u,19*u,2);
-  box(p(-40,-44).x,p(0,-44).y,80*u,8*u,2);
-  box(p(-40,33).x,p(0,33).y,80*u,10*u,2);
-  box(p(-46,46).x,p(0,46).y,92*u,9*u,2);
-  box(p(-24,-4).x,p(0,-4).y,48*u,12*u,0);
-  for(float s:{-1.f,1.f})box(p(12*s-2,-2).x,p(0,-2).y,4*u,8*u,rose);
- }else portrait(now,size*pop,{x,y});
- const float top=uh*.718f;
- box(0,top,uw,uh-top,0);
- const Beat& line=lines[page];
- if(page==0){
-  centered(x,top+9,line.first,7.35f,uw*.84f,paper);
-  return;
- }
- bool human=line.who[0]!='A';
- float margin=std::max(9.f,x-205);
- box(margin,top,uw-2*margin,1.25f,2);
- box(x-41,top-6,82,14,human?2:rose);
- centered(x,top-3,line.who,1.05f,77,black);
- float textY=top+(line.second[0]?17:28);
- centered(x,textY,line.first,1.7f,uw-2*margin,paper);
- if(line.second[0])centered(x,textY+22,line.second,1.7f,uw-2*margin,page==12?red:paper);
-}
-static void paint(){
- glViewport(0,0,fw,fh);glDisable(GL_DEPTH_TEST);
- glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
- buttons.clear();clearUi();usePalette();
- useFlatInk(glm::ortho(0.f,uw,uh,0.f));
- glUniform1i(mapDark,0);
- glUniform3f(mapAccent,.985f,.20f,.475f);
- box(0,0,uw,uh,0);
- scene();
- drawIndexedUi(2,uploadUi(2));
+ visitor::seen[slot]=++visitor::stamp;
+ Mesh model;
+ drawAtlasCell(model,foot,camera.right,camera.up,.0185f,{0,0,128,128},slot,visitor::ink,PieceSize::Flat,layout);
  glUseProgram(prog);
+ glUniformMatrix4fv(uVP,1,GL_FALSE,glm::value_ptr(camera.vp));
+ glUniform3fv(uEye,1,glm::value_ptr(camera.eye));
+ drawMesh(4,model);
 }
+static void encounter(const CounterRoomCamera& camera,vec3 rookFoot,vec3 aureliaFoot,float){
+ actor(camera,aureliaFoot);
+ const bool rook=reply();
+ const auto text=words();
+ const size_t typed=shown(text);
+ std::vector<std::string> rows;
+ float measure=0;
+ // Wrap the complete phrase first to keep its sign and line breaks still.
+ for(size_t pos=0;pos<text.size();){
+  size_t end=text.size();
+  while(labelWidth(text.substr(pos,end-pos).c_str(),counterQuoteScale)>counterQuoteLineWidth){
+   const auto split=text.rfind(' ',end-1);
+   if(split==std::string::npos||split<=pos)break;
+   end=split;
+  }
+  measure=std::max(measure,labelWidth(text.substr(pos,end-pos).c_str(),counterQuoteScale));
+  rows.push_back(text.substr(pos,typed>pos?std::min(end,typed)-pos:0));
+  pos=end+1;
+ }
+ const float w=18+measure,h=8.f+9.f*rows.size();
+ const vec3 anchor=(rook?rookFoot:aureliaFoot)+vec3(0,rook?1.77f:2.22f,0);
+ const auto clip=camera.vp*glm::vec4(anchor,1);
+ const float unit=2*clip.w/(uh*glm::length(vec3(camera.vp[0][1],camera.vp[1][1],camera.vp[2][1])));
+ const float scale=std::min(.0215f,unit*(uw-16)/w);
+ const float x=uw*(.5f+.5f*clip.x/clip.w);
+ const float y=uh*(.5f-.5f*clip.y/clip.w);
+ const float left=std::clamp(x-.5f*w*scale/unit,7.f,uw-7.f-w*scale/unit);
+ const float rise=std::min(h*scale,(y-6.f)*unit);
+ const CounterBillboard sign{camera,anchor+camera.up*rise+camera.right*((left-x)*unit),scale};
+ worldQuote(camera,sign,anchor,w,h,rows);
+ useFlatInk(glm::ortho(0.f,uw,uh,0.f));
+}
+#include "black_sun_hall.hpp"
+static void paint(){passagePaint();}
 } // namespace blackSun

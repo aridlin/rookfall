@@ -197,6 +197,9 @@ static int32_t androidInput(android_app*,AInputEvent* e){
  if(AInputEvent_getType(e)==AINPUT_EVENT_TYPE_KEY){
   int key=AKeyEvent_getKeyCode(e);
   if(blackSunActive){
+   int dir=key==AKEYCODE_W||key==AKEYCODE_DPAD_UP?2:key==AKEYCODE_S||key==AKEYCODE_DPAD_DOWN?3:
+           key==AKEYCODE_A||key==AKEYCODE_DPAD_LEFT?0:key==AKEYCODE_D||key==AKEYCODE_DPAD_RIGHT?1:-1;
+   if(dir>=0)platformGameKey(dir,AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN,AKeyEvent_getRepeatCount(e)!=0);
    if(AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN&&AKeyEvent_getRepeatCount(e)==0){
     if(key==AKEYCODE_ESCAPE)blackSun::advance(true);
     else if(key==AKEYCODE_ENTER||key==AKEYCODE_SPACE||key==AKEYCODE_NUMPAD_ENTER)blackSun::advance(false);

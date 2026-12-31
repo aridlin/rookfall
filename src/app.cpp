@@ -1902,7 +1902,11 @@ static vec2 playMovement(){
 #include "menu_navigation.hpp"
 static void keyReleased(int id);
 static void inputKey(int k,bool down,bool repeat){
- if(blackSunActive){if(down&&!repeat&&(k==4||k==5))blackSun::advance(k==5);return;}
+ if(blackSunActive){
+  if(k>=0&&k<4)keys[k]=down;
+  if(down&&!repeat&&(k==4||k==5))blackSun::advance(k==5);
+  return;
+ }
  if(debugConsoleOpen)return;
  if(trailerTake){
   if(k==5&&down&&!repeat){finishTrailer("CAPTURE CANCELED");return;}
@@ -2231,7 +2235,7 @@ static void pointer(int phase,float nx,float ny,bool finger){
  touch|=finger;
  const vec2 p(nx*uw,ny*uh);
 
- if(blackSunActive){if(phase==2)blackSun::advance(false);return;}
+ if(blackSunActive){blackSun::pointerInput(phase,p);return;}
  if(finger&&debugTouchInput(phase,p))return;
  if(debugConsoleOpen){debugConsolePointer(phase,p);return;}
  if(trailerCountdown>0||irisDuration>0)return;

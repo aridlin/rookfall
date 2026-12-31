@@ -1085,8 +1085,7 @@ int main(int argc,char** argv){
     resizeGame(w,h);
     show(Screen::Title,1);
     const int status=verifyBlackSun(verifyArt,w,h);
-    SDL_Quit();
-    if(status||verifyArt)return status;
+    if(status||verifyArt){SDL_Quit();return status;}
     return enterFlight(true);
  }
 
@@ -1291,7 +1290,7 @@ int main(int argc,char** argv){
 #endif
  if(frameLog)fclose(frameLog);
  for(auto* pad:gamepads)if(pad)SDL_GameControllerClose(pad);
- nativeServicesShutdown();SDL_Quit();return storyLaunch?enterFlight(false):0;
+ nativeServicesShutdown();if(storyLaunch)return enterFlight(false);SDL_Quit();return 0;
 }
 #endif
 #endif

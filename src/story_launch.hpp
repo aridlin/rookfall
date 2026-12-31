@@ -6,17 +6,33 @@
 #endif
 
 #ifdef ROOK_BUNDLED
-// Both games share SDL, with a clean shutdown between contexts.
-int slipstream_game_main(int,char**);
+// Both renderers use one SDL window, graphics context and swap chain.
+// Rookfall leaves its last frame on the front buffer while Slipstream
+// loads. Ownership passes to the flight app until it shuts down.
+int slipstreamIntoWindow(SDL_Window*,int,char**);
+unsigned char* slipstreamBoard(unsigned,unsigned);
 static int enterFlight(bool check){
+ SDL_Window *window=SDL_GL_GetCurrentWindow();
+ if(!window||!SDL_GL_GetCurrentContext())return 41;
+ if(!check&&blackSunActive&&fw>0&&fh>0){
+  // The back buffer after a swap is undefined. Repaint the settled line
+  // once and carry this exact image into the monitor on Sova's desk.
+  blackSun::paint();
+  glReadPixels(0,0,fw,fh,GL_RGBA,GL_UNSIGNED_BYTE,slipstreamBoard(fw,fh));
+ }
+ if(device){SDL_CloseAudioDevice(device);device=0;audioRunning=false;}
+ SDL_StopTextInput();
+ SDL_FlushEvents(SDL_KEYDOWN,SDL_TEXTINPUT);
+ SDL_FlushEvents(SDL_MOUSEMOTION,SDL_MOUSEWHEEL);
  char name[]="Slipstream", test[]="--verify", scene[]="black-sun";
  char story[]="--story", reveal[]="--black-sun", preview[]="--preview";
  char* args[]={name,check?test:story,check?scene:(blackSunActive?reveal:nullptr),
                !check&&storyPreview?preview:nullptr,nullptr};
- return slipstream_game_main(check?3:storyPreview?4:blackSunActive?3:2,args);
+ return slipstreamIntoWindow(window,check?3:storyPreview?4:blackSunActive?3:2,args);
 }
 #else
 static int enterFlight(bool check){
+ SDL_Quit();
 #ifdef _WIN32
  std::wstring path(32768,L'\0');
  DWORD n=GetModuleFileNameW(nullptr,path.data(),DWORD(path.size()));
@@ -53,6 +69,13 @@ static int previewBlackSun(SDL_Window* window){
   SDL_Event e;
   while(SDL_PollEvent(&e)){
    if(e.type==SDL_QUIT){SDL_Quit();return 0;}
+   if(e.type==SDL_KEYDOWN||e.type==SDL_KEYUP){
+    const auto key=e.key.keysym.sym;
+    int dir=key==SDLK_a||key==SDLK_LEFT?0:key==SDLK_d||key==SDLK_RIGHT?1:
+            key==SDLK_w||key==SDLK_UP?2:key==SDLK_s||key==SDLK_DOWN?3:-1;
+    if(dir>=0)inputKey(dir,e.type==SDL_KEYDOWN,e.key.repeat!=0);
+   }
+   if(e.type==SDL_WINDOWEVENT&&e.window.event==SDL_WINDOWEVENT_FOCUS_LOST)clearInput();
    if(e.type==SDL_KEYDOWN&&!e.key.repeat){
     auto k=e.key.keysym.sym;
     if(k==SDLK_ESCAPE){SDL_Quit();return 0;}
@@ -70,8 +93,8 @@ static int previewBlackSun(SDL_Window* window){
   SDL_GL_SwapWindow(window);
   if(!SDL_GL_GetSwapInterval())SDL_Delay(8);
  }
- SDL_Quit();
- return storyLaunch?enterFlight(false):0;
+ if(storyLaunch)return enterFlight(false);
+ SDL_Quit();return 0;
 }
 
 // Exercise the on-screen keyboard without starting a persistent run.
@@ -106,7 +129,9 @@ static int verifyAureliaInput(){
  };
  const auto save=captureRun();
  if(!type("aurelia\r")){puts(debugStatus);return 75;}
- for(int j=0;j<450;++j)tickFrame(1.f/60.f);
+ tap(0,center);tap(1,center-vec2(0,38));
+ for(int j=0;j<610&&blackSun::page<0;++j)tickFrame(1.f/60.f);
+ tap(2,center-vec2(0,38));
  render();
  if(!blackSunActive||blackSun::page!=0)return 76;
  inputKey(5,true,false);
@@ -146,13 +171,40 @@ static int verifyBlackSun(bool capture,int w,int h){
   out.write(reinterpret_cast<const char*>(data.data()),data.size());
   return out.good()&&glGetError()==GL_NO_ERROR;
  };
+ // Verify the ordinary exit and the ability to back up first.
+ for(int i=0;i<460;++i)tickFrame(1.f/60);
+ if(page!=-1||storyLaunch||storyGain!=1.f||!shot("fork.rgba"))return 81;
+ inputKey(1,true,false);
+ for(int i=0;i<100&&blackSunActive;++i)tickFrame(1.f/60);
+ inputKey(1,false,false);
+ if(blackSunActive||storyLaunch||flightUnlocked())return 82;
+ command();
+ inputKey(2,true,false);
+ for(int i=0;i<96;++i)tickFrame(1.f/60);
+ inputKey(2,false,false);
+ const float dim=storyGain;
+ inputKey(3,true,false);
+ for(int i=0;i<55;++i)tickFrame(1.f/60);
+ inputKey(3,false,false);
+ if(dim>=1||storyGain<=dim)return 83;
+ inputKey(5,true,false);command();
+ inputKey(2,true,false);
  for(int frame=0;frame<60*90&&!storyLaunch;++frame){
   int previous=blackSun::page;
   float volume=storyGain;
   tickFrame(1.f/60);
   if(storyGain>volume)return 34;
   if(frame==135&&!shot("walk.rgba"))return 35;
-  if(frame==400&&!shot("gone.rgba"))return 35;
+  if(page<0&&storyGain<.025f&&volume>=.025f&&!shot("gone.rgba"))return 35;
+  if(previous<0&&page==0)inputKey(2,false,false);
+  if(page==4&&age>.49f&&age<.49f+1.f/60.f){
+   const auto line=words();
+   if(shown(line)==0||shown(line)>=line.size()||!shot("typing.rgba"))return 84;
+   inputKey(4,true,false);inputKey(4,false,false);
+   if(page!=4||shown(line)!=line.size()||!shot("filled.rgba"))return 85;
+   inputKey(4,true,false);inputKey(4,false,false);
+   if(page!=5||filled)return 86;
+  }
   if(previous!=blackSun::page&&storyGain!=0.f)return 36;
   if(blackSun::age>=.8f&&blackSun::age<.8f+1.f/60.f){
    if(blackSun::page==0&&!shot("hello.rgba"))return 37;
@@ -166,6 +218,6 @@ static int verifyBlackSun(bool capture,int w,int h){
  blackSun::reset();
  if(storyGain!=1.f||storyLaunch||blackSunActive||storyPreview)return 39;
  if(!capture){if(int code=verifyAureliaInput())return code;}
- puts("Floor 30 passed: solo gate, console preview and exit, music fade, silent dialogue, launch signal, unchanged profile");
+ puts("Floor 30 passed: optional exit, idle, backtracking, music fade, two-stage typing, launch and save isolation");
  return 0;
 }

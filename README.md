@@ -1,8 +1,8 @@
 # Rookfall
 
-Defeat the final boss in a normal solo game and walk into the dark corridor. Finishing the run unlocks **Slipstream** on the title screen. All Rookfall release packages include both campaigns. [Slipstream](https://github.com/aridlin/Slipstream) is also available on its own with a separate save.
+After a solo win, walk forward through the dark tunnel to find Aurelia, or turn right for the ordinary ending. You can turn back before reaching her. The desktop game keeps the same window and display mode as the camera pulls back to Sova’s desk. Finishing the run unlocks **Slipstream** on the title screen. All Rookfall release packages include both campaigns. [Slipstream](https://github.com/aridlin/Slipstream) is also available on its own with a separate save.
 
-For a preview, use `--preview-ending` on desktop, or enter `aurelia` in the console at the title or in a solo dungeon. Press Escape to return without recording a victory.
+For a preview, use `--preview-ending` on desktop, or enter `aurelia` in the console at the title or in a solo dungeon. Use WASD, arrows, a stick or a drag to walk. Enter, Space or a tap completes the current line, then advances the conversation on the next press. Press Escape to return without recording a victory.
 
 [![Rookfall. Your move. Bring a hammer.](public/rookfall-share.jpg)](https://aridlin.pl/rookfall/)
 
@@ -191,8 +191,8 @@ The game uses C++17 and a three-tone GPU renderer. The dungeon, directional ches
 
 | Target | Build |
 | --- | --- |
-| Linux | Follow the [combined Linux build](https://github.com/aridlin/Slipstream/blob/v0.4.0/tooling/rookfall-linux.md) with this checkout as ROOK_SITE. |
-| Browser | Run `./build.sh web` in Emscripten 7.0.0. Build the [flight runtime](https://github.com/aridlin/Slipstream/blob/v0.4.0/tooling/web/README.md) and copy its dist contents to `public/slipstream/`. Serve `public/` over HTTP. |
+| Linux | Follow the [combined Linux build](https://github.com/aridlin/Slipstream/blob/v0.4.1/tooling/rookfall-linux.md) with this checkout as ROOK_SITE. |
+| Browser | Run `./build.sh web` in Emscripten 7.0.0. Build the [flight runtime](https://github.com/aridlin/Slipstream/blob/v0.4.1/tooling/web/README.md) and copy its dist contents to `public/slipstream/`. Serve `public/` over HTTP. |
 | Windows x64 | In the pinned Slipstream tree, prepare its Windows SDK and run `bash tooling/rookfall-win-bundled.sh /path/to/rookfall-0.24.0 /path/to/this/repo /path/to/release /path/to/scratch`. |
 | Android | Follow [Android instructions](ports/android/README.md) with ANDROID_OUT set to the destination for release artifacts. |
 | iOS | After both browser builds, run `bash ports/ios/build.sh device` on macOS with Xcode. Sign the unsigned package before installation. |
