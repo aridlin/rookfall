@@ -13,5 +13,5 @@ case "${1:-native}" in
          c++ -std=c++17 "-DROOK_BALANCE_BUILD=\"$revision\"" "-DROOKFALL_VERSION=\"$version\"" -O2 -s -Wl,--gc-sections -Iinclude -I"$audio/include" src/app.cpp build/soundtrack.S \
              $(pkg-config --cflags --libs sdl2 glesv2) "$audio/lib/librook_opusfile.a" \
              "$audio/lib/libopus.a" "$audio/lib/libogg.a" -lm -o rookfall ;;
- web) em++ -std=c++17 "-DROOK_BALANCE_BUILD=\"$revision\"" "-DROOKFALL_VERSION=\"$version\"" -O2 -Iinclude src/app.cpp -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sALLOW_MEMORY_GROWTH=1 -sFILESYSTEM=0 -sENVIRONMENT=web -o public/rook-runtime.js ;;
+ web) em++ -std=c++17 "-DROOK_BALANCE_BUILD=\"$revision\"" "-DROOKFALL_VERSION=\"$version\"" -O2 -Iinclude src/app.cpp -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -sALLOW_MEMORY_GROWTH=1 -sSTACK_SIZE=2097152 -sFILESYSTEM=0 -sENVIRONMENT=web -o public/rook-runtime.js ;;
 esac

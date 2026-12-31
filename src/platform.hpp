@@ -670,6 +670,7 @@ static bool frameWeb(double now,void*){
     const script=document.querySelector('script[src$="rook-runtime.js"]');
     const target=new URL("slipstream/index.html",script ? script.src : window.location.href);
     target.searchParams.set("story","1");
+    target.searchParams.set("return",window.location.pathname);
     if($0)target.searchParams.set("black-sun","1");
     if($1)target.searchParams.set("preview","1");
     window.location.assign(target.href);
@@ -744,6 +745,7 @@ static bool audioRunning=false;
 static void mixAudio(void*,Uint8* bytes,int size){
  float* dst=(float*)bytes;int frames=size/(2*sizeof(float));std::fill_n(dst,2*frames,0.f);
  mixGameAudio(dst,frames,audioSampleRate);
+ blackSun::mixSpeech(dst,frames,audioSampleRate);
 }
 static void openAudio(){
  if(device)return;
@@ -757,6 +759,11 @@ void audioWake(){
 }
 static void wakeDevice(){
  if(device&&!audioRunning){SDL_PauseAudioDevice(device,0);audioRunning=true;}
+}
+static void wakeDialogue(){
+ openAudio();
+ audioUntil=std::max(audioUntil,SDL_GetTicks64()+800);
+ wakeDevice();
 }
 static void setSoundtrack(int track,bool playing){
  requestMusic(track,playing);
@@ -1027,7 +1034,11 @@ int main(int argc,char** argv){
  }
 
  setWindowIcon(win);
- if(directPreview)return previewBlackSun(win);
+ if(directPreview){
+    int status=previewBlackSun(win);
+    if(status!=rookfallMenu){SDL_Quit();return status;}
+    returnFromFlight();
+ }
  if(verifyMenu){
     // Exercise the real render list and both activation paths, without
     // opening the user's save, creating an account or starting Slipstream.
@@ -1088,10 +1099,11 @@ int main(int argc,char** argv){
     show(Screen::Title,1);
     const int status=verifyBlackSun(verifyArt,w,h);
     if(status||verifyArt){SDL_Quit();return status;}
-    return enterFlight(true);
+    int result=verifyFlightReturn(win);
+    SDL_Quit();return result;
  }
 
- loadSaveProfile();initGame();loadSlot();balance::excludedSession=frameLog!=nullptr;balance::consent=readBalanceConsent();restoreNativeBalance();loadCloudLink();loadLineMusic(lineMusicPath());touch=SDL_GetNumTouchDevices()>0;
+ loadSaveProfile();if(!directPreview)initGame();loadSlot();balance::excludedSession=frameLog!=nullptr;balance::consent=readBalanceConsent();restoreNativeBalance();loadCloudLink();loadLineMusic(lineMusicPath());touch=SDL_GetNumTouchDevices()>0;
  if(needsNativeSetup(std::filesystem::u8path(prefs())))startSetup();
  const double frequency=SDL_GetPerformanceFrequency();
  auto presentInterval=[&]{
@@ -1103,6 +1115,7 @@ int main(int argc,char** argv){
  SDL_GL_SetSwapInterval(frameSync?1:0);
  double interval=presentInterval();
  double last=SDL_GetPerformanceCounter(),nextPresent=last;
+ int result=0;
  bool running=true,suspended=false;
  std::vector<SDL_FingerID> fingers;
  SDL_FingerID primaryFinger=0;bool hasPrimaryFinger=false;
@@ -1240,10 +1253,7 @@ int main(int argc,char** argv){
    }catch(...){}
   }
 #endif
-
   bool presented=runFrame(elapsed);last=now;
-  if(storyLaunch)running=false;
-
   double limiterMs=0;
   if(presented){
    bool measurePresent=frameLog||(perf.enabled&&screen==Screen::Play&&frameCost.interval>0);
@@ -1276,6 +1286,19 @@ int main(int argc,char** argv){
     if(!frameTrace)fflush(frameLog);
    }
   }
+  if(storyLaunch){
+   balance::close("suspend");balance::pump();
+   checkpoint(true);
+   int status=enterFlight(false);
+   if(status!=rookfallMenu){result=status;break;}
+   returnFromFlight();
+   fingers.clear();hasPrimaryFinger=false;cancelSandboxChord();
+   for(auto& pad:gamepads)if(pad){SDL_GameControllerClose(pad);pad=nullptr;}
+   if(controllerAvailable)for(int device=0;device<SDL_NumJoysticks();++device)connectPad(device);
+   wait=0;interval=presentInterval();
+   last=nextPresent=SDL_GetPerformanceCounter();
+   continue;
+  }
   wait=eventWait(presented);
   if((nativeCloudPolling()||socialNativeIdlePoll())&&(wait<0||wait>1000))wait=1000;
 #ifdef ROOK_EMBED_NOTICES
@@ -1292,7 +1315,7 @@ int main(int argc,char** argv){
 #endif
  if(frameLog)fclose(frameLog);
  for(auto* pad:gamepads)if(pad)SDL_GameControllerClose(pad);
- nativeServicesShutdown();if(storyLaunch)return enterFlight(false);SDL_Quit();return 0;
+ nativeServicesShutdown();SDL_Quit();return result;
 }
 #endif
 #endif

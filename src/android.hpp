@@ -65,6 +65,7 @@ static std::chrono::steady_clock::time_point audioUntil;
 static aaudio_data_callback_result_t androidAudio(AAudioStream* device,void*,void* buffer,int32_t count){
  float *out=static_cast<float*>(buffer);std::fill_n(out,2*count,0.f);
  mixGameAudio(out,count,AAudioStream_getSampleRate(device));
+ blackSun::mixSpeech(out,count,AAudioStream_getSampleRate(device));
  return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 static void openAudio(){
@@ -76,6 +77,10 @@ static void openAudio(){
  auto status=AAudioStreamBuilder_openStream(builder,&stream);AAudioStreamBuilder_delete(builder);
  if(status!=AAUDIO_OK){stream=nullptr;return;}
  if(AAudioStream_requestStart(stream)!=AAUDIO_OK){AAudioStream_close(stream);stream=nullptr;}
+}
+static void wakeDialogue(){
+ openAudio();
+ audioUntil=std::chrono::steady_clock::now()+std::chrono::milliseconds(800);
 }
 void audioWake(){if(sound&&screen==Screen::Play)openAudio();}
 static void setSoundtrack(int track,bool playing){
@@ -283,8 +288,12 @@ void android_main(android_app* app){
   bool presented=runFrame(elapsed);last=now;
   if(storyLaunch){
    bool accepted=storyFlight(app,blackSunActive,storyPreview);
+   if(accepted){
+    checkpoint(true);
+    if(sandboxRun)leaveSandbox();
+    show(Screen::Title,1);
+   }else saveError=true;
    blackSun::reset();
-   if(!accepted)saveError=true;
   }
   wait=eventWait(presented);
   if((nativeCloudPolling()||socialNativeIdlePoll())&&(wait<0||wait>1000))wait=1000;

@@ -5,55 +5,142 @@
 #include <unistd.h>
 #endif
 
+// Reserved by Slipstream for an explicit Main Menu request. Closing the
+// window returns zero and terminates the whole application as before.
+static constexpr int rookfallMenu=30;
+
 #ifdef ROOK_BUNDLED
-// Both renderers use one SDL window, graphics context and swap chain.
-// Rookfall leaves its last frame on the front buffer while Slipstream
-// loads. Ownership passes to the flight app until it shuts down.
 int slipstreamIntoWindow(SDL_Window*,int,char**);
 unsigned char* slipstreamBoard(unsigned,unsigned);
-static int enterFlight(bool check){
+static int enterFlight(bool check,bool repeat=false){
  SDL_Window *window=SDL_GL_GetCurrentWindow();
  if(!window||!SDL_GL_GetCurrentContext())return 41;
- if(!check&&blackSunActive&&fw>0&&fh>0){
+ if(blackSunActive&&fw>0&&fh>0){
   // The back buffer after a swap is undefined. Repaint the settled line
   // once and carry this exact image into the monitor on Sova's desk.
   blackSun::paint();
   glReadPixels(0,0,fw,fh,GL_RGBA,GL_UNSIGNED_BYTE,slipstreamBoard(fw,fh));
  }
+ // Rookfall leaves its atlases bound between frames. Slipstream borrows
+ // these texture units while drawing with the very same context.
+#ifdef _WIN32
+ auto glGetIntegerv=reinterpret_cast<PFNGLGETINTEGERVPROC>(SDL_GL_GetProcAddress("glGetIntegerv"));
+ if(!glGetIntegerv)return 42;
+#endif
+ std::array<GLint,6> textures{};
+ for(unsigned i=0;i<textures.size();++i){
+  glActiveTexture(GL_TEXTURE0+i);
+  glGetIntegerv(GL_TEXTURE_BINDING_2D,&textures[i]);
+ }
+ glActiveTexture(GL_TEXTURE0);
+ const auto fullscreen=SDL_GetWindowFlags(window)&SDL_WINDOW_FULLSCREEN_DESKTOP;
  if(device){SDL_CloseAudioDevice(device);device=0;audioRunning=false;}
+ soundCues.clear();
+ for(auto& voice:voices)voice={};
  SDL_StopTextInput();
  SDL_FlushEvents(SDL_KEYDOWN,SDL_TEXTINPUT);
  SDL_FlushEvents(SDL_MOUSEMOTION,SDL_MOUSEWHEEL);
- char name[]="Slipstream", test[]="--verify", scene[]="black-sun";
+ char name[]="Slipstream", test[]="--verify", scene[]="black-sun", revisit[]="return-menu";
  char story[]="--story", reveal[]="--black-sun", preview[]="--preview";
- char* args[]={name,check?test:story,check?scene:(blackSunActive?reveal:nullptr),
+ char* args[]={name,check?test:story,check?(repeat?revisit:scene):(blackSunActive?reveal:nullptr),
                !check&&storyPreview?preview:nullptr,nullptr};
- return slipstreamIntoWindow(window,check?3:storyPreview?4:blackSunActive?3:2,args);
+ int result=slipstreamIntoWindow(window,check?3:storyPreview?4:blackSunActive?3:2,args);
+ if(result!=rookfallMenu)return result;
+ if((SDL_GetWindowFlags(window)&SDL_WINDOW_FULLSCREEN_DESKTOP)!=fullscreen)
+  SDL_SetWindowFullscreen(window,fullscreen);
+ SDL_SetRelativeMouseMode(SDL_FALSE);
+ SDL_ShowCursor(SDL_ENABLE);
+ SDL_FlushEvents(SDL_KEYDOWN,SDL_TEXTINPUT);
+ SDL_FlushEvents(SDL_MOUSEMOTION,SDL_MOUSEWHEEL);
+ SDL_FlushEvents(SDL_FINGERDOWN,SDL_FINGERMOTION);
+ glBindFramebuffer(GL_FRAMEBUFFER,0);
+ glDepthFunc(GL_LESS);
+ glDepthMask(GL_TRUE);
+ glDisable(GL_BLEND);
+ glDisable(GL_DEPTH_TEST);
+ for(unsigned i=0;i<textures.size();++i){
+  glActiveTexture(GL_TEXTURE0+i);
+  glBindTexture(GL_TEXTURE_2D,textures[i]);
+ }
+ glActiveTexture(GL_TEXTURE0);
+ SDL_GL_SetSwapInterval(check?0:frameSync?1:0);
+ return result;
 }
 #else
+#ifndef _WIN32
+#include <spawn.h>
+#include <sys/wait.h>
+extern char **environ;
+#endif
+// In the two-executable package, keep the parent alive while its sibling
+// runs. Only an explicit Main Menu result brings back the original window.
 static int enterFlight(bool check){
- SDL_Quit();
+ SDL_Window *window=SDL_GL_GetCurrentWindow();
+ if(!window)return 41;
+ if(device){SDL_CloseAudioDevice(device);device=0;audioRunning=false;}
+ if(!check)SDL_HideWindow(window);
+ int result=-1;
 #ifdef _WIN32
  std::wstring path(32768,L'\0');
  DWORD n=GetModuleFileNameW(nullptr,path.data(),DWORD(path.size()));
  if(!n||n>=path.size())return 1;
  path.resize(n);
  path=(std::filesystem::path(path).parent_path()/L"Slipstream.exe").wstring();
- if(check)return int(_wspawnl(_P_WAIT,path.c_str(),L"Slipstream.exe",L"--verify",L"black-sun",(wchar_t*)nullptr));
- auto result=_wspawnl(_P_NOWAIT,path.c_str(),L"Slipstream.exe",L"--story",
-                      blackSunActive?L"--black-sun":nullptr,storyPreview?L"--preview":nullptr,(wchar_t*)nullptr);
- if(result!=-1){CloseHandle(HANDLE(result));return 0;}
+ if(check)result=int(_wspawnl(_P_WAIT,path.c_str(),L"Slipstream.exe",L"--verify",L"black-sun",(wchar_t*)nullptr));
+ else result=int(_wspawnl(_P_WAIT,path.c_str(),L"Slipstream.exe",L"--from-rookfall",
+                      blackSunActive?L"--black-sun":nullptr,storyPreview?L"--preview":nullptr,(wchar_t*)nullptr));
 #else
  const auto path=std::filesystem::read_symlink("/proc/self/exe").parent_path()/"Slipstream";
- if(check)execl(path.c_str(),"Slipstream","--verify","black-sun",(char*)nullptr);
- else execl(path.c_str(),"Slipstream","--story",blackSunActive?"--black-sun":nullptr,
-            storyPreview?"--preview":nullptr,(char*)nullptr);
+ char name[]="Slipstream",test[]="--verify",scene[]="black-sun",story[]="--from-rookfall";
+ char reveal[]="--black-sun",preview[]="--preview";
+ char* args[]={name,check?test:story,check?scene:(blackSunActive?reveal:nullptr),
+               !check&&storyPreview?preview:nullptr,nullptr};
+ pid_t pid;
+ int status,err=posix_spawn(&pid,path.c_str(),nullptr,nullptr,args,environ);
+ if(err)errno=err;
+ else{
+  pid_t done;
+  do{done=waitpid(pid,&status,0);}while(done<0&&errno==EINTR);
+  if(done==pid&&WIFEXITED(status))result=WEXITSTATUS(status);
+ }
 #endif
- perror("Cannot start Slipstream alongside Rookfall");
- return 1;
+ if(result<0){perror("Cannot start Slipstream alongside Rookfall");return 1;}
+ if(result==rookfallMenu)SDL_ShowWindow(window);
+ return result;
+}
+#endif
+
+static void returnFromFlight(){
+ if(sandboxRun)leaveSandbox();
+ show(Screen::Title,1);
+ blackSun::reset();
 }
 
+static int verifyFlightReturn(SDL_Window* window){
+#ifdef ROOK_BUNDLED
+ auto context=SDL_GL_GetCurrentContext();
+ const auto before=encodeProfile(profile,savedRun);
+ for(int visit=0;visit<2;++visit){
+  if(visit){
+   blackSun::begin(true);
+   blackSun::page=blackSun::count-1;
+   storyLaunch=true;
+  }
+  int result=enterFlight(true,visit!=0);
+  if(result!=rookfallMenu)return result?result:43;
+  returnFromFlight();
+  render();
+  if(SDL_GL_GetCurrentWindow()!=window||SDL_GL_GetCurrentContext()!=context||
+     screen!=Screen::Title||blackSunActive||storyLaunch||storyPreview||buttons.empty()||
+     encodeProfile(profile,savedRun)!=before||glGetError()!=GL_NO_ERROR)return 44;
+  SDL_GL_SwapWindow(window);
+ }
+ puts("Two Main Menu returns to Rookfall passed with original window, GL context and profile");
+ return 0;
+#else
+ return enterFlight(true);
 #endif
+}
 
 // The package shortcut shares the console's scene without opening a save
 // or starting native services. Closing its window or pressing Esc cancels.
@@ -209,6 +296,7 @@ static int verifyBlackSun(bool capture,int w,int h){
   if(blackSun::age>=.8f&&blackSun::age<.8f+1.f/60.f){
    if(blackSun::page==0&&!shot("hello.rgba"))return 37;
    if(blackSun::page==1&&!shot("aurelia.rgba"))return 37;
+   if(blackSun::page==2&&!shot("listen.rgba"))return 37;
    if(blackSun::page==6&&!shot("sova.rgba"))return 37;
    if(blackSun::page==blackSun::count-1&&!shot("code.rgba"))return 37;
   }
