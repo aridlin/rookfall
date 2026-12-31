@@ -33,7 +33,9 @@ enum VolumeChannel {MasterVolume,MusicVolume,EffectsVolume,VolumeCount};
 static std::atomic<int> volumeLevels[VolumeCount]={{100},{100},{100}};
 static int volumePercent(int channel){return volumeLevels[channel].load(std::memory_order_relaxed);}
 static void loadVolume(int channel,int percent){volumeLevels[channel].store(std::clamp(percent,0,100),std::memory_order_relaxed);}
-static float channelGain(VolumeChannel channel){return volumePercent(MasterVolume)*volumePercent(channel)*.0001f;}
+static bool storyLaunch=false,blackSunActive=false,storyPreview=false;
+static std::atomic<float> storyGain{1.f};
+static float channelGain(VolumeChannel channel){return storyGain.load(std::memory_order_relaxed)*volumePercent(MasterVolume)*volumePercent(channel)*.0001f;}
 #ifdef __EMSCRIPTEN__
 static void applyWebVolumes();
 #endif
@@ -477,7 +479,7 @@ static void refreshSoundtrack(bool focusedWindow=true){
   setSoundtrack(kwietekTrack,focusedWindow&&sound&&soundtrack>0&&screen==Screen::Play&&boss.wait<=0&&boss.hp>0);
   return;
  }
- bool playing=(screen==Screen::WhiteOffer&&freezeMusic)||screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Upgrade||
+ bool playing=blackSunActive||(screen==Screen::WhiteOffer&&freezeMusic)||screen==Screen::Play||screen==Screen::Puzzle||screen==Screen::Upgrade||
               screen==Screen::Promotion||(screen==Screen::Settings&&previewSoundtrack);
  bool lineScreen=screen==Screen::Play||screen==Screen::Paused;
  bool shop=soundtrack>0&&(screen==Screen::Counter||screen==Screen::Workshop||screen==Screen::Skins||
@@ -1150,6 +1152,9 @@ static PieceRole nextPiece(){
 }
 static int nextPieceButton(){return 2+int(tape.available());}
 #include "crossing.hpp"
+
+static constexpr int titleSlipstream=titleFocusCount;
+static bool flightUnlocked(){return profile.lifetime.victories>0;}
 static void invoke(int id,bool dance=false){
  if(screen==Screen::Workshop&&(codeOpen||id==shopCodeButton)){codeAction(id);return;}
  if(choosing()){
@@ -1390,6 +1395,10 @@ static void invoke(int id,bool dance=false){
   }
   break;
  case Screen::Title:
+  if(id==titleSlipstream){
+   if(flightUnlocked())storyLaunch=true;
+   break;
+  }
   if(id==titleRoster){openRoster();break;}
   if(id==titlePiece){chosenRole=PieceRole((int(chosenRole)+1)%roleCount);renderRequested=true;break;}
 #ifdef __EMSCRIPTEN__
@@ -1818,6 +1827,7 @@ static void startBrassParty();
 static void endBrassParty(){
  brassPartyAge=-1;clearInput();refreshSoundtrack();
 }
+#include "black_sun.hpp"
 #include "debug_console.hpp"
 static void tickTouchActions(float dt){
  if(touchTauntWait>0){
@@ -1892,6 +1902,7 @@ static vec2 playMovement(){
 #include "menu_navigation.hpp"
 static void keyReleased(int id);
 static void inputKey(int k,bool down,bool repeat){
+ if(blackSunActive){if(down&&!repeat&&(k==4||k==5))blackSun::advance(k==5);return;}
  if(debugConsoleOpen)return;
  if(trailerTake){
   if(k==5&&down&&!repeat){finishTrailer("CAPTURE CANCELED");return;}
@@ -2072,7 +2083,7 @@ static void inputKey(int k,bool down,bool repeat){
   }
   return;
  }
- int count=screen==Screen::Title?titleFocusCount:(screen==Screen::Over||screen==Screen::Victory)?2+int(tape.available()):3;
+ int count=screen==Screen::Title?titleFocusCount+int(flightUnlocked()):(screen==Screen::Over||screen==Screen::Victory)?2+int(tape.available()):3;
  if(offerNextPiece())++count;
  if(teamTrade.open())count=5;
  if(unlockReviewVisible()&&unlockCard+1==unlockCards.size())count=1;
@@ -2219,6 +2230,8 @@ static void pointer(int phase,float nx,float ny,bool finger){
  if(finger&&!touch)renderRequested=true;
  touch|=finger;
  const vec2 p(nx*uw,ny*uh);
+
+ if(blackSunActive){if(phase==2)blackSun::advance(false);return;}
  if(finger&&debugTouchInput(phase,p))return;
  if(debugConsoleOpen){debugConsolePointer(phase,p);return;}
  if(trailerCountdown>0||irisDuration>0)return;
@@ -2442,6 +2455,8 @@ static void startBrassParty(){
 static void soundFoundry(float previous);
 static void tickFrame(float elapsed){
  float dt=std::min(std::max(elapsed,0.f),.1f);
+
+ if(blackSunActive){blackSun::tick(dt);return;}
  if(debugConsoleOpen||tickTrailer(dt))return;
  if(irisDuration>0){
   irisElapsed=std::min(irisDuration*2,irisElapsed+dt);
@@ -2915,7 +2930,9 @@ static void tickFrame(float elapsed){
    break;
   }
   if(g.mode==5){show(Screen::Promotion);checkpoint();}
+
   if(g.mode==7){
+   const bool crossover=blackSun::eligible(sandboxRun,coopActive,inIncident(),runWon,court.floor,runFinalFloor);
    if(inIncident())finishIncident(true);
    if(!sandboxRun&&!coopActive){
     if(whiteDeal!=WhiteDeal::None)profile.black.result=2;
@@ -2936,6 +2953,8 @@ static void tickFrame(float elapsed){
      unlockAward(LoneBastion);
     if(runDifficulty==maximumDifficulty){profile.awards|=sandboxEarned;unlockAward(BlackStandard);}
    }
+
+   if(crossover)blackSun::begin(false);
    show(Screen::Victory,1);
    victoryFanfarePending=true;
    checkpoint(true);
@@ -5755,7 +5774,9 @@ static void collectionOverlay(){
  }
 }
 #include "surf_art.hpp"
+#include "black_sun_art.hpp"
 static void render(){
+ if(blackSunActive){blackSun::paint();return;}
  perf.calls=perf.triangles=0;
  const bool showUnlocks=unlockReviewVisible();
  const bool inDungeon=!showUnlocks&&!choosing()&&screen!=Screen::Surf&&screen!=Screen::DungeonMap&&screen!=Screen::Downloads&&screen!=Screen::SaveProfiles&&screen!=Screen::BalanceData&&screen!=Screen::Cloud&&screen!=Screen::Social&&screen!=Screen::Rooms&&screen!=Screen::Multiplayer&&screen!=Screen::Title&&screen!=Screen::Intro&&screen!=Screen::Workshop&&screen!=Screen::Awards&&screen!=Screen::RunLog&&screen!=Screen::Roster&&screen!=Screen::RunSetup&&screen!=Screen::Difficulty&&screen!=Screen::Replace&&((screen!=Screen::Settings&&screen!=Screen::Accessibility)||settingsParent==Screen::Paused);

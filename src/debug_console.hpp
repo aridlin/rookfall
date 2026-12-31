@@ -6,9 +6,9 @@ static char debugInput[32]{};
 static const char* debugStatus="TYPE HELP FOR COMMANDS";
 static int debugHelp=0;
 static constexpr const char* debugHelpPages[][3]={
- {"SANDBOX   HEAL   GOD   ZLOTY   EXIT", "HELP RUN / HELP SCENES / HELP TACTICS", "UNLOCKS DEFEAT   /   UNLOCKS WIN"},
+ {"SANDBOX   HEAL   GOD   ZLOTY   EXIT", "HELP RUN / HELP SCENES / HELP TACTICS", "AURELIA    UNLOCKS DEFEAT    UNLOCKS WIN"},
  {"FLOOR <1-10>   MINT   HURT <1-20>", "ENEMY <NAME>   /   HELP ENEMIES", "GIVE <WEAPON>   SPAWN   CLEAR   REFILL"},
- {"TRAILER <SHOT>   KWIETEK   PAPAJ", "BOSS   NEXT   DRAFT   SEALS   SURF", "UNLOCKS DEFEAT   /   UNLOCKS WIN"},
+ {"TRAILER <SHOT>   KWIETEK   PAPAJ", "BOSS   NEXT   DRAFT   SEALS   SURF", "AURELIA    UNLOCKS DEFEAT    UNLOCKS WIN"},
  {"ENEMY PAWN   /   ENEMY BISHOP", "ENEMY SENTRY   /   ENEMY HOPPER", "ENEMY SWEEPER   /   MORTAR   /   BELLMAN"},
  {"BLACK   /   RECORDING   /   REWIND","BLACKOUT   /   LOCKDOWN   /   FLOOD","CIVIL WAR   /   CAMERA FAILURE"},
  {"FORMATION   /   CASCADE","CONVOY   /   ARMOUR","EXIT   /   RETURN TO MENU"}
@@ -238,7 +238,18 @@ static bool debugSpawnPiece(int kind){
 }
 static void runDebugCommand(){
  debugHelp=0;
- const std::string_view command(debugInput);
+
+ std::string_view command(debugInput);
+ while(!command.empty()&&command.front()==' ')command.remove_prefix(1);
+ while(!command.empty()&&command.back()==' ')command.remove_suffix(1);
+ if(command=="aurelia"||command=="floor 30"){
+  if(trailerTake||irisDuration>0||brassPartyAge>=0||onlineMatch()||coopActive||
+     (screen!=Screen::Title&&screen!=Screen::Play&&screen!=Screen::Paused)){
+   debugStatus="USE AURELIA IN SOLO PLAY OR AT TITLE";return;
+  }
+  debugConsoleOpen=false;debugStatus="TYPE HELP FOR COMMANDS";
+  blackSun::begin(true);return;
+ }
  if(command.empty())return;
  if(command=="help tactics"){debugHelp=6;debugStatus="TACTICS / SOLO PREVIEWS";return;}
  if(command=="help night"){debugHelp=5;debugStatus="NIGHT SHIFT / SOLO PREVIEWS";return;}
@@ -474,6 +485,7 @@ static void runDebugCommand(){
 }
 
 static bool sandboxChordKey(char letter,bool down,bool repeat){
+ if(blackSunActive)return false;
  if(!debugConsoleOpen&&codeKey(letter,down,repeat))return true;
  if(socialTextKey(letter,down,repeat))return true;
  if(cloudFormKey(letter,down,repeat))return true;

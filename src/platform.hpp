@@ -661,7 +661,21 @@ static bool frameWeb(double now,void*){
  pollBrowserPads();
  const float elapsed=(now-prev)*.001;
  if(onlineMatch())pumpRoom(elapsed);
- runFrame(elapsed);}prev=now;return true;
+ runFrame(elapsed);
+ if(storyLaunch){
+  if(screen==Screen::Play&&!sandboxRun)checkpoint(true);
+  EM_ASM({
+    const script=document.querySelector('script[src$="rook-runtime.js"]');
+    const target=new URL("slipstream/index.html",script ? script.src : window.location.href);
+    target.searchParams.set("story","1");
+    if($0)target.searchParams.set("black-sun","1");
+    if($1)target.searchParams.set("preview","1");
+    window.location.assign(target.href);
+  },int(blackSunActive),int(storyPreview));
+  blackSun::reset();
+  return false;
+ }
+ }prev=now;return true;
 }
 int main(){
  EmscriptenWebGLContextAttributes attrs;emscripten_webgl_init_context_attributes(&attrs);attrs.majorVersion=2;attrs.alpha=false;attrs.antialias=false;attrs.depth=true;attrs.stencil=false;
@@ -940,7 +954,23 @@ static void setDesktopMode(SDL_Window* win,bool borderlessMode,const SDL_Rect& w
   SDL_SetWindowPosition(win,windowed.x,windowed.y);
  }
 }
+
+#include "story_launch.hpp"
 int main(int argc,char** argv){
+ const bool directPreview=argc==2 && !strcmp(argv[1],"--preview-ending");
+ const bool verifyMenu=argc==2 && !strcmp(argv[1],"--verify-menu");
+ const bool verifyEnding=argc==2 && !strcmp(argv[1],"--verify-handoff");
+ const bool verifyArt=argc==2 && !strcmp(argv[1],"--verify-aurelia");
+ const bool verifyStory=verifyMenu||verifyEnding||verifyArt;
+ if(verifyStory){
+#ifndef _WIN32
+    SDL_setenv("SDL_VIDEODRIVER","offscreen",1);
+    SDL_setenv("SDL_VIDEO_DRIVER","offscreen",1);
+#endif
+    SDL_setenv("SDL_AUDIODRIVER","dummy",1);
+    SDL_setenv("SDL_AUDIO_DRIVER","dummy",1);
+ }
+
  if(argc==2&&std::strcmp(argv[1],"--version")==0){printLaunchInfo("Rookfall " ROOKFALL_VERSION "\n");return 0;}
 #ifdef ROOK_EMBED_NOTICES
  if(argc==2&&std::strcmp(argv[1],"--licenses")==0){printLaunchInfo(thirdPartyNotices);return 0;}
@@ -958,7 +988,7 @@ int main(int argc,char** argv){
  SDL_SetHint(SDL_HINT_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR,"0");
  if(SDL_Init(SDL_INIT_VIDEO|SDL_INIT_AUDIO)<0){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
  const bool controllerAvailable=SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER)==0;
- loadDesktopPrefs();
+ if(!verifyStory)loadDesktopPrefs();
 #ifdef _WIN32
  SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,SDL_GL_CONTEXT_PROFILE_CORE);
 #else
@@ -972,13 +1002,16 @@ int main(int argc,char** argv){
 #endif
  );SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE,24);
  SDL_Rect windowed{SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,960,540};
+
+ if(verifyStory){windowed.w=1440;windowed.h=810;}
  Uint32 flags=SDL_WINDOW_OPENGL|SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI;
+ if(verifyStory)flags|=SDL_WINDOW_HIDDEN;
 #ifndef __linux__
  if(borderless)flags|=SDL_WINDOW_BORDERLESS;
 #endif
  auto win=SDL_CreateWindow("Rookfall",windowed.x,windowed.y,windowed.w,windowed.h,flags);
  if(!win){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
- setDesktopMode(win,borderless,windowed);
+ if(!verifyStory)setDesktopMode(win,borderless,windowed);
  if(!SDL_GL_CreateContext(win)){fprintf(stderr,"%s\n",SDL_GetError());return 1;}
 #ifdef _WIN32
  if(!loadGL()){SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR,"Rookfall","OpenGL 3.3 is required.",win);return 1;}
@@ -990,7 +1023,73 @@ int main(int argc,char** argv){
    reinterpret_cast<const char*>(glGetString(GL_RENDERER)),
    reinterpret_cast<const char*>(glGetString(GL_VERSION)));
  }
+
  setWindowIcon(win);
+ if(directPreview)return previewBlackSun(win);
+ if(verifyMenu){
+    // Exercise the real render list and both activation paths, without
+    // opening the user's save, creating an account or starting Slipstream.
+    balance::excludedSession=true;
+    initGame();
+    resizeGame(960,540);
+    show(Screen::Title,1);
+    auto key=[](){for(auto b:buttons)if(b.id==titleSlipstream)return b;return Button{0,0,0,0,-1};};
+    render();
+    if(key().id>=0 || flightUnlocked())return 10;
+    recordRunResult(RunResult::Defeat);
+    render();
+    invoke(titleSlipstream);
+    if(key().id>=0 || storyLaunch)return 11;
+    recordRunResult(RunResult::Victory);
+    if(storyLaunch || blackSunActive)return 12;
+    const auto saved=encodeProfile(profile,{});
+    profile={};
+    decodeProfile(saved,profile,savedRun);
+    if(!flightUnlocked())return 13;
+    for(int width:{960,540,300}){
+        resizeGame(width,540);
+        show(Screen::Title,1);
+        render();
+        auto b=key();
+        if(b.id<0 || b.x<0 || b.y<0 || b.x+b.w>uw || b.y+b.h>uh)return 14;
+        for(auto other:buttons){
+            if(other.id==b.id)continue;
+            if(other.x<b.x+b.w && b.x<other.x+other.w &&
+               other.y<b.y+b.h && b.y<other.y+other.h)return 15;
+        }
+        inputKey(3,true,false);
+        if(focused!=b.id)return 16;
+        inputKey(4,true,false);
+        if(storyLaunch)return 17;
+        inputKey(4,false,false);
+        if(!storyLaunch)return 18;
+        storyLaunch=false;
+        float px=(b.x+.5f*b.w)/uw,py=(b.y+.5f*b.h)/uh;
+        pointer(0,px,py,false);pointer(2,0,0,false);
+        if(storyLaunch)return 19;
+        pointer(0,px,py,false);pointer(2,px,py,false);
+        if(!storyLaunch || glGetError()!=GL_NO_ERROR)return 20;
+        storyLaunch=false;
+    }
+    profile={};
+    render();
+    if(key().id>=0)return 21;
+    puts("Rookfall story menu passed: locked, victory, profile reload, keyboard and mouse at three aspect ratios");
+    SDL_Quit();return 0;
+ }
+
+ if(verifyArt||verifyEnding){
+    balance::excludedSession=true;
+    int w,h;SDL_GL_GetDrawableSize(win,&w,&h);
+    initGame();
+    resizeGame(w,h);
+    show(Screen::Title,1);
+    const int status=verifyBlackSun(verifyArt,w,h);
+    SDL_Quit();
+    if(status||verifyArt)return status;
+    return enterFlight(true);
+ }
+
  loadSaveProfile();initGame();loadSlot();balance::excludedSession=frameLog!=nullptr;balance::consent=readBalanceConsent();restoreNativeBalance();loadCloudLink();loadLineMusic(lineMusicPath());touch=SDL_GetNumTouchDevices()>0;
  if(needsNativeSetup(std::filesystem::u8path(prefs())))startSetup();
  const double frequency=SDL_GetPerformanceFrequency();
@@ -1140,7 +1239,10 @@ int main(int argc,char** argv){
    }catch(...){}
   }
 #endif
+
   bool presented=runFrame(elapsed);last=now;
+  if(storyLaunch)running=false;
+
   double limiterMs=0;
   if(presented){
    bool measurePresent=frameLog||(perf.enabled&&screen==Screen::Play&&frameCost.interval>0);
@@ -1189,7 +1291,7 @@ int main(int argc,char** argv){
 #endif
  if(frameLog)fclose(frameLog);
  for(auto* pad:gamepads)if(pad)SDL_GameControllerClose(pad);
- nativeServicesShutdown();SDL_Quit();return 0;
+ nativeServicesShutdown();SDL_Quit();return storyLaunch?enterFlight(false):0;
 }
 #endif
 #endif

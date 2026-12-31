@@ -1,5 +1,9 @@
 # Rookfall
 
+Defeat the final boss in a normal solo game and walk into the dark corridor. Finishing the run unlocks **Slipstream** on the title screen. All Rookfall release packages include both campaigns. [Slipstream](https://github.com/aridlin/Slipstream) is also available on its own with a separate save.
+
+For a preview, use `--preview-ending` on desktop, or enter `aurelia` in the console at the title or in a solo dungeon. Press Escape to return without recording a victory.
+
 [![Rookfall. Your move. Bring a hammer.](public/rookfall-share.jpg)](https://aridlin.pl/rookfall/)
 
 The king locked the service gate. You brought a pneumatic hammer.
@@ -187,14 +191,17 @@ The game uses C++17 and a three-tone GPU renderer. The dungeon, directional ches
 
 | Target | Build |
 | --- | --- |
-| Linux | Install SDL2 and OpenGL ES 3 development files, CMake, C and C++ compilers, and pkg-config. Run `./build.sh native`, then `./rookfall`. |
-| Browser | Activate Emscripten 7.0.0, run `./build.sh web`, then `python3 -m http.server --directory public`. |
-| Windows x64 | On Linux with MinGW-w64, CMake, and Python 3, set `SDL2_SOURCE` to the extracted SDL2 2.32.10 source and run `ports/windows/build.sh` to reproduce the standalone EXE. You can also set `SDL2_MINGW` to a prebuilt x64 SDL2 development tree. |
-| Android | On Linux, set `ANDROID_HOME`, `ANDROID_NDK_HOME`, `APK_KEYSTORE`, `APK_KEY_ALIAS`, and `APK_STORE_PASS`. Run `ports/android/build.sh` with CMake, a JDK, SDK 35, build-tools 35.0.0, and NDK r27.
+| Linux | Follow the [combined Linux build](https://github.com/aridlin/Slipstream/blob/v0.4.0/tooling/rookfall-linux.md) with this checkout as ROOK_SITE. |
+| Browser | Run `./build.sh web` in Emscripten 7.0.0. Build the [flight runtime](https://github.com/aridlin/Slipstream/blob/v0.4.0/tooling/web/README.md) and copy its dist contents to `public/slipstream/`. Serve `public/` over HTTP. |
+| Windows x64 | In the pinned Slipstream tree, prepare its Windows SDK and run `bash tooling/rookfall-win-bundled.sh /path/to/rookfall-0.24.0 /path/to/this/repo /path/to/release /path/to/scratch`. |
+| Android | Follow [Android instructions](ports/android/README.md) with ANDROID_OUT set to the destination for release artifacts. |
+| iOS | After both browser builds, run `bash ports/ios/build.sh device` on macOS with Xcode. Sign the unsigned package before installation. |
 
-Native builds fetch checksum-pinned Opus, opusfile and libogg source archives on first build. For an offline build, point `ROOK_AUDIO_ARCHIVES` to the absolute path of a directory containing `opus-1.5.2.tar.gz`, `opusfile-0.12.tar.gz` and `libogg-1.3.5.tar.gz`. |
+The file `SLIPSTREAM_REVISION` pins the companion source revision. The desktop bundlers use an unmodified Rookfall v0.24.0 tree as input for the story generator and this checkout for release metadata. The older `./build.sh native` path builds only the dungeon development host.
 
-The Linux download embeds SDL and uses glibc 2.29 or newer and the system's OpenGL ES driver. Make it executable after downloading with `chmod +x Rookfall-Linux-x64`, then run `./Rookfall-Linux-x64`. To reproduce the standalone build, set `SDL2_SOURCE` to the extracted SDL2 2.32.10 source and run `ports/linux/build-standalone.sh` with CMake, Python 3, and the Linux display, audio, and GLES development headers. Use `--version` to identify a desktop build and `--licenses` to read its bundled third-party notices.
+Native builds fetch checksum-pinned Opus, opusfile and libogg source archives on first build. For an offline build, point `ROOK_AUDIO_ARCHIVES` to the absolute path of a directory containing `opus-1.5.2.tar.gz`, `opusfile-0.12.tar.gz` and `libogg-1.3.5.tar.gz`.
+
+The Linux download embeds SDL and uses glibc 2.29 or newer and the system's OpenGL ES driver. Make it executable after downloading with `chmod +x Rookfall-Linux-x64`, then run `./Rookfall-Linux-x64`. Use `--version` to identify a desktop build and `--licenses` to read its bundled third-party notices.
 
 Buy **Brass Rating** in the Workshop for 36 Brass to see contextual ratings in solo upgrade drafts. It weighs recent health loss, healing, crowd pressure, and build synergies separately from rarity.
 

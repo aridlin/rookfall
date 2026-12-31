@@ -3,6 +3,14 @@
 set -euo pipefail
 out="$PWD/build/ios"
 mkdir -p "$out"
+# CI and source archives can reuse the pinned browser distribution.
+# Local builds can supply the three web files in public/slipstream.
+if [[ ! -d public/slipstream ]]; then
+  file="$out/Slipstream-Web.zip"
+  curl -fsSL --retry 3 "https://github.com/aridlin/Slipstream/releases/download/v0.4.0/Slipstream-Web.zip" -o "$file"
+  printf '%s  %s\n' '008fb64a3f3b669fbf6da0c6eb359cda31cc44603e2cf94ec704cec8faba0e16' "$file" | shasum -a 256 -c -
+  unzip -oq "$file" index.html slipstream.js slipstream.wasm -d public/slipstream
+fi
 build_app() {
   local sdk="$1" target="$2" app="$3"
   python3 ports/ios/pack.py "$app" "$sdk"

@@ -6,3 +6,4 @@
 /public/rook-runtime.*
 
 __pycache__/
+/public/slipstream/

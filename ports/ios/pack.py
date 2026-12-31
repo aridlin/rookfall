@@ -69,3 +69,32 @@ for name in ["rooms.js", "cloud.js", "rook-runtime.js"]:
 assert "<script src=" not in html
 (app/"game.html").write_text(html)
 (app/"CREDITS.txt").write_bytes((public/"CREDITS.txt").read_bytes())
+
+# Load the second game in a fresh document so its Emscripten globals never
+# collide with Rookfall's. Keep the same web origin for local storage.
+flight = public / "slipstream"
+html = (flight / "index.html").read_text()
+script = (flight / "slipstream.js").read_text()
+assert "locateFile" in script and "slipstream.wasm" in script
+assert html.count("new URLSearchParams(location.search)") == 1
+html = html.replace("new URLSearchParams(location.search)",
+                    "new URLSearchParams('__FLIGHT_PARAMETERS__')")
+begin = html.index("function leave()")
+end = html.index("var Module =", begin)
+html = html[:begin] + "function leave(){window.webkit.messageHandlers.restart.postMessage(0)}\n" + html[end:]
+tag = '<script src="slipstream.js"'
+assert html.count(tag) == 1
+begin = html.index(tag)
+end = html.index("</script>", begin) + len("</script>")
+loader = """
+Module.locateFile = function(name) {
+    if (!name.endsWith('.wasm')) return name;
+    const raw = atob('FLIGHT_WASM');
+    const bytes = new Uint8Array(raw.length);
+    for (let i=0; i<raw.length; i++) bytes[i]=raw.charCodeAt(i);
+    return URL.createObjectURL(new Blob([bytes], {type:'application/wasm'}));
+};
+""".replace("FLIGHT_WASM", encode(flight/"slipstream.wasm"))
+html = html[:begin] + "<script>" + loader + script.replace("</script", r"<\/script") + "\n</script>" + html[end:]
+assert "<script src=" not in html and html.count("__FLIGHT_PARAMETERS__") == 1
+(app / "flight.html").write_text(html)

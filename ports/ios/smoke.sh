@@ -30,14 +30,16 @@ for attempt in range(6):
 PY
 data=$(xcrun simctl get_app_container "$device" "$app" data)
 xcrun simctl launch "$device" "$app" -smoke
-for attempt in {1..75}; do
-  if test -f "$data/Documents/started"; then break; fi
+for attempt in {1..120}; do
+  if test -f "$data/Documents/returned"; then break; fi
   sleep 1
 done
 sleep 3
 xcrun simctl io "$device" screenshot simulator.png
-if ! test -f "$data/Documents/started"; then
-  echo "No WebGL startup marker after launch"
-  xcrun simctl spawn "$device" log show --last 90s --style compact --predicate 'process == "Rookfall"' | tail -50
+if ! test -f "$data/Documents/returned"; then
+  for marker in started flight returned; do
+    test -f "$data/Documents/$marker" || echo "Missing WebGL smoke marker $marker"
+  done
+  xcrun simctl spawn "$device" log show --last 135s --style compact --predicate 'process == "Rookfall"' | tail -50
   exit 1
 fi

@@ -234,7 +234,19 @@ static void key(int id,float x,float y,float w,float height,const char* text){
  if((!hot||play)&&!down)box(x+1,y+1,w-2,height-2,play?spot:2);
  float left=x+5,available=w-10;
  const float tone=ink==paper?2:0;
- if(play){
+ if(id==titleSlipstream){
+  const float mark=hot||down?2:spot;
+  const float cx=x+w*.5f;
+  label(cx-labelWidth(text,1.14f)*.5f,cy-4.3f,text,1.14f,ink);
+  // Swept wings and three staggered speed lines in the cover's spot ink.
+  const float tip=x+w-8+(hot?engage:0);
+  panel({tip-16,cy-1.3f},{tip-5,cy-1.3f},{tip,cy},{tip-16,cy+1.3f},mark);
+  for(float side:{-1.f,1.f}){
+   panel({tip-7,cy},{tip-13,cy+side*7},{tip-10,cy+side*7},{tip-3,cy},mark);
+   panel({tip-17,cy},{tip-19,cy+side*3},{tip-17,cy+side*3},{tip-13,cy},mark);
+  }
+  for(int i=0;i<3;i++)box(x+7,cy-4+3*i,18-5*i,1.6f,mark);
+ }else if(play){
   if(hot)box(x+4,cy-6,1.75f,12,tone);
   float tip=x+w-11+(down?2:hot?engage:0);
   stroke({tip-6,cy},{tip+3,cy},2,tone);chevron(tip+1,cy,1,4.6f,tone);
@@ -254,6 +266,11 @@ static void key(int id,float x,float y,float w,float height,const char* text){
 }
 
 static void actions(float x,float y,float w){
+ // Narrow layouts fit the new key by reducing row height instead of
+ // removing controls or cropping the artwork.
+ const bool flight=flightUnlocked();
+ const float fit=flight&&uw<310?.8f:1.f;
+ auto row=[&](float offset){return y+11+fit*(offset-11);};
  const float divider=std::min(69.f,w*.35f),third=(w-8)/3;
  const bool resume=!savedRun.empty(),sandbox=sandboxAvailable();
  if(resume){
@@ -267,27 +284,31 @@ static void actions(float x,float y,float w){
    float width=std::min(literalWidth(stats,.87f),w*.61f);
    fitLiteral(x+w-width,y,width,stats,.87f,black);
   }
-  key(0,x,y+11,w,26,pieceUnlocked(profile,chosenRole)?"NEW RUN":"VIEW ROSTER");
+  key(0,x,y+11,w,26*fit,pieceUnlocked(profile,chosenRole)?"NEW RUN":"VIEW ROSTER");
  }else{
   fitLabel(x,y,w-divider-6,"STARTING WEAPON",.87f,black);
   fitLabel(x+w-divider,y,divider,"ASCENSION",.87f,black);
-  key(0,x,y+11,w-divider-4,26,names[starting]);
+  key(0,x,y+11,w-divider-4,26*fit,names[starting]);
   char tier[24];snprintf(tier,sizeof tier,"+%d / %dF",selectedDifficulty,campaignLength(selectedDifficulty));
-  key(titleDifficulty,x+w-divider,y+11,divider,26,tier);
+  key(titleDifficulty,x+w-divider,y+11,divider,26*fit,tier);
  }
- key(1,x,y+41,w-divider-4,32,cloudPlayUntil!=std::chrono::steady_clock::time_point{}?"CHECKING CLOUD SAVE":
+ key(1,x,row(41),w-divider-4,32*fit,cloudPlayUntil!=std::chrono::steady_clock::time_point{}?"CHECKING CLOUD SAVE":
   resume?"CONTINUE":pieceUnlocked(profile,chosenRole)?"ENTER DUNGEON":"VIEW ROSTER");
- key(titleIncidents,x+w-divider,y+41,divider,32,"INCIDENTS");
- key(2,x,y+77,third,26,"SETTINGS");
- key(3,x+third+4,y+77,third,26,"WORKSHOP");
- key(titleIndex,x+2*third+8,y+77,third,26,"INDEX");
+ key(titleIncidents,x+w-divider,row(41),divider,32*fit,"INCIDENTS");
+ if(flight){
+  key(titleSlipstream,x,row(77),w,23*fit,"SLIPSTREAM");
+  y+=27*fit;
+ }
+ key(2,x,row(77),third,26*fit,"SETTINGS");
+ key(3,x+third+4,row(77),third,26*fit,"WORKSHOP");
+ key(titleIndex,x+2*third+8,row(77),third,26*fit,"INDEX");
  const int columns=2+int(sandbox)+int(titleButtons>4);
  const float width=(w-4*(columns-1))/columns;
- key(titleRoster,x,y+107,width,26,"ROSTER");
- key(titleMultiplayer,x+width+4,y+107,width,26,"MULTIPLAYER");
- if(sandbox)key(titleSandbox,x+2*(width+4),y+107,width,26,"SANDBOX");
- if(titleButtons>4)key(4,x+w-width,y+107,width,26,"QUIT");
- const float foot=y+145;
+ key(titleRoster,x,row(107),width,26*fit,"ROSTER");
+ key(titleMultiplayer,x+width+4,row(107),width,26*fit,"MULTIPLAYER");
+ if(sandbox)key(titleSandbox,x+2*(width+4),row(107),width,26*fit,"SANDBOX");
+ if(titleButtons>4)key(4,x+w-width,row(107),width,26*fit,"QUIT");
+ const float foot=row(145);
  box(x,foot-4,w,.7f,0);
  fitLabel(x,foot,w*.52f,touch?"DRAG TO MOVE":"WASD / ARROWS TO MOVE",.79f,black);
  const char* action=touch?"TAP OR DRAG ABILITY":"LEFT SHIFT FOR ABILITY";
@@ -305,7 +326,7 @@ static void title(){
  const float w=wide?std::min(211.f,uw*.49f):uw-24;
  const float edge=wide?uw-w-std::max(28.f,(uw-w)*.14f):stack?uw:uw*.436f;
  const float x=wide?edge+(uw-edge-w)*.5f:12;
- const float y=wide?(uh-267)*.5f+83:uh-173;
+ const float y=wide?(uh-267)*.5f+(flightUnlocked()?75:83):uh-173;
  const float wordH=std::min(41.f,w*.201f);
  const float artH=wide?uh:stack?y-wordH-23:y-10;
  const float band=std::clamp(artH*.19f,34.f,46.f);

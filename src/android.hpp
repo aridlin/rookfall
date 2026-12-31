@@ -191,11 +191,18 @@ static int32_t androidInput(android_app*,AInputEvent* e){
   return 1;
  }
  if(AInputEvent_getType(e)==AINPUT_EVENT_TYPE_KEY&&AKeyEvent_getKeyCode(e)==AKEYCODE_BACK){
-  if(AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_UP){if(debugConsoleOpen)sandboxChordKey(27,true,false);else if(screen==Screen::Title)requestQuit();else platformGameKey(5,true,false);}
+  if(AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_UP){if(blackSunActive)blackSun::advance(true);else if(debugConsoleOpen)sandboxChordKey(27,true,false);else if(screen==Screen::Title)requestQuit();else platformGameKey(5,true,false);}
   return 1;
  }
  if(AInputEvent_getType(e)==AINPUT_EVENT_TYPE_KEY){
   int key=AKeyEvent_getKeyCode(e);
+  if(blackSunActive){
+   if(AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN&&AKeyEvent_getRepeatCount(e)==0){
+    if(key==AKEYCODE_ESCAPE)blackSun::advance(true);
+    else if(key==AKEYCODE_ENTER||key==AKEYCODE_SPACE||key==AKEYCODE_NUMPAD_ENTER)blackSun::advance(false);
+   }
+   return 1;
+  }
   if(screen==Screen::Rooms&&enteringCode&&AKeyEvent_getAction(e)==AKEY_EVENT_ACTION_DOWN&&AKeyEvent_getRepeatCount(e)==0){
    if(key>=AKEYCODE_0&&key<=AKEYCODE_9){invoke(10+key-AKEYCODE_0);return 1;}
    if(key>=AKEYCODE_NUMPAD_0&&key<=AKEYCODE_NUMPAD_9){invoke(10+key-AKEYCODE_NUMPAD_0);return 1;}
@@ -230,6 +237,7 @@ static int32_t androidInput(android_app*,AInputEvent* e){
  if(id!=fingerId)return 1;
  platformPointer(phase,AMotionEvent_getX(e,idx)/fw,AMotionEvent_getY(e,idx)/fh,true);if(phase==2)fingerId=-1;return 1;
 }
+extern "C" bool storyFlight(android_app*,bool,bool);
 void android_main(android_app* app){
  activity=app;app->onAppCmd=command;app->onInputEvent=androidInput;
  openTrackAssets(app->activity->assetManager);
@@ -264,7 +272,13 @@ void android_main(android_app* app){
   auto now=Clock::now();
   float elapsed=timeout!=0&&preceding!=screen?0:std::chrono::duration<float>(now-last).count();
   pumpNativeServices(elapsed);
+
   bool presented=runFrame(elapsed);last=now;
+  if(storyLaunch){
+   bool accepted=storyFlight(app,blackSunActive,storyPreview);
+   blackSun::reset();
+   if(!accepted)saveError=true;
+  }
   wait=eventWait(presented);
   if((nativeCloudPolling()||socialNativeIdlePoll())&&(wait<0||wait>1000))wait=1000;
   if(nativeServicesActive()&&(wait<0||wait>35))wait=35;
