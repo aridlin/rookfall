@@ -376,11 +376,13 @@ static EMSCRIPTEN_WEBGL_CONTEXT_HANDLE webContext;
 static double webWidth,webHeight;
 static bool loseWebContext(int,const void*,void*){
  webContextLost=true;
+ if(blackSunActive)blackSun::pointerInput(3,{});
  clearInput();pauseRun();
  return true;
 }
 static bool restoreWebContext(int,const void*,void*){
  if(emscripten_webgl_make_context_current(webContext)!=EMSCRIPTEN_RESULT_SUCCESS)return false;
+ blackSun::passage::baked=false;
  initGame();
  webContextLost=false;
  return true;

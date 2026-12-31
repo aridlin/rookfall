@@ -123,9 +123,13 @@ static bool attachWindow(){
  context=eglCreateContext(display,cfg,EGL_NO_CONTEXT,ctx);
  surface=eglCreateWindowSurface(display,cfg,activity->window,nullptr);
  if(context==EGL_NO_CONTEXT||surface==EGL_NO_SURFACE||!eglMakeCurrent(display,surface,surface,context))return false;
+ // The passage grid survives Home, but its wall and floor buffers
+ // belong to the previous EGL context. Rebuild them on the next frame.
+ blackSun::passage::baked=false;
  initGame();eglSwapInterval(display,1);return true;
 }
 static void mobilePause(){
+ if(blackSunActive)blackSun::pointerInput(3,{});
  balance::focus(false);
  fingerId=-1;cancelSandboxChord();if(onlineMatch())roomFocusLost();else{clearInput();pauseRun();}refreshSoundtrack(false);checkpoint();if(serviceTime()>=nextCloudUpload)flushCloudQueue();suspendAudio();
 }
