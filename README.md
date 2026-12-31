@@ -191,8 +191,8 @@ The game uses C++17 and a three-tone GPU renderer. The dungeon, directional ches
 
 | Target | Build |
 | --- | --- |
-| Linux | Follow the [combined Linux build](https://github.com/aridlin/Slipstream/blob/v0.4.6/tooling/rookfall-linux.md) with this checkout as ROOK_SITE. |
-| Browser | Run `./build.sh web` in Emscripten 7.0.0. Build the [flight runtime](https://github.com/aridlin/Slipstream/blob/v0.4.6/tooling/web/README.md) and copy its dist contents to `public/slipstream/`. Serve `public/` over HTTP. |
+| Linux | Follow the [combined Linux build](https://github.com/aridlin/Slipstream/blob/v0.4.7/tooling/rookfall-linux.md) with this checkout as ROOK_SITE. |
+| Browser | Run `./build.sh web` in Emscripten 7.0.0. Build the [flight runtime](https://github.com/aridlin/Slipstream/blob/v0.4.7/tooling/web/README.md) and copy its dist contents to `public/slipstream/`. Serve `public/` over HTTP. |
 | Windows x64 | In the pinned Slipstream tree, prepare its Windows SDK and run `bash tooling/rookfall-win-bundled.sh /path/to/rookfall-0.24.0 /path/to/this/repo /path/to/release /path/to/scratch`. |
 | Android | Follow [Android instructions](ports/android/README.md) with ANDROID_OUT set to the destination for release artifacts. |
 | iOS | After both browser builds, run `bash ports/ios/build.sh device` on macOS with Xcode. Sign the unsigned package before installation. |
