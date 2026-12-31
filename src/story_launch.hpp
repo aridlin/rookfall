@@ -41,10 +41,19 @@ static int enterFlight(bool check,bool repeat=false){
  SDL_FlushEvents(SDL_KEYDOWN,SDL_TEXTINPUT);
  SDL_FlushEvents(SDL_MOUSEMOTION,SDL_MOUSEWHEEL);
  char name[]="Slipstream", test[]="--verify", scene[]="black-sun", revisit[]="return-menu";
- char story[]="--story", reveal[]="--black-sun", preview[]="--preview";
- char* args[]={name,check?test:story,check?(repeat?revisit:scene):(blackSunActive?reveal:nullptr),
-               !check&&storyPreview?preview:nullptr,nullptr};
- int result=slipstreamIntoWindow(window,check?3:storyPreview?4:blackSunActive?3:2,args);
+ char story[]="--story", menu[]="--menu", reveal[]="--black-sun", preview[]="--preview";
+ char* args[6]={name};
+ int argc=1;
+ if(check){
+  args[argc++]=test;
+  args[argc++]=repeat?revisit:scene;
+  if(repeat){args[argc++]=story;args[argc++]=menu;}
+ }else{
+  args[argc++]=story;
+  args[argc++]=blackSunActive?reveal:menu;
+  if(storyPreview)args[argc++]=preview;
+ }
+ int result=slipstreamIntoWindow(window,argc,args);
  if(result!=rookfallMenu)return result;
  if((SDL_GetWindowFlags(window)&SDL_WINDOW_FULLSCREEN_DESKTOP)!=fullscreen)
   SDL_SetWindowFullscreen(window,fullscreen);
@@ -88,12 +97,12 @@ static int enterFlight(bool check){
  path=(std::filesystem::path(path).parent_path()/L"Slipstream.exe").wstring();
  if(check)result=int(_wspawnl(_P_WAIT,path.c_str(),L"Slipstream.exe",L"--verify",L"black-sun",(wchar_t*)nullptr));
  else result=int(_wspawnl(_P_WAIT,path.c_str(),L"Slipstream.exe",L"--from-rookfall",
-                      blackSunActive?L"--black-sun":nullptr,storyPreview?L"--preview":nullptr,(wchar_t*)nullptr));
+                      blackSunActive?L"--black-sun":L"--menu",storyPreview?L"--preview":nullptr,(wchar_t*)nullptr));
 #else
  const auto path=std::filesystem::read_symlink("/proc/self/exe").parent_path()/"Slipstream";
  char name[]="Slipstream",test[]="--verify",scene[]="black-sun",story[]="--from-rookfall";
- char reveal[]="--black-sun",preview[]="--preview";
- char* args[]={name,check?test:story,check?scene:(blackSunActive?reveal:nullptr),
+ char reveal[]="--black-sun",preview[]="--preview",menu[]="--menu";
+ char* args[]={name,check?test:story,check?scene:(blackSunActive?reveal:menu),
                !check&&storyPreview?preview:nullptr,nullptr};
  pid_t pid;
  int status,err=posix_spawn(&pid,path.c_str(),nullptr,nullptr,args,environ);

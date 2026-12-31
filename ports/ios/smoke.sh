@@ -56,7 +56,7 @@ diagnose() {
 # fresh process only before the game has started. Never retry a failed
 # transition or combine markers from two processes.
 for pass in 1 2; do
-  for marker in started flight returned; do
+  for marker in started flight story-return menu returned; do
     if test -f "$markers/$marker"; then
       echo "Stale smoke marker $marker before launch $pass" >&2
       exit 1
@@ -79,7 +79,7 @@ done
 sleep 3
 simctl io "$device" screenshot simulator.png
 failed=0
-for marker in started flight returned; do
+for marker in started flight story-return menu returned; do
   if ! test -f "$markers/$marker"; then
     echo "Missing WebGL smoke marker $marker"
     failed=1

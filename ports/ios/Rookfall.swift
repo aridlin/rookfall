@@ -63,9 +63,14 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKScript
     private func loadFlight(_ url: URL) {
         let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         // Only these fixed switches can enter the inline document.
-        let flags = ["story", "black-sun", "preview"].filter { key in
-            items.contains { $0.name == key && $0.value == "1" }
-        }.map { $0 + "=1" }.joined(separator: "&")
+        let requested = Set(items.filter { $0.value == "1" }.map { $0.name })
+        var flags = "story=1"
+        if requested.contains("black-sun") {
+            flags += "&black-sun=1"
+            if requested.contains("preview") { flags += "&preview=1" }
+        } else if requested.contains("menu") {
+            flags += "&menu=1"
+        }
         let path = Bundle.main.url(forResource: "flight", withExtension: "html")!
         let page = try! String(contentsOf: path, encoding: .utf8)
         web.loadHTMLString(page.replacingOccurrences(of: "__FLIGHT_PARAMETERS__", with: flags), baseURL: origin)
@@ -116,6 +121,7 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKScript
           const gl = c?.getContext('webgl2');
           if (!gl || gl.isContextLost() || c.width <= 320) return false;
           if (\(smokeStep) === 1) return c.dataset.phase === 'room';
+          if (\(smokeStep) === 3) return c.dataset.phase === 'menu';
           if (!window.Module?._gameScreen) return false;
           localStorage.setItem('rookfall.smoke', '1');
           localStorage.removeItem('rookfall.smoke');
@@ -124,14 +130,16 @@ final class GameViewController: UIViewController, WKNavigationDelegate, WKScript
         """) { result, _ in
             if result as? Bool == true {
                 let step = self.smokeStep
-                guard step < 3 else { return }
+                guard step < 5 else { return }
                 self.smokeStep += 1
                 let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-                    .appendingPathComponent(["started", "flight", "returned"][step])
+                    .appendingPathComponent(["started", "flight", "story-return", "menu", "returned"][step])
                 try? Data("ready".utf8).write(to: file)
                 if step == 0 {
                     self.web.evaluateJavaScript("location.assign('slipstream/index.html?story=1&black-sun=1&preview=1')")
-                } else if step == 1 {
+                } else if step == 2 {
+                    self.web.evaluateJavaScript("location.assign('slipstream/index.html?story=1&menu=1')")
+                } else if step == 1 || step == 3 {
                     self.web.evaluateJavaScript("Module.leave()")
                 }
             } else {
