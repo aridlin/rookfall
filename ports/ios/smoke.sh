@@ -46,17 +46,46 @@ for attempt in range(6):
         time.sleep(5)
 PY
 data=$(simctl get_app_container "$device" "$app" data)
-simctl launch "$device" "$app" -smoke
-for attempt in {1..120}; do
-  if test -f "$data/Documents/returned"; then break; fi
-  sleep 1
+markers="$data/Documents"
+diagnose() {
+  # The half-second WKWebView probe otherwise fills the entire log tail.
+  simctl spawn "$device" log show --last 4m --style compact --predicate \
+    'process == "Rookfall" AND category != "ProcessSuspension"' | tail -65 || true
+}
+# A cold simulator can leave the very first WebView blank. Allow a single
+# fresh process only before the game has started. Never retry a failed
+# transition or combine markers from two processes.
+for pass in 1 2; do
+  for marker in started flight returned; do
+    if test -f "$markers/$marker"; then
+      echo "Stale smoke marker $marker before launch $pass" >&2
+      exit 1
+    fi
+  done
+  echo "Launching Rookfall smoke pass $pass"
+  simctl launch "$device" "$app" -smoke
+  for attempt in {1..120}; do
+    if test -f "$markers/returned"; then break; fi
+    sleep 1
+  done
+  if test "$pass" = 2 || test -f "$markers/started" || test -f "$markers/flight" || test -f "$markers/returned"; then
+    break
+  fi
+  echo "No start marker after cold launch, collecting diagnostics and restarting once"
+  simctl io "$device" screenshot simulator-cold.png
+  diagnose
+  simctl terminate "$device" "$app"
 done
 sleep 3
 simctl io "$device" screenshot simulator.png
-if ! test -f "$data/Documents/returned"; then
-  for marker in started flight returned; do
-    test -f "$data/Documents/$marker" || echo "Missing WebGL smoke marker $marker"
-  done
-  simctl spawn "$device" log show --last 135s --style compact --predicate 'process == "Rookfall"' | tail -50
+failed=0
+for marker in started flight returned; do
+  if ! test -f "$markers/$marker"; then
+    echo "Missing WebGL smoke marker $marker"
+    failed=1
+  fi
+done
+if test "$failed" = 1; then
+  diagnose
   exit 1
 fi
