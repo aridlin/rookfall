@@ -8,7 +8,7 @@ mkdir -p "$out"
 if [[ ! -d public/slipstream ]]; then
   file="$out/Slipstream-Web.zip"
   curl -fsSL --retry 3 "https://github.com/aridlin/Slipstream/releases/download/v0.4.2/Slipstream-Web.zip" -o "$file"
-  printf '%s  %s\n' 'd45e549c42c15bdea96c593874a195f6b59785a3d3e9585f1dcf96a0dd711102' "$file" | shasum -a 256 -c -
+  printf '%s  %s\n' 'd93118e2eee329035bb4a7ba4d462878cd1ed9cd34bb649dc7d29368c83fe99c' "$file" | shasum -a 256 -c -
   unzip -oq "$file" index.html slipstream.js slipstream.wasm -d public/slipstream
 fi
 build_app() {
