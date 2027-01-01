@@ -68,20 +68,27 @@ Portions of this software are copyright © 2025 The FreeType Project (www.freety
 Slipstream/assets/audio/SOURCES.txt
 Slipstream audio recordings
 
+For the 0.7 mixes, MOVEMENT.txt covers running, sliding, gloves and landing,
+AIR.txt covers engines and slipstreams, WEAPONS.txt covers the arsenal and
+STRUCTURE.txt covers failing airframes and falling sections. RELAY.txt covers
+the storm on flight 20. ENEMIES.txt covers drones, propeller planes and missiles.
+Each lists the source recording, rights and edits. The legacy recordings below include
+older banks, retained layers and other game cues.
+
 Each Freesound source page identifies its recording as Creative Commons 0.
 CC0 1.0 Universal    https://creativecommons.org/publicdomain/zero/1.0/
 
-wind.mp3
+wind.pcm
 Strong wind, recorded in a desert by lextrack
 https://freesound.org/people/lextrack/sounds/344887/
 Trimmed stereo excerpt, high-pass filter and level adjustment.
 
-heli.mp3
+heli.pcm
 Helicopter hovering over Yukon River, recorded by SoundsLikeYukon
 https://freesound.org/people/SoundsLikeYukon/sounds/824994/
 Trimmed mono excerpt, high-pass filter and level adjustment.
 
-foot1.mp3, foot2.mp3, foot3.mp3, foot4.mp3 and touchdown.mp3
+foot1.pcm, foot2.pcm, foot3.pcm, foot4.pcm and touchdown.pcm
 FOLEY_Footsteps_Metal_001.wav, recorded by conleec
 https://freesound.org/people/conleec/sounds/148462/
 Real hard-rubber shoes on metal stairs. Five individual contacts were
@@ -122,9 +129,81 @@ boom.pcm
 Distant Explosion by VanEngelen
 https://freesound.org/people/VanEngelen/sounds/784660/
 
+floorboard.pcm
 Wood Creak Single V7 by Rudmer_Rotteveel (CC0), 22 February 2020.
 https://freesound.org/people/Rudmer_Rotteveel/sounds/506662/
 Converted to mono 32 kHz for the floorboard in Sova’s room.
+
+moss.pcm
+Mossberg 500A - 1 shot and echo alt by AnthonyChan0 (CC0)
+https://freesound.org/people/AnthonyChan0/sounds/159707/
+Trimmed and equalized for the double barrel. Mono 32 kHz.
+
+breech.pcm
+Diablo 12g pistol 6 inch, open breech, close breech and cock back 1 by FOSSarts (CC0)
+https://freesound.org/people/FOSSarts/sounds/741069/
+Trimmed and filtered for the action, case and latch contacts. Mono 32 kHz.
+
+Radio dialogue
+Kenney, Voiceover Pack (CC0 1.0)
+https://kenney.nl/assets/voiceover-pack
+The two vowels in dialogue_pcm.hpp are trimmed and retuned excerpts of
+Female/ready and Male/9. They use the dedicated radio level.
+
+Slipstream/assets/audio/AIR.txt
+Aircraft and airflow recordings for Slipstream 0.7
+
+All five Freesound pages below identified their recordings as CC0 1.0.
+https://creativecommons.org/publicdomain/zero/1.0/
+The URLs and SHA-256 digests identify the actual previews used. Times are
+seconds from the start of the corresponding decoded HQ preview.
+
+FunWithSound, Car Strong Wind Noise.mp3
+https://freesound.org/people/FunWithSound/sounds/439242/
+https://cdn.freesound.org/previews/439/439242_6456158-hq.mp3
+b98ea7b76187583fd5ebcb3322ed0531de770175209202ca038d37fd71edf734
+a_buffet.pcm   14.15 to 21.92, splice 0.76, 105–6200 Hz, −20.5 dBFS
+               Cut 430 Hz by 4 dB at Q 0.65. Speed, dive and storm air.
+
+bruno.auzet, paragliding wing
+https://freesound.org/people/bruno.auzet/sounds/836086/
+https://cdn.freesound.org/previews/836/836086_11519060-hq.mp3
+fa0ebde4dcb1ead058be069a946257b6aec0525bb4e4ebea3a3d08a6e9fdcfc2
+a_fabric.pcm   75.09 to 80.39, splice 0.31, 220–6000 Hz, −20 dBFS
+               Wingsuit, fighter wake and draft.
+
+studioste, Fighter Jet flying overhead
+https://freesound.org/people/studioste/sounds/818693/
+https://cdn.freesound.org/previews/818/818693_4578124-hq.mp3
+7e1cb722d2a5c70a0ce7b232b35f1f269ee81ff8e685f16fd44e947c2096dafe
+a_plume.pcm    41.75 to 47.51, splice 0.49, 59–5800 Hz, −19 dBFS
+               Cut 95 Hz by 3 dB at Q 0.8. Fighters, jets and exhaust.
+
+joly1, eurocopter b2.wav
+https://freesound.org/people/joly1/sounds/81454/
+https://cdn.freesound.org/previews/81/81454_466559-hq.mp3
+4158e9591764db085e68c71f68499717a6f66553d7c13fdf49530eafe460c334
+a_turbine.pcm  33.61 to 38.67, splice 0.43, 235–5900 Hz, −19 dBFS
+               Small aircraft and gunship turbine.
+a_blade.pcm    72.45 to 79.80, splice 0.46, 65–4700 Hz, −18.5 dBFS
+               Helicopter and gunship blades.
+
+surrey_film, Chinook rotor slap in high wind.aif
+https://freesound.org/people/surrey_film/sounds/84472/
+https://cdn.freesound.org/previews/84/84472_1328296-hq.mp3
+9207fc396a459510abb04f7edde9c8252aa0f229c8957d92dd1716a5b38bd5bb
+a_wash.pcm     7.29 to 8.925, splice 0.275, 48–2400 Hz, −18.5 dBFS
+               Rotor wash.
+
+Processing
+
+Apply FFmpeg highpass and lowpass at the listed frequencies, then the
+specified EQ. Downmix to mono at 32000 Hz and trim to the source interval.
+Overlap the tail with the head for the listed splice duration, using a
+cosine fade out and sine fade in from 0 to pi/2. Remove the overlapped head.
+Apply uniform gain to reach the listed RMS target or 76% peak, whichever
+gives less gain. Store signed 16-bit little-endian PCM. All playback layers
+use recorded audio.
 
 Slipstream/assets/audio/ENEMIES.txt
 Slipstream enemy flight recordings
@@ -155,6 +234,262 @@ firework launch, 0.12–2.08 s. Together they voice the fictional missile.
 Each mix uses the public HQ MP3 previews. FFmpeg converted the cuts to
 mono 32 kHz signed 16-bit little-endian PCM. A 600 ms equal-power
 crossfade joins each loop, leaving 4.4 seconds of playable audio.
+
+Slipstream/assets/audio/INCOMING.txt
+Slipstream · Sight locks and close passes
+
+Creative Commons 0 on the three Freesound source pages
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Bullet Fly By by GO_s0unds123
+https://freesound.org/people/GO_s0unds123/sounds/730351/
+t_zip1     1370–1640 ms   640–9400 Hz
+t_zip2     5140–5510 ms   490–8100 Hz
+t_zip3     6700–7000 ms   660–8900 Hz
+t_pass    13060–14480 ms  180–7250 Hz
+
+MOTRSrvo_Robotic Servo Short Arm Movement by harrisonlace
+https://freesound.org/people/harrisonlace/sounds/875419/
+t_slew        0–828 ms    300–6200 Hz
+
+Iphone Camera Focus Glitch 1 by deadrobotmusic
+https://freesound.org/people/deadrobotmusic/sounds/663993/
+t_focus     414–714 ms    790–6900 Hz
+
+From the public HQ MP3 previews. High and low pass filters at the
+frequencies shown. Five millisecond fade in and 45 millisecond fade
+out with fixed gain per recording. Mono 32 kHz signed 16-bit PCM.
+
+Slipstream/assets/audio/MOVEMENT.txt
+Slipstream movement recordings, version 0.7
+
+All source pages below identify the recordings as CC0 1.0 Universal.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Boots on metal and running down metal stairs form the heel and toe of
+each footfall. A faster pace adds a run on plate. Small aircraft and
+climbable surfaces add a short metal ring. Hard landings add the low
+frequencies of two heavier strides. Ledge catches layer hand contacts
+on metal with a leather glove clench. The sliding and push-off sounds
+come from backpack, denim and metal recordings.
+
+Source list and HQ preview used for each excerpt
+
+footsteps boots metal 2.wav by alec_mackay
+https://freesound.org/people/alec_mackay/sounds/463666/
+https://cdn.freesound.org/previews/463/463666_6551032-hq.mp3
+
+Running Down Metal Steps.wav by danhelbling
+https://freesound.org/people/danhelbling/sounds/272391/
+https://cdn.freesound.org/previews/272/272391_4783367-hq.mp3
+
+Metal Grate Running by Oilcan03
+https://freesound.org/people/Oilcan03/sounds/786977/
+https://cdn.freesound.org/previews/786/786977_15749354-hq.mp3
+
+Metal Steps by Phil25
+https://freesound.org/people/Phil25/sounds/208101/
+https://cdn.freesound.org/previews/208/208101_2943165-hq.mp3
+
+ladderclimb3.wav by deleted_user_10023915
+https://freesound.org/people/deleted_user_10023915/sounds/478053/
+https://cdn.freesound.org/previews/478/478053_10023915-hq.mp3
+
+Metal Bar Hand Slaps by loganzsound
+https://freesound.org/people/loganzsound/sounds/873429/
+https://cdn.freesound.org/previews/873/873429_16682330-hq.mp3
+
+Leather Gloves Clench Fist by Err0rC0de
+https://freesound.org/people/Err0rC0de/sounds/704770/
+https://cdn.freesound.org/previews/704/704770_6012783-hq.mp3
+
+Plastic_Backpack_Scraping_Rubbing_10 by BlondPanda
+https://freesound.org/people/BlondPanda/sounds/777866/
+https://cdn.freesound.org/previews/777/777866_8927049-hq.mp3
+
+fabric rustling and sliding by breadparticles
+https://freesound.org/people/breadparticles/sounds/575335/
+https://cdn.freesound.org/previews/575/575335_9246516-hq.mp3
+
+Metal Slide 3 by LordForklift
+https://freesound.org/people/LordForklift/sounds/448417/
+https://cdn.freesound.org/previews/448/448417_2294740-hq.mp3
+
+Cut list
+
+Each entry gives a Freesound ID and start-end in milliseconds from
+the listed HQ preview, in mix order. Trimmed, high- and low-pass
+filtered, faded, level matched and peak softened. Boot heels follow
+at 12-15 ms, the second slam layer at 19 ms, and metal slide at 10 ms.
+Output is 32 kHz mono signed 16-bit little-endian PCM.
+
+m_boot1.pcm     463666 [8486-8712] + 272391 [529-687]
+m_boot2.pcm     463666 [7655-7881] + 272391 [724-882]
+m_boot3.pcm     463666 [10323-10549] + 272391 [1163-1321]
+m_boot4.pcm     463666 [40380-40606] + 272391 [1633-1791]
+m_run1.pcm      786977 [1853-2040]
+m_run2.pcm      786977 [2112-2338]
+m_run3.pcm      786977 [3143-3312]
+m_run4.pcm      786977 [3383-3590]
+m_plate1.pcm    208101 [11687-11918]
+m_plate2.pcm    208101 [14900-15125]
+m_plate3.pcm    208101 [16457-16690]
+m_slam.pcm      786977 [4255-4534] + 272391 [302-520]
+m_hold.pcm      478053 [0-136]
+m_bar1.pcm      873429 [462-660]
+m_bar2.pcm      873429 [1019-1235]
+m_glove1.pcm    704770 [475-750]
+m_glove2.pcm    704770 [948-1193]
+m_push.pcm      777866 [24-197]
+m_slide1.pcm    575335 [9540-10150] + 448417 [745-1305]
+m_slide2.pcm    575335 [18490-19080] + 448417 [625-1185]
+
+Slipstream/assets/audio/RELAY.txt
+SLIPSTREAM · RELAY ZERO
+
+relay.pcm
+Distant Thunder 4 by Fission9
+https://freesound.org/people/Fission9/sounds/581125/
+Creative Commons 0
+https://creativecommons.org/publicdomain/zero/1.0/
+
+H4n Pro field recording. The 4.364–8.814 s excerpt of the public HQ MP3
+preview was high-passed at 42 Hz, low-passed at 1.85 kHz, faded in for
+48 ms and out for 1.33 s, folded to mono and peak matched to 28500.
+32 kHz signed 16-bit little-endian PCM. Distance, direction and timing
+are set at runtime. The live rail reuses the recorded arc in WEAPONS.txt.
+
+Slipstream/assets/audio/STRUCTURE.txt
+Slipstream — aircraft fracture
+
+The source pages credit these Freesound recordings under Creative Commons 0.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Crops from the public HQ MP3 previews, in milliseconds. Converted to mono
+32 kHz signed 16-bit little-endian PCM with equalization, fades and peak
+matching. Playback follows the position and condition of the failing craft.
+
+b_strain    groan   4870–6260, 185 ms loop crossfade
+b_rivet     bend    9890–10580
+b_crack     bend    27815–28210
+b_shear     shear   2340–3440
+b_scatter   debris  0–1280
+b_dive      howl    54226–57026, 572 ms loop crossfade
+
+bend — metal bender creaks clacks bending creaks harder.flac by kyles
+https://freesound.org/people/kyles/sounds/453330/
+
+debris — Loud Bang Crashing Metal Chunk Dropped in Metal Dumpster by qubodup
+https://freesound.org/people/qubodup/sounds/859154/
+
+groan — Metallic Groan by hinchinbrook
+https://freesound.org/people/hinchinbrook/sounds/496836/
+
+howl — howling_wind.wav by juryduty
+https://freesound.org/people/juryduty/sounds/185070/
+
+shear — designed metal shearing, ripping.wav by vestibule-door
+https://freesound.org/people/vestibule-door/sounds/669692/
+
+Slipstream/assets/audio/WEAPONS.txt
+Slipstream — weapon and ordnance recordings
+
+The Freesound page of every recording below lists Creative Commons 0.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Source audio comes from the authors’ public HQ previews. All audio is
+trimmed, filtered, faded and peak-matched at 32 kHz, mono signed 16-bit
+little-endian PCM. Times are milliseconds in the original HQ previews.
+
+Shotgun
+w_bore      saiga 130–904 with low-passed deep 0–380 at +10 ms
+w_report    shell 1852–2030
+w_action    rack 4230–4513
+w_case      eject 10337–10448
+w_load      ammo 13457–13689
+w_latch     release 492–634
+
+Minigun
+w_gatling   gatling 3390–5040, 217 ms crossfade
+w_drive     spin 16112–17042, 201 ms crossfade
+w_round0    hmg 1709–1793
+w_round1    hmg 1816–1912
+w_round2    hmg 1925–2020
+
+Launcher and impact
+w_launch    pop 9–368
+w_trail     ignite 132–1712
+w_blast     blast 34–1650
+w_roll      deep 0–1950, low-passed
+
+Coils, cable and hardware
+w_coil      coil 1920–2203
+w_emp       tesla 657–1180 with reversed, filtered ignite 290–940 at +69 ms
+w_ratchet   ratchet 8–290
+w_winch     chain 3780–4930, 120 ms crossfade
+w_haul      winch 332–922
+w_metal     clang 0–190
+w_impact    aluhit 12743–12926
+
+aluhit — FX_ALUMINUM_PLATE_SMALL_HITS.wav by Olichite
+https://freesound.org/people/Olichite/sounds/238897/
+
+ammo — Load Shotgun.wav by shelbyshark
+https://freesound.org/people/shelbyshark/sounds/513348/
+
+blast — Firework Explosion by LukaCafuka
+https://freesound.org/people/LukaCafuka/sounds/750683/
+
+chain — chain being pulled on ratchet pulley by pnwheeler
+https://freesound.org/people/pnwheeler/sounds/832096/
+
+clang — Metal Plate Hit 1 by loganzsound
+https://freesound.org/people/loganzsound/sounds/784152/
+
+coil — highvoltagearc.wav by Sclolex
+https://freesound.org/people/Sclolex/sounds/210878/
+
+deep — Large explosion by SamsterBirdies
+https://freesound.org/people/SamsterBirdies/sounds/592000/
+
+eject — Shotgun shell ejection.aif by JohnDelayniKIng
+https://freesound.org/people/JohnDelayniKIng/sounds/147261/
+
+gatling — minigun_ver1.wav by rob762x51
+https://freesound.org/people/rob762x51/sounds/85246/
+
+hmg — Machine gun firing by barryshamir
+https://freesound.org/people/barryshamir/sounds/834242/
+
+ignite — Rocket Launch by qubodup
+https://freesound.org/people/qubodup/sounds/840511/
+
+pop — Grenade Launcher by LeMudCrab
+https://freesound.org/people/LeMudCrab/sounds/163458/
+
+rack — Pump Action Shotgun by awrmacd
+https://freesound.org/people/awrmacd/sounds/387190/
+
+ratchet — Ratchet Wrench Fast Multiple by Rudmer_Rotteveel
+https://freesound.org/people/Rudmer_Rotteveel/sounds/591529/
+
+release — Cocking a grenade laucher by barryshamir
+https://freesound.org/people/barryshamir/sounds/834246/
+
+saiga — Saiga 12k Gunshot(12ga).mp3 by Kobrakon47
+https://freesound.org/people/Kobrakon47/sounds/569309/
+
+shell — 12gauge gunside.mp3 by cedarstudios
+https://freesound.org/people/cedarstudios/sounds/148836/
+
+spin — Electric drill by Throndronis
+https://freesound.org/people/Throndronis/sounds/799512/
+
+tesla — high-voltage-discharge-1.wav by follytowers
+https://freesound.org/people/follytowers/sounds/415960/
+
+winch — ratchet pulley winch pull metal plastic junk slide rattle.flac by kyles
+https://freesound.org/people/kyles/sounds/454148/
 
 Slipstream/assets/band/SOURCES.txt
 Slipstream acoustic instrument samples
