@@ -21,5 +21,6 @@ test -f src/black_sun.hpp && grep -Fq 'bool storyFlight(' src/android.hpp || {
     echo "Missing the integrated Rookfall story sources." >&2
     exit 1
 }
-cmp ports/android/AndroidManifest.xml "$SLIPSTREAM_ROOT/tooling/android/official/AndroidManifest.xml"
+# The pinned engine checks the manifest against its template and takes
+# the app version and build number from this Rookfall checkout.
 exec bash "$SLIPSTREAM_ROOT/tooling/android/build.sh" rookfall
