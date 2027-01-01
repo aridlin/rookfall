@@ -31,19 +31,39 @@ simctl boot "$device" || {
   simctl list devices | grep -F "$device" | grep -E 'Booted|Booting' || simctl boot "$device"
 }
 app=pl.aridlin.rookfall
-# bootstatus can hang on unrelated background migrations. Wait for the
-# installer service and bound each operation on a cold hosted simulator.
-python3 - "$device" <<'PY'
-import subprocess, sys, time
-for attempt in range(6):
+# Give a cold simulator a bounded boot window before submitting an install.
+# Background migrations can still report incomplete after the installer is ready.
+simctl bootstatus "$device" || echo "Boot status incomplete, checking the installer directly"
+python3 - "$device" "$app" <<'PY'
+from pathlib import Path
+import filecmp, subprocess, sys, time
+device, app = sys.argv[1:]
+bundle = Path("Rookfall.app")
+def installed():
     try:
-        subprocess.run(["xcrun","simctl","install",sys.argv[1],"Rookfall.app"],
-                       check=True, timeout=30)
+        path = subprocess.check_output(
+            ["xcrun","simctl","get_app_container",device,app,"app"], text=True, timeout=15).strip()
+        return bool(path) and all(filecmp.cmp(bundle / f, Path(path) / f, shallow=False)
+                                  for f in ("Info.plist", "Rookfall", "game.html", "flight.html"))
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+for attempt in range(3):
+    try:
+        subprocess.run(["xcrun","simctl","install",device,str(bundle)], check=True, timeout=75)
         break
-    except (subprocess.TimeoutExpired,subprocess.CalledProcessError):
-        if attempt == 5:
+    except subprocess.TimeoutExpired:
+        # The installer can finish after its client times out. Don't queue
+        # another copy if the simulator already has the exact tested bytes.
+        if installed():
+            print("Confirmed the installed simulator bundle after a client timeout")
+            break
+        if attempt == 2:
             raise
-        time.sleep(5)
+    except subprocess.CalledProcessError:
+        if attempt == 2:
+            raise
+    time.sleep(5)
 PY
 data=$(simctl get_app_container "$device" "$app" data)
 markers="$data/Documents"
