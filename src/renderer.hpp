@@ -1031,6 +1031,13 @@ void paintScene(){
     vec4 projected=vp*vec4(surface,1.);
     gl_FragDepth=.5+.5*projected.z/projected.w-.00006;
     applySelfieDepth(gl_FragDepth);
+    // Aurelia's flat sprite stores RGB555 in the visitor slot. The high
+    // bit is reserved for authored colour. Other visitors use indices 1-31.
+    if(ink>=128){
+      int rgb=((ink-128)<<8)|int(texel.g*255.+.5);
+      outColor=vec4(vec3((rgb>>10)&31,(rgb>>5)&31,rgb&31)/31.,1.);
+      return;
+    }
     if((flags&32)!=0){
       if(ink>1&&ditherThreshold()>.14)discard;
       outColor=vec4(accent,1);return;

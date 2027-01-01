@@ -47,13 +47,15 @@ static void actor(const CounterRoomCamera& camera,vec3 foot){
  }
  if(visitor::loaded[slot]!=key){
   std::array<uint8_t,128*128*2> texels{};
+  // A pair stores a run length and an index into this character's colours.
+  auto digit=[](char c){return c>='a'?c-'a'+36:c>='A'?c-'A'+10:c=='/'?63:c=='+'?62:c-'0';};
   size_t offset=0;
-  for(const char* span=reliaFrames[pose];*span;++span){
-   const char c=*span;
-   const int run=c>='a'?c-'a'+36:c>='A'?c-'A'+10:c=='/'?63:c=='+'?62:c-'0';
-   for(int j=0;j<=run/4;j++){
-    texels[offset++]=run&3;
-    texels[offset++]=116; // Visitor shader's zero depth plane.
+  for(const char* span=reliaFrames[pose];*span;span+=2){
+   const int count=1+digit(span[0]);
+   const auto color=reliaPalette[digit(span[1])];
+   for(int j=0;j<count;j++){
+    texels[offset++]=uint8_t(color>>8);
+    texels[offset++]=uint8_t(color);
    }
   }
   glActiveTexture(GL_TEXTURE9);glBindTexture(GL_TEXTURE_2D,variationTexture);
