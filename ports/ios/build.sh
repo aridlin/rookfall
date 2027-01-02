@@ -7,8 +7,8 @@ mkdir -p "$out"
 # Local builds can supply the three web files in public/slipstream.
 if [[ ! -d public/slipstream ]]; then
   file="$out/Slipstream-Web.zip"
-  curl -fsSL --retry 3 "https://raw.githubusercontent.com/aridlin/Slipstream/03d8749e7d325c7106c4b395f870b042a1dcfe1b/Slipstream-Web.zip" -o "$file"
-  printf '%s  %s\n' 'bc57872c98ac55224ff640ecd315f108618fa42b59316f799b76c20404a1938f' "$file" | shasum -a 256 -c -
+  curl -fsSL --retry 3 "https://raw.githubusercontent.com/aridlin/Slipstream/23c8041cc017ac01d8058e7ebb091ddd66ee9d34/Slipstream-Web.zip" -o "$file"
+  printf '%s  %s\n' 'd1bd5031e107f0c6ce85ac4da822a4f2c5292b9be6ef68c306a8ee3339c4f085' "$file" | shasum -a 256 -c -
   unzip -oq "$file" index.html slipstream.js slipstream.wasm -d public/slipstream
 fi
 build_app() {
